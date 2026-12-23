@@ -12,5 +12,11 @@ class MainFlutterWindow: NSWindow {
     Push.shared.attach(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+
+    // Opens where it was, at the size it had. macOS moves it onto a screen when
+    // the one it was on is gone.
+    let name = "main"
+    self.setFrameUsingName(name)
+    self.setFrameAutosaveName(name)
   }
 }
