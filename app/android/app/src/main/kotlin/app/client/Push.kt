@@ -6,11 +6,14 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
+import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import com.google.firebase.messaging.FirebaseMessaging
@@ -28,6 +31,7 @@ object Push {
     const val PERMISSION = 71
     private const val SESSIONS = "sessions"
     private const val ALERTS = "alerts"
+    const val REPLY = "reply"
 
     private var activity: Activity? = null
     private var channel: MethodChannel? = null
@@ -134,7 +138,9 @@ object Push {
             @Suppress("DEPRECATION")
             Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
         }
-        val tag = "$session|$id"
+        // A session's messages share one notification. A prompt has its own.
+        val chat = kind == "message"
+        val tag = if (chat) "$session|" else "$session|$id"
         // The data keeps the intents of different notifications apart.
         val data = Uri.fromParts("dispatch", tag, null)
         val open = Intent(context, MainActivity::class.java).setData(data)
@@ -145,8 +151,20 @@ object Push {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
+            .setCategory(if (kind == "alert") Notification.CATEGORY_STATUS else Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
+        if (chat) {
+            stack(manager, tag, title, body, builder)
+            val reply = Intent(context, AnswerReceiver::class.java).setAction(REPLY).setData(data).putExtra("session", session)
+            // Mutable: Android puts the text in.
+            val mutable = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+            val action = Notification.Action.Builder(null, "Reply", PendingIntent.getBroadcast(context, 0, reply, mutable))
+                .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Message").build())
+            if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
+            builder.addAction(action.build())
+        }
         if (kind == "prompt") {
             for ((answer, label) in listOf("yes" to "Yes", "no" to "No")) {
                 val press = Intent(context, AnswerReceiver::class.java).setAction(answer).setData(data)
@@ -160,8 +178,46 @@ object Push {
         manager.notify(tag, 1, builder.build())
     }
 
-    /** Sends an answer to the server. True when the bot has it. */
-    fun answer(context: Context, session: String, id: String, answer: String): Boolean {
+    /** Adds a message to those the session's notification already shows. */
+    private fun stack(manager: NotificationManager, tag: String, title: String, body: String, builder: Notification.Builder) {
+        val old = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras
+        val texts = (old?.getStringArrayList("texts") ?: arrayListOf()).apply { add(body) }
+        val times = (old?.getLongArray("times") ?: longArrayOf()) + System.currentTimeMillis()
+        val count = (old?.getInt("count") ?: 0) + 1
+        val from = maxOf(0, texts.size - 8) // more would not be shown
+        val shown = ArrayList(texts.subList(from, texts.size))
+        val at = times.copyOfRange(from, times.size)
+        val style = if (Build.VERSION.SDK_INT >= 28) {
+            val session = Person.Builder().setName(title).build()
+            Notification.MessagingStyle(Person.Builder().setName("You").build()).also {
+                shown.forEachIndexed { i, text -> it.addMessage(text, at[i], session) }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.MessagingStyle("You").also {
+                shown.forEachIndexed { i, text -> it.addMessage(text, at[i], title) }
+            }
+        }
+        builder.setStyle(style).setNumber(count).setShowWhen(true).setWhen(at.last())
+            .addExtras(Bundle().apply {
+                putStringArrayList("texts", shown)
+                putLongArray("times", at)
+                putInt("count", count)
+            })
+    }
+
+    /** Takes away a notification that was replied on. Newer Androids keep one
+     *  that is only cancelled, with a spinner, until it is posted once more. */
+    fun replied(context: Context, tag: String) {
+        val manager = manager(context)
+        val shown = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification ?: return
+        shown.flags = shown.flags or Notification.FLAG_ONLY_ALERT_ONCE
+        manager.notify(tag, 1, shown)
+        manager.cancel(tag, 1)
+    }
+
+    /** Sends an answer or a reply to the server. True when the bot has it. */
+    fun answer(context: Context, what: Map<String, String>): Boolean {
         val url = prefs(context).getString("url", null) ?: return false
         val token = prefs(context).getString("token", null) ?: return false
         val connection = URL("$url/v1/answer").openConnection() as HttpURLConnection
@@ -173,7 +229,7 @@ object Push {
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Authorization", "Bearer $token")
             connection.setRequestProperty("Content-Type", "application/json")
-            val body = JSONObject(mapOf("session" to session, "id" to id, "answer" to answer))
+            val body = JSONObject(what)
             connection.outputStream.use { it.write(body.toString().toByteArray()) }
             // 409: that prompt is no longer open. The chat says so.
             connection.responseCode == 200 || connection.responseCode == 409
@@ -201,17 +257,30 @@ class PushService : FirebaseMessagingService() {
     }
 }
 
-/** Yes or No on a permission prompt's notification. */
+/** Yes or No on a permission prompt's notification, or a reply typed on a message's. */
 class AnswerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val session = intent.getStringExtra("session") ?: return
-        val id = intent.getStringExtra("id") ?: return
         val answer = intent.action ?: return
+        if (answer == Push.REPLY) {
+            val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Push.REPLY)?.toString()?.trim() ?: ""
+            Push.replied(context, "$session|")
+            if (text.isEmpty()) return
+            val pending = goAsync()
+            thread {
+                if (!Push.answer(context, mapOf("session" to session, "text" to text))) {
+                    Push.show(context, "failed", session, "reply", "Your reply may not have been sent", text)
+                }
+                pending.finish()
+            }
+            return
+        }
+        val id = intent.getStringExtra("id") ?: return
         context.getSystemService(NotificationManager::class.java).cancel("$session|$id", 1)
         val pending = goAsync()
         thread {
-            if (!Push.answer(context, session, id, answer)) {
-                Push.show(context, "message", session, id, "Not answered", "The server could not be reached. Open the chat to answer.")
+            if (!Push.answer(context, mapOf("session" to session, "id" to id, "answer" to answer))) {
+                Push.show(context, "failed", session, id, "Not answered", "The server could not be reached. Open the chat to answer.")
             }
             pending.finish()
         }

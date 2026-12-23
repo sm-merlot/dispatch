@@ -9,16 +9,19 @@ import (
 	"time"
 )
 
-// Answerer gives the bot the answer to a permission prompt. The status is the
+// Answerer gives the bot what was answered on a notification. The status is the
 // bot's: 409 when that prompt is no longer open.
 type Answerer func(ctx context.Context, a Answer) (status int, err error)
 
-// Answer is what was tapped on a prompt's notification.
+// Answer is what was tapped on a prompt's notification, or typed on a
+// message's.
 type Answer struct {
 	Session string `json:"session"`
 	// ID is the prompt's message: another one may be open by now.
-	ID     string `json:"id"`
-	Answer string `json:"answer"`
+	ID     string `json:"id,omitempty"`
+	Answer string `json:"answer,omitempty"`
+	// Text is a reply, in place of an answer.
+	Text string `json:"text,omitempty"`
 }
 
 // BotAnswers posts them to the bot.
@@ -46,7 +49,7 @@ func BotAnswers(url string, client *http.Client) Answerer {
 //
 //	PUT    /v1/devices/{id}  an app registers, or changes what it wants
 //	DELETE /v1/devices/{id}  it wants nothing any more
-//	POST   /v1/answer        a prompt was answered from its notification
+//	POST   /v1/answer        a prompt or a message was answered from its notification
 func (s *Service) AppRoutes(mux *http.ServeMux, guard func(http.Handler) http.Handler, answer Answerer) {
 	mux.Handle("PUT /v1/devices/{id}", guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var d Device
@@ -68,8 +71,10 @@ func (s *Service) AppRoutes(mux *http.ServeMux, guard func(http.Handler) http.Ha
 		if !read(w, r, &a) {
 			return
 		}
-		if a.Session == "" || a.ID == "" || (a.Answer != "yes" && a.Answer != "always" && a.Answer != "no") {
-			http.Error(w, "an answer needs a session, an id and yes, always or no", http.StatusBadRequest)
+		reply := a.Text != "" && a.Answer == ""
+		press := a.Text == "" && a.ID != "" && (a.Answer == "yes" || a.Answer == "always" || a.Answer == "no")
+		if a.Session == "" || (!reply && !press) {
+			http.Error(w, "an answer needs a session, and a text or an id and yes, always or no", http.StatusBadRequest)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
