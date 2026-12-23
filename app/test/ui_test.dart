@@ -851,6 +851,40 @@ void main() {
     });
   }
 
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+    testWidgets('Option moves and deletes by words in a message, on ${platform.name}', (t) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final link = FakeLink();
+      final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
+      await send(t, feed, board());
+      await t.pump();
+      link.online();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      await t.enterText(messageField, 'one two three');
+      await t.pump();
+      final text = t.widget<TextField>(messageField).controller!;
+      Future<void> press(LogicalKeyboardKey key) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        await t.sendKeyEvent(key);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        await t.pump();
+      }
+
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(text.selection.baseOffset, 8);
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(text.selection.baseOffset, 4);
+      await press(LogicalKeyboardKey.arrowRight);
+      expect(text.selection.baseOffset, 7);
+      await press(LogicalKeyboardKey.backspace);
+      expect(text.text, 'one  three');
+      debugDefaultTargetPlatformOverride = null;
+      await close(t);
+    });
+  }
+
   testWidgets('Android back closes a chat on a phone', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,6 +17,10 @@ class EditingShortcuts extends StatelessWidget {
               const DeleteToNextWordBoundaryIntent(forward: false),
           const SingleActivator(LogicalKeyboardKey.delete, control: true):
               const DeleteToNextWordBoundaryIntent(forward: true),
+          // A Mac has this one already.
+          if (defaultTargetPlatform == TargetPlatform.iOS)
+            const SingleActivator(LogicalKeyboardKey.backspace, alt: true):
+                const DeleteToNextWordBoundaryIntent(forward: false),
           const SingleActivator(LogicalKeyboardKey.keyU, control: true): const DeleteToLineBreakIntent(forward: false),
           const SingleActivator(LogicalKeyboardKey.keyK, control: true): const DeleteToLineBreakIntent(forward: true),
           for (final (key, forward) in [(LogicalKeyboardKey.arrowLeft, false), (LogicalKeyboardKey.arrowRight, true)])
