@@ -199,7 +199,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
         ),
       ),
       body: _DropZone(
-        onFiles: (files) => _addFiles(ScaffoldMessenger.of(context), client, chat, files),
+        onFiles: (files) => addFiles(ScaffoldMessenger.of(context), client, chat, files),
         child: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -260,7 +260,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
 }
 
 /// Adds files to the next message. Says which ones it can't take.
-Future<void> _addFiles(ScaffoldMessengerState messenger, ChatClient client, String chat, List<XFile> files) async {
+Future<void> addFiles(ScaffoldMessengerState messenger, ChatClient client, String chat, List<XFile> files) async {
   final max = files.isEmpty ? null : await client.maxFileSize();
   final refused = <String>[];
   for (final f in files) {
@@ -871,6 +871,11 @@ class _ComposerState extends ConsumerState<_Composer> {
   void didUpdateWidget(_Composer old) {
     super.didUpdateWidget(old);
     final quote = widget.client.answering(widget.chat);
+    // Something was shared to this chat.
+    final draft = widget.client.drafts[widget.chat] ?? '';
+    if (draft != _text.text) {
+      _text.value = TextEditingValue(text: draft, selection: TextSelection.collapsed(offset: draft.length));
+    }
     // Chosen just now: what comes next is typing.
     if (quote != null && quote != _quote) _focus.requestFocus();
     _quote = quote;
@@ -947,7 +952,7 @@ class _ComposerState extends ConsumerState<_Composer> {
   Future<void> _inserted(KeyboardInsertedContent content) async {
     final bytes = content.data;
     if (bytes == null) return;
-    await _addFiles(ScaffoldMessenger.of(context), widget.client, widget.chat,
+    await addFiles(ScaffoldMessenger.of(context), widget.client, widget.chat,
         [XFile.fromData(bytes, mimeType: content.mimeType)]);
   }
 
@@ -1009,7 +1014,7 @@ class _ComposerState extends ConsumerState<_Composer> {
   Future<void> _attach(Future<List<XFile>> Function() pick) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await _addFiles(messenger, widget.client, widget.chat, await pick());
+      await addFiles(messenger, widget.client, widget.chat, await pick());
     } on Exception {
       if (messenger.mounted) messenger.showSnackBar(_notice(const Text('Can\'t open the files.')));
     }

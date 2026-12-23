@@ -8,6 +8,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         Push.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+        Share.attach(flutterEngine.dartExecutor.binaryMessenger)
         // Not when Android brings back an activity whose tap was handled.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Push.tapped(intent)
     }
@@ -29,6 +30,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         Push.detach(this)
+        Share.detach()
         super.onDestroy()
     }
 

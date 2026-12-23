@@ -255,6 +255,14 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _changed();
   }
 
+  /// Adds [text] to what is being written there.
+  void write(String chat, String text) {
+    if (_closed) return;
+    final draft = drafts[chat] ?? '';
+    drafts[chat] = draft.trim().isEmpty ? text : '${draft.trimRight()}\n$text';
+    _changed();
+  }
+
   void detach(String chat, Attachment file) {
     _attached[chat]?.remove(file);
     _changed();
