@@ -1,0 +1,29 @@
+name: Scripts
+
+# Tests for the release scripts (scripts/).
+
+on:
+  pull_request:
+    paths: [scripts/**, package.json, package-lock.json, .github/workflows/scripts.yml]
+  push:
+    branches: [main]
+    paths: [scripts/**, package.json, package-lock.json, .github/workflows/scripts.yml]
+  workflow_dispatch:
+  # Called by test.yml for a full run.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: homelab-1gb
+    container: node:24
+    # Container jobs default to sh; these scripts are bash.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - run: npm test
