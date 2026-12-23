@@ -315,6 +315,27 @@ void main() {
     await close(t);
   });
 
+  testWidgets('offers "always" only where the prompt has it', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    link.receive(from('home', 'p1', prompt));
+    await t.pumpAndSettle();
+    expect(find.text('Always'), findsOneWidget);
+    link.receive(from('home', 'p2', 'Bash: a && b\n\nAnswer yes / no, or react 👍 / 👎.'));
+    await t.pumpAndSettle();
+    expect(find.text('Always'), findsNothing);
+    expect(find.text('Yes'), findsOneWidget);
+    expect(find.text('No'), findsOneWidget);
+    expect(find.text('Bash: a && b', findRichText: true), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('reacts to a message, and takes it back', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);

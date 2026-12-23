@@ -620,7 +620,7 @@ class _Answers extends StatelessWidget {
             spacing: 8,
             runSpacing: 4,
             children: [
-              for (final a in Answer.values)
+              for (final a in answersTo(prompt.body))
                 FilledButton(
                   style: answerStyle(context, a),
                   onPressed: () => _answer(context, a),

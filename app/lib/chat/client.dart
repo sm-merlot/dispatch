@@ -402,10 +402,14 @@ enum Answer {
 }
 
 /// How a session's permission prompt ends (home, `apps/xmpp/bot.py`).
-final _howToAnswer = RegExp(r'\s*Answer yes / always / no, or react [^\n]*$');
+final _howToAnswer = RegExp(r'\s*Answer yes( / always)? / no, or react [^\n]*$');
 
 /// The question of a permission prompt, null when [body] isn't one.
 String? promptText(String body) => _howToAnswer.hasMatch(body) ? body.replaceFirst(_howToAnswer, '') : null;
+
+/// The answers a prompt offers: not every one has an "always".
+List<Answer> answersTo(String body) =>
+    [Answer.yes, if (_howToAnswer.firstMatch(body)?[1] != null) Answer.always, Answer.no];
 
 /// The prompt that still waits for an answer: the newest thing the session
 /// said, which it has not acknowledged with a reaction. [messages] come newest
