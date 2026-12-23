@@ -5,11 +5,13 @@ import 'dart:typed_data';
 
 import 'package:client/chat/client.dart';
 import 'package:client/chat/store.dart';
+import 'package:client/files/kept.dart';
 import 'package:client/omemo/files.dart';
 import 'package:client/omemo/keys.dart';
 import 'package:client/xmpp/archive.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:client/xmpp/message.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:sqlite3/sqlite3.dart';
@@ -164,6 +166,7 @@ Future<void> until(bool Function() yes, [String what = '']) async {
 }
 
 void main() {
+  setUp(() => keptFiles = KeptFiles(() => throw MissingPluginException()));
   late Hub hub;
   late List<User> all;
   setUp(() => (hub, all) = (Hub(), []));

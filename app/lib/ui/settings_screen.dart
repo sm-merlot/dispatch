@@ -11,6 +11,7 @@ import '../push/reader.dart';
 import '../state.dart';
 import 'account_screen.dart';
 import 'board_view.dart';
+import 'backup_screen.dart';
 import 'encryption_screen.dart';
 import 'setup_screen.dart';
 
@@ -53,6 +54,13 @@ class SettingsScreen extends ConsumerWidget {
                     title: const Text('Your devices'),
                     subtitle: const Text('For encrypted chats with people'),
                     onTap: () => go(const EncryptionScreen.mine()),
+                  ),
+                if (ref.watch(chatProvider) case final client? when account != null && chats)
+                  ListTile(
+                    leading: const Icon(Icons.inventory_2_outlined),
+                    title: const Text('Backup and storage'),
+                    subtitle: const Text('Take your messages to a new phone'),
+                    onTap: () => go(BackupScreen(client)),
                   ),
                 ListTile(
                   leading: const Icon(Icons.dns_outlined),

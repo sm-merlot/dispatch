@@ -10,6 +10,7 @@ import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/omemo/keys.dart';
 import 'package:client/chat/store.dart';
+import 'package:client/files/kept.dart';
 import 'package:client/location/live.dart';
 import 'package:client/location/location.dart';
 import 'package:client/omemo/files.dart';
@@ -298,6 +299,7 @@ void addSealed(ChatClient client, String who, List<String> what) {
 ChatClient clientOf(WidgetTester t) => ProviderScope.containerOf(t.element(find.byType(HomeScreen))).read(chatProvider)!;
 
 void main() {
+  setUp(() => keptFiles = KeptFiles(() => throw MissingPluginException()));
   testWidgets('the counts, general, then busy, idle and offline, each with one line', (t) async {
     final feed = await open(t);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -1039,7 +1041,7 @@ void main() {
     final offers = find.widgetWithText(SwitchListTile, 'Offer new photos');
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    await t.ensureVisible(offers);
+    await t.scrollUntilVisible(offers, 100, scrollable: find.byType(Scrollable).last);
     await t.tap(offers);
     await t.pumpAndSettle();
     expect(find.textContaining('let Dispatch see all photos'), findsOneWidget);

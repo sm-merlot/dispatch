@@ -5,6 +5,8 @@ import 'package:cryptography/cryptography.dart' show AesGcm, Mac, SecretBox, Sec
 import 'package:http/http.dart' as http;
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show generateRandomBytes;
 
+import '../files/kept.dart';
+
 /// Files in encrypted chats (XEP-0454): the server keeps the encrypted file,
 /// and its address in the message carries the key.
 const sealedScheme = 'aesgcm';
@@ -56,11 +58,19 @@ Future<Uint8List> unsealFile(Uint8List bytes, String key) async {
 
 const _largest = 200 * 1024 * 1024;
 
-/// Fetches and decrypts the file at an `aesgcm://` address. Throws
-/// [SealedFileError].
-Future<Uint8List> fetchSealed(String url, {http.Client? client}) async {
+/// Decrypts the file at an `aesgcm://` address. It is fetched only once, and
+/// then [kept]. Throws [SealedFileError].
+Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}) async {
   final uri = Uri.tryParse(url);
   if (uri == null || uri.scheme != sealedScheme) throw const SealedFileError('This is not a file.');
+  final files = kept ?? keptFiles;
+  if (await files.read(url) case final sealed?) {
+    try {
+      return await unsealFile(sealed, uri.fragment);
+    } on SealedFileError {
+      await files.forget(url); // damaged
+    }
+  }
   final web = client ?? http.Client();
   try {
     final reply = await web
@@ -74,7 +84,10 @@ Future<Uint8List> fetchSealed(String url, {http.Client? client}) async {
       bytes.add(part);
       if (bytes.length > _largest) throw const SealedFileError('This file is too big.');
     }
-    return await unsealFile(bytes.takeBytes(), uri.fragment);
+    final sealed = bytes.takeBytes();
+    final clear = await unsealFile(sealed, uri.fragment);
+    await files.keep(url, sealed);
+    return clear;
   } on SealedFileError {
     rethrow;
   } on Exception {

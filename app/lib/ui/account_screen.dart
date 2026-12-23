@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_name.dart';
 import '../chat/state.dart';
+import '../files/kept.dart';
 import '../push/muted.dart';
 import '../push/push.dart';
 import '../state.dart';
@@ -65,6 +66,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     await ref.read(pushProvider.notifier).leave();
     await client?.leave();
     client?.store.wipe();
+    await keptFiles.clear();
     if (client != null) await noteMuted(client.store);
     await ref.read(accountProvider.notifier).save(null);
     if (!mounted) return;
@@ -87,7 +89,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             children: account != null && !_checking
                 ? [
                     if (ref.watch(chatProvider) case final client?) ...[OwnPicture(client), const SizedBox(height: 24)],
-                    Text('Signed in as ${account.address}. Signing out removes the messages from this device; the server keeps them.'),
+                    Text('Signed in as ${account.address}. Signing out removes the messages from this device. '
+                        'Encrypted ones can\'t be read again afterwards without a backup: Settings, Backup and storage.'),
                     const SizedBox(height: 24),
                     OutlinedButton(onPressed: _signOut, child: const Text('Sign out')),
                   ]

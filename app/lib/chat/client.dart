@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cryptography/cryptography.dart' show Sha1;
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,8 @@ import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
 
 import '../location/location.dart';
+import '../files/backup.dart';
+import '../files/kept.dart';
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
 import '../voice/voice.dart' show isSound, isVideo;
@@ -557,6 +560,13 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!isAgent(chat) && _state == LinkState.online) unawaited(omemo.look(chat));
   }
 
+  /// Adds the messages of a backup. Throws [BackupError].
+  Future<int> restore(File backup, String password) async {
+    final n = await readBackup(backup, store: store, account: account, password: password, files: keptFiles);
+    _changed();
+    return n;
+  }
+
   /// Signing out for good.
   Future<void> leave() async {
     if (_state == LinkState.online) await omemo.leave().timeout(const Duration(seconds: 5), onTimeout: () {});
@@ -717,6 +727,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     final sealed = await sealFile(f.bytes);
     final end = RegExp(r'\.[A-Za-z0-9]{1,8}$').firstMatch(f.name)?[0]?.toLowerCase() ?? '';
     final url = await _link.upload('${_newId()}$end', sealed.bytes, 'application/octet-stream');
+    unawaited(keptFiles.keep(sealedAddress(url, ''), sealed.bytes));
     return sealedAddress(url, sealed.key);
   }
 

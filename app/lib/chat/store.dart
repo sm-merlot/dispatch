@@ -373,6 +373,62 @@ class ChatStore {
         final r => _read(r, 0),
       };
 
+  static const _columns = [
+    'chat', 'mine', 'id', 'archive_id', 'at', 'body', 'url', 'delivery', 'edited', 'retracted', //
+    'quote_id', 'quote_mine', 'quote_text', 'secrecy', 'starred',
+  ];
+
+  /// What a backup holds of the chats. Not what still has to be sent: it
+  /// would go out twice.
+  Map<String, Object?> export() => {
+        'messages': [
+          for (final r in _db.select('SELECT ${_columns.join(', ')} FROM messages WHERE delivery NOT IN (?, ?) AND secrecy <> ?',
+              [Delivery.waiting.index, Delivery.failed.index, Secrecy.unreadable.index]))
+            r.values,
+        ],
+        'reactions': [for (final r in _db.select('SELECT chat, target, mine, emojis FROM reactions')) r.values],
+        'chats': [for (final r in _db.select('SELECT chat, read_at, their_read_at, pinned, archived FROM chats')) r.values],
+      };
+
+  /// Adds what [export] gave to what is here, which wins. Returns how many
+  /// messages were new. Throws [FormatException].
+  int import(Map<String, Object?> from) {
+    List<List<Object?>> rows(String what, int length) {
+      final all = from[what];
+      if (all is! List) throw const FormatException();
+      return [for (final r in all) if (r is List && r.length == length) r.cast<Object?>() else throw const FormatException()];
+    }
+
+    final messages = rows('messages', _columns.length), reactions = rows('reactions', 4), chats = rows('chats', 5);
+    try {
+      return _together(() {
+        final before = _db.select('SELECT count(*) AS n FROM messages WHERE secrecy <> ?', [Secrecy.unreadable.index]).first['n'] as int;
+        for (final m in messages) {
+          // This device may have it, but not be able to read it.
+          _db
+            ..execute('DELETE FROM messages WHERE secrecy = ? AND (archive_id = ? OR chat = ? AND mine = ? AND id = ?)',
+                [Secrecy.unreadable.index, m[3], m[0], m[1], m[2]])
+            ..execute('INSERT OR IGNORE INTO messages(${_columns.join(', ')}) VALUES(${_columns.map((_) => '?').join(', ')})', m);
+        }
+        for (final r in reactions) {
+          _db.execute('INSERT OR IGNORE INTO reactions(chat, target, mine, emojis) VALUES(?, ?, ?, ?)', r);
+        }
+        for (final [chat, read, theirs, pinned, archived] in chats) {
+          _chat(chat! as String);
+          _db.execute(
+              'UPDATE chats SET read_at = max(read_at, ?), their_read_at = max(their_read_at, ?), '
+              'pinned = max(pinned, ?), archived = max(archived, ?) WHERE chat = ?',
+              [read, theirs, pinned, archived, chat]);
+        }
+        return (_db.select('SELECT count(*) AS n FROM messages WHERE secrecy <> ?', [Secrecy.unreadable.index]).first['n'] as int) - before;
+      });
+    } on SqliteException {
+      throw const FormatException();
+    } on TypeError {
+      throw const FormatException();
+    }
+  }
+
   /// For the chats that differ from the usual.
   Map<String, ChatSettings> settings() => {
         for (final r in _db.select('SELECT * FROM chats WHERE pinned = 1 OR archived = 1 OR muted_until > 0'))
