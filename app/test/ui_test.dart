@@ -431,6 +431,22 @@ void main() {
     await t.pumpAndSettle();
     expect(sent(), isEmpty);
     expect(find.text('👍'), findsNothing);
+    // Any other emoji, which is then there to take away.
+    await t.tap(find.byTooltip('React'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Another emoji'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'rocket');
+    await t.pumpAndSettle();
+    await t.tap(find.text('🚀').last);
+    await t.pumpAndSettle();
+    expect(sent(), ['🚀']);
+    await t.tap(find.byTooltip('React'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    await t.tap(find.byTooltip('Take 🚀 away'));
+    await t.pumpAndSettle();
+    expect(sent(), isEmpty);
     // A prompt has its buttons instead.
     link.receive(from('home', 'p', prompt));
     await t.pumpAndSettle();

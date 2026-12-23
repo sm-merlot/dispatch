@@ -237,7 +237,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onReact: m.mine || m.retracted || promptText(m.body) != null
                                       ? null
                                       : (emoji) {
-                                          if (client.react(chat, m.id, emoji)) return;
+                                          if (client.react(chat, m.id, emoji) || !context.mounted) return;
                                           ScaffoldMessenger.of(context).showSnackBar(
                                               _notice(const Text('Not connected, so the reaction was not sent.')));
                                         },
@@ -596,25 +596,43 @@ class _QuoteView extends StatelessWidget {
       );
 }
 
-class _ReactButton extends StatelessWidget {
+class _ReactButton extends ConsumerWidget {
   const _ReactButton({required this.current, required this.onReact, required this.color});
   static const _choices = ['👍', '❤️', '😂', '🎉', '🤔', '👎'];
   final String? current;
   final void Function(String?) onReact;
   final Color? color;
 
+  /// The usual ones, with the one given in front when it is another.
+  List<String> get _shown => switch (current) {
+        final given? when !_choices.contains(given) => [given, ..._choices.take(_choices.length - 1)],
+        _ => _choices,
+      };
+
+  Future<void> _pick(BuildContext context, WidgetRef ref) async {
+    // The message can be off the screen by the time one is chosen.
+    final recent = ref.read(recentEmojisProvider.notifier);
+    final emoji = await pickEmoji(context);
+    if (emoji == null) return;
+    unawaited(recent.used(emoji));
+    onReact(emoji);
+  }
+
   @override
-  Widget build(BuildContext context) => MenuAnchor(
+  Widget build(BuildContext context, WidgetRef ref) => MenuAnchor(
         menuChildren: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(
               children: [
-                for (final e in _choices)
+                for (final e in _shown)
                   Builder(
                     builder: (context) => IconButton(
                       isSelected: e == current,
                       style: IconButton.styleFrom(
+                        fixedSize: const Size.square(44),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         backgroundColor: e == current ? Theme.of(context).colorScheme.secondaryContainer : null,
                       ),
                       tooltip: e == current ? 'Take $e away' : 'React with $e',
@@ -625,6 +643,21 @@ class _ReactButton extends StatelessWidget {
                       icon: Text(e, style: const TextStyle(fontSize: 22)),
                     ),
                   ),
+                Builder(
+                  builder: (inMenu) => IconButton(
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size.square(44),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    tooltip: 'Another emoji',
+                    onPressed: () {
+                      MenuController.maybeOf(inMenu)?.close();
+                      _pick(context, ref);
+                    },
+                    icon: const Icon(Icons.add),
+                  ),
+                ),
               ],
             ),
           ),
