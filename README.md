@@ -1,10 +1,17 @@
 # Dispatch
 
-One app for macOS, iOS and Android: a live board of Claude sessions, the alerts firing now, and later chat with the sessions and with people over XMPP.
+One app for macOS, iOS and Android: a live board of Claude sessions, the alerts firing now, and chat with the sessions over XMPP. Chat with people comes later.
 
 - `app/`: the Flutter app (Dart package `client`).
 - `server/`: `board-server`, a Go service that reads the sessions (`session.sh board-json`, dotfiles) and Alertmanager, and streams both to the app as Server-Sent Events.
 - `design/icon/`: the icon. `scripts/icons.py` makes the platforms' icons from it.
+
+## The chats
+
+Each session is an XMPP contact, `<name>@<CHAT_DOMAIN>`; the bot behind them is home's `apps/xmpp/bot.py`. The board server tells the app the domain, and the app signs in with the user's own XMPP account.
+
+- `app/lib/xmpp/`: the connection (`link.dart`), the archive and the reading of messages, over our copy of moxxmpp (`app/packages/moxxmpp/VENDORED.md`).
+- `app/lib/chat/`: what is kept on the device (`store.dart`, SQLite) and what keeps it in step with the server's archive (`client.dart`).
 
 ## The name
 
@@ -16,6 +23,8 @@ Flutter and Go run in pods (`k8s-dev`, with the images pinned in `.github/workfl
 
 ```sh
 flutter analyze && flutter test                      # in app/
+sh ../dev/prosody/up.sh                              # in a pod of its own: a private XMPP server, then
+XMPP_TEST=/tmp/certs/localhost.crt flutter test test/xmpp
 SHOTS=/some/folder flutter test --name pictures      # screenshots with made-up data
 go vet ./... && go test -race ./...                  # in server/
 ```

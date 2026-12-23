@@ -1,0 +1,324 @@
+import 'package:sqlite3/sqlite3.dart';
+
+import '../xmpp/message.dart';
+
+enum Delivery {
+  /// Not with the server yet; sent when there is a connection.
+  waiting,
+  sent,
+  delivered,
+  read,
+  failed,
+}
+
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.mine,
+    required this.at,
+    required this.body,
+    this.url,
+    this.delivery = Delivery.sent,
+    this.edited = false,
+    this.retracted = false,
+    this.error,
+    this.reactions = const [],
+    this.myReaction,
+  });
+
+  final String id;
+  final bool mine;
+  final DateTime at;
+  final String body;
+  final String? url;
+
+  /// How far a message of mine got.
+  final Delivery delivery;
+  final bool edited;
+  final bool retracted;
+  final String? error;
+
+  /// The other side's.
+  final List<String> reactions;
+  final String? myReaction;
+}
+
+/// The chats of one account, kept on this device.
+///
+/// The server's archive is the original. [caughtUpTo] is the last archive id
+/// up to which everything is here; from there on nothing is missing. How far
+/// back a chat goes is its own [olderFrom].
+class ChatStore {
+  ChatStore(this._db) {
+    _db.execute('PRAGMA journal_mode = WAL');
+    final version = _db.select('PRAGMA user_version').first.values.first! as int;
+    if (version == 0) {
+      _db.execute('''
+        BEGIN;
+        CREATE TABLE messages(
+          seq INTEGER PRIMARY KEY,
+          chat TEXT NOT NULL,
+          mine INTEGER NOT NULL,
+          id TEXT NOT NULL,
+          archive_id TEXT UNIQUE,
+          at INTEGER NOT NULL,
+          body TEXT NOT NULL,
+          url TEXT,
+          delivery INTEGER NOT NULL,
+          edited INTEGER NOT NULL DEFAULT 0,
+          retracted INTEGER NOT NULL DEFAULT 0,
+          error TEXT,
+          UNIQUE(chat, mine, id)
+        );
+        CREATE INDEX messages_at ON messages(chat, at, seq);
+        CREATE TABLE reactions(
+          chat TEXT NOT NULL, target TEXT NOT NULL, mine INTEGER NOT NULL, emojis TEXT NOT NULL,
+          PRIMARY KEY(chat, target, mine)
+        );
+        CREATE TABLE early_receipts(chat TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(chat, id));
+        CREATE TABLE chats(
+          chat TEXT PRIMARY KEY,
+          read_at INTEGER NOT NULL DEFAULT 0,
+          their_read_at INTEGER NOT NULL DEFAULT 0,
+          older_from TEXT,
+          complete INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE pictures(address TEXT PRIMARY KEY, hash TEXT NOT NULL, png BLOB NOT NULL);
+        CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        PRAGMA user_version = 1;
+        COMMIT;
+      ''');
+    }
+  }
+
+  final Database _db;
+
+  void close() => _db.close();
+
+  T _together<T>(T Function() work) {
+    _db.execute('BEGIN');
+    try {
+      final r = work();
+      _db.execute('COMMIT');
+      return r;
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  String? _meta(String key) => _db.select('SELECT value FROM meta WHERE key = ?', [key]).firstOrNull?['value'] as String?;
+  void _setMeta(String key, String value) =>
+      _db.execute('INSERT INTO meta VALUES(?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', [key, value]);
+
+  String? get caughtUpTo => _meta('caught_up_to');
+
+  /// Starts keeping up from here. Older messages count as read.
+  void startFrom(String archiveId, DateTime now) => _together(() {
+        _setMeta('caught_up_to', archiveId);
+        if (_meta('since') == null) _setMeta('since', '${now.millisecondsSinceEpoch}');
+      });
+
+  /// Takes in messages, oldest first, and notes [caughtUpTo] with them.
+  void addAll(Iterable<Incoming> messages, {String? caughtUpTo}) => _together(() {
+        messages.forEach(_add);
+        if (caughtUpTo != null) _setMeta('caught_up_to', caughtUpTo);
+      });
+
+  /// Takes in a page of a chat's older messages.
+  void addOlder(String chat, Iterable<Incoming> messages, {String? from, required bool complete}) => _together(() {
+        messages.forEach(_add);
+        _chat(chat);
+        _db.execute('UPDATE chats SET older_from = coalesce(?, older_from), complete = ? WHERE chat = ?',
+            [from, complete ? 1 : 0, chat]);
+      });
+
+  /// Forgets all but what still has to be sent: the archive no longer goes
+  /// back to where this device was.
+  void startOver() => _together(() {
+        _db
+          ..execute('DELETE FROM messages WHERE delivery NOT IN (?, ?)', [Delivery.waiting.index, Delivery.failed.index])
+          ..execute('DELETE FROM reactions')
+          ..execute('DELETE FROM early_receipts')
+          ..execute('UPDATE chats SET older_from = NULL, complete = 0')
+          ..execute("DELETE FROM meta WHERE key = 'caught_up_to'");
+      });
+
+  /// Leaves nothing behind on the device.
+  void wipe() {
+    _together(() {
+      for (final table in ['messages', 'reactions', 'early_receipts', 'chats', 'pictures', 'meta']) {
+        _db.execute('DELETE FROM $table');
+      }
+    });
+    _db
+      ..execute('VACUUM')
+      ..execute('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
+  void _chat(String chat) => _db.execute('INSERT OR IGNORE INTO chats(chat) VALUES(?)', [chat]);
+
+  void _add(Incoming m) {
+    final id = m.id ?? m.archiveId;
+    final at = m.at.millisecondsSinceEpoch;
+    if (m.error != null) {
+      _db.execute('UPDATE messages SET delivery = ?, error = ? WHERE chat = ? AND mine = 1 AND id = ?',
+          [Delivery.failed.index, m.error, m.chat, id]);
+      return;
+    }
+    if (m.received case final target?) {
+      if (m.mine) return;
+      _db.execute('UPDATE messages SET delivery = ? WHERE chat = ? AND mine = 1 AND id = ?',
+          [Delivery.delivered.index, m.chat, target]);
+      // Read backwards, a chat gives the receipt before the message.
+      if (_db.updatedRows == 0) _db.execute('INSERT OR IGNORE INTO early_receipts VALUES(?, ?)', [m.chat, target]);
+      return;
+    }
+    if (m.displayed case final target?) {
+      _chat(m.chat);
+      final known = _db.select(
+          'SELECT at FROM messages WHERE chat = ? AND id = ? AND mine = ?', [m.chat, target, m.mine ? 0 : 1]).firstOrNull;
+      final column = m.mine ? 'read_at' : 'their_read_at';
+      _db.execute('UPDATE chats SET $column = max($column, ?) WHERE chat = ?', [known?['at'] ?? at, m.chat]);
+      return;
+    }
+    if (m.reactsTo case final target?) {
+      _db.execute(
+          'INSERT INTO reactions VALUES(?, ?, ?, ?) ON CONFLICT DO UPDATE SET emojis = excluded.emojis',
+          [m.chat, target, m.mine ? 1 : 0, m.reactions.join('\n')]);
+      return;
+    }
+    if (m.retracts case final target?) {
+      _db.execute("UPDATE messages SET retracted = 1, body = '', url = NULL WHERE chat = ? AND mine = ? AND id = ?",
+          [m.chat, m.mine ? 1 : 0, target]);
+      return;
+    }
+    if (m.body.isEmpty && m.url == null || id == null) return;
+    if (m.replaces case final target?) {
+      _db.execute(
+          'UPDATE messages SET body = ?, url = ?, edited = 1 WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0',
+          [m.body, m.url, m.chat, m.mine ? 1 : 0, target]);
+      if (_db.updatedRows > 0) return;
+      final gone = _db.select('SELECT 1 FROM messages WHERE chat = ? AND mine = ? AND id = ?',
+          [m.chat, m.mine ? 1 : 0, target]).isNotEmpty;
+      if (gone) return;
+      _insert(m, target, at, edited: true);
+      return;
+    }
+    _insert(m, id, at);
+  }
+
+  void _insert(Incoming m, String id, int at, {bool edited = false}) {
+    final early = m.mine && _db.select('SELECT 1 FROM early_receipts WHERE chat = ? AND id = ?', [m.chat, id]).isNotEmpty;
+    // The same message again: a copy from the archive has the server's time,
+    // and shows that a message still waiting here did arrive.
+    if (m.archiveId != null &&
+        _db.select('SELECT 1 FROM messages WHERE archive_id = ?', [m.archiveId]).isNotEmpty) {
+      return;
+    }
+    _db.execute(
+      'INSERT INTO messages(chat, mine, id, archive_id, at, body, url, delivery, edited) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      'ON CONFLICT(chat, mine, id) DO UPDATE SET archive_id = coalesce(archive_id, excluded.archive_id), '
+      'at = CASE WHEN excluded.archive_id IS NULL THEN at ELSE excluded.at END, '
+      'delivery = CASE WHEN delivery = ${Delivery.waiting.index} THEN excluded.delivery ELSE delivery END',
+      [
+        m.chat, m.mine ? 1 : 0, id, edited ? null : m.archiveId, at, m.body, m.url,
+        (early ? Delivery.delivered : Delivery.sent).index, edited ? 1 : 0, //
+      ],
+    );
+  }
+
+  /// A message written here.
+  void addWaiting(String chat, String id, String body, DateTime at, {String? url}) => _db.execute(
+        'INSERT INTO messages(chat, mine, id, at, body, url, delivery) VALUES(?, 1, ?, ?, ?, ?, ?)',
+        [chat, id, at.millisecondsSinceEpoch, body, url, Delivery.waiting.index],
+      );
+
+  List<({String chat, String id, String body, String? url})> waiting() => [
+        for (final r in _db.select('SELECT chat, id, body, url FROM messages WHERE delivery = ? ORDER BY seq', [Delivery.waiting.index]))
+          (chat: r['chat'] as String, id: r['id'] as String, body: r['body'] as String, url: r['url'] as String?),
+      ];
+
+  /// True when that changed anything.
+  bool confirm(String id) {
+    _db.execute('UPDATE messages SET delivery = ? WHERE id = ? AND mine = 1 AND delivery = ?',
+        [Delivery.sent.index, id, Delivery.waiting.index]);
+    return _db.updatedRows > 0;
+  }
+
+  void retry(String chat, String id) => _db.execute(
+      'UPDATE messages SET delivery = ?, error = NULL WHERE chat = ? AND id = ? AND mine = 1 AND delivery = ?',
+      [Delivery.waiting.index, chat, id, Delivery.failed.index]);
+
+  void react(String chat, String target, String? emoji) => _add(Incoming(
+      chat: chat, mine: true, at: DateTime.now().toUtc(), reactsTo: target, reactions: [?emoji]));
+
+  /// The newest [limit] messages, newest first.
+  List<ChatMessage> messages(String chat, {int limit = 60}) {
+    final theirRead = _db.select('SELECT their_read_at FROM chats WHERE chat = ?', [chat]).firstOrNull?['their_read_at'] as int? ?? 0;
+    return [
+      for (final r in _db.select(
+          'SELECT m.*, t.emojis AS theirs, o.emojis AS ours FROM messages m '
+          'LEFT JOIN reactions t ON t.chat = m.chat AND t.target = m.id AND t.mine = 0 '
+          'LEFT JOIN reactions o ON o.chat = m.chat AND o.target = m.id AND o.mine = 1 '
+          'WHERE m.chat = ? ORDER BY m.at DESC, m.seq DESC LIMIT ?',
+          [chat, limit]))
+        _read(r, theirRead),
+    ];
+  }
+
+  int count(String chat) => _db.select('SELECT count(*) AS n FROM messages WHERE chat = ?', [chat]).first['n'] as int;
+
+  static ChatMessage _read(Row r, int theirRead) {
+    final delivery = Delivery.values[r['delivery'] as int];
+    final at = r['at'] as int;
+    List<String> emojis(Object? s) => [for (final e in (s as String? ?? '').split('\n')) if (e.isNotEmpty) e];
+    return ChatMessage(
+      id: r['id'] as String,
+      mine: r['mine'] == 1,
+      at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+      body: r['body'] as String,
+      url: r['url'] as String?,
+      delivery: at <= theirRead && (delivery == Delivery.sent || delivery == Delivery.delivered) ? Delivery.read : delivery,
+      edited: r['edited'] == 1,
+      retracted: r['retracted'] == 1,
+      error: r['error'] as String?,
+      reactions: emojis(r['theirs']),
+      myReaction: emojis(r['ours']).lastOrNull,
+    );
+  }
+
+  ({String? from, bool complete}) olderFrom(String chat) {
+    final r = _db.select('SELECT older_from, complete FROM chats WHERE chat = ?', [chat]).firstOrNull;
+    return (from: r?['older_from'] as String?, complete: r?['complete'] == 1);
+  }
+
+  static const _unread = 'm.mine = 0 AND m.retracted = 0 AND m.at > '
+      "max(coalesce(c.read_at, 0), coalesce((SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'since'), 0))";
+
+  /// Unread messages per chat, for the chats that have any.
+  Map<String, int> unread() => {
+        for (final r in _db.select('SELECT m.chat, count(*) AS n FROM messages m LEFT JOIN chats c ON c.chat = m.chat '
+            'WHERE $_unread GROUP BY m.chat'))
+          r['chat'] as String: r['n'] as int,
+      };
+
+  /// Marks the chat read. The id of its newest message when that was unread.
+  String? markRead(String chat) {
+    final newest = _db.select('SELECT m.id, m.at FROM messages m LEFT JOIN chats c ON c.chat = m.chat '
+        'WHERE m.chat = ? AND $_unread ORDER BY m.at DESC, m.seq DESC LIMIT 1', [chat]).firstOrNull;
+    if (newest == null) return null;
+    _chat(chat);
+    _db.execute('UPDATE chats SET read_at = ? WHERE chat = ?', [newest['at'], chat]);
+    return newest['id'] as String;
+  }
+
+  ({String hash, List<int> png})? picture(String address) {
+    final r = _db.select('SELECT hash, png FROM pictures WHERE address = ?', [address]).firstOrNull;
+    return r == null ? null : (hash: r['hash'] as String, png: r['png'] as List<int>);
+  }
+
+  void setPicture(String address, String hash, List<int> png) => _db.execute(
+      'INSERT INTO pictures VALUES(?, ?, ?) ON CONFLICT DO UPDATE SET hash = excluded.hash, png = excluded.png',
+      [address, hash, png]);
+}

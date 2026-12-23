@@ -25,3 +25,7 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test
+      # Our copy of the XMPP library has its own tests, and its own lockfile
+      # outside the app's.
+      - run: dart pub get && dart test --reporter failures-only
+        working-directory: app/packages/moxxmpp

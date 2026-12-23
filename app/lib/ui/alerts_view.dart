@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
@@ -37,6 +38,7 @@ class AlertsView extends ConsumerWidget {
   }
 }
 
+/// A tap copies the alert's name, to ask a session about it.
 class _AlertCard extends StatefulWidget {
   const _AlertCard(this.alert, this.now, {super.key});
   final Alert alert;
@@ -48,6 +50,14 @@ class _AlertCard extends StatefulWidget {
 
 class _AlertCardState extends State<_AlertCard> {
   bool _open = false;
+
+  Future<void> _copy() async {
+    final messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(ClipboardData(text: widget.alert.name));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Copied ${widget.alert.name}')));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +74,7 @@ class _AlertCardState extends State<_AlertCard> {
       color: theme.colorScheme.surfaceContainer,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: details ? () => setState(() => _open = !_open) : null,
+        onTap: _copy,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
@@ -90,8 +100,11 @@ class _AlertCardState extends State<_AlertCard> {
                 ),
               ),
               if (details)
-                Icon(_open ? Icons.expand_less : Icons.expand_more,
-                    color: muted, semanticLabel: _open ? 'Hide details' : 'Show details'),
+                IconButton(
+                  onPressed: () => setState(() => _open = !_open),
+                  tooltip: _open ? 'Hide details' : 'Show details',
+                  icon: Icon(_open ? Icons.expand_less : Icons.expand_more, color: muted),
+                ),
             ],
           ),
         ),

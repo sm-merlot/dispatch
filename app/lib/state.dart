@@ -9,6 +9,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api/board_client.dart';
 import 'api/models.dart';
 
+/// The device's keychain.
+const deviceSecrets = FlutterSecureStorage(
+  // Readable after the first unlock, so a locked phone can still use it.
+  iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+  // The login keychain: the data protection one needs a signed build.
+  mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+);
+
 /// Where the server's address and token are kept.
 abstract interface class ConfigStore {
   Future<ServerConfig?> load();
@@ -18,23 +26,17 @@ abstract interface class ConfigStore {
 class DeviceConfigStore implements ConfigStore {
   static const _url = 'server_url';
   static const _token = 'server_token';
-  static const _secure = FlutterSecureStorage(
-    // Readable after the first unlock, so a locked phone can still use it.
-    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
-    // The login keychain: the data protection one needs a signed build.
-    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-  );
 
   @override
   Future<ServerConfig?> load() async {
     final url = ServerConfig.parseUrl((await SharedPreferences.getInstance()).getString(_url) ?? '');
-    final token = await _secure.read(key: _token);
+    final token = await deviceSecrets.read(key: _token);
     return url == null || token == null ? null : ServerConfig(url: url, token: token);
   }
 
   @override
   Future<void> save(ServerConfig config) async {
-    await _secure.write(key: _token, value: config.token);
+    await deviceSecrets.write(key: _token, value: config.token);
     await (await SharedPreferences.getInstance()).setString(_url, config.url.toString());
   }
 }

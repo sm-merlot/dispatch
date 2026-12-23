@@ -11,6 +11,13 @@ String span(Duration d) {
   return '${d.inDays} d';
 }
 
+/// "5m", "2h", "3d", for where there is little room.
+String shortSpan(Duration d) => d.inHours < 1
+    ? '${d.inMinutes.clamp(0, 59)}m'
+    : d.inDays < 1
+        ? '${d.inHours}h'
+        : '${d.inDays}d';
+
 String stateWords(Session s, DateTime now) {
   final word = switch (s.state) {
     SessionState.busy => s.background ? 'Background work' : 'Busy',

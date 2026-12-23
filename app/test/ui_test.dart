@@ -1,17 +1,24 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:client/api/board_client.dart';
 import 'package:client/api/models.dart';
+import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
+import 'package:client/ui/status_sheet.dart';
+import 'package:client/xmpp/link.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
+
+import 'fake_link.dart';
 
 class MemoryStore implements ConfigStore {
   MemoryStore([this.config]);
@@ -22,12 +29,24 @@ class MemoryStore implements ConfigStore {
   Future<void> save(ServerConfig c) async => config = c;
 }
 
+class MemoryAccount implements AccountStore {
+  MemoryAccount([this.account]);
+  ChatAccount? account;
+  @override
+  Future<ChatAccount?> load() async => account;
+  @override
+  Future<void> save(ChatAccount? a) async => account = a;
+}
+
+const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
+
 DateTime ago(int minutes) => DateTime.now().toUtc().subtract(Duration(minutes: minutes));
 
 Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing}) => Board(
       now: DateTime.now().toUtc(),
       sessionsSource: sessions.pending ? Source(at: ago(0)) : sessions,
       alertsSource: alerts.pending ? Source(at: ago(0)) : alerts,
+      chatDomain: 'agents.example.org',
       usage: '🤖 Claude: 5h 5% (resets 1h59m) · 7d 3% (resets 6d7h)',
       sessions: [
         Session(name: 'general', title: 'General', state: SessionState.idle, since: ago(3), wrapupAt: ago(-42),
@@ -52,7 +71,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link}) async {
   t.view
     ..physicalSize = size * 2
     ..devicePixelRatio = 2;
@@ -62,6 +81,10 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
     overrides: [
       configStoreProvider.overrideWithValue(store ?? MemoryStore(config)),
       boardConnectorProvider.overrideWithValue((_) => feed.stream),
+      accountStoreProvider.overrideWithValue(account ?? MemoryAccount()),
+      accountCheckProvider.overrideWithValue((a) async => a.password == 'pw' ? null : 'Refused.'),
+      linkProvider.overrideWithValue((_) => link ?? FakeLink()),
+      databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
     ],
     child: const RepaintBoundary(child: ClientApp()),
   ));
@@ -95,9 +118,28 @@ void main() {
     expect(large.height, greaterThan(small.height));
     expect(find.text('Packs up in 41 min'), findsOneWidget);
     expect(find.text('Busy for 12 min'), findsOneWidget);
-    expect(find.text('Background work for 2 min'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Background work for 2 min'), 200, scrollable: find.byType(Scrollable).first);
     await t.scrollUntilVisible(find.text('Cooking'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('3 d'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('all sessions at a glance, and to a chat from there', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.tap(find.text('3 busy'));
+    await t.pumpAndSettle();
+    final sheet = find.byType(StatusSheet);
+    Finder chip(String s) => find.descendant(of: sheet, matching: find.widgetWithText(ActionChip, s));
+    expect(find.descendant(of: sheet, matching: find.byType(ActionChip)), findsNWidgets(7));
+    double top(String s) => t.getTopLeft(chip(s)).dy;
+    expect(top('Home  12m'), lessThan(top('Get Chops  38m')));
+    expect(top('Get Chops  38m'), lessThan(top('Cooking  3d')));
+    await t.tap(chip('Cooking  3d'));
+    await t.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(find.text('Offline for 3 d'), findsOneWidget);
     await close(t);
   });
 
@@ -110,11 +152,29 @@ void main() {
     expect(t.getTopLeft(find.text('PodCrashLooping')).dy, lessThan(t.getTopLeft(find.text('DiskFilling')).dy));
     expect(find.text('Critical for 4 min in immich'), findsOneWidget);
     expect(find.text('Check the logs of the previous run.'), findsNothing);
-    await t.tap(find.text('PodCrashLooping'));
+    await t.tap(find.byTooltip('Show details'));
     await t.pumpAndSettle();
     expect(find.text('Check the logs of the previous run.'), findsOneWidget);
     await send(t, feed, board(firing: []));
     expect(find.text('Nothing is firing.'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('tapping an alert copies its name', (t) async {
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    final feed = await open(t);
+    await send(t, feed, board());
+    await t.tap(find.text('Alerts'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('PodCrashLooping'));
+    await t.pumpAndSettle();
+    expect(copied, 'PodCrashLooping');
+    expect(find.text('Copied PodCrashLooping'), findsOneWidget);
+    expect(find.text('Check the logs of the previous run.'), findsNothing);
     await close(t);
   });
 
@@ -172,6 +232,132 @@ void main() {
     await close(t);
   });
 
+  String from(String session, String id, String body) => "<message from='$session@agents.example.org/s' "
+      "to='me@example.org' type='chat' id='$id'><body>$body</body></message>";
+  const prompt = 'Bash: flutter build ipa\n\nAnswer yes / always / no, or react 👍 / ❤️ / 👎.';
+
+  testWidgets('chat: sign in, write, answer a prompt', (t) async {
+    final account = MemoryAccount();
+    final link = FakeLink();
+    final feed = await open(t, account: account, link: link);
+    await send(t, feed, board());
+    await t.tap(find.text('Get Chops'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, 'Me@example.org');
+    await t.enterText(find.byType(TextField).last, 'wrong');
+    await t.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await t.pumpAndSettle();
+    expect(find.text('Refused.'), findsOneWidget);
+    expect(account.account, isNull);
+    await t.enterText(find.byType(TextField).last, 'pw');
+    await t.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await t.pumpAndSettle();
+    expect(account.account!.address, 'me@example.org');
+    link.online();
+    await t.pumpAndSettle();
+    expect(find.text('No messages yet.'), findsOneWidget);
+
+    await t.enterText(find.byType(TextField), 'How is the build?');
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    expect(link.sent.where((s) => s.firstTag('body')?.innerText() == 'How is the build?'), hasLength(1));
+    expect(find.bySemanticsLabel(RegExp('Waiting to be sent')), findsOneWidget);
+    link.listener.onConfirmed(link.sent.last.id!);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('Sent')), findsOneWidget);
+
+    link.receive(from('getchops', 'p1', prompt));
+    await t.pumpAndSettle();
+    expect(find.text('Bash: flutter build ipa'), findsOneWidget);
+    await t.tap(find.text('Always'));
+    await t.pumpAndSettle();
+    final reaction = link.sent.last.firstTag('reactions')!;
+    expect((reaction.attributes['id'], reaction.children.single.innerText()), ('p1', '❤️'));
+    expect(find.textContaining('Waiting for the session'), findsOneWidget);
+    link.receive("<message from='getchops@agents.example.org' to='me@example.org' type='chat' id='r'>"
+        "<reactions xmlns='urn:xmpp:reactions:0' id='p1'><reaction>👌</reaction></reactions></message>");
+    await t.pumpAndSettle();
+    expect(find.text('Always'), findsNothing);
+
+    // Offline an answer is refused, a message waits.
+    link.receive(from('getchops', 'p2', prompt));
+    link.listener.onState(LinkState.lost);
+    await t.pumpAndSettle();
+    final before = link.sent.length;
+    await t.tap(find.text('Yes'));
+    await t.pump();
+    expect(find.text('Not connected, so the answer was not sent.'), findsOneWidget);
+    expect(find.textContaining('What you write is sent later'), findsOneWidget);
+    expect(link.sent, hasLength(before));
+    await close(t);
+  });
+
+  testWidgets('reacts to a message, and takes it back', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    link.receive(from('home', 'q', 'Shall I merge it?'));
+    await t.pumpAndSettle();
+    List<String> sent() =>
+        [for (final r in link.sent.last.firstTag('reactions')!.children) r.innerText()];
+    await t.tap(find.byTooltip('React'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('React with 👍'));
+    await t.pumpAndSettle();
+    expect(link.sent.last.firstTag('reactions')!.attributes['id'], 'q');
+    expect(sent(), ['👍']);
+    expect(find.text('👍'), findsOneWidget);
+    await t.tap(find.byTooltip('React'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Take 👍 away'));
+    await t.pumpAndSettle();
+    expect(sent(), isEmpty);
+    expect(find.text('👍'), findsNothing);
+    // A prompt has its buttons instead.
+    link.receive(from('home', 'p', prompt));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('React'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('unread messages show on the card until the chat is opened', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    link
+      ..receive(from('home', '1', 'one'))
+      ..receive(from('home', '2', 'two'));
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('2 unread messages')), findsOneWidget);
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    expect(link.sent.last.firstTag('displayed')!.attributes['id'], '2');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('2 unread messages')), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('no chats when the server does not say where they are', (t) async {
+    final feed = await open(t);
+    await send(t, feed, Board(now: DateTime.now().toUtc(), sessionsSource: Source(at: ago(0)), sessions: const [
+      Session(name: 'home', title: 'Home', state: SessionState.idle),
+    ]));
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    expect(find.text('Chat account'), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('large text fits', (t) async {
     t.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
@@ -188,6 +374,11 @@ void main() {
     ('phone-alerts', const Size(390, 844), true, 1),
     ('phone-light', const Size(390, 844), false, 0),
     ('mac', const Size(1200, 760), true, 0),
+    ('chat', const Size(390, 844), true, 2),
+    ('status', const Size(390, 844), true, 3),
+    ('status-light', const Size(390, 844), false, 3),
+    ('chat-light', const Size(390, 844), false, 2),
+    ('chat-mac', const Size(1200, 760), true, 2),
   ]) {
     testWidgets('pictures: $name', (t) async {
       await t.runAsync(() async {
@@ -204,9 +395,42 @@ void main() {
       t.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
       addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
       debugDisableShadows = false;
-      final feed = await open(t, size: size);
+      final link = FakeLink();
+      final feed = await open(t, size: size, link: link, account: MemoryAccount(signedIn));
+      final icon = File('../design/icon/icon-192.png').readAsBytesSync();
+      for (final s in ['getchops', 'stitches']) {
+        link.pictures['$s@agents.example.org'] = base64Encode(icon);
+      }
       await send(t, feed, board());
-      if (tab == 1) await t.tap(find.text('Alerts'));
+      await t.pump();
+      link.online();
+      await t.pump();
+      await t.runAsync(() => precacheImage(MemoryImage(icon), t.element(find.byType(Scaffold))));
+      link.receive(from('home', '1', 'one'));
+      if (tab == 2) {
+        await t.tap(find.text('Get Chops'));
+        await t.pumpAndSettle();
+        link.receive(from('getchops', 'a', 'Release 0.9.0 is on TestFlight.\nhttps://github.com/example/getchops/releases/tag/v0.9.0'));
+        await t.enterText(find.byType(TextField), 'Great. Can you build the next one with the new tuner?');
+        await t.tap(find.byTooltip('Send'));
+        await t.pump();
+        final id = link.sent.last.id!;
+        link.listener.onConfirmed(id);
+        link
+          ..receive("<message from='getchops@agents.example.org' to='me@example.org' type='chat'>"
+              "<displayed xmlns='urn:xmpp:chat-markers:0' id='$id'/></message>")
+          ..receive(from('getchops', 'b', 'On it. The tests pass, so I am starting the build.'))
+          ..receive(from('getchops', 'c', prompt));
+        await t.pumpAndSettle();
+        await t.tap(find.byTooltip('React').first);
+        await t.pumpAndSettle();
+      }
+      if (tab == 3) await t.tap(find.text('3 busy'));
+      if (tab == 1) {
+        await t.tap(find.text('Alerts'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('PodCrashLooping'));
+      }
       await t.pumpAndSettle();
       final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
       await t.runAsync(() async {

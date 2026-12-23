@@ -4,6 +4,7 @@
 //	BOARD_TOKEN       the token the apps send (at least 32 characters)
 //	BOARD_CMD         JSON array: the command that prints `session.sh board-json`
 //	ALERTMANAGER_URL  Alertmanager's base URL
+//	CHAT_DOMAIN       XMPP domain of the sessions' contacts (optional: no chats without it)
 //	LISTEN            address to listen on (default :8080)
 package main
 
@@ -47,12 +48,13 @@ func run(log *slog.Logger) error {
 	defer stop()
 
 	hub := &board.Hub{
-		Sessions: board.CommandSessions(argv),
-		Alerts:   board.Alertmanager(am, http.DefaultClient),
-		Log:      log,
-		Fast:     5 * time.Second,
-		Slow:     time.Minute,
-		Timeout:  20 * time.Second,
+		Sessions:   board.CommandSessions(argv),
+		Alerts:     board.Alertmanager(am, http.DefaultClient),
+		Log:        log,
+		Fast:       5 * time.Second,
+		Slow:       time.Minute,
+		Timeout:    20 * time.Second,
+		ChatDomain: os.Getenv("CHAT_DOMAIN"),
 	}
 	go hub.Run(ctx)
 
