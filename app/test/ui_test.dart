@@ -287,6 +287,8 @@ void main() {
   testWidgets('setup checks the server before saving', (t) async {
     final store = MemoryStore();
     final feed = await open(t, store: store);
+    await t.tap(find.text('Connect to a board server'));
+    await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'http://board.example.org');
     await t.enterText(find.byType(TextField).last, 'secret');
     await t.tap(find.text('Connect'));
@@ -307,6 +309,102 @@ void main() {
     await t.pump();
     await send(t, feed, board());
     expect(find.text('General'), findsOneWidget);
+    await close(t);
+  });
+
+  for (final (what, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1200, 800))]) {
+    testWidgets('without a board server: only chats with people ($what)', (t) async {
+      final (store, account, link, push) = (MemoryStore(), MemoryAccount(), FakeLink(), FakePush());
+      link.refusesDevices = true;
+      await open(t, size: size, store: store, account: account, link: link, push: push,
+          registrar: (_, _, _) async => fail('there is no board server'));
+      await t.enterText(find.widgetWithText(TextField, 'Address'), 'mel@example.org');
+      await t.enterText(find.widgetWithText(TextField, 'Password'), 'wrong');
+      await t.tap(find.text('Sign in'));
+      await t.pumpAndSettle();
+      expect(find.text('Refused.'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Password'), 'pw');
+      await t.tap(find.text('Sign in'));
+      await t.pumpAndSettle();
+      expect(account.account!.address, 'mel@example.org');
+      expect(find.byType(HomeScreen), findsOneWidget);
+
+      // Registers with the chat server once connected, and again when refused.
+      push.token.add('ab12');
+      await t.pumpAndSettle();
+      expect(link.notified, isEmpty);
+      link.online();
+      await t.pumpAndSettle();
+      expect(link.notified, isEmpty);
+      link.refusesDevices = false;
+      await t.pump(const Duration(minutes: 2));
+      await t.pumpAndSettle();
+      expect(link.notified.single, containsPair('token', 'ab12'));
+      final id = link.notified.single['id'];
+
+      expect(find.text('Agents'), findsNothing);
+      expect(find.text('Alerts'), findsNothing);
+      link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+      link.receive("<message from='ana@example.net/x' to='mel@example.org' type='chat' id='m1'><body>Hello Mel</body></message>");
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ana'));
+      await t.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      await t.enterText(messageOrPerson, 'Hi!');
+      await t.tap(find.byTooltip('Send'));
+      await t.pumpAndSettle();
+      expect(link.sent.any((m) => m.firstTag('body')?.innerText() == 'Hi!'), isTrue);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      expect(find.byType(SwitchListTile), findsOneWidget);
+      await t.tap(find.text('People'));
+      await t.pumpAndSettle();
+      expect(link.notified.last, {'id': id});
+      await t.tap(find.text('People'));
+      await t.pumpAndSettle();
+      expect(link.notified.last, containsPair('token', 'ab12'));
+      await t.tap(find.text('Chat account'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Sign out'));
+      await t.pumpAndSettle();
+      expect(link.notified.last, {'id': id});
+      expect(link.notified, hasLength(4));
+      expect(account.account, isNull);
+      expect(find.text('Connect to a board server'), findsOneWidget);
+      await close(t);
+    });
+  }
+
+  testWidgets('a board server can be added later, and takes over the notifications', (t) async {
+    final (store, link, push) = (MemoryStore(), FakeLink(), FakePush());
+    final asked = <Map<String, Object>?>[];
+    final feed = await open(t, store: store, account: MemoryAccount(signedIn), link: link, push: push,
+        registrar: (_, _, wants) async {
+      asked.add(wants);
+      return 204;
+    });
+    link.online();
+    push.token.add('ab12');
+    await t.pumpAndSettle();
+    expect(link.notified, hasLength(1));
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Board server'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, 'board.example.org');
+    await t.enterText(find.byType(TextField).last, 'secret');
+    await t.tap(find.text('Connect'));
+    await t.pump();
+    await send(t, feed, board());
+    await t.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    await send(t, feed, board());
+    expect(find.byType(SwitchListTile), findsNWidgets(3));
+    expect(asked.last, containsPair('sessions', true));
+    expect(link.notified, hasLength(1));
     await close(t);
   });
 
@@ -763,6 +861,57 @@ void main() {
     expect(find.text('Look at these'), findsOneWidget);
     expect(find.text('notes.pdf'), findsOneWidget);
     expect(find.textContaining('files.example.org'), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('a GIF from the keyboard is added as a file, and moves', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    final gif = base64Decode('R0lGODlhCAAGAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAACAAGAAAIDgABCBxIsKDBgwgTDgwIACH5BAEKAAEALAAAAAAIAAYAgQAA/wAAAAAAAAAAAAgOAAEIHEiwoMGDCBMODAgAOw==');
+    await t.showKeyboard(messageField);
+    await t.runAsync(() async {
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/textinput',
+          const JSONMethodCodec().encodeMethodCall(MethodCall('TextInputClient.performAction', [
+            -1,
+            'TextInputAction.commitContent',
+            {'mimeType': 'image/gif', 'uri': 'content://keyboard/1', 'data': gif},
+          ])),
+          (_) {});
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await t.pump();
+    expect(find.byTooltip('Remove image.gif'), findsOneWidget);
+    await t.tap(find.byTooltip('Send'));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(link.uploaded, ['image.gif']);
+
+    // The way a chat shows pictures keeps every frame.
+    final frames = await t.runAsync(() async {
+      final seen = <ImageInfo>[];
+      final two = Completer<void>();
+      final stream = ResizeImage(MemoryImage(gif), width: 1200).resolve(ImageConfiguration.empty);
+      final listener = ImageStreamListener((i, _) {
+        seen.add(i);
+        if (seen.length == 2) two.complete();
+      });
+      stream.addListener(listener);
+      // Frames come with the screen's.
+      while (!two.isCompleted && seen.length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        t.binding.scheduleFrame();
+        await t.pump(const Duration(milliseconds: 120));
+      }
+      stream.removeListener(listener);
+      return seen.length;
+    }).timeout(const Duration(seconds: 20));
+    expect(frames, greaterThanOrEqualTo(2));
     await close(t);
   });
 
@@ -1394,7 +1543,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    expect(find.text('Server'), findsNWidgets(2)); // its address and its version
+    expect(find.text('Board server'), findsNWidgets(2)); // its address and its version
     expect(find.text('Chat account'), findsNothing);
     expect(find.text('Unknown'), findsOneWidget);
     await t.pageBack();
@@ -1578,4 +1727,41 @@ void main() {
       await close(t);
     }, skip: shots == null);
   }
+
+  testWidgets('pictures: alone', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final link = FakeLink();
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/alone-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await open(t, store: MemoryStore(), account: MemoryAccount(), link: link);
+    await shoot('start');
+    await t.enterText(find.widgetWithText(TextField, 'Address'), 'me@example.org');
+    await t.enterText(find.widgetWithText(TextField, 'Password'), 'pw');
+    await t.tap(find.text('Sign in'));
+    await t.pumpAndSettle();
+    link.online();
+    await t.pumpAndSettle();
+    for (final (address, name, text) in [('ana@example.net', 'Ana', 'Dinner on Friday?'), ('max@example.net', 'Max', 'The tickets are in your mailbox')]) {
+      link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': address, 'name': name, 'subscription': 'both'}));
+      link.receive("<message from='$address/x' to='me@example.org' type='chat' id='$name'><body>$text</body></message>");
+    }
+    await shoot('chats');
+    await t.tap(find.byTooltip('Settings'));
+    await shoot('settings');
+    await close(t);
+  }, skip: shots == null);
 }

@@ -88,14 +88,14 @@ class OpenChat extends Notifier<Peer?> {
 
 final openChatProvider = NotifierProvider<OpenChat, Peer?>(OpenChat.new);
 
-/// The chats. Null without an account, or before the board
+/// The chats. Null without an account, or before the board, if there is one,
 /// has said where the sessions are.
 class ChatNotifier extends AsyncNotifier<ChatClient?> {
   @override
   Future<ChatClient?> build() async {
     final account = await ref.watch(accountProvider.future);
     final domain = ref.watch(chatDomainProvider);
-    if (account == null || domain.isEmpty) return null;
+    if (account == null || domain.isEmpty && !ref.watch(aloneProvider)) return null;
     var gone = false;
     ChatClient? client;
     final life = AppLifecycleListener(onResume: () => client?.wake());

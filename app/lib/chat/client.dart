@@ -592,6 +592,22 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     return sealedAddress(url, sealed.key);
   }
 
+  /// Asks the chat server to send this account's notifications to a device, or
+  /// with null to stop. False when it didn't.
+  Future<bool> notify(String device, Map<String, Object>? wants) async {
+    try {
+      await _link.request(Stanza.iq(type: 'set', children: [
+        XMLNode.xmlns(tag: 'device', xmlns: 'urn:dispatch:push:0', attributes: {
+          'id': device,
+          if (wants != null) ...{'platform': '${wants['platform']}', 'token': '${wants['token']}'},
+        }),
+      ]));
+      return true;
+    } on LinkError {
+      return false;
+    }
+  }
+
   /// Answers a permission prompt, the way the agents take it: with a reaction,
   /// so that it can't land on another prompt. Returns false when offline: an
   /// answer sent later could surprise.

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/board_client.dart';
-import '../app_name.dart';
 import '../state.dart';
 
 /// Asks for the server's address and token, and checks them before saving.
@@ -53,12 +52,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       _checking = false;
       _error = error;
     });
-    if (error == null && widget.current != null) Navigator.of(context).pop();
+    if (error == null) await Navigator.of(context).maybePop();
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.current == null ? appName : 'Server')),
+        appBar: AppBar(title: const Text('Board server')),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
@@ -66,6 +65,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               shrinkWrap: true,
               padding: const EdgeInsets.all(24),
               children: [
+                const Text('Shows Claude agents and alerts. Whoever runs the server has its address and token.'),
+                const SizedBox(height: 16),
                 TextField(
                   controller: _url,
                   keyboardType: TextInputType.url,

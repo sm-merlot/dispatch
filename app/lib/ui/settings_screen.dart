@@ -24,6 +24,8 @@ class SettingsScreen extends ConsumerWidget {
     final board = ref.watch(boardProvider).board;
     final server = ref.watch(configProvider).value;
     final account = ref.watch(accountProvider).value;
+    final alone = ref.watch(aloneProvider);
+    final chats = alone || board != null && board.chatDomain.isNotEmpty;
     final push = ref.watch(pushProvider);
     final want = ref.read(pushProvider.notifier).want;
     void go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
@@ -35,14 +37,14 @@ class SettingsScreen extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 640),
             child: ListView(
               children: [
-                if (board != null && board.chatDomain.isNotEmpty)
+                if (chats)
                   ListTile(
                     leading: const Icon(Icons.person_outline),
                     title: const Text('Chat account'),
                     subtitle: Text(account?.address ?? 'Not signed in'),
                     onTap: () => go(const AccountScreen()),
                   ),
-                if (account != null && board != null && board.chatDomain.isNotEmpty)
+                if (account != null && chats)
                   ListTile(
                     leading: const Icon(Icons.devices_outlined),
                     title: const Text('Your devices'),
@@ -51,8 +53,8 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ListTile(
                   leading: const Icon(Icons.dns_outlined),
-                  title: const Text('Server'),
-                  subtitle: server == null ? null : Text(server.url.host),
+                  title: const Text('Board server'),
+                  subtitle: Text(server?.url.host ?? 'None. Shows Claude agents and alerts'),
                   onTap: () => go(SetupScreen(current: server)),
                 ),
                 const _Header('Notifications on this device'),
@@ -61,7 +63,7 @@ class SettingsScreen extends ConsumerWidget {
                     padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
                     child: Notice('Notifications are turned off for $appName in this device\'s settings.'),
                   ),
-                SwitchListTile(
+                if (!alone) SwitchListTile(
                   title: const Text('Agents'),
                   subtitle: const Text('Messages and permission prompts'),
                   value: push.sessions,
@@ -73,7 +75,7 @@ class SettingsScreen extends ConsumerWidget {
                   value: push.people,
                   onChanged: (on) => want(people: on),
                 ),
-                SwitchListTile(
+                if (!alone) SwitchListTile(
                   title: const Text('Alerts'),
                   subtitle: const Text('When a new one starts firing'),
                   value: push.alerts,
@@ -81,7 +83,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const _Header('Versions'),
                 _Version('App', ref.watch(appVersionProvider).value ?? '', latest: board?.appLatest),
-                _Version('Server', switch (board) {
+                if (!alone) _Version('Board server', switch (board) {
                   null => 'Not connected',
                   final b when b.serverVersion.isEmpty => 'Unknown',
                   final b => b.serverVersion,

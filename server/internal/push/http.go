@@ -18,7 +18,7 @@ func (s *Service) AppRoutes(mux *http.ServeMux, guard func(http.Handler) http.Ha
 		if !read(w, r, &d) {
 			return
 		}
-		d.ID = r.PathValue("id")
+		d.ID, d.Account = r.PathValue("id"), ""
 		if err := d.check(); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -26,7 +26,7 @@ func (s *Service) AppRoutes(mux *http.ServeMux, guard func(http.Handler) http.Ha
 		s.saved(w, s.Register(d))
 	})))
 	mux.Handle("DELETE /v1/devices/{id}", guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.saved(w, s.Forget(r.PathValue("id")))
+		s.saved(w, s.Forget("", r.PathValue("id")))
 	})))
 }
 
@@ -43,13 +43,24 @@ func (s *Service) saved(w http.ResponseWriter, err error) {
 //
 //	POST /v1/push   the chat bot or the chat server has a note to send
 //	GET  /metrics   for Prometheus
+//
+// and for people who chat on the same server but have no part in the board,
+// each by their account, for which the chat server vouches:
+//
+//	PUT    /v1/accounts/{account}/devices/{id}
+//	DELETE /v1/accounts/{account}/devices/{id}
+//	POST   /v1/accounts/{account}/push
+//
+// Notes for them have a path of their own, so that no version of this server
+// can take one for the owner's.
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/push", func(w http.ResponseWriter, r *http.Request) {
+	push := func(w http.ResponseWriter, r *http.Request) {
 		var n Note
 		if !read(w, r, &n) {
 			return
 		}
+		n.Account = r.PathValue("account")
 		if n.Session == "" || (n.Kind != Message && n.Kind != Prompt && n.Kind != Person && n.Kind != Clear) {
 			http.Error(w, "a note needs a session and a kind", http.StatusBadRequest)
 			return
@@ -62,6 +73,24 @@ func (s *Service) Internal() http.Handler {
 			s.Send(ctx, n)
 		}()
 		w.WriteHeader(http.StatusAccepted)
+	}
+	mux.HandleFunc("POST /v1/push", push)
+	mux.HandleFunc("POST /v1/accounts/{account}/push", push)
+	mux.HandleFunc("PUT /v1/accounts/{account}/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var d Device
+		if !read(w, r, &d) {
+			return
+		}
+		d.ID, d.Account = r.PathValue("id"), r.PathValue("account")
+		d.Sessions, d.Alerts = false, false
+		if err := d.check(); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		s.saved(w, s.Register(d))
+	})
+	mux.HandleFunc("DELETE /v1/accounts/{account}/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.saved(w, s.Forget(r.PathValue("account"), r.PathValue("id")))
 	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
 		sent, failed, devices := s.Counts()

@@ -187,8 +187,9 @@ class _ListPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final roomy = _roomy(context);
+    final bar = roomy && !ref.watch(aloneProvider);
     final open = roomy ? ref.watch(openChatProvider) : null;
-    final edge = roomy ? _barWidth + 1 + MediaQuery.paddingOf(context).left : 0.0;
+    final edge = bar ? _barWidth + 1 + MediaQuery.paddingOf(context).left : 0.0;
     final width = MediaQuery.sizeOf(context).width - edge;
     final close = ref.read(openChatProvider.notifier).close;
     // Both keep the room they need, also when the window gets smaller.
@@ -205,7 +206,7 @@ class _ListPage extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (roomy) ...[
+              if (bar) ...[
                 SizedBox(width: edge - 1, child: const _Bar()),
                 const VerticalDivider(width: 1),
               ],
@@ -213,7 +214,7 @@ class _ListPage extends ConsumerWidget {
                 width: open == null ? width : list,
                 child: MediaQuery.removePadding(
                   context: context,
-                  removeLeft: roomy,
+                  removeLeft: bar,
                   removeRight: open != null,
                   child: const _Lists(),
                 ),
@@ -321,9 +322,11 @@ class _Lists extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final view = ref.watch(boardProvider);
-    final tab = ref.watch(tabProvider);
+    // Without a board there is one list, and nothing to choose from.
+    final alone = ref.watch(aloneProvider);
+    final tab = alone ? HomeTab.chats : ref.watch(tabProvider);
     final board = view.board;
-    final side = _roomy(context);
+    final side = _roomy(context) && !alone;
     final settings = side ? null : const _SettingsButton();
     final ready = board != null && !(board.sessionsSource.pending && board.sessions.isEmpty);
     final signedIn = ref.watch(accountProvider).value != null;
@@ -368,7 +371,7 @@ class _Lists extends ConsumerWidget {
           ),
         ),
       ),
-      bottomNavigationBar: side
+      bottomNavigationBar: side || alone
           ? null
           : _withClient(
               ref,
