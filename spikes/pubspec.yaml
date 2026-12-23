@@ -1,0 +1,11 @@
+name: spike
+environment: {sdk: '>=3.4.0 <4.0.0'}
+dependencies:
+  moxxmpp: {hosted: https://git.polynom.me/api/packages/Moxxy/pub, version: ^0.4.0}
+  moxxmpp_socket_tcp: {hosted: https://git.polynom.me/api/packages/Moxxy/pub, version: ^0.4.0}
+  libsignal_protocol_dart: ^0.8.2
+  cryptography: ^2.7.0
+  logging: ^1.2.0
+dependency_overrides:
+  moxxmpp: {path: ../moxxmpp/packages/moxxmpp}
+  moxxmpp_socket_tcp: {path: ../moxxmpp/packages/moxxmpp_socket_tcp}
