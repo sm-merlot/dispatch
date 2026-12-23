@@ -278,42 +278,56 @@ func TestFCM(t *testing.T) {
 func TestRoutes(t *testing.T) {
 	f := &fake{}
 	s := service(t, filepath.Join(t.TempDir(), "push.json"), f)
-	guard := func(token string) func(http.Handler) http.Handler {
-		return func(next http.Handler) http.Handler {
-			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Header.Get("Authorization") != token {
-					w.WriteHeader(401)
-					return
-				}
-				next.ServeHTTP(w, r)
-			})
-		}
+	guard := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "app" {
+				w.WriteHeader(401)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
 	}
-	mux := http.NewServeMux()
-	s.Routes(mux, guard("app"), guard("bot"))
-	call := func(token, method, path, body string) int {
+	var answered Answer
+	bot := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&answered)
+		w.WriteHeader(http.StatusConflict)
+	}))
+	defer bot.Close()
+	apps, internal := http.NewServeMux(), s.Internal()
+	s.AppRoutes(apps, guard, BotAnswers(bot.URL, bot.Client()))
+	call := func(h http.Handler, token, method, path, body string) int {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", token)
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
+		h.ServeHTTP(w, r)
 		return w.Code
 	}
 	device := `{"platform":"apple","token":"aa","sessions":true}`
 	note := `{"kind":"message","session":"home","id":"1","title":"Home","body":"Hi"}`
+	yes := `{"session":"home","id":"7","answer":"yes"}`
 	for _, c := range []struct {
+		h                         http.Handler
 		token, method, path, body string
 		want                      int
 	}{
-		{"bot", "PUT", "/v1/devices/phone", device, 401},
-		{"app", "PUT", "/v1/devices/phone", `{"platform":"apple"}`, 400},
-		{"app", "PUT", "/v1/devices/phone", device, 204},
-		{"app", "POST", "/v1/push", note, 401},
-		{"bot", "POST", "/v1/push", `{"kind":"alert","session":"home"}`, 400},
-		{"bot", "POST", "/v1/push", note, 202},
+		{apps, "", "PUT", "/v1/devices/phone", device, 401},
+		{apps, "app", "PUT", "/v1/devices/phone", `{"platform":"apple"}`, 400},
+		{apps, "app", "PUT", "/v1/devices/phone", device, 204},
+		{apps, "app", "POST", "/v1/push", note, 404}, // never from outside
+		{apps, "app", "GET", "/metrics", "", 404},
+		{apps, "", "POST", "/v1/answer", yes, 401},
+		{apps, "app", "POST", "/v1/answer", `{"session":"home","id":"7","answer":"rm"}`, 400},
+		{apps, "app", "POST", "/v1/answer", yes, 409},
+		{internal, "", "POST", "/v1/push", `{"kind":"alert","session":"home"}`, 400},
+		{internal, "", "POST", "/v1/push", note, 202},
+		{internal, "", "GET", "/metrics", "", 200},
 	} {
-		if got := call(c.token, c.method, c.path, c.body); got != c.want {
-			t.Errorf("%s %s as %s: %d, want %d", c.method, c.path, c.token, got, c.want)
+		if got := call(c.h, c.token, c.method, c.path, c.body); got != c.want {
+			t.Errorf("%s %s as %q: %d, want %d", c.method, c.path, c.token, got, c.want)
 		}
+	}
+	if answered != (Answer{Session: "home", ID: "7", Answer: "yes"}) {
+		t.Error(answered)
 	}
 	for range 200 {
 		if sent, _, _ := s.Counts(); sent == 1 {
@@ -322,7 +336,7 @@ func TestRoutes(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	same(t, f.take(), "phone message 1")
-	if call("app", "DELETE", "/v1/devices/phone", "") != 204 {
+	if call(apps, "app", "DELETE", "/v1/devices/phone", "") != 204 {
 		t.Error("not deleted")
 	}
 	if _, _, n := s.Counts(); n != 0 {

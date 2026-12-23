@@ -146,6 +146,19 @@ func (s *Service) save() error {
 
 // Register adds a device or updates it.
 func (s *Service) Register(d Device) error {
+	if err := d.check(); err != nil {
+		return err
+	}
+	d.Seen = time.Now().Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// A reinstalled app has a new id, and may have kept its token.
+	s.state.Devices = slices.DeleteFunc(s.state.Devices, func(o Device) bool { return o.ID == d.ID || o.Token == d.Token })
+	s.state.Devices = append(s.state.Devices, d)
+	return s.save()
+}
+
+func (d Device) check() error {
 	if d.ID == "" || len(d.ID) > 100 || d.Token == "" || len(d.Token) > 4096 {
 		return errors.New("a device needs an id and a token")
 	}
@@ -155,13 +168,7 @@ func (s *Service) Register(d Device) error {
 	if d.Platform == Apple && strings.Trim(d.Token, "0123456789abcdefABCDEF") != "" {
 		return errors.New("an Apple token is hexadecimal") // it becomes part of a URL
 	}
-	d.Seen = time.Now().Unix()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// A reinstalled app has a new id, and may have kept its token.
-	s.state.Devices = slices.DeleteFunc(s.state.Devices, func(o Device) bool { return o.ID == d.ID || o.Token == d.Token })
-	s.state.Devices = append(s.state.Devices, d)
-	return s.save()
+	return nil
 }
 
 // Forget removes a device.
