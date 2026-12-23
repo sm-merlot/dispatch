@@ -32,3 +32,25 @@ for f in (root / "app/macos/Runner/Assets.xcassets/AppIcon.appiconset").glob("ap
 
 for density, size in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
     save(flat, size, root / f"app/android/app/src/main/res/mipmap-{density}/ic_launcher.png")
+
+# Android 8 and later: the launcher cuts its own shape out of a 108 dp layer
+# and shows the middle 72 dp, so the picture fills those and the rest is its
+# background. Without this it sits shrunk on a white plate.
+res = root / "app/android/app/src/main/res"
+background = flat.getpixel((0, 0))
+for density, scale in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}.items():
+    layer = Image.new("RGB", (round(108 * scale),) * 2, background)
+    layer.paste(flat.resize((round(72 * scale),) * 2, Image.LANCZOS), (round(18 * scale),) * 2)
+    layer.save(res / f"mipmap-{density}/ic_launcher_foreground.png")
+(res / "mipmap-anydpi-v26").mkdir(exist_ok=True)
+(res / "mipmap-anydpi-v26/ic_launcher.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+</adaptive-icon>
+""")
+(res / "values/ic_launcher_background.xml").write_text(f"""<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#{"%02X%02X%02X" % background}</color>
+</resources>
+""")
