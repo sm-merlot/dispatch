@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.13.0
+
+### Minor Changes
+
+- bd3d864: The encryption page just says the chat is encrypted, with the keys behind "Compare keys" and a warning before the first one is verified. "Your devices" can remove all the others at once
+
+### Patch Changes
+
+- bd3d864: A device removed from "Your devices" while still in use gets encrypted messages again: it also publishes its keys again. "Not connected" shows only after ten seconds of trying
+
 ## 0.12.0
 
 ### Minor Changes
