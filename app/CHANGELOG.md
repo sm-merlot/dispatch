@@ -1,5 +1,16 @@
 # dispatch-app
 
+## 0.9.0
+
+### Minor Changes
+
+- 66ec442: Notifications no longer have buttons: tap one to open the chat, and reply or answer a permission prompt there.
+- b52db28: Notifications when a person writes, with a switch of their own in Settings.
+
+### Patch Changes
+
+- 01e465c: A tapped notification brings its chat to the front, also with the settings or a menu open.
+
 ## 0.8.0
 
 ### Minor Changes
