@@ -59,4 +59,7 @@ type Snapshot struct {
 	ChatDomain string `json:"chat_domain,omitempty"`
 	// ServerVersion is shown in the apps' settings.
 	ServerVersion string `json:"server_version,omitempty"`
+	// ServerLatest and AppLatest are the newest versions released.
+	ServerLatest string `json:"server_latest,omitempty"`
+	AppLatest    string `json:"app_latest,omitempty"`
 }

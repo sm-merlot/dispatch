@@ -6,8 +6,9 @@ name: Release
 # - that PR just merged: tag each package whose version moved (only after a
 #   passing full run, see scripts/create-tags.js), then, for a new app-v<version>
 #   tag, build the app and ship it to testers (app-build.yml).
-# The server image is not tied to releases: it builds on every push to main that
-# touches server/ (server-image.yml). A server-v tag only marks the version.
+# The server image builds on every push to main that touches server/
+# (server-image.yml), and from here when its version moved: the merge of the
+# version PR starts no push workflows.
 # Ported from Get Chops.
 # Tags pushed with GITHUB_TOKEN don't start other workflows, so the builds run
 # from here instead of on the tag. No stored GitHub token needed.
@@ -40,6 +41,7 @@ jobs:
         shell: bash
     outputs:
       app-version: ${{ steps.shipped.outputs.app-version }}
+      server-version: ${{ steps.shipped.outputs.server-version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,7 +86,9 @@ jobs:
           node -e '
             const shipped = JSON.parse(process.env.PUBLISHED);
             const app = shipped.find(p => p.name === "dispatch-app");
+            const server = shipped.find(p => p.name === "board-server");
             if (app) require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `app-version=${app.version}\n`);
+            if (server) require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `server-version=${server.version}\n`);
             console.log(shipped);
           '
 
@@ -98,3 +102,36 @@ jobs:
     permissions:
       contents: read
       id-token: write
+
+  server-image:
+    needs: release
+    if: needs.release.outputs.server-version != ''
+    uses: ./.github/workflows/server-image.yml
+    secrets: inherit
+    permissions:
+      contents: read
+
+  # Lets the board server know that testers can get this version, so the app
+  # can say it is behind: a tag app-<version> on the server's public image.
+  app-out:
+    needs: [release, app-build]
+    runs-on: homelab-2gb
+    container: golang:1.27.5
+    permissions: {}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install crane
+        run: |
+          case "$(uname -m)" in aarch64) arch=arm64 ;; *) arch=x86_64 ;; esac
+          curl -fsSL "https://github.com/google/go-containerregistry/releases/download/v0.20.6/go-containerregistry_Linux_$arch.tar.gz" \
+            | tar -xzf - -C /usr/local/bin crane
+      - name: Tag
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          VERSION: ${{ needs.release.outputs.app-version }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | crane auth login index.docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+          crane tag "$DOCKERHUB_USERNAME/board-server:latest" "app-$VERSION"

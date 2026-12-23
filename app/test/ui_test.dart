@@ -14,6 +14,7 @@ import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
+import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/status_sheet.dart';
@@ -84,6 +85,8 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
       alertsSource: alerts.pending ? Source(at: ago(0)) : alerts,
       chatDomain: 'agents.example.org',
       serverVersion: '0.4.9 (abc1234)',
+      serverLatest: '0.4.9',
+      appLatest: '0.10.0',
       usage: '🤖 Claude: 5h 5% (resets 1h59m) · 7d 3% (resets 6d7h)',
       sessions: [
         Session(name: 'general', title: 'General', state: SessionState.idle, since: ago(3), wrapupAt: ago(-42),
@@ -560,6 +563,24 @@ void main() {
     await close(t);
   });
 
+  testWidgets('the number on Agents leaves out chats that have no card', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    Finder number(String n) => find.descendant(
+        of: find.ancestor(of: find.byIcon(Icons.smart_toy_outlined), matching: find.byType(Badge)), matching: find.text(n));
+    link.receive(from('status', '1', 'An old contact'));
+    await t.pumpAndSettle();
+    expect(number('1'), findsNothing);
+    link.receive(from('cooking', '2', 'One that is offline'));
+    await t.pumpAndSettle();
+    expect(number('1'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('with room the chat is beside the list, and moves when the window is resized', (t) async {
     final link = FakeLink();
     final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
@@ -742,8 +763,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Chat account'), findsOneWidget);
     expect(find.text('board.example.org'), findsOneWidget);
-    expect(find.text('0.5.0 (42)'), findsOneWidget);
-    expect(find.text('0.4.9 (abc1234)'), findsOneWidget);
+    expect(find.text('0.5.0 (42) · 0.10.0 is out'), findsOneWidget);
+    expect(find.text('0.4.9 (abc1234) · up to date'), findsOneWidget);
     await t.tap(find.widgetWithText(SwitchListTile, 'Alerts'));
     await t.pumpAndSettle();
     expect(asked.last.$2, containsPair('alerts', false));
@@ -756,6 +777,14 @@ void main() {
     expect(asked.last.$2, isNull);
     expect({for (final a in asked) a.$1}, hasLength(1));
     await close(t);
+  });
+
+  test('a version is behind, up to date or not known', () {
+    expect(newsOf('0.9.0 (5)', '0.10.0'), '0.10.0 is out');
+    expect(newsOf('0.10.0', '0.9.9'), 'up to date'); // a build of our own
+    expect(newsOf('0.9.0', ''), isNull);
+    expect(newsOf('dev', '0.9.0'), isNull);
+    expect(newsOf('Not connected', '0.9.0'), isNull);
   });
 
   testWidgets('a tapped notification opens its chat, or the alerts', (t) async {
