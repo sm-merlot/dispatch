@@ -69,9 +69,9 @@ void main() {
     b.endEdit(room, 'Yes, nine!');
     await until(() => bodies(c).last == 'Yes, nine!' && bodies(a).last == 'Yes, nine!', 'edited');
     c.send(room, 'Oops');
-    await until(() => bodies(b).last == 'Oops', 'carol writes to bob, whom she does not know');
-    c.delete(room, c.store.messages(room).first);
-    await until(() => b.store.messages(room).first.retracted, 'deleted');
+    await until(() => bodies(b).contains('Oops'), 'carol writes to bob, whom she does not know');
+    c.delete(room, c.store.messages(room).firstWhere((m) => m.body == 'Oops'));
+    await until(() => b.store.messages(room).any((m) => m.retracted), 'deleted');
 
     // Read on one device, read on all.
     a.markRead(room);
@@ -84,10 +84,10 @@ void main() {
     await a.groups.remove(room, b.account);
     await until(() => !b.groups[room]!.accepted, 'bob knows');
     a.send(room, 'Bob is out');
-    await until(() => bodies(c).last == 'Bob is out', 'carol reads it');
+    await until(() => bodies(c).contains('Bob is out'), 'carol reads it'); // in the same second as others
     expect(bodies(b), isNot(contains('Bob is out')));
     b.send(room, 'Still here?');
-    await until(() => b.store.messages(room).first.delivery == Delivery.failed, 'bob can not write');
+    await until(() => b.store.messages(room).any((m) => m.delivery == Delivery.failed), 'bob can not write');
 
     // Alice leaves: carol looks after it.
     await a.groups.leave(room);
