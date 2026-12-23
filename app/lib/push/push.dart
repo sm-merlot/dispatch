@@ -216,6 +216,7 @@ class PushNotifier extends Notifier<PushSettings> {
     if (tap.kind == 'alert') {
       ref.read(openChatProvider.notifier).close();
       ref.read(tabProvider.notifier).show(HomeTab.alerts);
+      ref.read(frontProvider.notifier).bring();
       return;
     }
     _toOpen = tap.session;
@@ -235,6 +236,7 @@ class PushNotifier extends Notifier<PushSettings> {
       if (person == null) return; // removed meanwhile
       ref.read(tabProvider.notifier).show(HomeTab.chats);
       ref.read(openChatProvider.notifier).open(PersonPeer(person));
+      ref.read(frontProvider.notifier).bring();
       return;
     }
     final session = ref.read(boardProvider).board?.sessions.where((s) => s.name == name).firstOrNull;
@@ -242,12 +244,25 @@ class PushNotifier extends Notifier<PushSettings> {
     _toOpen = null;
     // Without an account there is no chat to show.
     unawaited(ref.read(accountProvider.future).then((account) {
-      if (account != null && ref.mounted) ref.read(openChatProvider.notifier).open(AgentPeer(session));
+      if (account == null || !ref.mounted) return;
+      ref.read(tabProvider.notifier).show(HomeTab.agents);
+      ref.read(openChatProvider.notifier).open(AgentPeer(session));
+      ref.read(frontProvider.notifier).bring();
     }));
   }
 }
 
 final pushProvider = NotifierProvider<PushNotifier, PushSettings>(PushNotifier.new);
+
+/// Counts the taps on notifications: each one closes what lies over the lists
+/// and the open chat.
+class FrontNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+  void bring() => state++;
+}
+
+final frontProvider = NotifierProvider<FrontNotifier, int>(FrontNotifier.new);
 
 enum HomeTab { agents, chats, alerts }
 
