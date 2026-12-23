@@ -828,6 +828,8 @@ class _Composer extends ConsumerStatefulWidget {
 }
 
 class _ComposerState extends ConsumerState<_Composer> {
+  final _overlay = OverlayPortalController()..show();
+  final _aboveField = LayerLink();
   late final _text = TextEditingController(text: widget.client.drafts[widget.chat]);
   final _focus = FocusNode();
   late Quote? _quote = widget.client.answering(widget.chat);
@@ -1021,13 +1023,29 @@ class _ComposerState extends ConsumerState<_Composer> {
                 ),
               ),
             ),
-          if (_emojis.isNotEmpty && !sending)
-            EmojiSuggestions(
-              emojis: _emojis,
-              typed: emojiTyped(_text.text, _text.selection.baseOffset)?.letters ?? '',
-              chosen: _chosen,
-              onPick: _suggested,
-            ),
+          // Floats over the messages, so they stay where they are while typing.
+          OverlayPortal(
+            controller: _overlay,
+            overlayChildBuilder: (_) => _emojis.isEmpty || sending
+                ? const SizedBox()
+                : Align(
+                    alignment: Alignment.topLeft,
+                    child: CompositedTransformFollower(
+                      link: _aboveField,
+                      showWhenUnlinked: false,
+                      followerAnchor: Alignment.bottomLeft,
+                      child: TextFieldTapRegion(
+                        child: EmojiSuggestions(
+                          emojis: _emojis,
+                          typed: emojiTyped(_text.text, _text.selection.baseOffset)?.letters ?? '',
+                          chosen: _chosen,
+                          onPick: _suggested,
+                        ),
+                      ),
+                    ),
+                  ),
+            child: CompositedTransformTarget(link: _aboveField, child: const SizedBox(width: double.infinity)),
+          ),
           if (sending)
             const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(semanticsLabel: 'Sending')),
           Row(

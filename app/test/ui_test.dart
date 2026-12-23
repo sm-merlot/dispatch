@@ -798,10 +798,21 @@ void main() {
     await t.tap(find.text('Home'));
     await t.pumpAndSettle();
     String typed() => t.widget<TextField>(messageField).controller!.text;
+    await t.enterText(messageField, 'A first message');
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
     final sent = link.sent.length;
 
+    final field = t.getRect(messageField);
+    final message = t.getRect(find.text('A first message'));
     await t.enterText(messageField, ':smil');
     await t.pumpAndSettle();
+    // Over the messages, right above the field, which stays where it is.
+    expect(t.getRect(messageField), field);
+    expect(t.getRect(find.text('A first message')), message);
+    final popup = t.getRect(find.byType(EmojiSuggestions));
+    expect(popup.bottom, lessThanOrEqualTo(field.top));
+    expect(popup.bottom, greaterThan(field.top - 20));
     final second = t.widget<EmojiSuggestions>(find.byType(EmojiSuggestions)).emojis[1].text;
     await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
