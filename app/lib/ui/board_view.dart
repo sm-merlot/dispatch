@@ -12,6 +12,21 @@ import 'words.dart';
 
 const _gap = 12.0;
 
+/// What is typed in the search field. Stays while the list is not on screen.
+class SearchNotifier extends Notifier<String> {
+  @override
+  String build() => '';
+  void set(String text) => state = text;
+}
+
+final searchProvider = NotifierProvider<SearchNotifier, String>(SearchNotifier.new);
+
+/// Every word is in the name or the last message.
+bool _matches(Session s, String search) {
+  final text = '${s.title} ${s.name} ${s.status}'.toLowerCase();
+  return search.toLowerCase().split(RegExp(r'\s+')).every(text.contains);
+}
+
 int _columns(double width) => (width / 340).floor().clamp(1, 4);
 
 /// How wide a session's card is in a list this wide.
@@ -47,8 +62,10 @@ class SessionsView extends ConsumerWidget {
           unread: unread[client?.address(s.name)] ?? 0,
           onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, s),
         );
-    final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
-    final others = board.sessions.where((s) => !s.isGeneral);
+    final search = ref.watch(searchProvider).trim();
+    final sessions = board.sessions.where((s) => _matches(s, search));
+    final general = sessions.where((s) => s.isGeneral).firstOrNull;
+    final others = sessions.where((s) => !s.isGeneral);
     Iterable<Session> those(SessionState state) => others.where((s) => s.state == state);
     final cards = [?general, ...those(SessionState.busy), ...those(SessionState.idle)];
     final offline = [...those(SessionState.offline)];
@@ -58,6 +75,25 @@ class SessionsView extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           sliver: SliverToBoxAdapter(child: SourceNote(source: board.sessionsSource, now: now)),
         ),
+        if (board.sessions.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, _gap),
+            sliver: SliverLayoutBuilder(
+              builder: (context, box) => SliverToBoxAdapter(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox(width: cardWidth(box.crossAxisExtent + 2 * 16), child: const _Search()),
+                ),
+              ),
+            ),
+          ),
+        if (search.isNotEmpty && sessions.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text('No agents match “$search”.', textAlign: TextAlign.center),
+            ),
+          ),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverLayoutBuilder(builder: (context, box) {
@@ -108,6 +144,49 @@ class SessionsView extends ConsumerWidget {
         ],
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
+    );
+  }
+}
+
+class _Search extends ConsumerStatefulWidget {
+  const _Search();
+
+  @override
+  ConsumerState<_Search> createState() => _SearchState();
+}
+
+class _SearchState extends ConsumerState<_Search> {
+  late final _text = TextEditingController(text: ref.read(searchProvider));
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    _text.clear();
+    ref.read(searchProvider.notifier).set('');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = ref.watch(searchProvider).isEmpty;
+    return TextField(
+      controller: _text,
+      onChanged: ref.read(searchProvider.notifier).set,
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
+      textInputAction: TextInputAction.search,
+      autocorrect: false,
+      decoration: InputDecoration(
+        hintText: 'Search agents',
+        isDense: true,
+        filled: true,
+        fillColor: Theme.of(context).colorScheme.surfaceContainer,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: empty ? null : IconButton(onPressed: _clear, tooltip: 'Clear', icon: const Icon(Icons.close)),
+      ),
     );
   }
 }

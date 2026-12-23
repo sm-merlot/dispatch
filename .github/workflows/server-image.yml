@@ -29,7 +29,9 @@ jobs:
         working-directory: server
         run: |
           mkdir -p ../_layer
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../_layer/board-server ./cmd/board-server
+          # The app's version at this commit: they are released together.
+          version="$(sed -n 's/^version: *//p' ../app/pubspec.yaml) ($(git rev-parse --short HEAD))"
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X 'main.version=$version'" -o ../_layer/board-server ./cmd/board-server
           tar -C ../_layer --owner=0 --group=0 --numeric-owner -cf ../layer.tar board-server
       - name: Install crane
         run: |

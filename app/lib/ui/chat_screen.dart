@@ -804,7 +804,7 @@ class _Answers extends StatelessWidget {
           if (given != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('Sent "${given.label}". Waiting for the session to take it.',
+              child: Text('Sent "${given.label}". Waiting for the agent to take it.',
                   style: Theme.of(context).textTheme.bodySmall),
             ),
         ],

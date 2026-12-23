@@ -6,11 +6,10 @@ import '../api/models.dart';
 import '../chat/state.dart';
 import '../push/push.dart';
 import '../state.dart';
-import 'account_screen.dart';
 import 'alerts_view.dart';
 import 'board_view.dart';
 import 'chat_screen.dart';
-import 'notifications_screen.dart';
+import 'settings_screen.dart';
 import 'setup_screen.dart';
 import 'status_sheet.dart';
 import 'words.dart';
@@ -129,7 +128,7 @@ class _ListsState extends ConsumerState<_Lists> {
     final count = board?.alerts.length ?? 0;
     final sessions = wide || tab == 0;
     return Scaffold(
-      appBar: sessions ? null : AppBar(title: const Text('Alerts'), actions: [_settings(board)]),
+      appBar: sessions ? null : AppBar(title: const Text('Alerts'), actions: [_settings()]),
       body: SafeArea(
         child: Column(
           children: [
@@ -153,7 +152,7 @@ class _ListsState extends ConsumerState<_Lists> {
               selectedIndex: tab,
               onDestinationSelected: ref.read(tabProvider.notifier).show,
               destinations: [
-                const NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Sessions'),
+                const NavigationDestination(icon: Icon(Icons.smart_toy_outlined), label: 'Agents'),
                 NavigationDestination(
                   icon: Badge.count(count: count, isLabelVisible: count > 0, child: const Icon(Icons.notifications_outlined)),
                   label: 'Alerts',
@@ -186,40 +185,18 @@ class _ListsState extends ConsumerState<_Lists> {
                           ),
                         ),
                 ),
-                _settings(board),
+                _settings(),
               ],
             ),
           ),
         ),
       );
 
-  Widget _settings(Board? board) => MenuAnchor(
-      menuChildren: [
-        if (board != null && board.chatDomain.isNotEmpty)
-          MenuItemButton(
-            leadingIcon: const Icon(Icons.person_outline),
-            onPressed: () => Navigator.of(context)
-                .push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
-            child: const Text('Chat account'),
-          ),
-        MenuItemButton(
-          leadingIcon: const Icon(Icons.notifications_outlined),
-          onPressed: () => Navigator.of(context)
-              .push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen())),
-          child: const Text('Notifications'),
-        ),
-        MenuItemButton(
-          leadingIcon: const Icon(Icons.dns_outlined),
-          onPressed: _openSetup,
-          child: const Text('Server'),
-        ),
-      ],
-      builder: (_, menu, _) => IconButton(
-        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+  Widget _settings() => IconButton(
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
         tooltip: 'Settings',
         icon: const Icon(Icons.settings_outlined),
-      ),
-    );
+      );
 
   Widget _sideBySide(Board board) => Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,

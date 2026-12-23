@@ -21,6 +21,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
@@ -59,6 +60,9 @@ class FakePush implements PushDevice {
   Future<void> showing(String? session) async => shown.add(session);
 }
 
+/// Where a message is typed; the list has a search field.
+final messageField = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message');
+
 const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
 DateTime ago(int minutes) => DateTime.now().toUtc().subtract(Duration(minutes: minutes));
@@ -68,10 +72,11 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
       sessionsSource: sessions.pending ? Source(at: ago(0)) : sessions,
       alertsSource: alerts.pending ? Source(at: ago(0)) : alerts,
       chatDomain: 'agents.example.org',
+      serverVersion: '0.4.9 (abc1234)',
       usage: '🤖 Claude: 5h 5% (resets 1h59m) · 7d 3% (resets 6d7h)',
       sessions: [
         Session(name: 'general', title: 'General', state: SessionState.idle, since: ago(3), wrapupAt: ago(-42),
-            status: 'Started the new project. Its session is open in its own chat.'),
+            status: 'Started the new project. Its agent has its own chat.'),
         Session(name: 'getchops', title: 'Get Chops', state: SessionState.idle, since: ago(38), wrapupAt: ago(-7),
             status: 'Release 0.9.0 is on TestFlight.'),
         Session(name: 'home', title: 'Home', state: SessionState.busy, since: ago(12),
@@ -94,6 +99,8 @@ final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 
 
 Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar}) async {
   SharedPreferences.setMockInitialValues({});
+  PackageInfo.setMockInitialValues(
+      appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
   t.view
     ..physicalSize = size * 2
     ..devicePixelRatio = 2;
@@ -136,7 +143,7 @@ void main() {
     expect(find.byTooltip('Settings'), findsOneWidget);
     await send(t, feed, board());
     double top(String s) => t.getTopLeft(find.text(s)).dy;
-    expect(find.text('Sessions'), findsOneWidget); // the tab
+    expect(find.text('Agents'), findsOneWidget); // the tab
     expect(top('3 busy'), lessThan(top('General')));
     expect(top('General'), lessThan(top('Home')));
     expect(top('Home'), lessThan(top('Stitches')));
@@ -270,6 +277,8 @@ void main() {
     final link = FakeLink();
     final feed = await open(t, account: account, link: link);
     await send(t, feed, board());
+    await t.ensureVisible(find.text('Get Chops'));
+    await t.pump();
     await t.tap(find.text('Get Chops'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'Me@example.org');
@@ -286,7 +295,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('No messages yet.'), findsOneWidget);
 
-    await t.enterText(find.byType(TextField), 'How is the build?');
+    await t.enterText(messageField, 'How is the build?');
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
     expect(link.sent.where((s) => s.firstTag('body')?.innerText() == 'How is the build?'), hasLength(1));
@@ -302,7 +311,7 @@ void main() {
     await t.pumpAndSettle();
     final reaction = link.sent.last.firstTag('reactions')!;
     expect((reaction.attributes['id'], reaction.children.single.innerText()), ('p1', '❤️'));
-    expect(find.textContaining('Waiting for the session'), findsOneWidget);
+    expect(find.textContaining('Waiting for the agent'), findsOneWidget);
     link.receive("<message from='getchops@agents.example.org' to='me@example.org' type='chat' id='r'>"
         "<reactions xmlns='urn:xmpp:reactions:0' id='p1'><reaction>👌</reaction></reactions></message>");
     await t.pumpAndSettle();
@@ -349,7 +358,7 @@ void main() {
     expect(find.byTooltip('Don\'t reply to this'), findsNothing);
     await t.drag(last, const Offset(120, 0));
     await t.pumpAndSettle();
-    await t.enterText(find.byType(TextField), 'No');
+    await t.enterText(messageField, 'No');
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
     expect(find.byTooltip('Don\'t reply to this'), findsNothing);
@@ -511,15 +520,17 @@ void main() {
     expect(find.text('No messages yet.'), findsOneWidget);
     expect(find.byType(SessionsView), findsOneWidget);
     expect(t.getSize(find.byType(SessionsView)).width, 380);
-    await t.enterText(find.byType(TextField), 'half a thought');
+    await t.enterText(messageField, 'half a thought');
 
     // Another chat from the list, and back: what was typed is still there.
     await t.scrollUntilVisible(find.text('Get Chops'), 100,
         scrollable: find.descendant(of: find.byType(SessionsView), matching: find.byType(Scrollable)).first);
     await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Get Chops'));
+    await t.pump();
     await t.tap(find.text('Get Chops'));
     await t.pumpAndSettle();
-    String typed() => t.widget<TextField>(find.byType(TextField)).controller!.text;
+    String typed() => t.widget<TextField>(messageField).controller!.text;
     expect(typed(), isEmpty);
     await t.scrollUntilVisible(find.widgetWithText(SessionCard, 'Home'), -100,
         scrollable: find.descendant(of: find.byType(SessionsView), matching: find.byType(Scrollable)).first);
@@ -541,7 +552,7 @@ void main() {
     await t.pumpAndSettle();
     await t.pageBack();
     await t.pumpAndSettle();
-    expect(find.byType(TextField), findsNothing);
+    expect(messageField, findsNothing);
     t.view.physicalSize = const Size(1200, 760) * 2;
     await t.pumpAndSettle();
     expect(find.text('Alerts (2)'), findsOneWidget);
@@ -551,12 +562,12 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Close chat'));
     await t.pumpAndSettle();
-    expect(find.byType(TextField), findsNothing);
+    expect(messageField, findsNothing);
     await t.tap(find.text('Home'));
     await t.pumpAndSettle();
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
-    expect(find.byType(TextField), findsNothing);
+    expect(messageField, findsNothing);
     expect(find.text('Alerts (2)'), findsOneWidget);
 
     // Signing out closes it too.
@@ -568,7 +579,9 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Sign out'));
     await t.pumpAndSettle();
-    expect(find.byType(TextField, skipOffstage: false).evaluate().where((e) => e.findAncestorWidgetOfExactType<ChatScreen>() != null), isEmpty);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.byType(ChatScreen, skipOffstage: false), findsNothing);
     await close(t);
   });
 
@@ -617,11 +630,11 @@ void main() {
     // One is refused: nothing is sent, and all of it is still there.
     link.refuses.add('notes.pdf');
     final before = link.sent.length;
-    await t.enterText(find.byType(TextField), 'Look at these');
+    await t.enterText(messageField, 'Look at these');
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
     expect(link.sent, hasLength(before));
-    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, 'Look at these');
+    expect(t.widget<TextField>(messageField).controller!.text, 'Look at these');
     expect(find.text('notes.pdf'), findsOneWidget);
 
     link.refuses.clear();
@@ -633,7 +646,7 @@ void main() {
     expect(message.firstTag('body')!.innerText(), 'Look at these\n${urls.join('\n')}');
     expect([for (final x in message.findTags('x')) x.firstTag('url')!.innerText()], urls);
     expect(find.byTooltip('Remove icon.png'), findsNothing);
-    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    expect(t.widget<TextField>(messageField).controller!.text, isEmpty);
     // The bubble shows the text and the files, not their addresses.
     expect(find.text('Look at these'), findsOneWidget);
     expect(find.text('notes.pdf'), findsOneWidget);
@@ -663,13 +676,15 @@ void main() {
 
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Notifications'));
-    await t.pumpAndSettle();
+    expect(find.text('Chat account'), findsOneWidget);
+    expect(find.text('board.example.org'), findsOneWidget);
+    expect(find.text('0.5.0 (42)'), findsOneWidget);
+    expect(find.text('0.4.9 (abc1234)'), findsOneWidget);
     await t.tap(find.widgetWithText(SwitchListTile, 'Alerts'));
     await t.pumpAndSettle();
     expect(asked.last.$2, containsPair('alerts', false));
     expect(asked.last.$2, containsPair('sessions', true));
-    await t.tap(find.widgetWithText(SwitchListTile, 'Sessions'));
+    await t.tap(find.widgetWithText(SwitchListTile, 'Agents'));
     await t.pumpAndSettle();
     expect(asked.last.$2, isNull);
     expect({for (final a in asked) a.$1}, hasLength(1));
@@ -695,9 +710,37 @@ void main() {
     // The device does not let the app show any.
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Notifications'));
-    await t.pumpAndSettle();
     expect(find.textContaining('turned off for'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('searches the list by name and last message', (t) async {
+    final feed = await open(t);
+    await send(t, feed, board());
+    final field = find.widgetWithText(TextField, 'Search agents');
+    Future<void> type(String s) async {
+      await t.enterText(field, s);
+      await t.pumpAndSettle();
+    }
+
+    await type('cook');
+    expect(find.text('Cooking'), findsOneWidget); // offline
+    expect(find.byType(SessionCard), findsNothing);
+    await type('TESTFLIGHT chops ');
+    expect(find.widgetWithText(SessionCard, 'Get Chops'), findsOneWidget);
+    expect(find.byType(SessionCard), findsOneWidget);
+    // Still there after a look at the alerts, and when the board changes.
+    await t.tap(find.text('Alerts'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Agents'));
+    await t.pumpAndSettle();
+    await send(t, feed, board());
+    expect(find.byType(SessionCard), findsOneWidget);
+    await type('nothing like it');
+    expect(find.text('No agents match “nothing like it”.'), findsOneWidget);
+    await t.tap(find.byTooltip('Clear'));
+    await t.pumpAndSettle();
+    expect(find.text('General'), findsOneWidget);
     await close(t);
   });
 
@@ -705,13 +748,15 @@ void main() {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
     await send(t, feed, board());
+    await t.ensureVisible(find.text('Get Chops'));
+    await t.pump();
     await t.tap(find.text('Get Chops'));
     await t.pumpAndSettle();
     expect(find.byType(ChatScreen), findsOneWidget);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(find.byType(ChatScreen), findsNothing);
-    expect(find.text('General'), findsOneWidget);
+    expect(find.byType(SessionsView), findsOneWidget);
     await close(t);
   });
 
@@ -724,8 +769,11 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    expect(find.text('Server'), findsOneWidget);
+    expect(find.text('Server'), findsNWidgets(2)); // its address and its version
     expect(find.text('Chat account'), findsNothing);
+    expect(find.text('Unknown'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
     await close(t);
   });
@@ -752,6 +800,7 @@ void main() {
     ('chat-light', const Size(390, 844), false, 2),
     ('chat-mac', const Size(1200, 760), true, 2),
     ('chat-tablet', const Size(834, 1194), false, 2),
+    ('settings', const Size(390, 844), true, 4),
   ]) {
     testWidgets('pictures: $name', (t) async {
       await t.runAsync(() async {
@@ -789,10 +838,12 @@ void main() {
       await t.runAsync(() => precacheImage(MemoryImage(icon), t.element(find.byType(Scaffold))));
       link.receive(from('home', '1', 'one'));
       if (tab == 2) {
-        await t.tap(find.text('Get Chops'));
+        await t.ensureVisible(find.text('Get Chops'));
+    await t.pump();
+    await t.tap(find.text('Get Chops'));
         await t.pumpAndSettle();
         link.receive(from('getchops', 'a', 'Release 0.9.0 is on TestFlight.\nhttps://github.com/example/getchops/releases/tag/v0.9.0'));
-        await t.enterText(find.byType(TextField), 'Great. Can you build the next one with the new tuner?');
+        await t.enterText(messageField, 'Great. Can you build the next one with the new tuner?');
         await t.tap(find.byTooltip('Send'));
         await t.pump();
         final id = link.sent.last.id!;
@@ -814,7 +865,7 @@ void main() {
           client
             ..attach('getchops@agents.example.org', Attachment(name: 'tuner.png', bytes: icon, mime: 'image/png'))
             ..attach('getchops@agents.example.org', Attachment(name: 'Notes for the tuner.pdf', bytes: icon, mime: 'application/pdf'));
-          await t.enterText(find.byType(TextField), 'This is how it should look');
+          await t.enterText(messageField, 'This is how it should look');
           await t.tap(find.byTooltip('Reply').at(1));
           await t.runAsync(() => precacheImage(ResizeImage(MemoryImage(icon), height: 192), t.element(find.byType(ChatScreen))));
         } else {
@@ -823,6 +874,7 @@ void main() {
         await t.pumpAndSettle();
       }
       if (tab == 3) await t.tap(find.text('3 busy'));
+      if (tab == 4) await t.tap(find.byTooltip('Settings'));
       if (tab == 1) {
         await t.tap(find.text('Alerts'));
         await t.pumpAndSettle();
