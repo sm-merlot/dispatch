@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../omemo/files.dart';
+import 'pictures.dart';
 
 /// Decrypted pictures, for as long as they are on a screen.
 final sealedFileProvider = FutureProvider.autoDispose.family<Uint8List, String>((_, url) => fetchSealed(url),
@@ -37,7 +38,7 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
         button: true,
         label: 'Picture',
         child: InkWell(
-          onTap: () => _show(context, bytes),
+          onTap: () => showPictures(context, [widget.url], 0),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: ClipRRect(
@@ -79,41 +80,30 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _fetching = true);
     try {
-      await _share(await fetchSealed(widget.url));
+      final bytes = await fetchSealed(widget.url);
+      if (mounted) await shareFile(context, widget.name, bytes);
     } on SealedFileError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _fetching = false);
     }
   }
+}
 
-  /// To save it or open it elsewhere, with the device's own menu.
-  Future<void> _share(Uint8List bytes) async {
-    final box = context.mounted ? context.findRenderObject() as RenderBox? : null;
-    final from = box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size;
-    final folder = await (await getTemporaryDirectory()).createTemp('file');
-    try {
-      final file = File(p.join(folder.path, _safe(widget.name)));
-      await file.writeAsBytes(bytes);
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], sharePositionOrigin: from));
-    } finally {
-      // Whoever got it has a copy by now, or is still copying.
-      Timer(const Duration(minutes: 5), () => folder.delete(recursive: true).ignore());
-    }
+/// To save it or open it elsewhere, with the device's own menu, which points at
+/// [context] where it is a bubble.
+Future<void> shareFile(BuildContext context, String name, Uint8List bytes) async {
+  final box = context.mounted ? context.findRenderObject() as RenderBox? : null;
+  final from = box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size;
+  final folder = await (await getTemporaryDirectory()).createTemp('file');
+  try {
+    final file = File(p.join(folder.path, _safe(name)));
+    await file.writeAsBytes(bytes);
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], sharePositionOrigin: from));
+  } finally {
+    // Whoever got it has a copy by now, or is still copying.
+    Timer(const Duration(minutes: 5), () => folder.delete(recursive: true).ignore());
   }
-
-  void _show(BuildContext context, Uint8List bytes) => Navigator.of(context).push(MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.black,
-          appBar: AppBar(
-            backgroundColor: Colors.black,
-            foregroundColor: Colors.white,
-            actions: [IconButton(onPressed: () => _share(bytes), tooltip: 'Save or share', icon: const Icon(Icons.ios_share))],
-          ),
-          body: Center(child: InteractiveViewer(maxScale: 6, child: Image.memory(bytes))),
-        ),
-      ));
 }
 
 /// Whoever sent it picked the name.

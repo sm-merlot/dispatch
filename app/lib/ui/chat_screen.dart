@@ -29,6 +29,7 @@ import 'code.dart';
 import 'emoji_picker.dart';
 import 'encryption_screen.dart';
 import 'people_view.dart';
+import 'pictures.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
 import 'theme.dart';
@@ -191,6 +192,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     final agent = peer is AgentPeer;
     final messages = client.store.messages(chat, limit: _limit);
     final prompt = agent ? openPrompt(messages) : null;
+    final rows = groupPictures(messages);
     return Scaffold(
       appBar: AppBar(
         leading: _close(widget.onClose),
@@ -244,25 +246,28 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           controller: _scroll,
                           reverse: true,
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                          itemCount: messages.length,
+                          itemCount: rows.length,
                           itemBuilder: (context, i) {
-                            final m = messages[i];
-                            final before = i + 1 < messages.length ? messages[i + 1] : null;
+                            final m = rows[i].first;
+                            final first = rows[i].last;
+                            final before = i + 1 < rows.length ? rows[i + 1].first : null;
+                            final lit = _goal != null && rows[i].any((m) => _goal == (m.mine, m.id));
                             return Column(
-                              key: ValueKey((m.mine, m.id)),
+                              // Keeps its place when another picture joins it.
+                              key: ValueKey((first.mine, first.id)),
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (before == null || !_sameDay(before.at, m.at)) _Day(m.at),
+                                if (before == null || !_sameDay(before.at, first.at)) _Day(first.at),
                                 _Bubble(
-                                  key: _goal == (m.mine, m.id) ? _target : null,
-                                  lit: _goal == (m.mine, m.id),
-                                  message: m,
+                                  key: lit ? _target : null,
+                                  lit: lit,
+                                  message: merged(rows[i]),
                                   session: peer.title,
                                   agent: agent,
                                   onQuote: _goTo,
                                   // Not a prompt: it has its own answers.
                                   onReply: m.retracted || agent && promptText(m.body) != null ? null : () => client.answerTo(chat, m),
-                                  close: before != null && before.mine == m.mine && m.at.difference(before.at).inMinutes < 3,
+                                  close: before != null && before.mine == m.mine && first.at.difference(before.at).inMinutes < 3,
                                   onRetry: () => client.retry(chat, m.id),
                                   // A prompt is answered with its buttons.
                                   onReact: m.mine || m.retracted || agent && promptText(m.body) != null
@@ -558,6 +563,7 @@ class _BubbleState extends State<_Bubble> {
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
     final text = (widget.agent ? promptText(m.body) : null) ?? textWithoutFiles(m);
+    final pictures = m.urls.where(isPicture).toList();
     final reactions = [...m.reactions, ?m.myReaction];
     final react = onReact;
     final beside = 48.0 * [react, reply].nonNulls.length;
@@ -601,7 +607,9 @@ class _BubbleState extends State<_Bubble> {
                   if (m.retracted)
                     Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
                   else ...[
-                    for (final url in m.urls) _File(url),
+                    if (pictures.length > 1) PictureGrid(pictures),
+                    for (final url in m.urls)
+                      if (pictures.length < 2 || !isPicture(url)) _File(url),
                     if (m.secrecy == Secrecy.unreadable)
                       Text(unreadableText, style: TextStyle(color: ink, fontStyle: FontStyle.italic)),
                     if (text.isNotEmpty)
@@ -854,7 +862,7 @@ class _File extends StatelessWidget {
     final uri = Uri.tryParse(url);
     final sealed = isSealedFile(url);
     final name = uri == null || uri.pathSegments.isEmpty ? url : uri.pathSegments.last;
-    final picture = uri != null && (sealed || uri.isScheme('https')) && RegExp(r'\.(png|jpe?g|gif|webp)$', caseSensitive: false).hasMatch(name);
+    final picture = isPicture(url);
     if (sealed) return SealedFileView(url, name: name, picture: picture);
     final row = Row(
       mainAxisSize: MainAxisSize.min,
@@ -865,7 +873,7 @@ class _File extends StatelessWidget {
       button: true,
       label: picture ? 'Picture $name' : null,
       child: InkWell(
-        onTap: () => _open(url),
+        onTap: () => picture ? showPictures(context, [url], 0) : _open(url),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: picture

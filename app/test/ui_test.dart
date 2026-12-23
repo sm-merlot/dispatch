@@ -9,11 +9,14 @@ import 'package:client/chat/client.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/omemo/keys.dart';
+import 'package:client/chat/store.dart';
 import 'package:client/push/push.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
+import 'package:client/ui/pictures.dart';
+import 'package:client/ui/sealed_file.dart';
 import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/home_screen.dart';
@@ -111,7 +114,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -130,6 +133,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       pushRegistrarProvider.overrideWithValue(registrar ?? (_, _, _) async => 204),
       linkProvider.overrideWithValue((_) => link ?? FakeLink()),
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
+      if (files != null) sealedFileProvider.overrideWith((_, url) => files(url)),
     ],
     child: const RepaintBoundary(child: ClientApp()),
   ));
@@ -177,6 +181,22 @@ void encryptedChat(ChatClient client, FakeLink link, String who) {
   ]);
   client.write(who, ''); // shows it
 }
+
+/// Encrypted messages from [who] as they are kept once opened: a text, or the
+/// name of a picture.
+void addSealed(ChatClient client, String who, List<String> what) {
+  final at = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
+  client.store.addAll([
+    for (final (i, w) in what.indexed)
+      if (w.endsWith('.png') ? 'aesgcm://f.example.org/$w#k' : null case final url?)
+        Incoming(chat: who, mine: false, at: at.add(Duration(seconds: i)), id: 's$i', body: url, urls: [url], secrecy: Secrecy.encrypted)
+      else
+        Incoming(chat: who, mine: false, at: at.add(Duration(seconds: i)), id: 's$i', body: w, secrecy: Secrecy.encrypted),
+  ]);
+  client.write(who, ''); // shows it
+}
+
+ChatClient clientOf(WidgetTester t) => ProviderScope.containerOf(t.element(find.byType(HomeScreen))).read(chatProvider)!;
 
 void main() {
   testWidgets('the counts, general, then busy, idle and offline, each with one line', (t) async {
@@ -1518,6 +1538,85 @@ void main() {
     });
   });
 
+  group('pictures sent together', () {
+    final at = DateTime.utc(2026, 12, 23, 12);
+    ChatMessage m(String id, int seconds, {bool mine = false, List<String>? urls, String? body, Secrecy secrecy = Secrecy.encrypted,
+        Delivery delivery = Delivery.read, Quote? quote, List<String> reactions = const []}) {
+      urls ??= ['aesgcm://files.example.org/$id.jpg#k'];
+      return ChatMessage(id: id, mine: mine, at: at.add(Duration(seconds: seconds)), body: body ?? urls.join('\n'), urls: urls,
+          secrecy: secrecy, delivery: delivery, quote: quote, reactions: reactions);
+    }
+
+    List<String> ids(List<ChatMessage> oldestFirst) =>
+        [for (final row in groupPictures(oldestFirst.reversed.toList())) row.reversed.map((m) => m.id).join('+')];
+
+    test('are one row, others are not', () {
+      expect(ids([m('a', 0), m('b', 5), m('c', 100), m('d', 400)]), ['d', 'a+b+c']);
+      expect(ids([m('a', 0), m('b', 1, mine: true)]), ['b', 'a']);
+      expect(ids([m('a', 0), m('t', 1, urls: [], body: 'Look'), m('b', 2), m('c', 3)]), ['b+c', 't', 'a']);
+      expect(ids([m('a', 0, body: 'Look\naesgcm://files.example.org/a.jpg#k'), m('b', 2)]), ['b', 'a']);
+      expect(ids([m('a', 0), m('f', 1, urls: ['aesgcm://files.example.org/f.pdf#k']), m('b', 2)]), ['b', 'f', 'a']);
+      expect(ids([m('a', 0), m('b', 1, secrecy: Secrecy.plain)]), ['b', 'a']);
+      expect(ids([m('a', 0), m('b', 1, delivery: Delivery.failed), m('c', 2)]), ['c', 'b', 'a']);
+      expect(ids([m('a', 0), m('b', 1, quote: const Quote(id: 'x', mine: true, text: '')), m('c', 2)]), ['b+c', 'a']);
+    });
+
+    test('show the least that all of them got, and every reaction', () {
+      final one = merged([m('b', 1, delivery: Delivery.sent), m('a', 0, reactions: ['❤️'])]);
+      expect(one.id, 'b');
+      expect(one.urls, ['aesgcm://files.example.org/a.jpg#k', 'aesgcm://files.example.org/b.jpg#k']);
+      expect(one.delivery, Delivery.sent);
+      expect(one.reactions, ['❤️']);
+      expect(textWithoutFiles(one), isEmpty);
+    });
+
+    testWidgets('are a block, and open large to swipe through', (t) async {
+      final link = FakeLink();
+      final png = File('../design/icon/icon-192.png').readAsBytesSync();
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, files: (_) async => png);
+      link.online();
+      await t.pumpAndSettle();
+      link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+      addSealed(clientOf(t), 'ana@example.net', [for (var i = 1; i <= 6; i++) '$i.png']);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ana'));
+      await t.pumpAndSettle();
+      expect(find.byType(PictureGrid), findsOneWidget);
+      expect(find.text('+2'), findsOneWidget);
+      expect(find.byTooltip('React'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Picture 2 of 6'));
+      await t.pumpAndSettle();
+      expect(find.text('2 of 6'), findsOneWidget);
+      await t.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+      await t.pumpAndSettle();
+      expect(find.text('3 of 6'), findsOneWidget);
+
+      // Close up, a finger moves the picture and not the page.
+      final middle = t.getCenter(find.byType(PageView));
+      final (a, b) = (await t.startGesture(middle - const Offset(20, 0)), await t.startGesture(middle + const Offset(20, 0)));
+      await t.pump();
+      for (var i = 0; i < 5; i++) {
+        await a.moveBy(const Offset(-20, 0));
+        await b.moveBy(const Offset(20, 0));
+        await t.pump();
+      }
+      await a.up();
+      await b.up();
+      await t.pumpAndSettle();
+      await t.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+      await t.pumpAndSettle();
+      expect(find.text('3 of 6'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pumpAndSettle();
+      expect(find.text('4 of 6'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.byType(PictureGrid), findsOneWidget);
+      expect(find.byType(PictureScreen), findsNothing);
+      await close(t);
+    });
+  });
+
   testWidgets('Android back closes a chat on a phone', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -1762,6 +1861,50 @@ void main() {
     await shoot('chats');
     await t.tap(find.byTooltip('Settings'));
     await shoot('settings');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: grouped', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final link = FakeLink();
+    Future<Uint8List> file(String url) async => File('$shots/sample/${Uri.parse(url).pathSegments.last}').readAsBytesSync();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, files: file);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    addSealed(clientOf(t), 'ana@example.net', [
+      'The lights in town', for (var i = 1; i < 4; i++) '$i.png',
+      'And the walk after', for (var i = 4; i < 10; i++) '$i.png',
+    ]);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.runAsync(() async {
+      for (final e in find.byType(Image).evaluate().toList()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/grouped-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await shoot('chat');
+    await t.tap(find.bySemanticsLabel('Picture 2 of 3'));
+    await t.pumpAndSettle();
+    await t.runAsync(() => precacheImage(t.widget<Image>(find.byType(Image).last).image, t.element(find.byType(PictureScreen))));
+    await shoot('large');
     await close(t);
   }, skip: shots == null);
 }
