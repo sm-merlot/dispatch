@@ -1,5 +1,14 @@
 # dispatch-app
 
+## 0.16.0
+
+### Minor Changes
+
+- 60a6f4b: A new icon: a carrier pigeon
+- 2bf9b80: On Android, notifications can show what an encrypted message says: "Show what people write" in the settings, off at first. The phone fetches and decrypts it itself; the server still only knows that there is one
+- 5cb6c12: Choose your own picture, under Settings, Chat account. Your contacts see it, and new pictures of theirs show at once
+- 5cb6c12: Search people and messages, in all chats or in one
+
 ## 0.15.0
 
 ### Minor Changes
