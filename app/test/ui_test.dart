@@ -111,8 +111,8 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar}) async {
-  SharedPreferences.setMockInitialValues({});
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}}) async {
+  SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
   t.view
@@ -560,6 +560,33 @@ void main() {
     await t.pageBack();
     await t.pumpAndSettle();
     expect(find.bySemanticsLabel(RegExp('2 unread messages')), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('away from the server the last board is shown, and its chats work', (t) async {
+    final feed = await open(t);
+    await send(t, feed, Board.fromJson({
+      'now': '2026-12-23T12:00:00Z', 'chat_domain': 'agents.example.org',
+      'sessions': [{'name': 'cooking', 'title': 'Cooking', 'state': 'idle'}],
+    }));
+    final prefs = await SharedPreferences.getInstance();
+    final kept = {for (final k in prefs.getKeys()) k: prefs.get(k)!};
+    await close(t);
+
+    final link = FakeLink();
+    final gone = await open(t, account: MemoryAccount(signedIn), link: link, kept: kept);
+    gone.addError(const ServerFailure('unreachable'));
+    await t.pumpAndSettle();
+    expect(find.text('Cooking'), findsOneWidget);
+    expect(find.text('Try now'), findsOneWidget);
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cooking'));
+    await t.pumpAndSettle();
+    await t.enterText(messageField, 'Hello from the train');
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    expect(link.sent.last.to, 'cooking@agents.example.org');
     await close(t);
   });
 

@@ -104,6 +104,7 @@ class Board {
     this.serverVersion = '',
     this.serverLatest = '',
     this.appLatest = '',
+    this.json,
   });
 
   factory Board.fromJson(Json j) => Board(
@@ -117,7 +118,11 @@ class Board {
         serverVersion: j['server_version'] as String? ?? '',
         serverLatest: j['server_latest'] as String? ?? '',
         appLatest: j['app_latest'] as String? ?? '',
+        json: j,
       );
+
+  /// What it was read from, to keep it on the device.
+  final Json? json;
 
   /// The server's clock when it sent this.
   final DateTime now;

@@ -7,7 +7,6 @@
 //	CHAT_DOMAIN       XMPP domain of the sessions' contacts (optional: no chats without it)
 //	PUSH_STATE        file that keeps the devices (optional: no notifications without it)
 //	PUSH_LISTEN       address for the cluster's own use, without a token (default :8081)
-//	ANSWER_URL        where the chat bot takes answers to permission prompts
 //	APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC   Apple's push key (.p8 text) and what it belongs to
 //	FCM_KEY           Google's service account key (JSON text)
 //	IMAGE_TAGS_URL    lists the image's tags, for the newest versions (default: Docker Hub)
@@ -99,10 +98,6 @@ func addPush(ctx context.Context, hub *board.Hub, mux *http.ServeMux, token stri
 		log.Info("no notifications: PUSH_STATE is not set")
 		return nil
 	}
-	bot := os.Getenv("ANSWER_URL")
-	if bot == "" {
-		return errors.New("ANSWER_URL is not set")
-	}
 	senders := map[push.Platform]push.Sender{}
 	if key := os.Getenv("APNS_KEY"); key != "" {
 		s, err := push.NewAPNs([]byte(key), os.Getenv("APNS_KEY_ID"), os.Getenv("APNS_TEAM_ID"), os.Getenv("APNS_TOPIC"))
@@ -130,8 +125,7 @@ func addPush(ctx context.Context, hub *board.Hub, mux *http.ServeMux, token stri
 		// Apart from the read, which has a deadline of its own.
 		svc.Alerts(ctx, firing)
 	}
-	svc.AppRoutes(mux, func(next http.Handler) http.Handler { return board.RequireToken(token, next) },
-		push.BotAnswers(bot, http.DefaultClient))
+	svc.AppRoutes(mux, func(next http.Handler) http.Handler { return board.RequireToken(token, next) })
 	// Listening before the start goes on: a taken port must not go unnoticed.
 	l, err := net.Listen("tcp", cmp.Or(os.Getenv("PUSH_LISTEN"), ":8081"))
 	if err != nil {

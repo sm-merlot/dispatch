@@ -315,16 +315,8 @@ func TestRoutes(t *testing.T) {
 			next.ServeHTTP(w, r)
 		})
 	}
-	var answered []Answer
-	bot := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var a Answer
-		json.NewDecoder(r.Body).Decode(&a)
-		answered = append(answered, a)
-		w.WriteHeader(http.StatusConflict)
-	}))
-	defer bot.Close()
 	apps, internal := http.NewServeMux(), s.Internal()
-	s.AppRoutes(apps, guard, BotAnswers(bot.URL, bot.Client()))
+	s.AppRoutes(apps, guard)
 	call := func(h http.Handler, token, method, path, body string) int {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", token)
@@ -334,7 +326,6 @@ func TestRoutes(t *testing.T) {
 	}
 	device := `{"platform":"apple","token":"aa","sessions":true}`
 	note := `{"kind":"message","session":"home","id":"1","title":"Home","body":"Hi"}`
-	yes := `{"session":"home","id":"7","answer":"yes"}`
 	for _, c := range []struct {
 		h                         http.Handler
 		token, method, path, body string
@@ -345,13 +336,7 @@ func TestRoutes(t *testing.T) {
 		{apps, "app", "PUT", "/v1/devices/phone", device, 204},
 		{apps, "app", "POST", "/v1/push", note, 404}, // never from outside
 		{apps, "app", "GET", "/metrics", "", 404},
-		{apps, "", "POST", "/v1/answer", yes, 401},
-		{apps, "app", "POST", "/v1/answer", `{"session":"home","id":"7","answer":"rm"}`, 400},
-		{apps, "app", "POST", "/v1/answer", `{"session":"home","answer":"yes"}`, 400},
-		{apps, "app", "POST", "/v1/answer", `{"session":"home","id":"7","answer":"yes","text":"Hi"}`, 400},
-		{apps, "app", "POST", "/v1/answer", `{"text":"Hi"}`, 400},
-		{apps, "app", "POST", "/v1/answer", yes, 409},
-		{apps, "app", "POST", "/v1/answer", `{"session":"home","text":"Hi"}`, 409},
+		{apps, "app", "POST", "/v1/answer", `{"session":"home","text":"Hi"}`, 404}, // the chat does that
 		{internal, "", "POST", "/v1/push", `{"kind":"alert","session":"home"}`, 400},
 		{internal, "", "POST", "/v1/push", note, 202},
 		{internal, "", "GET", "/metrics", "", 200},
@@ -359,9 +344,6 @@ func TestRoutes(t *testing.T) {
 		if got := call(c.h, c.token, c.method, c.path, c.body); got != c.want {
 			t.Errorf("%s %s as %q: %d, want %d", c.method, c.path, c.token, got, c.want)
 		}
-	}
-	if !slices.Equal(answered, []Answer{{Session: "home", ID: "7", Answer: "yes"}, {Session: "home", Text: "Hi"}}) {
-		t.Error(answered)
 	}
 	for range 200 {
 		if sent, _, _ := s.Counts(); sent == 1 {
