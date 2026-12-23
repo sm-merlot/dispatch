@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.18.0
+
+### Minor Changes
+
+- b743861: Groups, where the chat server has them: make one from people you chat with, encrypted for everyone in it. With replies, reactions, files and the rest, as in other chats
+- b0d53fa: *Bold*, _italic_ and ~struck out~ text in chats with people, a page with a chat's media, files and links, and "Delete for me"
+
 ## 0.17.0
 
 ### Minor Changes
