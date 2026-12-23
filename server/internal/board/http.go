@@ -19,15 +19,15 @@ import (
 //
 // The beat also tells an app its connection still works, and carries how
 // fresh the data is.
-func Handler(h *Hub, token string, beat time.Duration) http.Handler {
+func Handler(h *Hub, token string, beat time.Duration) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
-	mux.Handle("GET /v1/board", requireToken(token, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	mux.Handle("GET /v1/board", RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		json.NewEncoder(w).Encode(h.Snapshot())
 	})))
-	mux.Handle("GET /v1/stream", requireToken(token, stream(h, beat)))
+	mux.Handle("GET /v1/stream", RequireToken(token, stream(h, beat)))
 	return mux
 }
 
@@ -64,7 +64,8 @@ func stream(h *Hub, beat time.Duration) http.Handler {
 	})
 }
 
-func requireToken(token string, next http.Handler) http.Handler {
+// RequireToken lets a request through that carries the token.
+func RequireToken(token string, next http.Handler) http.Handler {
 	want := sha256.Sum256([]byte(token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")

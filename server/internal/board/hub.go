@@ -18,6 +18,8 @@ type Hub struct {
 	// Fast and Slow are the polling intervals with and without apps connected.
 	Fast, Slow time.Duration
 	Timeout    time.Duration
+	// OnAlerts gets the alerts after each good read. Optional.
+	OnAlerts func(context.Context, []Alert)
 	// ChatDomain is passed on to the apps.
 	ChatDomain string
 
@@ -85,6 +87,9 @@ func (h *Hub) readAlerts(ctx context.Context) {
 		}
 		return &s.AlertsSource
 	}, "Can't reach Alertmanager")
+	if err == nil && h.OnAlerts != nil {
+		h.OnAlerts(ctx, alerts)
+	}
 }
 
 // apply updates the snapshot and wakes the apps if anything they show changed.
