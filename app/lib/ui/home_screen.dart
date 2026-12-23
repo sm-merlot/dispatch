@@ -16,6 +16,7 @@ import '../state.dart';
 import 'alerts_view.dart';
 import 'board_view.dart';
 import 'chat_screen.dart';
+import 'patience.dart';
 import 'people_view.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
@@ -415,10 +416,14 @@ class _LinkNote extends ConsumerWidget {
           () => ref.read(boardProvider.notifier).reconnect(),
         ),
     };
-    if (note == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Notice(note.$1, action: TextButton(onPressed: note.$3, child: Text(note.$2))),
-    );
+    final notice = note == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Notice(note.$1, action: TextButton(onPressed: note.$3, child: Text(note.$2))),
+          );
+    // What only the user can put right is said at once.
+    if (view.link == Link.wrongToken) return notice;
+    return Patience(wrong: view.link != Link.live, child: notice);
   }
 }

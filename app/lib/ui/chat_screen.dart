@@ -30,6 +30,7 @@ import 'code.dart';
 import 'emoji_picker.dart';
 import 'encryption_screen.dart';
 import 'people_view.dart';
+import 'patience.dart';
 import 'pictures.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
@@ -313,7 +314,7 @@ class _LeftOut extends StatelessWidget {
             Expanded(child: Text('${person.title} uses a device you haven\'t verified. It can\'t read what you write.')),
             TextButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => EncryptionScreen.of(person.address, name: person.title))),
+                  builder: (_) => EncryptionScreen.of(person.address, name: person.title, compare: true))),
               child: const Text('Compare keys'),
             ),
           ],
@@ -450,11 +451,15 @@ class LinkNotice extends StatelessWidget {
           () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
         ),
     };
-    if (note == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      child: Notice(note.$1, action: TextButton(onPressed: note.$3, child: Text(note.$2))),
-    );
+    final notice = note == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: Notice(note.$1, action: TextButton(onPressed: note.$3, child: Text(note.$2))),
+          );
+    // What only the user can put right is said at once.
+    if (client.state == LinkState.refused) return notice;
+    return Patience(wrong: client.state != LinkState.online, child: notice);
   }
 }
 
