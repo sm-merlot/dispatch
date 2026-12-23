@@ -41,6 +41,9 @@ type Note struct {
 	ID    string `json:"id,omitempty"`
 	Title string `json:"title,omitempty"`
 	Body  string `json:"body,omitempty"`
+	// Account is who it is for, if not the owner of the board. Never read
+	// from a note's own text, only from where it was sent to.
+	Account string `json:"-"`
 }
 
 // Platform decides who delivers.
@@ -53,7 +56,10 @@ const (
 
 // Device is one installed app that wants notifications.
 type Device struct {
-	ID       string   `json:"id"`
+	ID string `json:"id"`
+	// Account is the chat account it belongs to. Empty for the devices of the
+	// board's owner, which registered with the token.
+	Account  string   `json:"account,omitempty"`
 	Platform Platform `json:"platform"`
 	Token    string   `json:"token"`
 	// Sandbox is set by a build run from Xcode: Apple keeps those apart.
@@ -67,6 +73,8 @@ type Device struct {
 
 func (d Device) wants(n Note) bool {
 	switch {
+	case d.Account != n.Account:
+		return false
 	case n.Kind == Alert:
 		return d.Alerts
 	case strings.Contains(n.Session, "@"): // no agent's name has one
@@ -161,9 +169,34 @@ func (s *Service) Register(d Device) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// A reinstalled app has a new id, and may have kept its token.
-	s.state.Devices = slices.DeleteFunc(s.state.Devices, func(o Device) bool { return o.ID == d.ID || o.Token == d.Token })
+	s.state.Devices = slices.DeleteFunc(s.state.Devices, func(o Device) bool {
+		return o.ID == d.ID && o.Account == d.Account || o.Token == d.Token
+	})
 	s.state.Devices = append(s.state.Devices, d)
+	if d.Account != "" {
+		s.trim(d.Account)
+	}
 	return s.save()
+}
+
+// maxPerAccount keeps an account from filling the state.
+const maxPerAccount = 10
+
+// trim drops an account's oldest devices beyond the limit; the caller holds mu.
+func (s *Service) trim(account string) {
+	extra := -maxPerAccount
+	for _, d := range s.state.Devices {
+		if d.Account == account {
+			extra++
+		}
+	}
+	s.state.Devices = slices.DeleteFunc(s.state.Devices, func(d Device) bool {
+		if d.Account != account || extra <= 0 {
+			return false
+		}
+		extra--
+		return true
+	})
 }
 
 func (d Device) check() error {
@@ -179,9 +212,9 @@ func (d Device) check() error {
 	return nil
 }
 
-// Forget removes a device.
-func (s *Service) Forget(id string) error {
-	return s.drop(func(d Device) bool { return d.ID == id })
+// Forget removes a device of an account, or with an empty one of the owner.
+func (s *Service) Forget(account, id string) error {
+	return s.drop(func(d Device) bool { return d.ID == id && d.Account == account })
 }
 
 func (s *Service) drop(match func(Device) bool) error {

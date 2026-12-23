@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_name.dart';
+import 'chat/state.dart';
 import 'emoji/data.dart' show emojiLicense;
 import 'state.dart';
+import 'ui/account_screen.dart';
 import 'ui/editing_shortcuts.dart';
 import 'ui/home_screen.dart';
-import 'ui/setup_screen.dart';
 import 'ui/theme.dart';
 
 void main() {
@@ -26,7 +27,12 @@ class ClientApp extends ConsumerWidget {
         darkTheme: appTheme(Brightness.dark),
         builder: (_, child) => EditingShortcuts(child: child!),
         home: switch (ref.watch(configProvider)) {
-          AsyncData(value: null) || AsyncError() => const SetupScreen(),
+          // Either will do: a board server, or an account to chat with.
+          AsyncData(value: null) || AsyncError() => switch (ref.watch(accountProvider)) {
+              AsyncData(value: null) || AsyncError() => const AccountScreen(first: true),
+              AsyncData() => const HomeScreen(),
+              _ => const Scaffold(),
+            },
           AsyncData() => const HomeScreen(),
           _ => const Scaffold(),
         },

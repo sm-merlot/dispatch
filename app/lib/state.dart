@@ -56,6 +56,12 @@ class ConfigNotifier extends AsyncNotifier<ServerConfig?> {
 
 final configProvider = AsyncNotifierProvider<ConfigNotifier, ServerConfig?>(ConfigNotifier.new);
 
+/// The app is used without a board server: for chats with people only.
+final aloneProvider = Provider<bool>((ref) {
+  final config = ref.watch(configProvider);
+  return !config.isLoading && config.value == null;
+});
+
 enum Link { connecting, live, lost, wrongToken }
 
 /// The last board received, and whether it is still being kept current.

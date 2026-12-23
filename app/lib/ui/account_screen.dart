@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app_name.dart';
 import '../chat/state.dart';
+import '../push/push.dart';
+import '../state.dart';
 import '../xmpp/link.dart';
+import 'setup_screen.dart';
 
 /// Asks for the XMPP account, and tries it before saving. With an account it
 /// shows which, and can sign out.
 class AccountScreen extends ConsumerStatefulWidget {
-  const AccountScreen({super.key});
+  const AccountScreen({super.key, this.first = false});
+
+  /// The app starts here: there is nothing to go back to.
+  final bool first;
 
   @override
   ConsumerState<AccountScreen> createState() => _AccountScreenState();
@@ -47,22 +54,27 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       _checking = false;
       _error = error;
     });
-    if (error == null) Navigator.of(context).pop(true);
+    if (error == null && !widget.first) Navigator.of(context).pop(true);
   }
 
   Future<void> _signOut() async {
     final client = ref.read(chatProvider);
+    final alone = ref.read(aloneProvider);
+    await ref.read(pushProvider.notifier).leave();
     await client?.leave();
     client?.store.wipe();
     await ref.read(accountProvider.notifier).save(null);
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    // Without a board server there is nothing left but to sign in again.
+    final navigator = Navigator.of(context);
+    alone ? navigator.popUntil((route) => route.isFirst) : navigator.pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final account = ref.watch(accountProvider).value;
     return Scaffold(
-      appBar: AppBar(title: const Text('Chat account')),
+      appBar: AppBar(title: Text(widget.first ? appName : 'Chat account')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
@@ -76,7 +88,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     OutlinedButton(onPressed: _signOut, child: const Text('Sign out')),
                   ]
                 : [
-                    const Text('Chats with agents and people come over XMPP. Sign in with your account there.'),
+                    Text(widget.first
+                        ? 'Sign in with your chat address and password.'
+                        : 'Chats with agents and people come over XMPP. Sign in with your account there.'),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _address,
@@ -104,6 +118,15 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                       onPressed: _checking ? null : _signIn,
                       child: Text(_checking ? 'Signing in…' : 'Sign in'),
                     ),
+                    if (widget.first) ...[
+                      const SizedBox(height: 16),
+                      TextButton(
+                        onPressed: _checking
+                            ? null
+                            : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SetupScreen())),
+                        child: const Text('Connect to a board server'),
+                      ),
+                    ],
                   ],
           ),
         ),

@@ -40,6 +40,10 @@ class FakeLink implements ChatLink {
     sent.add(message);
     return true;
   }
+  /// The devices registered for notifications, and removed.
+  final notified = <Map<String, String>>[];
+  bool refusesDevices = false;
+
   /// The contact list, as attributes of its items.
   final roster = <String, Map<String, String>>{};
 
@@ -62,6 +66,11 @@ class FakeLink implements ChatLink {
   @override
   Future<XMLNode> request(Stanza iq) async {
     if (iq.firstTag('query', xmlns: 'jabber:iq:roster') case final query?) return _changed(query);
+    if (iq.firstTag('device', xmlns: 'urn:dispatch:push:0') case final device?) {
+      if (refusesDevices) throw const LinkError('service-unavailable');
+      notified.add({...device.attributes.cast<String, String>()}..remove('xmlns'));
+      return XMLNode(tag: 'iq');
+    }
     // The account's own devices: this server doesn't answer.
     if (iq.to == null) throw const LinkError('No answer from the server.');
     final wants = iq.firstTag('pubsub')?.firstTag('items')?.attributes['node'];

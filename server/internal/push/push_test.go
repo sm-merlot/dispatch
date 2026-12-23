@@ -117,7 +117,7 @@ func TestDevices(t *testing.T) {
 	}
 	s.Send(t.Context(), Note{Kind: Message, Session: "home", ID: "3"})
 	same(t, f.take(), "phone2 message 3")
-	if err := s.Forget("phone2"); err != nil {
+	if err := s.Forget("", "phone2"); err != nil {
 		t.Fatal(err)
 	}
 	s.Send(t.Context(), Note{Kind: Message, Session: "home", ID: "4"})
@@ -358,4 +358,73 @@ func TestRoutes(t *testing.T) {
 	if _, _, n := s.Counts(); n != 0 {
 		t.Error(n, "devices left")
 	}
+}
+
+func TestAccountsApart(t *testing.T) {
+	f := &fake{}
+	s := service(t, filepath.Join(t.TempDir(), "push.json"), f)
+	app := http.NewServeMux()
+	s.AppRoutes(app, func(h http.Handler) http.Handler { return h })
+	in := s.Internal()
+	do := func(h http.Handler, method, path, body string, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+	}
+	all := func(token string) string {
+		return `{"platform":"apple","token":"` + token + `","sessions":true,"alerts":true,"people":true,"account":"mel@x"}`
+	}
+	do(app, "PUT", "/v1/devices/owner", all("aa"), 204)
+	do(in, "PUT", "/v1/accounts/mel@x/devices/mel", all("bb"), 204)
+	do(in, "PUT", "/v1/accounts/ana%40x/devices/ana", all("cc"), 204)
+	do(in, "PUT", "/v1/accounts/ana@x/devices/bad", `{"platform":"apple","token":"../x"}`, 400)
+
+	ctx := context.Background()
+	expect := func(what string, want ...string) {
+		t.Helper()
+		if got := f.take(); !slices.Equal(got, want) {
+			t.Fatalf("%s: got %q, want %q", what, got, want)
+		}
+	}
+	s.Send(ctx, Note{Kind: Person, Session: "ana@x", ID: "1"})
+	expect("a person writes to the owner", "owner person 1")
+	s.Send(ctx, Note{Kind: Person, Session: "scott@x", ID: "2", Account: "mel@x"})
+	expect("a person writes to Mel", "mel person 2")
+	s.Send(ctx, Note{Kind: Message, Session: "home", ID: "3"})
+	s.Send(ctx, Note{Kind: Alert, ID: "4"})
+	expect("agents and alerts", "owner alert 4", "owner message 3")
+	// Not even when the chat server got it wrong.
+	s.Send(ctx, Note{Kind: Message, Session: "home", ID: "5", Account: "mel@x"})
+	expect("an agent's message to Mel")
+
+	// The account in a note's text counts for nothing.
+	do(in, "POST", "/v1/accounts/mel@x/push", `{"kind":"clear","session":"ana@x","id":"6","account":""}`, 202)
+	for range 100 {
+		if f.mu.Lock(); len(f.got) > 0 {
+			f.mu.Unlock()
+			break
+		}
+		f.mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+	}
+	expect("by its path", "mel clear 6")
+
+	// Nobody can remove or replace another's device by its id.
+	do(in, "DELETE", "/v1/accounts/ana@x/devices/mel", "", 204)
+	do(in, "DELETE", "/v1/accounts/ana@x/devices/owner", "", 204)
+	do(in, "PUT", "/v1/accounts/ana@x/devices/owner", all("dd"), 204)
+	if _, _, n := s.Counts(); n != 4 {
+		t.Fatalf("%d devices", n)
+	}
+	for i := range 15 {
+		do(in, "PUT", fmt.Sprintf("/v1/accounts/ana@x/devices/n%d", i), all(fmt.Sprintf("e%d", i)), 204)
+	}
+	if _, _, n := s.Counts(); n != 2+maxPerAccount {
+		t.Fatalf("%d devices", n)
+	}
+	s.Send(ctx, Note{Kind: Person, Session: "ana@x", ID: "7"})
+	expect("the owner's is still there", "owner person 7")
 }

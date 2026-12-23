@@ -11,9 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../api/board_client.dart';
+import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../state.dart';
+import '../xmpp/link.dart' show LinkState;
 
 /// A notification that was tapped. [session] is an agent's name or a person's
 /// address; an alert has none.
@@ -112,7 +114,8 @@ class PushSettings {
 }
 
 /// Keeps the server informed of this device and what it wants, and opens what
-/// a tapped notification is about.
+/// a tapped notification is about. That is the board server, or without one
+/// the chat server.
 class PushNotifier extends Notifier<PushSettings> {
   static const _id = 'push_device', _sessions = 'push_sessions', _alerts = 'push_alerts', _people = 'push_people';
 
@@ -141,6 +144,7 @@ class PushNotifier extends Notifier<PushSettings> {
       ..onDispose(() {
         _round++;
         _retry?.cancel();
+        _client?.removeListener(_changed);
         life.dispose();
         unawaited(tokens.cancel());
         unawaited(taps.cancel());
@@ -148,9 +152,32 @@ class PushNotifier extends Notifier<PushSettings> {
       ..listen(configProvider, (_, _) => unawaited(_start()))
       ..listen(openChatProvider, (_, open) => unawaited(device.showing(open?.key)))
       ..listen(boardProvider, (_, _) => _open())
-      ..listen(chatProvider, (_, _) => _open());
+      ..listen(accountProvider, (_, _) => unawaited(_start()))
+      ..listen(chatProvider, fireImmediately: true, (_, client) {
+        _client?.removeListener(_changed);
+        _client = client?..addListener(_changed);
+        _open();
+      });
     unawaited(_load());
     return const PushSettings();
+  }
+
+  ChatClient? _client;
+
+  /// The connection to the chat server is there, and something waits for it.
+  void _changed() {
+    if (_retry != null && ref.read(aloneProvider) && _client?.state == LinkState.online) unawaited(_register());
+  }
+
+  /// Before signing out: no more notifications for this account. With a board
+  /// server they are not the account's.
+  Future<void> leave() async {
+    if (!ref.read(aloneProvider)) return;
+    _round++;
+    _retry?.cancel();
+    _retry = null;
+    final id = (await SharedPreferences.getInstance()).getString(_id);
+    if (_client case final client? when id != null && client.state == LinkState.online) await client.notify(id, null);
   }
 
   Future<void> _load() async {
@@ -161,7 +188,7 @@ class PushNotifier extends Notifier<PushSettings> {
   }
 
   Future<void> _start() async {
-    if (ref.read(configProvider).value == null) return;
+    if (ref.read(configProvider).value == null && !(ref.read(aloneProvider) && ref.read(accountProvider).value != null)) return;
     final allowed = await ref.read(pushDeviceProvider).start();
     if (!ref.mounted || allowed == null) return;
     state = state.copyWith(allowed: allowed);
@@ -180,7 +207,8 @@ class PushNotifier extends Notifier<PushSettings> {
   Future<void> _register() async {
     final server = ref.read(configProvider).value;
     final token = _token;
-    if (server == null || token == null) return;
+    final alone = ref.read(aloneProvider);
+    if (server == null && !(alone && ref.read(accountProvider).value != null) || token == null) return;
     final round = ++_round;
     _retry?.cancel();
     _retry = null;
@@ -188,10 +216,10 @@ class PushNotifier extends Notifier<PushSettings> {
     var id = prefs.getString(_id);
     if (id == null) await prefs.setString(_id, id = const Uuid().v4());
     if (round != _round) return;
-    final wanted = state.sessions || state.alerts || state.people;
+    final wanted = state.people || !alone && (state.sessions || state.alerts);
     int? status;
     try {
-      status = await ref.read(pushRegistrarProvider)(server, id, wanted
+      final wants = wanted
           ? {
               'platform': defaultTargetPlatform == TargetPlatform.android ? 'android' : 'apple',
               'token': token,
@@ -199,7 +227,12 @@ class PushNotifier extends Notifier<PushSettings> {
               'alerts': state.alerts,
               'people': state.people,
             }
-          : null);
+          : null;
+      if (server != null) {
+        status = await ref.read(pushRegistrarProvider)(server, id, wants);
+      } else if (_client case final client? when client.state == LinkState.online) {
+        if (await client.notify(id, wants)) status = 204;
+      }
     } catch (_) {
       // Offline: tried again below.
     }

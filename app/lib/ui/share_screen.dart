@@ -74,7 +74,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                   ),
                 ),
                 Expanded(
-                  child: board == null || board.chatDomain.isEmpty
+                  child: (ref.watch(aloneProvider) ? client == null : board == null || board.chatDomain.isEmpty)
                       ? const Center(child: CircularProgressIndicator(semanticsLabel: 'Connecting'))
                       : ListView(children: [...people.map(person), ...agents.map(agent)]),
                 ),
