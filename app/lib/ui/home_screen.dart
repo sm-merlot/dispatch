@@ -130,7 +130,7 @@ class _ListsState extends ConsumerState<_Lists> {
       body: SafeArea(
         child: Column(
           children: [
-            if (sessions) _top(board),
+            if (sessions) _top(board, wide),
             _LinkNote(view: view, onSetup: _openSetup),
             Expanded(
               child: board == null || (board.sessionsSource.pending && board.sessions.isEmpty)
@@ -161,7 +161,7 @@ class _ListsState extends ConsumerState<_Lists> {
   }
 
   /// In place of a title: how the sessions are doing, and the settings.
-  Widget _top(Board? board) => AnnotatedRegion(
+  Widget _top(Board? board, bool wide) => AnnotatedRegion(
         value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
@@ -171,9 +171,16 @@ class _ListsState extends ConsumerState<_Lists> {
               Expanded(
                 child: board == null || board.sessions.isEmpty
                     ? const SizedBox()
-                    : StatusSummary(
-                        board: board,
-                        onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
+                    : Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        // As wide as its text when there is room, else as the cards.
+                        child: SizedBox(
+                          width: wide ? null : double.infinity,
+                          child: StatusSummary(
+                            board: board,
+                            onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
+                          ),
+                        ),
                       ),
               ),
               _settings(board),

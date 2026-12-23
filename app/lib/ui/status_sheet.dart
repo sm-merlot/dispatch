@@ -60,37 +60,30 @@ class StatusSummary extends StatelessWidget {
       child: InkWell(
         onTap: () => _show(context),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          child: Row(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Wrap(
-                      spacing: 14,
+              Wrap(
+                spacing: 14,
+                children: [
+                  for (final state in SessionState.values)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 5,
                       children: [
-                        for (final state in SessionState.values)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 5,
-                            children: [
-                              StateIcon(state),
-                              Text('${board.sessions.where((s) => s.state == state).length} ${_name(state)}'),
-                            ],
-                          ),
+                        StateIcon(state),
+                        Text('${board.sessions.where((s) => s.state == state).length} ${_name(state)}'),
                       ],
                     ),
-                    if (board.usage.isNotEmpty)
-                      Text(
-                        board.usage.replaceAll('🤖 ', ''),
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                  ],
-                ),
+                ],
               ),
-              const Icon(Icons.expand_more),
+              if (board.usage.isNotEmpty)
+                Text(
+                  board.usage.replaceAll('🤖 ', ''),
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
             ],
           ),
         ),
