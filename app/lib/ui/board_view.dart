@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../chat/client.dart';
+import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../state.dart';
 import 'chat_screen.dart';
 import 'session_icon.dart';
 import 'status_sheet.dart' show StateIcon, StatusSummary;
+import 'unread.dart';
 import 'words.dart';
 
 const _gap = 12.0;
@@ -41,7 +43,7 @@ class SessionsView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(chatProvider);
     return LayoutBuilder(builder: (context, box) {
-      final two = box.maxWidth >= 2 * 340 + _gap + 2 * 16;
+      final two = box.maxWidth >= 2 * 308 + _gap + 2 * 16;
       return client == null
           ? _board(context, ref, null, two)
           : ListenableBuilder(listenable: client, builder: (context, _) => _board(context, ref, client, two));
@@ -50,15 +52,15 @@ class SessionsView extends ConsumerWidget {
 
   Widget _board(BuildContext context, WidgetRef ref, ChatClient? client, bool two) {
     final now = ref.watch(serverNowProvider);
-    final open = ref.watch(openSessionProvider)?.name;
-    final unread = client?.store.unread() ?? const <String, int>{};
+    final open = ref.watch(openChatProvider)?.key;
+    final unread = client?.unread() ?? const <String, int>{};
     SessionCard card(Session s) => SessionCard(
           session: s,
           now: now,
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 36),
           unread: unread[client?.address(s.name)] ?? 0,
-          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, s),
+          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, AgentPeer(s)),
         );
     // In two columns the icons are in line with the cards above, and the times
     // stay clear of the next agent.
@@ -69,7 +71,7 @@ class SessionsView extends ConsumerWidget {
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 28),
           unread: unread[client?.address(s.name)] ?? 0,
-          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, s),
+          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, AgentPeer(s)),
         );
     final search = ref.watch(searchProvider).trim();
     final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
@@ -79,7 +81,7 @@ class SessionsView extends ConsumerWidget {
     final generalFound = general != null && _matches(general, search);
     final status = StatusSummary(
       board: board,
-      onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
+      onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, AgentPeer(s)),
     );
     return Column(
       children: [
@@ -292,7 +294,7 @@ class SessionCard extends StatelessWidget {
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
-                  if (unread > 0) _Unread(unread),
+                  if (unread > 0) Unread(unread),
                 ],
               ),
               const SizedBox(height: 8),
@@ -327,22 +329,6 @@ class SessionCard extends StatelessWidget {
   }
 }
 
-class _Unread extends StatelessWidget {
-  const _Unread(this.count);
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        label: count == 1 ? '1 unread message' : '$count unread messages',
-        excludeSemantics: true,
-        child: Badge.count(
-          count: count,
-          backgroundColor: Theme.of(context).colorScheme.primary,
-          textColor: Theme.of(context).colorScheme.onPrimary,
-        ),
-      );
-}
-
 class _OfflineRow extends StatelessWidget {
   const _OfflineRow(this.session, this.now, {required this.padding, required this.icon, required this.unread, required this.selected, this.onTap});
   final EdgeInsets padding;
@@ -367,7 +353,7 @@ class _OfflineRow extends StatelessWidget {
             icon,
             const SizedBox(width: 12),
             Expanded(child: Text(session.title)),
-            if (unread > 0) Padding(padding: const EdgeInsets.only(right: 12), child: _Unread(unread)),
+            if (unread > 0) Padding(padding: const EdgeInsets.only(right: 12), child: Unread(unread)),
             if (session.since != null)
               Text(span(now.difference(session.since!)),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted)),

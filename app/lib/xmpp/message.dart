@@ -47,7 +47,11 @@ class Incoming {
     this.typing,
     this.error,
     this.quote,
+    this.wantsReceipt = false,
   });
+
+  /// The sender would like to know that it arrived.
+  final bool wantsReceipt;
 
   /// The message this one answers.
   final Quote? quote;
@@ -138,6 +142,7 @@ class Incoming {
       reactions: [for (final r in reactions?.findTags('reaction') ?? const <XMLNode>[]) r.innerText().trim()],
       received: about('received', receiptsNs),
       displayed: about('displayed', markersNs),
+      wantsReceipt: !mine && !aside && body.isNotEmpty && m.firstTag('request', xmlns: receiptsNs) != null,
       typing: state == null && body.isEmpty ? null : state == 'composing',
     );
   }
@@ -197,6 +202,12 @@ Stanza reactionMessage(String to, String id, String target, List<String> emojis)
       XMLNode.xmlns(tag: 'reactions', xmlns: reactionsNs, attributes: {'id': target}, children: [
         for (final e in emojis) XMLNode(tag: 'reaction', text: e),
       ]),
+      XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
+    ]);
+
+/// Says that [target] arrived.
+Stanza receivedMessage(String to, String id, String target) => _message(to, id, [
+      XMLNode.xmlns(tag: 'received', xmlns: receiptsNs, attributes: {'id': target}),
       XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
     ]);
 

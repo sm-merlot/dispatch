@@ -71,6 +71,10 @@ class Bob implements LinkListener {
   @override
   void onConfirmed(String id) => confirmed.add(id);
   @override
+  void onContact(XMLNode item) {}
+  @override
+  void onAsked(String address, String type) {}
+  @override
   void onMessage(XMLNode m) => got.add(Incoming.parse(m, account: 'dave@localhost')!);
 
   /// Returns once the server has it.
@@ -176,6 +180,43 @@ void main() {
     await a.close();
     await b.close();
     await bob.link.stop();
+  }, skip: cert == null, timeout: const Timeout(Duration(seconds: 90)));
+
+  test('two people: ask, agree, write, part', () async {
+    ChatClient person(String name) => ChatClient(
+          account: '$name@localhost',
+          domain: 'agents.localhost',
+          store: ChatStore(sqlite3.openInMemory()),
+          link: XmppLink(ChatAccount(address: '$name@localhost', password: 'pw-$name'),
+              trust: trust(), connect: Wire().connect),
+        );
+    const alice = 'alice@localhost', bob = 'bob@localhost';
+    final a = person('alice');
+    await until(() => a.state == LinkState.online, 'alice is online');
+    await a.addPerson(bob, name: 'Bob');
+    // Asked while he was away: the server tells him when he comes.
+    final b = person('bob');
+    await until(() => b.asking.contains(alice), 'bob is asked');
+    expect(a.person(bob)!.accepted, isFalse);
+    await b.addPerson(alice);
+    await until(() => a.person(bob)!.accepted && b.person(alice)!.accepted, 'both agreed');
+    expect(a.asking, isEmpty);
+    expect(a.person(bob)!.title, 'Bob');
+
+    a.send(bob, 'Hello 🎺');
+    await until(() => b.unread()[alice] == 1, 'bob gets it');
+    await until(() => a.store.messages(bob).first.delivery == Delivery.delivered, 'his app says so');
+    b.markRead(alice);
+    await until(() => a.store.messages(bob).first.delivery == Delivery.read, 'and that he read it');
+
+    await a.renamePerson(bob, 'Bobby');
+    await until(() => a.person(bob)!.title == 'Bobby', 'renamed');
+    await a.removePerson(bob);
+    await until(() => !(b.person(alice)?.accepted ?? false), 'bob is told');
+    expect(a.people, isEmpty);
+    await b.removePerson(alice);
+    await a.close();
+    await b.close();
   }, skip: cert == null, timeout: const Timeout(Duration(seconds: 90)));
 
   test('a wrong password is refused', () async {

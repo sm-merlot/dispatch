@@ -59,6 +59,14 @@ abstract interface class LinkListener {
 
   /// The server has the message with this id.
   void onConfirmed(String id);
+
+  /// An entry of the contact list was added, changed or removed, here or on
+  /// another device.
+  void onContact(XMLNode item);
+
+  /// `subscribe`: [address] asks to be a contact. The server says so again on
+  /// every new stream until it is answered. `unsubscribe`: no longer.
+  void onAsked(String address, String type);
 }
 
 /// A connection to the account's server that is kept up until [stop].
@@ -69,8 +77,9 @@ abstract interface class ChatLink {
   /// Now rather than at the next try; checks a connection that seems up.
   void wake();
 
-  /// Sends it if the connection is up, else drops it and returns false.
-  Future<bool> send(Stanza message);
+  /// Sends a message or presence if the connection is up, else drops it and
+  /// returns false.
+  Future<bool> send(Stanza stanza);
 
   /// The answer to a request; [LinkError] when it is an error or none comes.
   Future<XMLNode> request(Stanza iq);
@@ -119,6 +128,7 @@ class XmppLink implements ChatLink {
       _stream,
       _uploads,
       _Inbox((m) => _listener?.onMessage(m)),
+      _Contacts(account, () => _listener),
     ]);
     await _connection.registerFeatureNegotiators([
       StartTlsNegotiator(),
@@ -312,6 +322,10 @@ class _Checker implements LinkListener {
   void onMessage(XMLNode message) {}
   @override
   void onConfirmed(String id) {}
+  @override
+  void onContact(XMLNode item) {}
+  @override
+  void onAsked(String address, String type) {}
 }
 
 /// [XmppLink] reconnects by itself, so that a lost connection, a failed login
@@ -352,4 +366,49 @@ class _Inbox extends XmppManagerBase {
           },
         ),
       ];
+}
+
+const rosterNs = 'jabber:iq:roster';
+
+/// Changes to the contact list, and who asks to be on it.
+class _Contacts extends XmppManagerBase {
+  _Contacts(this._account, this._listener) : super('client.contacts');
+  final ChatAccount _account;
+  final LinkListener? Function() _listener;
+
+  @override
+  Future<bool> isSupported() async => true;
+
+  @override
+  List<StanzaHandler> getIncomingPreStanzaHandlers() => [
+        StanzaHandler(stanzaTag: 'presence', callback: _presence),
+        StanzaHandler(stanzaTag: 'iq', tagName: 'query', tagXmlns: rosterNs, callback: _roster),
+      ];
+
+  Future<StanzaHandlerData> _presence(Stanza presence, StanzaHandlerData state) async {
+    final from = presence.from;
+    if (from == null || !{'subscribe', 'unsubscribe'}.contains(presence.type)) return state;
+    _listener()?.onAsked(bare(from).toLowerCase(), presence.type!);
+    return state
+      ..done = true
+      ..skip = true;
+  }
+
+  Future<StanzaHandlerData> _roster(Stanza iq, StanzaHandlerData state) async {
+    if (iq.type != 'set') return state;
+    final from = iq.from;
+    state
+      ..done = true
+      ..skip = true;
+    // Only the account's own server may change the list.
+    if (from != null && from.isNotEmpty && from != _account.address) return state;
+    final item = iq.firstTag('query', xmlns: rosterNs)?.firstTag('item');
+    if (item != null) _listener()?.onContact(item);
+    await getAttributes().sendStanza(StanzaDetails(
+      Stanza.iq(to: from, type: 'result', id: iq.id),
+      awaitable: false,
+      addId: false,
+    ));
+    return state;
+  }
 }

@@ -6,8 +6,8 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../api/models.dart';
 import '../chat/client.dart';
+import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../push/push.dart';
 import '../share/share.dart';
@@ -15,6 +15,7 @@ import '../state.dart';
 import 'alerts_view.dart';
 import 'board_view.dart';
 import 'chat_screen.dart';
+import 'people_view.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
 import 'share_screen.dart';
@@ -23,11 +24,11 @@ import 'words.dart';
 /// Room for a chat beside the list: a tablet or a Mac, not a phone on its side.
 bool _roomy(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
-  return size.width >= 720 && size.height >= 500;
+  return size.width >= 740 && size.height >= 500;
 }
 
-/// Of the alerts beside the sessions.
-const _alertsWidth = 380.0;
+/// Of the bar on the left, where there is room for one.
+const _barWidth = 80.0;
 
 /// The list, and the open chat: beside it when there is room, else on a page
 /// over it. Resizing the window moves the chat from one to the other.
@@ -55,19 +56,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Asks who gets what was shared, and puts it in the message to them.
   Future<void> _share() async {
     if (!mounted) return;
-    final session = await Navigator.of(context)
-        .push<Session>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const ShareScreen()));
+    final peer = await Navigator.of(context)
+        .push<Peer>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const ShareScreen()));
     _choosing = false;
     if (!mounted) return;
     final shared = ref.read(sharedProvider.notifier).take();
     if (shared == null) return;
     try {
-      if (session == null) return;
-      await openChat(context, ref, session);
-      if (!mounted || ref.read(openSessionProvider)?.name != session.name) return;
+      if (peer == null) return;
+      await openChat(context, ref, peer);
+      if (!mounted || ref.read(openChatProvider)?.key != peer.key) return;
       final client = await _client();
       if (client == null || !mounted) return;
-      final chat = client.address(session.name);
+      final chat = peer.address(client);
       if (shared.text.isNotEmpty) client.write(chat, shared.text);
       await addFiles(ScaffoldMessenger.of(context), client, chat, shared.files);
     } finally {
@@ -91,7 +92,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(pushProvider, (_, _) {}); // keeps it going
-    final open = ref.watch(openSessionProvider);
+    final open = ref.watch(openChatProvider);
     final roomy = _roomy(context);
     return NavigatorPopHandler(
       onPopWithResult: (_) => _navigator.currentState?.maybePop(),
@@ -100,12 +101,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         pages: [
           const MaterialPage(key: ValueKey('list'), child: _ListPage()),
           if (open != null && !roomy)
-            MaterialPage(key: ValueKey(open.name), name: open.name, child: ChatScreen(session: open)),
+            MaterialPage(key: ValueKey(open.key), name: open.key, child: ChatScreen(peer: open)),
         ],
         // Back from the chat. When the window grew, the chat is still open.
         onDidRemovePage: (page) {
-          if (!roomy && ref.read(openSessionProvider)?.name == page.name) {
-            ref.read(openSessionProvider.notifier).close();
+          if (!roomy && ref.read(openChatProvider)?.key == page.name) {
+            ref.read(openChatProvider.notifier).close();
           }
         },
       ),
@@ -140,8 +141,10 @@ final listWidthProvider = NotifierProvider<ListWidth, double?>(ListWidth.new);
 
 /// Lies over the line between the list and the chat: drag it to move the line.
 class _Divider extends ConsumerWidget {
-  const _Divider({required this.at, required this.min, required this.max});
-  final double at, min, max;
+  const _Divider({required this.at, required this.min, required this.max, required this.edge});
+
+  /// The list is as wide as [at], and starts at [edge].
+  final double at, min, max, edge;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -164,7 +167,7 @@ class _Divider extends ConsumerWidget {
         child: GestureDetector(
           // Taps go to what is below.
           behavior: HitTestBehavior.translucent,
-          onHorizontalDragUpdate: (d) => width.set(d.globalPosition.dx.clamp(min, max)),
+          onHorizontalDragUpdate: (d) => width.set((d.globalPosition.dx - edge).clamp(min, max)),
           onHorizontalDragEnd: (_) => width.save(),
         ),
       ),
@@ -177,9 +180,11 @@ class _ListPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final open = _roomy(context) ? ref.watch(openSessionProvider) : null;
-    final width = MediaQuery.sizeOf(context).width;
-    final close = ref.read(openSessionProvider.notifier).close;
+    final roomy = _roomy(context);
+    final open = roomy ? ref.watch(openChatProvider) : null;
+    final edge = roomy ? _barWidth + 1 + MediaQuery.paddingOf(context).left : 0.0;
+    final width = MediaQuery.sizeOf(context).width - edge;
+    final close = ref.read(openChatProvider.notifier).close;
     // Both keep the room they need, also when the window gets smaller.
     const least = 300.0;
     final most = math.max(least, width - 360);
@@ -194,12 +199,17 @@ class _ListPage extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (roomy) ...[
+                SizedBox(width: edge - 1, child: const _Bar()),
+                const VerticalDivider(width: 1),
+              ],
               SizedBox(
                 width: open == null ? width : list,
                 child: MediaQuery.removePadding(
                   context: context,
+                  removeLeft: roomy,
                   removeRight: open != null,
-                  child: _Lists(besideChat: open != null),
+                  child: const _Lists(),
                 ),
               ),
               if (open != null) ...[
@@ -210,7 +220,7 @@ class _ListPage extends ConsumerWidget {
                     removeLeft: true,
                     // Its own messages at the bottom, not on the list too.
                     child: ScaffoldMessenger(
-                      child: ChatScreen(key: ValueKey(open.name), session: open, onClose: close),
+                      child: ChatScreen(key: ValueKey(open.key), peer: open, onClose: close),
                     ),
                   ),
                 ),
@@ -220,11 +230,11 @@ class _ListPage extends ConsumerWidget {
           // Mostly on the side of the chat, clear of the list's scroll bar.
           if (open != null)
             Positioned(
-              left: list - 4,
+              left: edge + list - 4,
               width: 20,
               top: 0,
               bottom: 0,
-              child: _Divider(at: list, min: least, max: most),
+              child: _Divider(at: list, min: least, max: most, edge: edge),
             ),
         ]),
       ),
@@ -232,105 +242,134 @@ class _ListPage extends ConsumerWidget {
   }
 }
 
-/// The board and the alerts: side by side when there is room, else on tabs.
-class _Lists extends ConsumerStatefulWidget {
-  const _Lists({required this.besideChat});
-  final bool besideChat;
-
-  @override
-  ConsumerState<_Lists> createState() => _ListsState();
+/// The three lists to choose from, with how much is new in each.
+List<({HomeTab tab, IconData icon, String label, int count})> _tabs(WidgetRef ref, ChatClient? client) {
+  var agents = 0, people = client?.asking.length ?? 0;
+  for (final MapEntry(:key, :value) in client?.unread().entries ?? const <MapEntry<String, int>>[]) {
+    client!.isAgent(key) ? agents += value : people += value;
+  }
+  final alerts = ref.watch(boardProvider.select((v) => v.board?.alerts.length ?? 0));
+  return [
+    (tab: HomeTab.agents, icon: Icons.smart_toy_outlined, label: 'Agents', count: agents),
+    (tab: HomeTab.chats, icon: Icons.chat_bubble_outline, label: 'Chats', count: people),
+    (tab: HomeTab.alerts, icon: Icons.notifications_outlined, label: 'Alerts', count: alerts),
+  ];
 }
 
-class _ListsState extends ConsumerState<_Lists> {
-  void _openSetup() => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => SetupScreen(current: ref.read(configProvider).value)),
-      );
+Widget _tabIcon(IconData icon, int count) =>
+    Badge.count(count: count, isLabelVisible: count > 0, child: Icon(icon));
+
+/// Follows the chats, once there are any.
+Widget _withClient(WidgetRef ref, Widget Function(ChatClient?) build) {
+  final client = ref.watch(chatProvider);
+  return client == null ? build(null) : ListenableBuilder(listenable: client, builder: (_, _) => build(client));
+}
+
+/// The tabs down the left side, and the settings below them.
+class _Bar extends ConsumerWidget {
+  const _Bar();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) => _withClient(ref, (client) {
+        final tabs = _tabs(ref, client);
+        return NavigationRail(
+          minWidth: _barWidth,
+          labelType: NavigationRailLabelType.all,
+          // Large text has to fit the bar.
+          scrollable: true,
+          selectedIndex: ref.watch(tabProvider).index,
+          onDestinationSelected: (i) => ref.read(tabProvider.notifier).show(HomeTab.values[i]),
+          destinations: [
+            for (final t in tabs)
+              NavigationRailDestination(icon: _tabIcon(t.icon, t.count), label: Text(t.label)),
+          ],
+          trailingAtBottom: true,
+          trailing: const Padding(padding: EdgeInsets.only(bottom: 12), child: _SettingsButton()),
+        );
+      });
+}
+
+class _SettingsButton extends StatelessWidget {
+  const _SettingsButton();
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+        tooltip: 'Settings',
+        icon: const Icon(Icons.settings_outlined),
+      );
+}
+
+/// The list of the chosen tab. The tabs are below it where they are not on
+/// the side.
+class _Lists extends ConsumerWidget {
+  const _Lists();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final view = ref.watch(boardProvider);
     final tab = ref.watch(tabProvider);
     final board = view.board;
-    final wide = !widget.besideChat && MediaQuery.sizeOf(context).width >= 900;
-    final count = board?.alerts.length ?? 0;
-    final sessions = wide || tab == 0;
+    final side = _roomy(context);
+    final settings = side ? null : const _SettingsButton();
     final ready = board != null && !(board.sessionsSource.pending && board.sessions.isEmpty);
+    final signedIn = ref.watch(accountProvider).value != null;
     return Scaffold(
-      appBar: sessions ? null : AppBar(title: const Text('Alerts'), actions: [_settings()]),
+      appBar: switch (tab) {
+        HomeTab.agents => null,
+        HomeTab.chats => AppBar(title: const Text('Chats'), actions: [
+            if (signedIn)
+              IconButton(
+                onPressed: () => addPerson(context, ref),
+                tooltip: 'Add a person',
+                icon: const Icon(Icons.person_add_outlined),
+              ),
+            ?settings,
+          ]),
+        HomeTab.alerts => AppBar(title: const Text('Alerts'), actions: [?settings]),
+      },
       // No bar here to set it.
       body: AnnotatedRegion(
         value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         child: SafeArea(
           child: Column(
             children: [
-              if (sessions && !ready) Align(alignment: AlignmentDirectional.centerEnd, child: _settings()),
-              _LinkNote(view: view, onSetup: _openSetup),
+              if (tab == HomeTab.agents && !ready)
+                Align(alignment: AlignmentDirectional.centerEnd, child: settings),
+              if (tab != HomeTab.chats || board == null)
+                _LinkNote(
+                  view: view,
+                  onSetup: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => SetupScreen(current: ref.read(configProvider).value))),
+                ),
               Expanded(
-                child: !ready
-                    ? Center(child: view.link == Link.connecting || board != null ? const _Waiting() : const SizedBox())
-                    : wide
-                        ? _sideBySide(board)
-                        : tab == 0
-                            ? SessionsView(board: board, settings: _settings())
-                            : AlertsView(board: board),
+                child: switch (tab) {
+                  HomeTab.chats => const PeopleView(),
+                  _ when !ready =>
+                    Center(child: view.link == Link.connecting || board != null ? const _Waiting() : const SizedBox()),
+                  HomeTab.agents => SessionsView(board: board, settings: settings),
+                  HomeTab.alerts => AlertsView(board: board),
+                },
               ),
             ],
           ),
         ),
       ),
-      bottomNavigationBar: wide
+      bottomNavigationBar: side
           ? null
-          : NavigationBar(
-              selectedIndex: tab,
-              onDestinationSelected: ref.read(tabProvider.notifier).show,
-              destinations: [
-                const NavigationDestination(icon: Icon(Icons.smart_toy_outlined), label: 'Agents'),
-                NavigationDestination(
-                  icon: Badge.count(count: count, isLabelVisible: count > 0, child: const Icon(Icons.notifications_outlined)),
-                  label: 'Alerts',
-                ),
-              ],
+          : _withClient(
+              ref,
+              (client) => NavigationBar(
+                selectedIndex: tab.index,
+                onDestinationSelected: (i) => ref.read(tabProvider.notifier).show(HomeTab.values[i]),
+                destinations: [
+                  for (final t in _tabs(ref, client))
+                    NavigationDestination(icon: _tabIcon(t.icon, t.count), label: t.label),
+                ],
+              ),
             ),
     );
   }
-
-  Widget _settings() => IconButton(
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
-        tooltip: 'Settings',
-        icon: const Icon(Icons.settings_outlined),
-      );
-
-  Widget _sideBySide(Board board) => Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: SessionsView(board: board)),
-          const VerticalDivider(width: 1),
-          SizedBox(
-            width: _alertsWidth,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(board.alerts.isEmpty ? 'Alerts' : 'Alerts (${board.alerts.length})',
-                              style: Theme.of(context).textTheme.titleLarge),
-                        ),
-                      ),
-                      _settings(),
-                    ],
-                  ),
-                ),
-                Expanded(child: AlertsView(board: board)),
-              ],
-            ),
-          ),
-        ],
-      );
 }
 
 class _Waiting extends StatelessWidget {
