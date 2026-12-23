@@ -1,0 +1,100 @@
+name: Release
+
+# On every push to main:
+# - unconsumed changesets: open or update the "version packages" PR, kept a
+#   draft so it can't be merged without a full test run;
+# - that PR just merged: tag each package whose version moved (only after a
+#   passing full run, see scripts/create-tags.js), then, for a new app-v<version>
+#   tag, build the app and ship it to testers (app-build.yml).
+# The server image is not tied to releases: it builds on every push to main that
+# touches server/ (server-image.yml). A server-v tag only marks the version.
+# Ported from Get Chops.
+# Tags pushed with GITHUB_TOKEN don't start other workflows, so the builds run
+# from here instead of on the tag. No stored GitHub token needed.
+#
+# /release on the version PR (release-command.yml, the shared workflow in
+# sm-merlot/.github) merges it with GITHUB_TOKEN, which starts no push
+# workflows either, so it starts this by hand (workflow_dispatch).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  # The tag guard looks up Tests runs.
+  actions: read
+
+jobs:
+  release:
+    runs-on: homelab-1gb
+    container: node:24
+    # Container jobs default to sh; these scripts are bash.
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      app-version: ${{ steps.shipped.outputs.app-version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The container runs as root over a workspace the runner owns, so git
+      # refuses the repo ("not in a git directory") once checkout's own
+      # safe.directory entry is gone. changesets/action runs git itself.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: npm ci
+      - uses: changesets/action@v2
+        id: changesets
+        env:
+          RELEASE_GUARD_TOKEN: ${{ github.token }}
+        with:
+          version-script: npm run version
+          # Tags and pushes, then lists the tags in CHANGESETS_OUTPUT; the
+          # action reads that to set published and create the GitHub releases.
+          publish-script: npm run tag
+          # push-git-tags stays at its default (true): with it false the action
+          # refuses to run, since creating GitHub releases needs it. The script
+          # has pushed the tags already, so the action's push is a no-op.
+          commit-message: 'chore: version packages'
+          pr-title: 'chore: version packages'
+      # Keeps the version PR a draft, says on it how to ship it (/release),
+      # and assigns it to Scott with a review request so it shows in his list.
+      # Never holds up a release.
+      - name: Version PR
+        if: steps.changesets.outputs.pr-number != ''
+        continue-on-error: true
+        uses: sm-merlot/.github/version-pr@f9c2ba38c9880088db5aca03d32cf3e31f833c4f # v1.0.0
+        with:
+          pr-number: ${{ steps.changesets.outputs.pr-number }}
+          full-tests: 'true'
+
+      - name: What shipped
+        id: shipped
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          PUBLISHED: ${{ steps.changesets.outputs.published-packages }}
+        run: |
+          # shellcheck disable=SC2016 # JavaScript, not shell: node expands it.
+          node -e '
+            const shipped = JSON.parse(process.env.PUBLISHED);
+            const app = shipped.find(p => p.name === "dispatch-app");
+            if (app) require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `app-version=${app.version}\n`);
+            console.log(shipped);
+          '
+
+  app-build:
+    needs: release
+    if: needs.release.outputs.app-version != ''
+    uses: ./.github/workflows/app-build.yml
+    with:
+      version: ${{ needs.release.outputs.app-version }}
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
