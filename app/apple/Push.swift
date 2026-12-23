@@ -9,8 +9,8 @@
 import Security
 import UserNotifications
 
-/// Talks to lib/push/push.dart. Answers a permission prompt from its
-/// notification without Flutter: the app may have been started for that alone.
+/// Talks to lib/push/push.dart. Answers a permission prompt or a message from
+/// its notification without Flutter: the app may have been started for that alone.
 final class Push: NSObject, UNUserNotificationCenterDelegate {
   static let shared = Push()
 
@@ -28,8 +28,12 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     // Yes runs a command: not from a locked device.
     let yes = UNNotificationAction(identifier: "yes", title: "Yes", options: [.authenticationRequired])
     let no = UNNotificationAction(identifier: "no", title: "No", options: [.destructive])
+    let reply = UNTextInputNotificationAction(
+      identifier: "reply", title: "Reply", options: [.authenticationRequired],
+      textInputButtonTitle: "Send", textInputPlaceholder: "Message")
     center.setNotificationCategories([
-      UNNotificationCategory(identifier: "prompt", actions: [yes, no], intentIdentifiers: [])
+      UNNotificationCategory(identifier: "prompt", actions: [yes, no], intentIdentifiers: []),
+      UNNotificationCategory(identifier: "message", actions: [reply], intentIdentifiers: []),
     ])
   }
 
@@ -117,7 +121,14 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     let session = info["session"] as? String ?? ""
     switch response.actionIdentifier {
     case "yes", "no":
-      answer(response.actionIdentifier, session: session, id: info["id"] as? String ?? "", done: done)
+      answer(
+        ["session": session, "id": info["id"] as? String ?? "", "answer": response.actionIdentifier],
+        failed: "Not answered", why: "The server could not be reached. Open the chat to answer.", done: done)
+    case "reply":
+      let text = (response as? UNTextInputNotificationResponse)?.userText
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      if text.isEmpty { return done() }
+      answer(["session": session, "text": text], failed: "Your reply may not have been sent", why: text, done: done)
     case UNNotificationDefaultActionIdentifier:
       let tap = ["kind": info["kind"] as? String ?? "", "session": session]
       DispatchQueue.main.async {
@@ -129,19 +140,19 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
-  private func answer(_ answer: String, session: String, id: String, done: @escaping () -> Void) {
+  private func answer(_ what: [String: String], failed: String, why: String, done: @escaping () -> Void) {
     func finish(_ ok: Bool) {
       if !ok {
         let note = UNMutableNotificationContent()
-        note.title = "Not answered"
-        note.body = "The server could not be reached. Open the chat to answer."
-        note.userInfo = ["kind": "message", "session": session]
+        note.title = failed
+        note.body = why
+        note.userInfo = ["kind": "message", "session": what["session"] ?? ""]
         center.add(UNNotificationRequest(identifier: UUID().uuidString, content: note, trigger: nil))
       }
       DispatchQueue.main.async(execute: done)
     }
     guard let (base, token) = Self.load(), let url = URL(string: base + "/v1/answer"),
-      let body = try? JSONSerialization.data(withJSONObject: ["session": session, "id": id, "answer": answer])
+      let body = try? JSONSerialization.data(withJSONObject: what)
     else { return finish(false) }
     var request = URLRequest(url: url, timeoutInterval: 25)
     request.httpMethod = "POST"

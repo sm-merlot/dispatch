@@ -287,9 +287,11 @@ func TestRoutes(t *testing.T) {
 			next.ServeHTTP(w, r)
 		})
 	}
-	var answered Answer
+	var answered []Answer
 	bot := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewDecoder(r.Body).Decode(&answered)
+		var a Answer
+		json.NewDecoder(r.Body).Decode(&a)
+		answered = append(answered, a)
 		w.WriteHeader(http.StatusConflict)
 	}))
 	defer bot.Close()
@@ -317,7 +319,11 @@ func TestRoutes(t *testing.T) {
 		{apps, "app", "GET", "/metrics", "", 404},
 		{apps, "", "POST", "/v1/answer", yes, 401},
 		{apps, "app", "POST", "/v1/answer", `{"session":"home","id":"7","answer":"rm"}`, 400},
+		{apps, "app", "POST", "/v1/answer", `{"session":"home","answer":"yes"}`, 400},
+		{apps, "app", "POST", "/v1/answer", `{"session":"home","id":"7","answer":"yes","text":"Hi"}`, 400},
+		{apps, "app", "POST", "/v1/answer", `{"text":"Hi"}`, 400},
 		{apps, "app", "POST", "/v1/answer", yes, 409},
+		{apps, "app", "POST", "/v1/answer", `{"session":"home","text":"Hi"}`, 409},
 		{internal, "", "POST", "/v1/push", `{"kind":"alert","session":"home"}`, 400},
 		{internal, "", "POST", "/v1/push", note, 202},
 		{internal, "", "GET", "/metrics", "", 200},
@@ -326,7 +332,7 @@ func TestRoutes(t *testing.T) {
 			t.Errorf("%s %s as %q: %d, want %d", c.method, c.path, c.token, got, c.want)
 		}
 	}
-	if answered != (Answer{Session: "home", ID: "7", Answer: "yes"}) {
+	if !slices.Equal(answered, []Answer{{Session: "home", ID: "7", Answer: "yes"}, {Session: "home", Text: "Hi"}}) {
 		t.Error(answered)
 	}
 	for range 200 {
