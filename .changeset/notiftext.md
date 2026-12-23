@@ -2,4 +2,4 @@
 "dispatch-app": minor
 ---
 
-On Android, notifications of encrypted messages show what the message says. The phone fetches and decrypts it itself; the server still only knows that there is one
+On Android, notifications can show what an encrypted message says: "Show what people write" in the settings, off at first. The phone fetches and decrypts it itself; the server still only knows that there is one

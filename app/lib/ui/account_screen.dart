@@ -6,6 +6,7 @@ import '../chat/state.dart';
 import '../push/push.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
+import 'own_picture.dart';
 import 'setup_screen.dart';
 
 /// Asks for the XMPP account, and tries it before saving. With an account it
@@ -83,6 +84,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             padding: const EdgeInsets.all(24),
             children: account != null && !_checking
                 ? [
+                    if (ref.watch(chatProvider) case final client?) ...[OwnPicture(client), const SizedBox(height: 24)],
                     Text('Signed in as ${account.address}. Signing out removes the messages from this device; the server keeps them.'),
                     const SizedBox(height: 24),
                     OutlinedButton(onPressed: _signOut, child: const Text('Sign out')),

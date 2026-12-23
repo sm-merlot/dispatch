@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cryptography/cryptography.dart' show Sha1;
 import 'package:flutter/foundation.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
@@ -355,7 +356,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   @override
   void onMessage(XMLNode message) {
-    if (_closed || omemo.heard(message)) return;
+    if (_closed) return;
+    _heardPicture(message);
+    if (omemo.heard(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
     if (m.sealed == null && _opening == 0) return _take(m, caughtUp: _caughtUp);
@@ -792,8 +795,16 @@ class ChatClient extends ChangeNotifier implements LinkListener {
             kind = '';
             about = await _avatar(chat, _metadata);
           }
-          final hash = about?.attributes['id'] as String?;
+          final info = about?.firstTag('metadata');
+          final hash = (info?.firstTag('info')?.attributes['id'] ?? about?.attributes['id']) as String?;
           if (_closed) return;
+          if (kind.isEmpty && info != null && info.children.isEmpty) {
+            // Taken away.
+            store.removePicture(chat);
+            _pictures[chat] = null;
+            _changed();
+            continue;
+          }
           if (hash == null || store.picture(chat)?.hash == hash) continue;
           final data = (await _avatar(chat, '$_data$kind'))?.firstTag('data')?.innerText();
           if (_closed) return;
@@ -811,6 +822,43 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     } finally {
       _fetching = false;
     }
+  }
+
+  /// Someone has a new picture, or this account on another device.
+  void _heardPicture(XMLNode message) {
+    final items = message.firstTag('event', xmlns: 'http://jabber.org/protocol/pubsub#event')?.firstTag('items');
+    if (items?.attributes['node'] != _metadata) return;
+    final chat = bare(message.attributes['from'] as String? ?? account).toLowerCase();
+    final hash = items!.firstTag('item')?.firstTag('metadata')?.firstTag('info')?.attributes['id'];
+    if (hash != null && hash == store.picture(chat)?.hash) return;
+    if (_fetched.remove(chat)) unawaited(_fetchPictures());
+  }
+
+  /// Shows [png], or with null nothing, to the account's contacts. Throws
+  /// [LinkError].
+  Future<void> setOwnPicture(Uint8List? png) async {
+    Future<void> publish(String node, String id, XMLNode content) => _link.request(Stanza.iq(type: 'set', children: [
+          XMLNode.xmlns(tag: 'pubsub', xmlns: 'http://jabber.org/protocol/pubsub', children: [
+            XMLNode(tag: 'publish', attributes: {'node': node}, children: [
+              XMLNode(tag: 'item', attributes: {'id': id}, children: [content]),
+            ]),
+          ]),
+        ]));
+    if (png == null) {
+      await publish(_metadata, 'current', XMLNode.xmlns(tag: 'metadata', xmlns: _metadata));
+      if (_closed) return;
+      store.removePicture(account);
+    } else {
+      final hash = [for (final b in (await Sha1().hash(png)).bytes) b.toRadixString(16).padLeft(2, '0')].join();
+      await publish(_data, hash, XMLNode.xmlns(tag: 'data', xmlns: _data, text: base64Encode(png)));
+      await publish(_metadata, hash, XMLNode.xmlns(tag: 'metadata', xmlns: _metadata, children: [
+        XMLNode(tag: 'info', attributes: {'id': hash, 'type': 'image/png', 'bytes': '${png.length}', 'width': '192', 'height': '192'}),
+      ]));
+      if (_closed) return;
+      store.setPicture(account, hash, png);
+    }
+    _pictures[account] = png;
+    _changed();
   }
 
   static const _metadata = 'urn:xmpp:avatar:metadata';

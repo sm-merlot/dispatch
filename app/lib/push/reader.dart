@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/client.dart';
 import '../chat/state.dart';
@@ -24,6 +25,20 @@ Future<String?> messageText(ChatClient? Function() chats, String chat, String id
   }
   return null;
 }
+
+/// Whether Android's notifications of encrypted messages say what is in them.
+/// Reader.kt looks at what is kept here too, before it starts anything.
+class PushTexts extends AsyncNotifier<bool> {
+  static const _key = 'push_texts';
+  @override
+  Future<bool> build() async => (await SharedPreferences.getInstance()).getBool(_key) ?? false;
+  Future<void> set(bool on) async {
+    await (await SharedPreferences.getInstance()).setBool(_key, on);
+    state = AsyncData(on);
+  }
+}
+
+final pushTextsProvider = AsyncNotifierProvider<PushTexts, bool>(PushTexts.new);
 
 const readerChannel = MethodChannel('dispatch/reader');
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -6,6 +7,7 @@ import '../app_name.dart';
 import '../chat/state.dart';
 import '../photos/photos.dart';
 import '../push/push.dart';
+import '../push/reader.dart';
 import '../state.dart';
 import 'account_screen.dart';
 import 'board_view.dart';
@@ -76,6 +78,14 @@ class SettingsScreen extends ConsumerWidget {
                   value: push.people,
                   onChanged: (on) => want(people: on),
                 ),
+                if (defaultTargetPlatform == TargetPlatform.android)
+                  SwitchListTile(
+                    title: const Text('Show what people write'),
+                    subtitle: const Text('Not just "New message". This device then fetches and decrypts messages '
+                        'while the app is closed. New, and still being tried out.'),
+                    value: ref.watch(pushTextsProvider).value ?? false,
+                    onChanged: push.people ? ref.read(pushTextsProvider.notifier).set : null,
+                  ),
                 if (!alone) SwitchListTile(
                   title: const Text('Alerts'),
                   subtitle: const Text('When a new one starts firing'),

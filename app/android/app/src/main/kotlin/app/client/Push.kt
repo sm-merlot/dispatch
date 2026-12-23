@@ -217,11 +217,15 @@ class PushService : FirebaseMessagingService() {
                 val id = d["id"] ?: ""
                 val body = d["body"] ?: ""
                 // All the server can say of an encrypted one.
-                val text = if (kind == "person" && body == "New message") read(session, id) else null
+                val text = if (kind == "person" && body == "New message" && wanted()) read(session, id) else null
                 Push.show(this, kind, session, id, d["title"] ?: "", text ?: body)
             }
         }
     }
+
+    /** The switch in the app's settings: lib/push/reader.dart. */
+    private fun wanted() =
+        getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getBoolean("flutter.push_texts", false)
 
     /** Not on the main thread. Android gives this about ten seconds. */
     private fun read(session: String, id: String): String? {

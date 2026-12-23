@@ -19,6 +19,7 @@ import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/location_view.dart';
+import 'package:client/ui/own_picture.dart';
 import 'package:client/ui/pictures.dart';
 import 'package:client/ui/video_view.dart';
 import 'package:client/ui/voice_view.dart';
@@ -493,7 +494,7 @@ void main() {
 
       await t.tap(find.byTooltip('Settings'));
       await t.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsOneWidget);
+      expect(find.byType(SwitchListTile), findsNWidgets(2)); // people, and what they write
       await t.tap(find.text('People'));
       await t.pumpAndSettle();
       expect(link.notified.last, {'id': id});
@@ -536,7 +537,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
     await send(t, feed, board());
-    expect(find.byType(SwitchListTile), findsNWidgets(3));
+    expect(find.byType(SwitchListTile), findsNWidgets(4));
     expect(asked.last, containsPair('sessions', true));
     expect(link.notified, hasLength(1));
     await close(t);
@@ -1316,6 +1317,47 @@ void main() {
     expect([distance(4), distance(123), distance(1540), distance(23456)], ['0 m', '120 m', '1.5 km', '23 km']);
   });
 
+  testWidgets('searches the messages, and goes to the one that is tapped', (t) async {
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    clientOf(t).store.addAll([
+      for (var i = 0; i < 90; i++)
+        Incoming(chat: 'ana@example.net', mine: false, at: DateTime.utc(2026, 1, 1, 0, i), id: 'm$i',
+            body: i == 3 ? 'The key is under the Flowerpot' : 'message $i', secrecy: Secrecy.encrypted),
+    ]);
+    clientOf(t).write('ana@example.net', '');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Search people and messages'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'an');
+    await t.pump();
+    expect(find.text('ana@example.net'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'nowhere');
+    await t.pump();
+    expect(find.textContaining('Nothing matches'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'flowerpot');
+    await t.pump();
+    await t.tap(find.textContaining('Flowerpot', findRichText: true));
+    await t.pumpAndSettle();
+    expect(find.byType(ChatScreen), findsOneWidget);
+    expect(find.textContaining('under the Flowerpot', findRichText: true), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a picture becomes a small square, and nothing else of the file', (t) async {
+    await t.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawRect(const Rect.fromLTWH(0, 0, 640, 300), Paint()..color = Colors.red);
+      final big = await (await recorder.endRecording().toImage(640, 300)).toByteData(format: ui.ImageByteFormat.png);
+      final small = await smallSquare(big!.buffer.asUint8List());
+      final image = (await (await ui.instantiateImageCodec(small)).getNextFrame()).image;
+      expect((image.width, image.height), (192, 192));
+    });
+  });
+
   testWidgets('a notification gets the text of a message, once it is here', (t) async {
     final (link, push) = (FakeLink(), FakePush());
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, push: push);
@@ -1509,8 +1551,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Chat account'), findsOneWidget);
     expect(find.text('board.example.org'), findsOneWidget);
-    expect(find.text('0.5.0 (42) · 0.10.0 is out'), findsOneWidget);
-    expect(find.text('0.4.9 (abc1234) · up to date'), findsOneWidget);
+    expect(find.text('0.5.0 (42) · 0.10.0 is out', skipOffstage: false), findsOneWidget);
+    await t.scrollUntilVisible(find.text('0.4.9 (abc1234) · up to date'), 100, scrollable: find.byType(Scrollable).last);
+    await t.scrollUntilVisible(find.widgetWithText(SwitchListTile, 'Agents'), -100, scrollable: find.byType(Scrollable).last);
     await t.tap(find.widgetWithText(SwitchListTile, 'Alerts'));
     await t.pumpAndSettle();
     expect(asked.last.$2, containsPair('alerts', false));
