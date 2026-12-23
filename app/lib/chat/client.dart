@@ -416,6 +416,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         _toPeople = _toPeople.then((_) => _sendToPerson(m, stream));
       }
     }
+    for (final c in store.changes()) {
+      if (!_underway.add(c.id)) continue;
+      final stream = _stream;
+      _toPeople = _toPeople.then((_) => _sendChange(c, stream));
+    }
   }
 
   /// Counts the streams, not those that were resumed.
@@ -442,6 +447,76 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _notSent(m, current(), e.message);
     } on LinkError {
       _notSent(m, current() && _state == LinkState.online, 'Their keys can\'t be fetched');
+    }
+  }
+
+  Future<void> _sendChange(WaitingChange c, int stream) async {
+    bool current() => !_closed && stream == _stream;
+    if (!current()) return;
+    final body = c.body;
+    if (body == null) return _sendWaiting(c.id, retractMessage(c.chat, c.id, c.target));
+    try {
+      final sealed = await omemo.seal(c.chat, quotedText(body, c.quote));
+      if (!current()) return;
+      store.setEncrypted(c.chat, c.target, encrypted: sealed != null);
+      _changed();
+      await _sendWaiting(
+          c.id,
+          textMessage(c.chat, c.id, sealed == null ? body : omemoFallback,
+              quote: c.quote, account: account, sealed: sealed, replaces: c.target));
+    } on SealError {
+      _underway.remove(c.id); // it still shows as waiting
+    } on LinkError {
+      _underway.remove(c.id);
+    }
+  }
+
+  /// Text this account wrote to a person can be changed. An agent has already
+  /// acted on what it got.
+  bool canEdit(String chat, ChatMessage m) =>
+      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null;
+  bool canDelete(String chat, ChatMessage m) => m.mine && !m.retracted && !isAgent(chat);
+
+  /// The message whose text is being changed in the message box, and what was
+  /// being written there before.
+  final _editing = <String, ({ChatMessage message, String draft})>{};
+  ChatMessage? editing(String chat) => _editing[chat]?.message;
+
+  void startEdit(String chat, ChatMessage m) {
+    if (_closed || !canEdit(chat, m)) return;
+    _editing[chat] = (message: m, draft: _editing[chat]?.draft ?? drafts[chat] ?? '');
+    drafts[chat] = m.body;
+    _changed();
+  }
+
+  /// With [text] the message gets it; without, it stays as it was.
+  void endEdit(String chat, [String? text]) {
+    final edit = _editing.remove(chat);
+    if (edit == null) return;
+    drafts[chat] = edit.draft;
+    final body = text?.trim() ?? '';
+    if (body.isNotEmpty && body != edit.message.body) _change(chat, edit.message.id, body);
+    _changed();
+  }
+
+  /// Takes a message back, on both sides.
+  void delete(String chat, ChatMessage m) {
+    if (_closed || !canDelete(chat, m)) return;
+    if (_editing[chat]?.message.id == m.id) endEdit(chat);
+    _change(chat, m.id, null);
+    _changed();
+  }
+
+  void _change(String chat, String id, String? body) {
+    final unsent = store.isUnsent(chat, id) && !_underway.contains(id);
+    if (unsent && body == null) {
+      store.drop(chat, id);
+    } else if (unsent) {
+      store.rewrite(chat, id, body!);
+      return retry(chat, id);
+    } else {
+      store.change(chat, id, _newId(), body);
+      _flush();
     }
   }
 
@@ -486,6 +561,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final _answering = <String, Quote>{};
 
   void answerTo(String chat, ChatMessage? message) {
+    endEdit(chat);
     if (message == null) {
       _answering.remove(chat);
     } else {
@@ -537,6 +613,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Adds [text] to what is being written there.
   void write(String chat, String text) {
     if (_closed) return;
+    endEdit(chat);
     final draft = drafts[chat] ?? '';
     drafts[chat] = draft.trim().isEmpty ? text : '${draft.trimRight()}\n$text';
     _changed();
