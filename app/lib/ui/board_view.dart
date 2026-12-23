@@ -7,7 +7,7 @@ import '../chat/state.dart';
 import '../state.dart';
 import 'chat_screen.dart';
 import 'session_icon.dart';
-import 'theme.dart';
+import 'status_sheet.dart';
 import 'words.dart';
 
 /// General on a large card, the running sessions below it, then the offline
@@ -46,7 +46,13 @@ class SessionsView extends ConsumerWidget {
           sliver: SliverList.list(children: [
             SourceNote(source: board.sessionsSource, now: now),
             if (general != null) card(general, large: true),
-            if (board.usage.isNotEmpty) _Usage(board.usage),
+            if (board.sessions.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              StatusSummary(
+                board: board,
+                onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
+              ),
+            ],
           ]),
         ),
         SliverPadding(
@@ -147,16 +153,7 @@ class SessionCard extends StatelessWidget {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Icon(
-                    // A shape as well as a colour for each state.
-                    switch (session.state) {
-                      SessionState.busy => Icons.circle,
-                      SessionState.idle => Icons.pause_circle_filled,
-                      SessionState.offline => Icons.circle_outlined,
-                    },
-                    size: 14,
-                    color: stateColor(context, session.state),
-                  ),
+                  StateIcon(session.state),
                   const SizedBox(width: 6),
                   Expanded(child: Text(stateWords(session, now), style: theme.textTheme.bodyMedium)),
                 ],
@@ -225,20 +222,6 @@ class _OfflineRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Usage extends StatelessWidget {
-  const _Usage(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-        child: Text(
-          text.replaceAll('🤖 ', ''),
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-      );
 }
 
 /// Shown when the server can't read this part of the board: what follows is

@@ -9,6 +9,7 @@ import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
+import 'package:client/ui/status_sheet.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -117,9 +118,28 @@ void main() {
     expect(large.height, greaterThan(small.height));
     expect(find.text('Packs up in 41 min'), findsOneWidget);
     expect(find.text('Busy for 12 min'), findsOneWidget);
-    expect(find.text('Background work for 2 min'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Background work for 2 min'), 200, scrollable: find.byType(Scrollable).first);
     await t.scrollUntilVisible(find.text('Cooking'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('3 d'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('all sessions at a glance, and to a chat from there', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.tap(find.text('3 busy'));
+    await t.pumpAndSettle();
+    final sheet = find.byType(StatusSheet);
+    Finder chip(String s) => find.descendant(of: sheet, matching: find.widgetWithText(ActionChip, s));
+    expect(find.descendant(of: sheet, matching: find.byType(ActionChip)), findsNWidgets(7));
+    double top(String s) => t.getTopLeft(chip(s)).dy;
+    expect(top('Home  12m'), lessThan(top('Get Chops  38m')));
+    expect(top('Get Chops  38m'), lessThan(top('Cooking  3d')));
+    await t.tap(chip('Cooking  3d'));
+    await t.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(find.text('Offline for 3 d'), findsOneWidget);
     await close(t);
   });
 
@@ -337,6 +357,8 @@ void main() {
     ('phone-light', const Size(390, 844), false, 0),
     ('mac', const Size(1200, 760), true, 0),
     ('chat', const Size(390, 844), true, 2),
+    ('status', const Size(390, 844), true, 3),
+    ('status-light', const Size(390, 844), false, 3),
     ('chat-light', const Size(390, 844), false, 2),
     ('chat-mac', const Size(1200, 760), true, 2),
   ]) {
@@ -385,6 +407,7 @@ void main() {
         await t.tap(find.byTooltip('React').first);
         await t.pumpAndSettle();
       }
+      if (tab == 3) await t.tap(find.text('3 busy'));
       if (tab == 1) await t.tap(find.text('Alerts'));
       await t.pumpAndSettle();
       final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
