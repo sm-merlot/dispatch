@@ -528,6 +528,24 @@ void main() {
     await close(t);
   });
 
+  testWidgets('the number on Agents leaves out chats that have no card', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    Finder number(String n) => find.descendant(
+        of: find.ancestor(of: find.byIcon(Icons.smart_toy_outlined), matching: find.byType(Badge)), matching: find.text(n));
+    link.receive(from('status', '1', 'An old contact'));
+    await t.pumpAndSettle();
+    expect(number('1'), findsNothing);
+    link.receive(from('cooking', '2', 'One that is offline'));
+    await t.pumpAndSettle();
+    expect(number('1'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('with room the chat is beside the list, and moves when the window is resized', (t) async {
     final link = FakeLink();
     final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
