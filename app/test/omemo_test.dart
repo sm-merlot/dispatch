@@ -1,0 +1,343 @@
+// Encrypted chats between clients that share a server played by the test.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:client/chat/client.dart';
+import 'package:client/chat/store.dart';
+import 'package:client/omemo/files.dart';
+import 'package:client/omemo/keys.dart';
+import 'package:client/xmpp/archive.dart';
+import 'package:client/xmpp/link.dart';
+import 'package:client/xmpp/message.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
+import 'package:sqlite3/sqlite3.dart';
+
+/// Keeps the published items and passes messages on, with copies for the
+/// sender's other devices.
+class Hub {
+  final items = <(String, String), XMLNode>{};
+  final ends = <HubLink>[];
+  final archive = <(String, XMLNode)>[]; // whose, what
+  final log = <String>[];
+  int _n = 0;
+
+  void publish(String owner, String node, XMLNode content) {
+    items[(owner, node)] = content;
+    final news = "<message from='$owner' type='headline'><event xmlns='http://jabber.org/protocol/pubsub#event'>"
+        "<items node='$node'><item id='current'>${content.toXml()}</item></items></event></message>";
+    for (final e in ends) {
+      if (e.up) e.listener.onMessage(XMLNode.fromString(news));
+    }
+  }
+
+  void deliver(HubLink from, Stanza m) {
+    final to = bare(m.to!);
+    log.add(m.toXml());
+    final x = XMLNode.fromString(m.toXml())..attributes['from'] = '${from.address}/x';
+    final id = 'a${_n++}';
+    for (final who in {to, from.address}) {
+      archive.add((who, x..attributes['archive'] = id));
+    }
+    for (final e in ends.where((e) => e.up && !identical(e, from))) {
+      final sid = "<stanza-id xmlns='urn:xmpp:sid:0' by='${e.address}' id='$id'/>";
+      final inner = x.toXml().replaceFirst('</message>', '$sid</message>');
+      if (e.address == to) {
+        e.listener.onMessage(XMLNode.fromString(inner));
+      } else if (e.address == from.address) {
+        e.listener.onMessage(XMLNode.fromString("<message from='${e.address}'><sent xmlns='urn:xmpp:carbons:2'>"
+            "<forwarded xmlns='urn:xmpp:forward:0'>$inner</forwarded></sent></message>"));
+      }
+    }
+  }
+}
+
+class HubLink implements ChatLink {
+  HubLink(this.hub, this.address, this.roster) {
+    hub.ends.add(this);
+  }
+  final Hub hub;
+  final String address;
+  final List<String> roster;
+  late LinkListener listener;
+  bool up = false;
+
+  void online() {
+    up = true;
+    listener
+      ..onState(LinkState.online)
+      ..onOnline(resumed: false);
+  }
+
+  void offline() {
+    up = false;
+    listener.onState(LinkState.lost);
+  }
+
+  @override
+  void start(LinkListener listener) => this.listener = listener;
+  @override
+  Future<void> stop() async => up = false;
+  @override
+  void wake() {}
+  @override
+  Future<bool> send(Stanza m) async {
+    if (!up) return false;
+    if (m.tag == 'message') {
+      hub.deliver(this, m);
+      scheduleMicrotask(() => listener.onConfirmed(m.id!));
+    }
+    return true;
+  }
+
+  @override
+  Future<XMLNode> request(Stanza iq) async {
+    if (!up) throw const LinkError('No answer from the server.');
+    if (iq.firstTag('query', xmlns: rosterNs) != null) {
+      return XMLNode(tag: 'iq', children: [
+        XMLNode(tag: 'query', children: [
+          for (final r in roster) XMLNode(tag: 'item', attributes: {'jid': r, 'subscription': 'both'}),
+        ]),
+      ]);
+    }
+    final pubsub = iq.firstTag('pubsub')!;
+    if (pubsub.firstTag('publish') case final p?) {
+      hub.publish(address, p.attributes['node']! as String, p.firstTag('item')!.children.first);
+      return XMLNode(tag: 'iq');
+    }
+    if (pubsub.firstTag('delete') case final d?) {
+      hub.items.remove((address, d.attributes['node']));
+      return XMLNode(tag: 'iq');
+    }
+    final item = hub.items[(iq.to ?? address, pubsub.firstTag('items')!.attributes['node'])];
+    if (item == null) throw const LinkError('item-not-found');
+    return XMLNode.fromString("<iq><pubsub><items><item id='current'>${item.toXml()}</item></items></pubsub></iq>");
+  }
+
+  @override
+  Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50}) async {
+    var all = [
+      for (final (who, m) in hub.archive)
+        if (who == address && (jid == null || bare('${m.attributes['from']}') == jid || bare('${m.attributes['to']}') == jid)) m,
+    ];
+    String id(XMLNode m) => m.attributes['archive']! as String;
+    if (after != null) all = all.sublist(all.indexWhere((m) => id(m) == after) + 1);
+    if (before != null) all = all.sublist(0, all.indexWhere((m) => id(m) == before));
+    final complete = all.length <= max;
+    if (!complete) all = after == null ? all.sublist(all.length - max) : all.sublist(0, max);
+    return ArchivePage(complete: complete, messages: [
+      for (final m in all) ArchivedMessage(id: id(m), at: DateTime.now().toUtc(), message: m),
+    ]);
+  }
+
+  @override
+  Future<int?> maxFileSize() async => null;
+  final files = <String, List<int>>{};
+  @override
+  Future<String> upload(String name, List<int> bytes, String mime) async {
+    files[name] = bytes;
+    return 'https://files.example.org/$name';
+  }
+}
+
+const alice = 'alice@example.org', bob = 'bob@example.org';
+
+class User {
+  User(Hub hub, String address, String other, [Database? db]) : db = db ?? sqlite3.openInMemory() {
+    link = HubLink(hub, address, [other]);
+    client = ChatClient(account: address, domain: 'agents.example.org', store: ChatStore(this.db), link: link);
+  }
+  final Database db;
+  late final HubLink link;
+  late final ChatClient client;
+
+  List<ChatMessage> said(String chat) => client.store.messages(chat).reversed.toList();
+  List<String> texts(String chat) => [for (final m in said(chat)) m.secrecy == Secrecy.unreadable ? '(unreadable)' : m.body];
+}
+
+Future<void> until(bool Function() yes, [String what = '']) async {
+  for (var i = 0; i < 1000 && !yes(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  expect(yes(), isTrue, reason: 'never: $what');
+}
+
+void main() {
+  late Hub hub;
+  late List<User> all;
+  setUp(() => (hub, all) = (Hub(), []));
+  tearDown(() async {
+    for (final u in all) {
+      await u.client.close();
+    }
+  });
+
+  Future<User> user(String address, {Database? db}) async {
+    final u = User(hub, address, address == alice ? bob : alice, db);
+    all.add(u);
+    u.link.online();
+    await until(() => u.client.store.keys.id != null && u.client.store.keys.published && listed(hub, address, u), 'published');
+    return u;
+  }
+
+  test('both ways, on all devices, and nothing readable on the way', () async {
+    final a = await user(alice), a2 = await user(alice), b = await user(bob);
+    a.client.send(bob, 'Bonjour 🎄 été');
+    await until(() => b.said(alice).isNotEmpty && a2.said(bob).isNotEmpty, 'arrives');
+    expect(b.texts(alice), ['Bonjour 🎄 été']);
+    expect(a2.texts(bob), ['Bonjour 🎄 été']);
+    expect(a2.said(bob).single.mine, isTrue);
+    for (final m in [a.said(bob).single, a2.said(bob).single, b.said(alice).single]) {
+      expect(m.secrecy, Secrecy.encrypted);
+    }
+    for (var i = 0; i < 5; i++) {
+      b.client.send(alice, 'answer $i');
+      a2.client.send(bob, 'more $i');
+    }
+    await until(() => a.said(bob).length == 11 && b.said(alice).length == 11 && a2.said(bob).length == 11, 'all');
+    expect({...a.texts(bob)}, {...b.texts(alice)});
+    expect(hub.log.join(), isNot(contains('Bonjour')));
+    expect(hub.log.join(), isNot(contains('answer')));
+  });
+
+  test('what was missed is read later, once, and a new device can\'t read old messages', () async {
+    final a = await user(alice), b = await user(bob);
+    a.client.send(bob, 'one');
+    await until(() => b.said(alice).length == 1, 'one');
+    b.link.offline();
+    for (var i = 0; i < 4; i++) {
+      a.client.send(bob, 'missed $i');
+    }
+    await until(() => a.client.store.waiting().isEmpty && a.said(bob).length == 5, 'sent');
+    b.link.online();
+    await until(() => b.said(alice).length == 5, 'caught up');
+    expect(b.texts(alice), ['one', 'missed 0', 'missed 1', 'missed 2', 'missed 3']);
+    // Again from the archive: it stays as it was read.
+    await b.client.loadOlder(alice);
+    expect(b.texts(alice), ['one', 'missed 0', 'missed 1', 'missed 2', 'missed 3']);
+
+    final b2 = await user(bob);
+    await until(() => b2.said(alice).length == 5, 'the history');
+    expect({...b2.texts(alice)}, {'(unreadable)'});
+    a.client.send(bob, 'for both');
+    await until(() => b2.texts(alice).last == 'for both' && b.texts(alice).last == 'for both', 'both');
+    b.client.send(alice, 'thanks');
+    await until(() => b2.texts(alice).last == 'thanks', 'the copy');
+  });
+
+  test('keys that were used are replaced', () async {
+    final a = await user(alice), b = await user(bob);
+    XMLNode bundle() => hub.items[(bob, 'eu.siacs.conversations.axolotl.bundles:${b.client.store.keys.id}')]!;
+    Set<String> ids() => {for (final k in bundle().firstTag('prekeys')!.findTags('preKeyPublic')) '${k.attributes['preKeyId']}'};
+    final before = ids();
+    a.client.send(bob, 'hello');
+    await until(() => b.said(alice).isNotEmpty && ids().difference(before).isNotEmpty, 'replaced');
+    expect(ids(), hasLength(100));
+    expect(before.difference(ids()), hasLength(1));
+    // Without bob writing: alice's device knows that its first message arrived.
+    await until(() {
+      a.client.send(bob, 'again');
+      return !hub.log.last.contains('prekey=');
+    }, 'the conversation is confirmed');
+  });
+
+  test('without encryption on their side it goes out as it is, and says so', () async {
+    final a = await user(alice);
+    a.client.send(bob, 'hello');
+    await until(() => hub.log.isNotEmpty, 'sent');
+    expect(hub.log.single, contains('>hello<'));
+    expect(a.said(bob).single.secrecy, Secrecy.plain);
+  });
+
+  test('never in the clear once it was encrypted', () async {
+    final a = await user(alice), b = await user(bob);
+    a.client.send(bob, 'one');
+    await until(() => b.said(alice).isNotEmpty, 'one');
+    b.link.up = false;
+    hub.publish(bob, devicesNode, XMLNode.fromString("<list xmlns='$omemoNs'/>"));
+    a.client.send(bob, 'secret');
+    await until(() => a.said(bob).last.delivery == Delivery.failed, 'refused');
+    expect(hub.log.join(), isNot(contains('secret')));
+    expect(a.said(bob).last.error, contains('encrypted'));
+  });
+
+  test('once a device is verified, others get and count for nothing', () async {
+    final a = await user(alice), b = await user(bob);
+    a.client.send(bob, 'one');
+    await until(() => b.said(alice).isNotEmpty, 'one');
+    final device = a.client.store.keys.devices(bob).single;
+    expect(device.fingerprint.replaceAll(' ', ''), hasLength(64));
+    expect(device.fingerprint, fingerprintOf(b.client.store.keys.ownKey!));
+    a.client.omemo.verify(device, verified: true);
+
+    final b2 = await user(bob);
+    await until(() => a.client.omemo.leftOut(bob).isNotEmpty, 'the new device is noticed');
+    a.client.send(bob, 'two');
+    await until(() => b.texts(alice).contains('two') && b2.said(alice).any((m) => !m.mine), 'two');
+    expect(b2.texts(alice), isNot(contains('two')));
+    b2.client.send(alice, 'who am I?');
+    await until(() => a.texts(bob).contains('who am I?'), 'reads it all the same');
+    expect(a.said(bob).last.secrecy, Secrecy.unverified);
+  });
+
+  test('a conversation whose keys were lost starts again', () async {
+    final a = await user(alice), b = await user(bob);
+    a.client.send(bob, 'one');
+    await until(() => b.said(alice).isNotEmpty, 'one');
+    b.client.send(alice, 'two');
+    await until(() => a.said(bob).length == 2, 'two');
+    b.db.execute('DELETE FROM omemo_sessions');
+    a.client.send(bob, 'three');
+    await until(() => b.said(alice).length == 3, 'three');
+    expect(b.texts(alice).last, '(unreadable)');
+    await until(() {
+      a.client.send(bob, 'four');
+      return b.texts(alice).contains('four');
+    }, 'healed');
+  });
+
+  test('an app that takes us off its list is told again', () async {
+    final a = await user(alice);
+    hub.publish(alice, devicesNode, XMLNode.fromString("<list xmlns='$omemoNs'><device id='7'/></list>"));
+    await until(() => listed(hub, alice, a), 'listed again');
+    expect(hub.items[(alice, devicesNode)]!.toXml(), contains("'7'"));
+    await a.client.leave();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(listed(hub, alice, a), isFalse);
+  });
+
+  test('files go up encrypted, each in its own message', () async {
+    final a = await user(alice), b = await user(bob);
+    await a.client.omemo.look(bob);
+    final bytes = Uint8List.fromList(utf8.encode('a picture, more or less'));
+    a.client.attach(bob, Attachment(name: 'Holiday at the lake.PNG', bytes: bytes, mime: 'image/png'));
+    await a.client.sendWithFiles(bob, 'Look!');
+    await until(() => b.said(alice).length == 2, 'both');
+    final [text, file] = b.said(alice);
+    expect(text.body, 'Look!');
+    expect(file.urls.single, file.body);
+    expect(file.body, matches(RegExp(r'^aesgcm://files\.example\.org/[0-9a-f-]+\.png#[0-9a-f]{88}$')));
+    final up = a.link.files.values.single;
+    expect(utf8.decode(up, allowMalformed: true), isNot(contains('picture')));
+    expect(a.link.files.keys.single, isNot(contains('Holiday')));
+    expect(await unsealFile(Uint8List.fromList(up), Uri.parse(file.body).fragment), bytes);
+    up[0] ^= 1;
+    expect(unsealFile(Uint8List.fromList(up), Uri.parse(file.body).fragment), throwsA(isA<SealedFileError>()));
+  });
+
+  test('a quote is inside the encrypted text', () async {
+    final a = await user(alice), b = await user(bob);
+    a.client.send(bob, 'Lunch at noon?');
+    await until(() => b.said(alice).isNotEmpty, 'one');
+    b.client.answerTo(alice, b.said(alice).single);
+    b.client.send(alice, 'Yes!');
+    await until(() => a.said(bob).length == 2, 'the answer');
+    final m = a.said(bob).last;
+    expect((m.body, m.quote?.text, m.quote?.mine), ('Yes!', 'Lunch at noon?', true));
+    expect(hub.log.join(), isNot(contains('Lunch')));
+  });
+}
+
+bool listed(Hub hub, String address, User u) =>
+    (hub.items[(address, devicesNode)]?.findTags('device') ?? []).any((d) => d.attributes['id'] == '${u.client.store.keys.id}');

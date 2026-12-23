@@ -1,5 +1,6 @@
 import 'package:moxxmpp/moxxmpp.dart';
 
+import '../omemo/files.dart' show isSealedFile;
 import 'link.dart';
 
 const receiptsNs = 'urn:xmpp:receipts';
@@ -13,6 +14,24 @@ const oobNs = 'jabber:x:oob';
 const hintsNs = 'urn:xmpp:hints';
 const replyNs = 'urn:xmpp:reply:0';
 const fallbackNs = 'urn:xmpp:fallback:0';
+
+/// Encryption, in the version Conversations and others use.
+const omemoNs = 'eu.siacs.conversations.axolotl';
+const devicesNode = '$omemoNs.devicelist';
+
+/// How private a message was on its way.
+enum Secrecy {
+  plain,
+  encrypted,
+
+  /// Encrypted, but this device can't read it: it was written for others, or
+  /// something went wrong.
+  unreadable,
+
+  /// Encrypted by a device that isn't verified, while another of the same
+  /// person is.
+  unverified,
+}
 
 /// The message another one answers.
 class Quote {
@@ -48,7 +67,14 @@ class Incoming {
     this.error,
     this.quote,
     this.wantsReceipt = false,
+    this.secrecy = Secrecy.plain,
+    this.sealed,
   });
+
+  final Secrecy secrecy;
+
+  /// The encrypted part of a message that is still to be read.
+  final XMLNode? sealed;
 
   /// The sender would like to know that it arrived.
   final bool wantsReceipt;
@@ -84,8 +110,10 @@ class Incoming {
   final String? error;
 
   /// Reads a live message, or an archived one when [archiveId] and
-  /// [archivedAt] are given. Null when it isn't part of a chat.
-  static Incoming? parse(XMLNode message, {required String account, String? archiveId, DateTime? archivedAt}) {
+  /// [archivedAt] are given. Null when it isn't part of a chat. An encrypted
+  /// one has [sealed]; parsed again with what was in it, it is like any other.
+  static Incoming? parse(XMLNode message,
+      {required String account, String? archiveId, DateTime? archivedAt, ({String text, Secrecy secrecy})? opened}) {
     var m = message;
     var sender = m.attributes['from'] as String?;
     for (final direction in ['sent', 'received']) {
@@ -116,8 +144,13 @@ class Incoming {
     String? about(String tag, String ns) => m.firstTag(tag, xmlns: ns)?.attributes['id'] as String?;
     final retracts = about('retract', retractNs);
     final reactions = m.firstTag('reactions', xmlns: reactionsNs);
-    final (:body, :quote) = _unquote(m, account);
-    final urls = {for (final x in m.findTags('x', xmlns: oobNs)) x.firstTag('url')?.innerText().trim() ?? ''};
+    final sealed = m.firstTag('encrypted', xmlns: omemoNs);
+    // What is outside the encrypted part, anyone on the way could have added.
+    final clear = sealed == null ? m.firstTag('body')?.innerText() ?? '' : opened?.text ?? '';
+    final (:body, :quote) = _unquote(m, clear, account);
+    final urls = sealed == null
+        ? {for (final x in m.findTags('x', xmlns: oobNs)) x.firstTag('url')?.innerText().trim() ?? ''}
+        : {for (final l in body.split('\n')) if (isSealedFile(l.trim())) l.trim()};
     final state = m.children.where((c) => c.xmlns == statesNs).firstOrNull?.tag;
     // The body of a reaction or a retraction is for apps that know neither.
     final aside = retracts != null || reactions != null;
@@ -143,14 +176,15 @@ class Incoming {
       received: about('received', receiptsNs),
       displayed: about('displayed', markersNs),
       wantsReceipt: !mine && !aside && body.isNotEmpty && m.firstTag('request', xmlns: receiptsNs) != null,
+      secrecy: sealed == null || aside ? Secrecy.plain : opened?.secrecy ?? Secrecy.unreadable,
+      sealed: opened == null ? sealed : null,
       typing: state == null && body.isEmpty ? null : state == 'composing',
     );
   }
 
   /// The body without the quote that is there for apps that don't know
   /// replies (XEP-0461, XEP-0428), and what it answers.
-  static ({String body, Quote? quote}) _unquote(XMLNode m, String account) {
-    final body = m.firstTag('body')?.innerText() ?? '';
+  static ({String body, Quote? quote}) _unquote(XMLNode m, String body, String account) {
     final reply = m.firstTag('reply', xmlns: replyNs);
     final id = reply?.attributes['id'] as String?;
     if (id == null || id.isEmpty) return (body: body, quote: null);
@@ -179,24 +213,43 @@ class Incoming {
 Stanza _message(String to, String id, List<XMLNode> children) =>
     Stanza.message(to: to, type: 'chat', id: id, children: children);
 
+/// The text as it is before encryption: with what it answers as a quote.
+String quotedText(String body, Quote? quote) => '${_quoted(quote)}$body';
+String _quoted(Quote? quote) =>
+    quote == null || quote.text.isEmpty ? '' : [for (final l in quote.text.split('\n')) '> $l\n'].join();
+
 /// The files' addresses are in the body too, for apps that show only that.
-/// So is what it answers, as a quote; [account] is who writes.
-Stanza textMessage(String to, String id, String body, {List<String> urls = const [], Quote? quote, String account = ''}) {
-  final quoted = quote == null || quote.text.isEmpty ? '' : [for (final l in quote.text.split('\n')) '> $l\n'].join();
+/// So is what it answers, as a quote; [account] is who writes. With [sealed], the
+/// encrypted text, none of it is readable, and [body] is for apps that can't
+/// decrypt it.
+Stanza textMessage(String to, String id, String body,
+    {List<String> urls = const [], Quote? quote, String account = '', XMLNode? sealed}) {
+  final quoted = _quoted(quote);
   return _message(to, id, [
-      XMLNode(tag: 'body', text: '$quoted$body'),
+      XMLNode(tag: 'body', text: sealed == null ? '$quoted$body' : body),
+      if (sealed != null) ...[
+        sealed,
+        XMLNode.xmlns(tag: 'encryption', xmlns: 'urn:xmpp:eme:0', attributes: {'namespace': omemoNs, 'name': 'OMEMO'}),
+        XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
+      ],
       if (quote != null)
         XMLNode.xmlns(tag: 'reply', xmlns: replyNs, attributes: {'to': quote.mine ? account : to, 'id': quote.id}),
       if (quoted.isNotEmpty)
         XMLNode.xmlns(tag: 'fallback', xmlns: fallbackNs, attributes: {'for': replyNs}, children: [
           XMLNode(tag: 'body', attributes: {'start': '0', 'end': '${quoted.runes.length}'}),
         ]),
-      for (final url in urls) XMLNode.xmlns(tag: 'x', xmlns: oobNs, children: [XMLNode(tag: 'url', text: url)]),
+      if (sealed == null) for (final url in urls) XMLNode.xmlns(tag: 'x', xmlns: oobNs, children: [XMLNode(tag: 'url', text: url)]),
       XMLNode.xmlns(tag: 'request', xmlns: receiptsNs),
       XMLNode.xmlns(tag: 'markable', xmlns: markersNs),
       XMLNode.xmlns(tag: 'origin-id', xmlns: stanzaIdNs, attributes: {'id': id}),
     ]);
 }
+
+/// Brings another device keys, and nothing to read.
+Stanza keyMessage(String to, XMLNode sealed) => _message(to, sealed.hashCode.toRadixString(16), [
+      sealed,
+      XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
+    ]);
 
 Stanza reactionMessage(String to, String id, String target, List<String> emojis) => _message(to, id, [
       XMLNode.xmlns(tag: 'reactions', xmlns: reactionsNs, attributes: {'id': target}, children: [

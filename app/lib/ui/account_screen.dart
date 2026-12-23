@@ -51,7 +51,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 
   Future<void> _signOut() async {
-    ref.read(chatProvider)?.store.wipe();
+    final client = ref.read(chatProvider);
+    await client?.leave();
+    client?.store.wipe();
     await ref.read(accountProvider.notifier).save(null);
     if (mounted) Navigator.of(context).pop();
   }

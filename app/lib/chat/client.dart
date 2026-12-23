@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
 
+import '../omemo/files.dart';
+import '../omemo/omemo.dart';
 import '../xmpp/archive.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
@@ -40,6 +42,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// is a person.
   final String domain;
   final ChatStore store;
+  late final omemo = Omemo(account: account, keys: store.keys, link: _link, changed: _changed);
   final ChatLink _link;
 
   LinkState _state = LinkState.connecting;
@@ -67,6 +70,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   Future<void> close() async {
     _closed = true;
+    omemo.close();
     await _link.stop();
     for (final t in _typing.values) {
       t.cancel();
@@ -99,6 +103,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     final run = ++_run;
     if (!resumed) {
       _underway.clear();
+      _stream++;
+      unawaited(omemo.online());
       // Who still asks was said again, before this or after it.
       _asking.removeAll(_askedBefore);
       unawaited(_fetchContacts(run));
@@ -127,8 +133,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
             if (!current()) return;
             if (page.messages.isEmpty) break;
             after = page.messages.last.id;
-            final read = [..._read(page)];
-            store.addAll(read, caughtUpTo: after);
+            final upTo = after;
+            final read = await _read(page, (read, and) => store.addAll(read, caughtUpTo: upTo, and: and));
+            if (!current()) return;
             read.forEach(_confirmReceipt);
             complete = page.complete;
             _changed();
@@ -136,6 +143,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         }
         _caughtUp = true;
         _changed();
+        unawaited(omemo.settle(_answers));
         _flush();
         unawaited(_fetchPictures());
         return;
@@ -146,6 +154,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
           _changed();
           continue;
         }
+      } on SealError {
+        return; // signed out
       } on LinkError {
         // Slow, or gone: the link finds out.
       }
@@ -154,11 +164,44 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
   }
 
-  Iterable<Incoming> _read(ArchivePage page) => [
-        for (final m in page.messages)
-          if (Incoming.parse(m.message, account: account, archiveId: m.id, archivedAt: m.at) case final i?)
-            if (_isChat(i.chat)) i,
-      ];
+  /// Reads a page and has [save] keep it, together with the keys that changed
+  /// on the way.
+  Future<List<Incoming>> _read(ArchivePage page, void Function(List<Incoming> read, void Function()? and) save,
+      {bool old = false}) async {
+    Incoming? parse(ArchivedMessage m, {({String text, Secrecy secrecy})? opened}) =>
+        Incoming.parse(m.message, account: account, archiveId: m.id, archivedAt: m.at, opened: opened);
+    final all = [
+      for (final m in page.messages)
+        if (parse(m) case final i?) (m, i),
+    ];
+    if (!all.any((m) => m.$2.sealed != null)) {
+      final read = [for (final (_, m) in all) if (_isChat(m.chat)) m];
+      save(read, null);
+      return read;
+    }
+    return omemo.inTurn(() async {
+      final read = <Incoming>[];
+      for (final (raw, m) in all) {
+        final clear = m.sealed == null ? m : await _open(m, (opened) => parse(raw, opened: opened), old: old);
+        if (clear != null && _isChat(clear.chat)) read.add(clear);
+      }
+      if (_closed) throw const SealError('Signed out');
+      save(read, store.keys.commit);
+      return read;
+    });
+  }
+
+  /// Decrypts a message. Null when there is nothing to show.
+  Future<Incoming?> _open(Incoming m, Incoming? Function(({String text, Secrecy secrecy})) again, {bool old = false}) async {
+    if (isAgent(m.chat)) return m; // they don't
+    // It can be decrypted only once.
+    if (_isChat(m.chat) && store.has(m)) return null;
+    final opened = await omemo.open(m.sealed!, m.mine ? account : m.chat, old: old);
+    return opened == null ? null : again(opened);
+  }
+
+  /// Who may learn that this device is there.
+  bool _answers(String address) => address == account || _contacts.containsKey(address);
 
   bool isAgent(String chat) => domain.isNotEmpty && chat.endsWith('@$domain');
 
@@ -307,16 +350,38 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   @override
   void onMessage(XMLNode message) {
-    if (_closed) return;
+    if (_closed || omemo.heard(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
-    if (_caughtUp && m.archiveId != null && store.caughtUpTo == null) store.startFrom(m.archiveId!, _began);
-    final upTo = _caughtUp ? m.archiveId : null;
+    if (m.sealed == null && _opening == 0) return _take(m, caughtUp: _caughtUp);
+    // Those behind an encrypted one wait for it, to stay in order.
+    final caughtUp = _caughtUp;
+    _opening++;
+    unawaited(omemo.inTurn(() async {
+      final clear = m.sealed == null
+          ? m
+          : await _open(m, (opened) => Incoming.parse(message, account: account, opened: opened));
+      if (_closed) return;
+      if (clear == null) {
+        store.addAll(const [], caughtUpTo: caughtUp && _caughtUp ? m.archiveId : null, and: store.keys.commit);
+      } else {
+        _take(clear, caughtUp: caughtUp && _caughtUp, and: store.keys.commit);
+      }
+    }).whenComplete(() {
+      if (--_opening == 0 && _caughtUp) unawaited(omemo.settle(_answers));
+    }).catchError((Object _) {}, test: (e) => e is SealError));
+  }
+
+  int _opening = 0;
+
+  void _take(Incoming m, {required bool caughtUp, void Function()? and}) {
+    if (caughtUp && m.archiveId != null && store.caughtUpTo == null) store.startFrom(m.archiveId!, _began);
+    final upTo = caughtUp ? m.archiveId : null;
     if (!_isChat(m.chat)) {
-      if (upTo != null) store.addAll(const [], caughtUpTo: upTo);
+      if (upTo != null || and != null) store.addAll(const [], caughtUpTo: upTo, and: and);
       return;
     }
-    store.addAll([m], caughtUpTo: upTo);
+    store.addAll([m], caughtUpTo: upTo, and: and);
     _confirmReceipt(m);
     if (!m.mine && m.typing != null) _setTyping(m.chat, m.typing!);
     _changed();
@@ -342,8 +407,61 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void _flush() {
     if (!_caughtUp) return;
     for (final m in store.waiting()) {
-      if (_underway.add(m.id)) unawaited(_sendWaiting(m.id, textMessage(m.chat, m.id, m.body, urls: m.urls, quote: m.quote, account: account)));
+      if (!_underway.add(m.id)) continue;
+      if (isAgent(m.chat)) {
+        unawaited(_sendWaiting(m.id, textMessage(m.chat, m.id, m.body, urls: m.urls, quote: m.quote, account: account)));
+      } else {
+        final stream = _stream;
+        _toPeople = _toPeople.then((_) => _sendToPerson(m, stream));
+      }
     }
+  }
+
+  /// Counts the streams, not those that were resumed.
+  int _stream = 0;
+
+  /// One after the other, or they arrive in another order.
+  Future<void> _toPeople = Future.value();
+
+  Future<void> _sendToPerson(WaitingMessage m, int stream) async {
+    // On a new stream, that one has its own go at it.
+    bool current() => !_closed && stream == _stream;
+    if (!current()) return;
+    try {
+      final sealed = await omemo.seal(m.chat, quotedText(m.body, m.quote));
+      if (!current()) return;
+      if (sealed == null && m.urls.any(isSealedFile)) throw const SealError('They can\'t open encrypted files');
+      store.setEncrypted(m.chat, m.id, encrypted: sealed != null);
+      _changed();
+      await _sendWaiting(
+          m.id,
+          textMessage(m.chat, m.id, sealed == null ? m.body : omemoFallback,
+              urls: m.urls, quote: m.quote, account: account, sealed: sealed));
+    } on SealError catch (e) {
+      _notSent(m, current(), e.message);
+    } on LinkError {
+      _notSent(m, current() && _state == LinkState.online, 'Their keys can\'t be fetched');
+    }
+  }
+
+  void _notSent(WaitingMessage m, bool failed, String why) {
+    _underway.remove(m.id);
+    if (_closed || !failed) return;
+    store.fail(m.chat, m.id, why);
+    _changed();
+  }
+
+  /// True when what is written in [chat] gets encrypted.
+  bool encryptsTo(String chat) => !isAgent(chat) && omemo.encryptsTo(chat);
+
+  /// A person's chat is opened: finds out whether it will be encrypted.
+  void look(String chat) {
+    if (!isAgent(chat) && _state == LinkState.online) unawaited(omemo.look(chat));
+  }
+
+  /// Signing out for good.
+  Future<void> leave() async {
+    if (_state == LinkState.online) await omemo.leave().timeout(const Duration(seconds: 5), onTimeout: () {});
   }
 
   Future<void> _sendWaiting(String id, Stanza message) async {
@@ -357,7 +475,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void send(String chat, String text) {
     final body = text.trim();
     if (body.isEmpty) return;
-    store.addWaiting(chat, _newId(), body, _after(chat), quote: _answering.remove(chat));
+    store.addWaiting(chat, _newId(), body, _after(chat), quote: _answering.remove(chat), encrypted: encryptsTo(chat));
     _changed();
     _flush();
   }
@@ -435,13 +553,27 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (files.isEmpty || !_sending.add(chat)) return;
     _changed();
     try {
+      if (!isAgent(chat)) await omemo.look(chat);
+      if (_closed) return;
+      final sealing = encryptsTo(chat);
       for (final f in files) {
         // One that is up already stays there for the next try.
-        f._url ??= await _link.upload(f.name, f.bytes, f.mime);
+        if (f._url == null || isSealedFile(f._url!) != sealing) {
+          f._url = await (sealing ? _uploadSealed(f) : _link.upload(f.name, f.bytes, f.mime));
+        }
         if (_closed) return;
       }
       final urls = [for (final f in files) f._url!];
-      store.addWaiting(chat, _newId(), [if (text.trim().isNotEmpty) text.trim(), ...urls].join('\n'), _after(chat), urls: urls, quote: _answering.remove(chat));
+      if (sealing) {
+        // Other apps show an encrypted file only when it is all of a message.
+        final quote = _answering.remove(chat);
+        for (final (i, part) in [if (text.trim().isNotEmpty) text.trim(), ...urls].indexed) {
+          store.addWaiting(chat, _newId(), part, _after(chat),
+              urls: [if (isSealedFile(part)) part], quote: i == 0 ? quote : null, encrypted: true);
+        }
+      } else {
+        store.addWaiting(chat, _newId(), [if (text.trim().isNotEmpty) text.trim(), ...urls].join('\n'), _after(chat), urls: urls, quote: _answering.remove(chat));
+      }
       _attached.remove(chat);
       drafts.remove(chat);
     } finally {
@@ -449,6 +581,15 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _changed();
     }
     _flush();
+  }
+
+  /// The server learns neither the name nor the kind of the file, except for
+  /// how the name ends, which tells other apps to show a picture.
+  Future<String> _uploadSealed(Attachment f) async {
+    final sealed = await sealFile(f.bytes);
+    final end = RegExp(r'\.[A-Za-z0-9]{1,8}$').firstMatch(f.name)?[0]?.toLowerCase() ?? '';
+    final url = await _link.upload('${_newId()}$end', sealed.bytes, 'application/octet-stream');
+    return sealedAddress(url, sealed.key);
   }
 
   /// Answers a permission prompt, the way the agents take it: with a reaction,
@@ -488,7 +629,12 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         if (complete) return;
         final page = await _link.archive(jid: chat, before: from, max: 50);
         if (_closed) return;
-        store.addOlder(chat, _read(page), from: page.messages.firstOrNull?.id, complete: page.complete || page.messages.isEmpty);
+        await _read(
+            page,
+            (read, and) => store.addOlder(chat, read,
+                from: page.messages.firstOrNull?.id, complete: page.complete || page.messages.isEmpty, and: and),
+            old: true);
+        if (_closed) return;
         _changed();
         if (store.count(chat) > had) return;
       }

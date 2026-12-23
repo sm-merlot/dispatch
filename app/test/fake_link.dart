@@ -58,6 +58,8 @@ class FakeLink implements ChatLink {
   @override
   Future<XMLNode> request(Stanza iq) async {
     if (iq.firstTag('query', xmlns: 'jabber:iq:roster') case final query?) return _changed(query);
+    // The account's own devices: this server doesn't answer.
+    if (iq.to == null) throw const LinkError('No answer from the server.');
     final png = pictures[iq.to];
     if (png == null) throw const LinkError('item-not-found');
     final node = iq.firstTag('pubsub')!.firstTag('items')!.attributes['node'];

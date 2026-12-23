@@ -19,14 +19,17 @@ import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/emoji.dart';
+import '../omemo/files.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
-import '../xmpp/message.dart' show Quote;
+import '../xmpp/message.dart' show Quote, Secrecy;
 import 'account_screen.dart';
 import 'board_view.dart';
 import 'code.dart';
 import 'emoji_picker.dart';
+import 'encryption_screen.dart';
 import 'people_view.dart';
+import 'sealed_file.dart';
 import 'session_icon.dart';
 import 'theme.dart';
 import 'words.dart';
@@ -134,6 +137,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     if (life == null || life == AppLifecycleState.resumed) client.markRead(chat);
     if (_seen != client.state) {
       _seen = client.state;
+      client.look(chat);
       if (client.state == LinkState.online && client.store.count(chat) < _step) unawaited(client.loadOlder(chat));
     }
   }
@@ -275,6 +279,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           },
                         ),
                 ),
+                if (peer case PersonPeer(:final contact) when client.omemo.leftOut(chat).isNotEmpty)
+                  _LeftOut(contact),
                 _Composer(client: client, chat: chat, session: peer.title, agent: agent),
               ],
             ),
@@ -284,6 +290,29 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+/// A device that isn't verified doesn't get what is written.
+class _LeftOut extends StatelessWidget {
+  const _LeftOut(this.person);
+  final Contact person;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        child: Row(
+          children: [
+            const Icon(Icons.gpp_maybe_outlined, size: 18),
+            const SizedBox(width: 8),
+            Expanded(child: Text('${person.title} uses a device you haven\'t verified. It can\'t read what you write.')),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => EncryptionScreen.of(person.address, name: person.title))),
+              child: const Text('Compare keys'),
+            ),
+          ],
+        ),
+      );
 }
 
 /// Adds files to the next message. Says which ones it can't take.
@@ -372,6 +401,8 @@ class _DropZoneState extends State<_DropZone> {
 }
 
 /// The files' addresses are lines of the text, for other apps.
+const unreadableText = 'This message can\'t be read on this device.';
+
 String textWithoutFiles(ChatMessage m) =>
     m.urls.isEmpty ? m.body : m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n').trim();
 
@@ -571,6 +602,8 @@ class _BubbleState extends State<_Bubble> {
                     Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
                   else ...[
                     for (final url in m.urls) _File(url),
+                    if (m.secrecy == Secrecy.unreadable)
+                      Text(unreadableText, style: TextStyle(color: ink, fontStyle: FontStyle.italic)),
                     if (text.isNotEmpty)
                       for (final piece in pieces(text))
                         piece.isCode
@@ -585,13 +618,13 @@ class _BubbleState extends State<_Bubble> {
                     children: [
                       if (reactions.isNotEmpty) Text(reactions.join(' '), style: const TextStyle(fontSize: 13)),
                       Text(m.edited && !m.retracted ? '$time, edited' : time, style: small),
-                      if (!widget.agent)
+                      if (!widget.agent && (m.secrecy == Secrecy.plain || m.secrecy == Secrecy.unverified))
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           spacing: 3,
                           children: [
-                            Icon(Icons.lock_open, size: 11, color: small?.color),
-                            Text('Not encrypted', style: small),
+                            Icon(m.secrecy == Secrecy.plain ? Icons.lock_open : Icons.gpp_maybe_outlined, size: 11, color: small?.color),
+                            Text(m.secrecy == Secrecy.plain ? 'Not encrypted' : 'Device not verified', style: small),
                           ],
                         ),
                       if (m.mine) _Tick(m.delivery, small?.color),
@@ -819,8 +852,10 @@ class _File extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final uri = Uri.tryParse(url);
+    final sealed = isSealedFile(url);
     final name = uri == null || uri.pathSegments.isEmpty ? url : uri.pathSegments.last;
-    final picture = uri != null && uri.isScheme('https') && RegExp(r'\.(png|jpe?g|gif|webp)$', caseSensitive: false).hasMatch(name);
+    final picture = uri != null && (sealed || uri.isScheme('https')) && RegExp(r'\.(png|jpe?g|gif|webp)$', caseSensitive: false).hasMatch(name);
+    if (sealed) return SealedFileView(url, name: name, picture: picture);
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 8,
@@ -1168,7 +1203,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                       onContentInserted: _inserted,
                     ),
                     decoration: InputDecoration(
-                      hintText: widget.agent ? 'Message' : 'Message, not encrypted',
+                      hintText: widget.agent ? 'Message' : widget.client.encryptsTo(widget.chat) ? 'Message, encrypted' : 'Message, not encrypted',
                       isDense: true,
                       suffixIcon: IconButton(
                         onPressed: sending ? null : _pick,

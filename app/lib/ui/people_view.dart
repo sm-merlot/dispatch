@@ -7,8 +7,10 @@ import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../xmpp/link.dart';
+import '../xmpp/message.dart' show Secrecy;
 import 'account_screen.dart';
 import 'chat_screen.dart';
+import 'encryption_screen.dart';
 import 'session_icon.dart';
 import 'unread.dart';
 
@@ -204,6 +206,7 @@ String preview(ChatMessage m) {
   if (m.retracted) return 'Message deleted';
   final text = textWithoutFiles(m).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (text.isNotEmpty) return text;
+  if (m.secrecy == Secrecy.unreadable) return unreadableText;
   return m.urls.length == 1 ? 'A file' : '${m.urls.length} files';
 }
 
@@ -347,6 +350,11 @@ class PersonMenu extends ConsumerWidget {
           }
         },
         itemBuilder: (_) => [
+          PopupMenuItem(
+            value: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => EncryptionScreen.of(person.address, name: person.title))),
+            child: const Text('Encryption'),
+          ),
           PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
           PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
         ],

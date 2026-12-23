@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:moxxmpp/moxxmpp.dart';
 
 import 'archive.dart';
+import 'message.dart' show devicesNode;
 import 'socket.dart';
 
 /// Someone's XMPP account.
@@ -123,7 +124,10 @@ class XmppLink implements ChatLink {
   Future<void> _register() async {
     await _connection.registerManagers([
       PresenceManager(),
-      DiscoManager([const Identity(category: 'client', type: 'phone', name: 'Dispatch')]),
+      DiscoManager([const Identity(category: 'client', type: 'phone', name: 'Dispatch')])
+        // The server then tells of the contacts' new devices.
+        ..addFeatures(['$devicesNode+notify']),
+      _Capabilities(),
       _archive,
       _stream,
       _uploads,
@@ -326,6 +330,13 @@ class _Checker implements LinkListener {
   void onContact(XMLNode item) {}
   @override
   void onAsked(String address, String type) {}
+}
+
+/// Tells the server what this app can do, and doesn't ask others.
+class _Capabilities extends EntityCapabilitiesManager {
+  _Capabilities() : super('https://github.com/sm-merlot/dispatch');
+  @override
+  List<StanzaHandler> getIncomingStanzaHandlers() => [];
 }
 
 /// [XmppLink] reconnects by itself, so that a lost connection, a failed login
