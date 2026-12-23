@@ -82,6 +82,8 @@ class HubLink implements ChatLink {
   @override
   Future<void> stop() async => up = false;
   @override
+  void setAway(bool away) {}
+  @override
   void wake() {}
   @override
   Future<bool> send(Stanza m) async {

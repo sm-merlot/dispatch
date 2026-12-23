@@ -106,7 +106,12 @@ class ChatNotifier extends AsyncNotifier<ChatClient?> {
     if (account == null || domain.isEmpty && !ref.watch(aloneProvider)) return null;
     var gone = false;
     ChatClient? client;
-    final life = AppLifecycleListener(onResume: () => client?.wake());
+    final life = AppLifecycleListener(
+      onResume: () => client
+        ?..setActive(true)
+        ..wake(),
+      onHide: () => client?.setActive(false),
+    );
     ref.onDispose(() {
       gone = true;
       life.dispose();
@@ -117,12 +122,16 @@ class ChatNotifier extends AsyncNotifier<ChatClient?> {
       db.close();
       return null;
     }
-    return client = ChatClient(
+    client = ChatClient(
       account: account.address,
       domain: domain,
       store: ChatStore(db),
       link: ref.read(linkProvider)(account),
     );
+    // Also for Android's reader, which has no screen.
+    final now = WidgetsBinding.instance.lifecycleState;
+    if (now == AppLifecycleState.hidden || now == AppLifecycleState.paused || now == AppLifecycleState.detached) client.setActive(false);
+    return client;
   }
 }
 

@@ -228,7 +228,7 @@ class _PersonRow extends StatelessWidget {
       leading: PersonIcon(person, client: client),
       title: Text(person.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        last == null ? personWords(person) : '${last.mine ? 'You: ' : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
+        client.isTyping(person.address) ? 'Typing…' : last == null ? personWords(person) : '${last.mine ? 'You: ' : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

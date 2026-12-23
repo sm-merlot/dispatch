@@ -228,6 +228,40 @@ void main() {
 
     group('people', () {
       const friend = 'friend@example.net';
+
+      test('sees who is online, and tells who is written to', () async {
+        open();
+        link.online();
+        await settle();
+        link.listener.onContact(XMLNode.fromString("<item jid='$friend' name='Fred' subscription='both'/>"));
+        void presence(String from, [String rest = '/>']) => link.listener.onPresence(XMLNode.fromString("<presence from='$from'$rest"));
+        presence('$friend/phone', '><show>chat</show></presence>');
+        presence('$friend/tablet', '><show>away</show></presence>');
+        presence('stranger@example.net/x');
+        expect((client.isOnline(friend), client.isOnline('stranger@example.net')), (true, false));
+        presence('$friend/phone', '><show>away</show></presence>');
+        expect(client.isOnline(friend), isFalse);
+
+        List<String> states() => [
+              for (final s in link.sent)
+                if (s.tag == 'message') for (final c in s.children) if (c.xmlns == statesNs) c.tag,
+            ];
+        client
+          ..typed(friend, 'H')
+          ..typed(friend, 'He')
+          ..typed(home, 'not to agents');
+        expect(states(), ['composing']);
+        client.typed(friend, '');
+        expect(states(), ['composing', 'paused']);
+        client
+          ..typed(friend, 'Hi')
+          ..send(friend, 'Hi');
+        expect(states(), ['composing', 'paused', 'composing']);
+        client.setActive(false);
+        expect(link.away, isTrue);
+        client.setActive(true);
+        expect(link.away, isFalse);
+      });
       Iterable<(String?, String?)> presences() =>
           [for (final s in link.sent) if (s.tag == 'presence') (s.to, s.type)];
 

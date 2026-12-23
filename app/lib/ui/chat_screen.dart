@@ -236,6 +236,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                       AgentPeer(:final session) => stateWords(session, ref.watch(serverNowProvider)),
                       PersonPeer() when client.isTyping(chat) => 'Typing…',
                       PersonPeer(contact: final Group group) => groupWords(client, group),
+                      PersonPeer() when client.isOnline(chat) => 'Online',
                       PersonPeer(:final contact) => personWords(contact),
                     },
                     maxLines: 1,
@@ -1162,7 +1163,9 @@ class _ComposerState extends ConsumerState<_Composer> {
 
   void _changed() {
     final TextEditingValue(:text, :selection) = _text.value;
-    widget.client.drafts[widget.chat] = text;
+    widget.client
+      ..drafts[widget.chat] = text
+      ..typed(widget.chat, text);
     final cursor = selection.isCollapsed ? selection.baseOffset : -1;
     final longer = text.length == _before.length + 1;
     _before = text;
