@@ -1,11 +1,7 @@
 name: client
 description: "Live board of Claude sessions and alerts, and chat."
 publish_to: 'none'
-<<<<<<< HEAD
 version: 0.6.1
-=======
-version: 0.6.1
->>>>>>> any-reaction
 
 environment:
   sdk: ^3.13.2
