@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqlite3/sqlite3.dart';
 
 import '../omemo/keys.dart';
@@ -28,7 +30,11 @@ class ChatMessage {
     this.quote,
     this.secrecy = Secrecy.plain,
     this.starred = false,
+    this.sender,
   });
+
+  /// Who wrote it, in a group. Null when it was this account.
+  final String? sender;
 
   final Secrecy secrecy;
 
@@ -83,7 +89,29 @@ class Contact {
   /// They agreed to be a contact.
   final bool accepted;
 
+  bool get isGroup => false;
+
   String get title => name.isNotEmpty ? name : address.split('@').first;
+}
+
+/// A chat with several people. [accepted] while the account is in it.
+class Group extends Contact {
+  const Group({required super.address, super.name, super.accepted, this.members = const {}});
+
+  /// Everyone in it with what they may do, this account included: owner,
+  /// admin or member.
+  final Map<String, String> members;
+
+  @override
+  bool get isGroup => true;
+  @override
+  String get title => name.isNotEmpty ? name : 'Group';
+
+  /// May add and remove people.
+  bool manages(String address) => accepted && const {'owner', 'admin'}.contains(members[address]);
+
+  Group copyWith({String? name, bool? accepted, Map<String, String>? members}) =>
+      Group(address: address, name: name ?? this.name, accepted: accepted ?? this.accepted, members: members ?? this.members);
 }
 
 /// The chats of one account, kept on this device.
@@ -190,6 +218,27 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 8) {
+      // Groups: several others in one chat. Nobody's name is '' in reactions.
+      _db.execute('''
+        BEGIN;
+        ALTER TABLE messages ADD COLUMN sender TEXT;
+        ALTER TABLE messages ADD COLUMN quote_sender TEXT;
+        ALTER TABLE reactions RENAME TO reactions_old;
+        CREATE TABLE reactions(
+          chat TEXT NOT NULL, target TEXT NOT NULL, mine INTEGER NOT NULL, emojis TEXT NOT NULL, sender TEXT NOT NULL DEFAULT '',
+          PRIMARY KEY(chat, target, mine, sender)
+        );
+        INSERT INTO reactions(chat, target, mine, emojis) SELECT chat, target, mine, emojis FROM reactions_old;
+        DROP TABLE reactions_old;
+        CREATE TABLE groups(
+          address TEXT PRIMARY KEY, name TEXT NOT NULL, accepted INTEGER NOT NULL, members TEXT NOT NULL,
+          up_to TEXT, since INTEGER NOT NULL
+        );
+        PRAGMA user_version = 8;
+        COMMIT;
+      ''');
+    }
   }
 
   final Database _db;
@@ -242,8 +291,8 @@ class ChatStore {
   /// back to where this device was.
   void startOver() => _together(() {
         _db
-          ..execute('DELETE FROM messages WHERE starred = 0 AND delivery NOT IN (?, ?)', [Delivery.waiting.index, Delivery.failed.index])
-          ..execute('DELETE FROM reactions')
+          ..execute('DELETE FROM messages WHERE starred = 0 AND chat NOT IN (SELECT address FROM groups) AND delivery NOT IN (?, ?)', [Delivery.waiting.index, Delivery.failed.index])
+          ..execute('DELETE FROM reactions WHERE chat NOT IN (SELECT address FROM groups)')
           ..execute('DELETE FROM early_receipts')
           ..execute('UPDATE chats SET older_from = NULL, complete = 0')
           ..execute("DELETE FROM meta WHERE key = 'caught_up_to'");
@@ -252,7 +301,7 @@ class ChatStore {
   /// Leaves nothing behind on the device.
   void wipe() {
     _together(() {
-      for (final table in ['messages', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'meta', ...KeyStore.tables]) {
+      for (final table in ['messages', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'groups', 'meta', ...KeyStore.tables]) {
         _db.execute('DELETE FROM $table');
       }
     });
@@ -289,25 +338,26 @@ class ChatStore {
     }
     if (m.reactsTo case final target?) {
       _db.execute(
-          'INSERT INTO reactions VALUES(?, ?, ?, ?) ON CONFLICT DO UPDATE SET emojis = excluded.emojis',
-          [m.chat, target, m.mine ? 1 : 0, m.reactions.join('\n')]);
+          'INSERT INTO reactions(chat, target, mine, emojis, sender) VALUES(?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET emojis = excluded.emojis',
+          [m.chat, target, m.mine ? 1 : 0, m.reactions.join('\n'), m.sender ?? '']);
       return;
     }
     if (m.retracts case final target?) {
-      _db.execute("UPDATE messages SET retracted = 1, body = '', url = NULL WHERE chat = ? AND mine = ? AND id = ?",
-          [m.chat, m.mine ? 1 : 0, target]);
+      _db.execute("UPDATE messages SET retracted = 1, body = '', url = NULL WHERE chat = ? AND mine = ? AND id = ? AND sender IS ?",
+          [m.chat, m.mine ? 1 : 0, target, m.sender]);
       if (_db.updatedRows > 0) return;
       // Read backwards, a chat gives this before the message.
-      _insert(Incoming(chat: m.chat, mine: m.mine, at: m.at), target, at);
-      _db.execute('UPDATE messages SET retracted = 1 WHERE chat = ? AND mine = ? AND id = ?', [m.chat, m.mine ? 1 : 0, target]);
+      _insert(Incoming(chat: m.chat, mine: m.mine, at: m.at, sender: m.sender), target, at);
+      _db.execute('UPDATE messages SET retracted = 1 WHERE chat = ? AND mine = ? AND id = ? AND sender IS ?',
+          [m.chat, m.mine ? 1 : 0, target, m.sender]);
       return;
     }
     if (id == null || m.body.isEmpty && m.urls.isEmpty && m.secrecy != Secrecy.unreadable) return;
     if (m.replaces case final target?) {
       if (m.secrecy == Secrecy.unreadable) return; // rather the text it had
       _db.execute(
-          'UPDATE messages SET body = ?, url = ?, secrecy = ?, edited = 1 WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0',
-          [m.body, _lines(m.urls), m.secrecy.index, m.chat, m.mine ? 1 : 0, target]);
+          'UPDATE messages SET body = ?, url = ?, secrecy = ?, edited = 1 WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0 AND sender IS ?',
+          [m.body, _lines(m.urls), m.secrecy.index, m.chat, m.mine ? 1 : 0, target, m.sender]);
       if (_db.updatedRows > 0) return;
       final gone = _db.select('SELECT 1 FROM messages WHERE chat = ? AND mine = ? AND id = ?',
           [m.chat, m.mine ? 1 : 0, target]).isNotEmpty;
@@ -328,30 +378,30 @@ class ChatStore {
       return;
     }
     _db.execute(
-      'INSERT INTO messages(chat, mine, id, archive_id, at, body, url, delivery, edited, quote_id, quote_mine, quote_text, secrecy) '
-      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      'INSERT INTO messages(chat, mine, id, archive_id, at, body, url, delivery, edited, quote_id, quote_mine, quote_text, quote_sender, secrecy, sender) '
+      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
       'ON CONFLICT(chat, mine, id) DO UPDATE SET archive_id = coalesce(archive_id, excluded.archive_id), '
       'at = CASE WHEN excluded.archive_id IS NULL THEN at ELSE excluded.at END, '
       'delivery = CASE WHEN delivery = ${Delivery.waiting.index} THEN excluded.delivery ELSE delivery END',
       [
         m.chat, m.mine ? 1 : 0, id, edited ? null : m.archiveId, at, m.body, _lines(m.urls),
         (early ? Delivery.delivered : Delivery.sent).index, edited ? 1 : 0,
-        ..._quoted(m.quote), m.secrecy.index,
+        ..._quoted(m.quote), m.secrecy.index, m.sender,
       ],
     );
   }
 
   /// A message written here.
   void addWaiting(String chat, String id, String body, DateTime at, {List<String> urls = const [], Quote? quote, bool encrypted = false}) => _db.execute(
-        'INSERT INTO messages(chat, mine, id, at, body, url, delivery, quote_id, quote_mine, quote_text, secrecy) '
-        'VALUES(?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO messages(chat, mine, id, at, body, url, delivery, quote_id, quote_mine, quote_text, quote_sender, secrecy) '
+        'VALUES(?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [chat, id, at.millisecondsSinceEpoch, body, _lines(urls), Delivery.waiting.index, ..._quoted(quote), (encrypted ? Secrecy.encrypted : Secrecy.plain).index],
       );
 
-  static List<Object?> _quoted(Quote? q) => q == null ? const [null, null, null] : [q.id, q.mine ? 1 : 0, q.text];
+  static List<Object?> _quoted(Quote? q) => q == null ? const [null, null, null, null] : [q.id, q.mine ? 1 : 0, q.text, q.sender];
   static Quote? _quote(Row r) => r['quote_id'] == null
       ? null
-      : Quote(id: r['quote_id'] as String, mine: r['quote_mine'] == 1, text: r['quote_text'] as String? ?? '');
+      : Quote(id: r['quote_id'] as String, mine: r['quote_mine'] == 1, text: r['quote_text'] as String? ?? '', sender: r['quote_sender'] as String?);
 
   /// How many messages are newer than this one. Null when it isn't here.
   int? newerThan(String chat, String id, {required bool mine}) => _db.select(
@@ -385,7 +435,7 @@ class ChatStore {
 
   static const _columns = [
     'chat', 'mine', 'id', 'archive_id', 'at', 'body', 'url', 'delivery', 'edited', 'retracted', //
-    'quote_id', 'quote_mine', 'quote_text', 'secrecy', 'starred',
+    'quote_id', 'quote_mine', 'quote_text', 'secrecy', 'starred', 'sender', 'quote_sender',
   ];
 
   /// What a backup holds of the chats. Not what still has to be sent: it
@@ -396,20 +446,21 @@ class ChatStore {
               [Delivery.waiting.index, Delivery.failed.index, Secrecy.unreadable.index]))
             r.values,
         ],
-        'reactions': [for (final r in _db.select('SELECT chat, target, mine, emojis FROM reactions')) r.values],
+        'reactions': [for (final r in _db.select('SELECT chat, target, mine, emojis, sender FROM reactions')) r.values],
         'chats': [for (final r in _db.select('SELECT chat, read_at, their_read_at, pinned, archived FROM chats')) r.values],
       };
 
   /// Adds what [export] gave to what is here, which wins. Returns how many
   /// messages were new. Throws [FormatException].
   int import(Map<String, Object?> from) {
-    List<List<Object?>> rows(String what, int length) {
+    // [older]: how much of a row an earlier version of the app wrote.
+    List<List<Object?>> rows(String what, int length, int older, [Object? missing]) {
       final all = from[what];
       if (all is! List) throw const FormatException();
-      return [for (final r in all) if (r is List && r.length == length) r.cast<Object?>() else throw const FormatException()];
+      return [for (final r in all) if (r is List && r.length >= older && r.length <= length) [...r, for (var i = r.length; i < length; i++) missing] else throw const FormatException()];
     }
 
-    final messages = rows('messages', _columns.length), reactions = rows('reactions', 4), chats = rows('chats', 5);
+    final messages = rows('messages', _columns.length, 15), reactions = rows('reactions', 5, 4, ''), chats = rows('chats', 5, 5);
     try {
       return _together(() {
         final before = _db.select('SELECT count(*) AS n FROM messages WHERE secrecy <> ?', [Secrecy.unreadable.index]).first['n'] as int;
@@ -422,7 +473,7 @@ class ChatStore {
             ..execute('INSERT OR IGNORE INTO messages(${_columns.join(', ')}) VALUES(${_columns.map((_) => '?').join(', ')})', m);
         }
         for (final r in reactions) {
-          _db.execute('INSERT OR IGNORE INTO reactions(chat, target, mine, emojis) VALUES(?, ?, ?, ?)', r);
+          _db.execute('INSERT OR IGNORE INTO reactions(chat, target, mine, emojis, sender) VALUES(?, ?, ?, ?, ?)', r);
         }
         for (final [chat, read, theirs, pinned, archived] in chats) {
           _chat(chat! as String);
@@ -564,9 +615,9 @@ class ChatStore {
     final theirRead = _db.select('SELECT their_read_at FROM chats WHERE chat = ?', [chat]).firstOrNull?['their_read_at'] as int? ?? 0;
     return [
       for (final r in _db.select(
-          'SELECT m.*, t.emojis AS theirs, o.emojis AS ours, c.id AS changing FROM messages m '
+          'SELECT m.*, (SELECT group_concat(t.emojis, char(10)) FROM reactions t '
+          'WHERE t.chat = m.chat AND t.target = m.id AND t.mine = 0) AS theirs, o.emojis AS ours, c.id AS changing FROM messages m '
           'LEFT JOIN changes c ON c.chat = m.chat AND c.target = m.id AND m.mine = 1 '
-          'LEFT JOIN reactions t ON t.chat = m.chat AND t.target = m.id AND t.mine = 0 '
           'LEFT JOIN reactions o ON o.chat = m.chat AND o.target = m.id AND o.mine = 1 '
           'WHERE m.chat = ? ORDER BY m.at DESC, m.seq DESC LIMIT ?',
           [chat, limit]))
@@ -598,6 +649,7 @@ class ChatStore {
       quote: _quote(r),
       secrecy: Secrecy.values[r['secrecy'] as int],
       starred: r['starred'] == 1,
+      sender: r['sender'] as String?,
     );
   }
 
@@ -646,6 +698,43 @@ class ChatStore {
     final r = _db.select('SELECT hash, png FROM pictures WHERE address = ?', [address]).firstOrNull;
     return r == null ? null : (hash: r['hash'] as String, png: r['png'] as List<int>);
   }
+
+  List<Group> groups() => [
+        for (final r in _db.select('SELECT * FROM groups'))
+          Group(
+            address: r['address'] as String,
+            name: r['name'] as String,
+            accepted: r['accepted'] == 1,
+            members: (jsonDecode(r['members'] as String) as Map).cast<String, String>(),
+          ),
+      ];
+
+  /// With [since] its messages are fetched from then on.
+  void setGroup(Group g, {DateTime? since}) => _together(() {
+        final at = since?.millisecondsSinceEpoch;
+        _db.execute(
+            'INSERT INTO groups(address, name, accepted, members, since) VALUES(?, ?, ?, ?, coalesce(?, 0)) ON CONFLICT DO UPDATE SET '
+            'name = excluded.name, accepted = excluded.accepted, members = excluded.members, '
+            'since = coalesce(?, since), up_to = CASE WHEN ? IS NULL THEN up_to END',
+            [g.address, g.name, g.accepted ? 1 : 0, jsonEncode(g.members), at, at, at]);
+        _chat(g.address);
+        // There is nothing older to be read.
+        _db.execute('UPDATE chats SET complete = 1 WHERE chat = ?', [g.address]);
+      });
+
+  void removeGroup(String address) => _db.execute('DELETE FROM groups WHERE address = ?', [address]);
+
+  /// The last of a group's archive that is here, and when that was.
+  ({String? upTo, DateTime since}) groupUpTo(String address) {
+    final r = _db.select('SELECT up_to, since FROM groups WHERE address = ?', [address]).firstOrNull;
+    return (upTo: r?['up_to'] as String?, since: DateTime.fromMillisecondsSinceEpoch(r?['since'] as int? ?? 0, isUtc: true));
+  }
+
+  void setGroupUpTo(String address, String? upTo, DateTime since) => _db.execute(
+      'UPDATE groups SET up_to = ?, since = ? WHERE address = ?', [upTo, since.millisecondsSinceEpoch, address]);
+
+  String? get groupsHost => switch (_meta('groups_host')) { null || '' => null, final h => h };
+  set groupsHost(String? host) => _setMeta('groups_host', host ?? '');
 
   void removePicture(String address) => _db.execute('DELETE FROM pictures WHERE address = ?', [address]);
 

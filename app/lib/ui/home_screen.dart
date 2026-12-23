@@ -18,6 +18,7 @@ import 'alerts_view.dart';
 import 'board_view.dart';
 import 'chat_screen.dart';
 import 'patience.dart';
+import 'group_screen.dart';
 import 'people_view.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
@@ -306,6 +307,27 @@ class _Bar extends ConsumerWidget {
       });
 }
 
+/// Where the server has groups.
+class _NewGroupButton extends ConsumerWidget {
+  const _NewGroupButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final client = ref.watch(chatProvider);
+    if (client == null) return const SizedBox();
+    return ListenableBuilder(
+      listenable: client,
+      builder: (context, _) => client.groups.host == null
+          ? const SizedBox()
+          : IconButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewGroupScreen(client))),
+              tooltip: 'New group',
+              icon: const Icon(Icons.group_add_outlined),
+            ),
+    );
+  }
+}
+
 class _SettingsButton extends StatelessWidget {
   const _SettingsButton();
 
@@ -337,6 +359,7 @@ class _Lists extends ConsumerWidget {
       appBar: switch (tab) {
         HomeTab.agents => null,
         HomeTab.chats => AppBar(title: const Text('Chats'), actions: [
+            if (signedIn) const _NewGroupButton(),
             if (signedIn)
               IconButton(
                 onPressed: () => addPerson(context, ref),

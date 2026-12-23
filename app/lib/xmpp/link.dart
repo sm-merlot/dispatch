@@ -68,6 +68,9 @@ abstract interface class LinkListener {
   /// `subscribe`: [address] asks to be a contact. The server says so again on
   /// every new stream until it is answered. `unsubscribe`: no longer.
   void onAsked(String address, String type);
+
+  /// Someone is there, or gone. In a group also: what they may do there.
+  void onPresence(XMLNode presence);
 }
 
 /// A connection to the account's server that is kept up until [stop].
@@ -85,7 +88,7 @@ abstract interface class ChatLink {
   /// The answer to a request; [LinkError] when it is an error or none comes.
   Future<XMLNode> request(Stanza iq);
 
-  Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50});
+  Future<ArchivePage> archive({String? jid, String? room, String? after, String? before, DateTime? start, int max = 50});
 
   /// The largest file the server takes, in bytes. Null when unknown.
   Future<int?> maxFileSize();
@@ -125,8 +128,9 @@ class XmppLink implements ChatLink {
     await _connection.registerManagers([
       PresenceManager(),
       DiscoManager([const Identity(category: 'client', type: 'phone', name: 'Dispatch')])
-        // The server then tells of the contacts' new devices and pictures.
-        ..addFeatures(['$devicesNode+notify', 'urn:xmpp:avatar:metadata+notify']),
+        // The server then tells of the contacts' new devices and pictures,
+        // and of groups joined or left on another device.
+        ..addFeatures(['$devicesNode+notify', 'urn:xmpp:avatar:metadata+notify', 'urn:xmpp:bookmarks:1+notify']),
       _Capabilities(),
       _archive,
       _stream,
@@ -259,8 +263,8 @@ class XmppLink implements ChatLink {
   }
 
   @override
-  Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50}) =>
-      _soon(_archive.page(jid: jid, after: after, before: before, max: max));
+  Future<ArchivePage> archive({String? jid, String? room, String? after, String? before, DateTime? start, int max = 50}) =>
+      _soon(_archive.page(jid: jid, room: room, after: after, before: before, start: start, max: max));
 
   static Future<T> _soon<T>(Future<T> f) =>
       f.timeout(const Duration(seconds: 20), onTimeout: () => throw const LinkError('No answer from the server.'));
@@ -328,6 +332,8 @@ class _Checker implements LinkListener {
   void onConfirmed(String id) {}
   @override
   void onContact(XMLNode item) {}
+  @override
+  void onPresence(XMLNode presence) {}
   @override
   void onAsked(String address, String type) {}
 }
@@ -397,6 +403,7 @@ class _Contacts extends XmppManagerBase {
       ];
 
   Future<StanzaHandlerData> _presence(Stanza presence, StanzaHandlerData state) async {
+    _listener()?.onPresence(presence);
     final from = presence.from;
     if (from == null || !{'subscribe', 'unsubscribe'}.contains(presence.type)) return state;
     _listener()?.onAsked(bare(from).toLowerCase(), presence.type!);

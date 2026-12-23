@@ -63,8 +63,42 @@ class FakeLink implements ChatLink {
     return XMLNode(tag: 'iq');
   }
 
+  /// The groups, at groups.example.org. Null: this server has none.
+  Map<String, ({String name, Map<String, String> members})>? rooms;
+
+  XMLNode? _room(Stanza iq) {
+    final rooms = this.rooms;
+    if (rooms == null) return null;
+    XMLNode reply(String xml) => XMLNode.fromString("<iq type='result'>$xml</iq>");
+    if (iq.firstTag('query', xmlns: 'http://jabber.org/protocol/disco#items') != null) {
+      return reply("<query><item jid='groups.example.org'/></query>");
+    }
+    if (iq.firstTag('query', xmlns: 'http://jabber.org/protocol/disco#info') != null) {
+      return reply("<query><identity category='conference' type='text' name='${rooms[iq.to]?.name ?? 'Rooms'}'/></query>");
+    }
+    if (iq.firstTag('pubsub')?.firstTag('items')?.attributes['node'] == 'urn:xmpp:bookmarks:1') {
+      return reply("<pubsub><items>${[
+        for (final r in rooms.entries)
+          "<item id='${r.key}'><conference xmlns='urn:xmpp:bookmarks:1' name='${r.value.name}'/></item>",
+      ].join()}</items></pubsub>");
+    }
+    final asked = iq.firstTag('query', xmlns: 'http://jabber.org/protocol/muc#admin')?.firstTag('item');
+    final room = rooms[iq.to];
+    if (asked == null || room == null) return null;
+    if (iq.type == 'set') {
+      final {'jid': jid as String, 'affiliation': now as String} = asked.attributes;
+      now == 'none' ? room.members.remove(jid) : room.members[jid] = now;
+      return reply('');
+    }
+    return reply("<query>${[
+      for (final m in room.members.entries)
+        if (m.value == asked.attributes['affiliation']) "<item jid='${m.key}' affiliation='${m.value}'/>",
+    ].join()}</query>");
+  }
+
   @override
   Future<XMLNode> request(Stanza iq) async {
+    if (_room(iq) case final reply?) return reply;
     if (iq.firstTag('query', xmlns: 'jabber:iq:roster') case final query?) return _changed(query);
     if (iq.firstTag('device', xmlns: 'urn:dispatch:push:0') case final device?) {
       if (refusesDevices) throw const LinkError('service-unavailable');
@@ -85,8 +119,8 @@ class FakeLink implements ChatLink {
         "${node == 'urn:xmpp:avatar:data#plain' ? '<data>$png</data>' : '<metadata/>'}</item></items></pubsub></iq>");
   }
   @override
-  Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50}) =>
-      pages(jid: jid, after: after, before: before);
+  Future<ArchivePage> archive({String? jid, String? room, String? after, String? before, DateTime? start, int max = 50}) =>
+      room != null ? Future.value(archived(const [])) : pages(jid: jid, after: after, before: before);
   /// Files it refuses.
   final refuses = <String>{};
   final uploaded = <String>[];

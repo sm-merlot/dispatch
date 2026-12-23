@@ -16,6 +16,7 @@ import '../voice/voice.dart';
 import 'location_view.dart' show LiveNotice;
 import 'encryption_screen.dart';
 import 'session_icon.dart';
+import 'group_screen.dart';
 import 'media_screen.dart';
 import 'search_screen.dart';
 import 'unread.dart';
@@ -227,7 +228,7 @@ class _PersonRow extends StatelessWidget {
       leading: PersonIcon(person, client: client),
       title: Text(person.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        last == null ? personWords(person) : '${last.mine ? 'You: ' : ''}${preview(last)}',
+        last == null ? personWords(person) : '${last.mine ? 'You: ' : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -249,7 +250,11 @@ class _PersonRow extends StatelessWidget {
 }
 
 /// Under someone's name: their address, unless they have yet to accept.
-String personWords(Contact person) => person.accepted ? person.address : 'Hasn\'t accepted yet';
+String personWords(Contact person) => switch (person) {
+      Group(accepted: false) => 'You are no longer in this group',
+      Group(:final members) => members.length == 1 ? 'Only you' : '${members.length} people',
+      _ => person.accepted ? person.address : 'Hasn\'t accepted yet',
+    };
 
 /// One line of a message.
 String preview(ChatMessage m) {
@@ -413,14 +418,23 @@ class PersonMenu extends ConsumerWidget {
                 .push(MaterialPageRoute<void>(builder: (_) => MediaScreen(client: client, person: person))),
             child: const Text('Media, files and links'),
           ),
+          if (person.isGroup)
+            PopupMenuItem(
+              value: () => Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => GroupScreen(client, person.address))),
+              child: const Text('People in the group'),
+            )
+          else
           PopupMenuItem(
             value: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => EncryptionScreen.of(person.address, name: person.title))),
             child: const Text('Encryption'),
           ),
           for (final o in chatOptions(context, client, person)) PopupMenuItem(value: o.act, child: Text(o.label)),
-          PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
-          PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
+          if (!person.isGroup) ...[
+            PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
+            PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
+          ],
         ],
       );
 
