@@ -1,0 +1,16 @@
+{
+  "name": "dispatch",
+  "private": true,
+  "workspaces": [
+    "server",
+    "app"
+  ],
+  "scripts": {
+    "version": "changeset version && node scripts/sync-versions.js",
+    "tag": "node scripts/create-tags.js",
+    "test": "node --test 'scripts/*.test.js'"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.0.3"
+  }
+}

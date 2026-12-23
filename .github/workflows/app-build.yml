@@ -1,10 +1,10 @@
 name: App build
 
-# Builds the app and ships it to testers, started by hand:
+# Builds a released app version (tag app-v<version>) and ships it to testers.
+# release.yml calls this for each new version; run it by hand to rebuild one:
 #   iOS + iPadOS + macOS → TestFlight (one App Store Connect app, com.scme0.dispatch)
 #   Android → Firebase App Distribution, "internal" group
-# The version is the one in app/pubspec.yaml. With publish off it only checks
-# that the builds sign. Ported from Get Chops' app-build.yml.
+# With publish off it only checks that the builds sign, of any branch. Ported from Get Chops' app-build.yml.
 #
 # Build numbers are minutes since 2026-01-01 UTC, shared by every platform of
 # one run, so they always increase.
@@ -25,8 +25,24 @@ name: App build
 # app/macos/Runner.xcodeproj and app/ios/ExportOptions.plist; keep them in step.
 
 on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      publish:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
+      version:
+        description: Released app version to (re)build, e.g. 0.7.0 (tag app-v<version>)
+        type: string
+        required: true
+      ref:
+        description: Build this branch or commit instead of the tag (only with publish off)
+        type: string
+        default: ''
       publish:
         description: Upload to TestFlight and Firebase (off = build and sign only)
         type: boolean
@@ -54,24 +70,31 @@ jobs:
         shell: bash
     outputs:
       build: ${{ steps.n.outputs.build }}
-      version: ${{ steps.n.outputs.version }}
+      # The tag, or with publish off the ref asked for.
+      ref: ${{ steps.n.outputs.ref }}
     steps:
-      - uses: actions/checkout@v7
       - id: n
+        env:
+          VERSION: ${{ inputs.version }}
+          REF: ${{ inputs.ref }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           n=$(( ( $(date -u +%s) - $(date -u -d 2026-01-01 +%s) ) / 60 ))
-          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' app/pubspec.yaml)
-          [ -n "$version" ] || { echo "::error::No version in app/pubspec.yaml"; exit 1; }
           echo "build=$n" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "$version ($n)"
+          echo "$VERSION ($n)"
+          if [ -n "$REF" ] && [ "$PUBLISH" != "true" ]; then
+            echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          else
+            [ -z "$REF" ] || echo "::warning::ref is ignored when publishing: building tag app-v$VERSION"
+            echo "ref=app-v$VERSION" >> "$GITHUB_OUTPUT"
+          fi
 
   apple:
     needs: number
     if: ${{ inputs.platform != 'android' }}
     runs-on: homelab-m1
     env:
-      VERSION: ${{ needs.number.outputs.version }}
+      VERSION: ${{ inputs.version }}
       BUILD_NUMBER: ${{ needs.number.outputs.build }}
       PUBLISH: ${{ inputs.publish }}
     defaults:
@@ -79,6 +102,8 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.number.outputs.ref }}
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -240,13 +265,15 @@ jobs:
       # Workload Identity Federation for Firebase: no stored Google key.
       id-token: write
     env:
-      VERSION: ${{ needs.number.outputs.version }}
+      VERSION: ${{ inputs.version }}
       BUILD_NUMBER: ${{ needs.number.outputs.build }}
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.number.outputs.ref }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
