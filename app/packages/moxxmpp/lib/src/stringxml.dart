@@ -1,5 +1,24 @@
 import 'package:xml/xml.dart';
 
+/// Characters XML 1.0 has no way to write, not even escaped. One of them makes
+/// the server end the stream.
+final _notXml = RegExp(
+  r'[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]',
+);
+
+String _escape(String s) => s
+    .replaceAll(_notXml, '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+
+// Line breaks and tabs in an attribute would be read back as spaces.
+String _escapeAttribute(String s) => _escape(s)
+    .replaceAll("'", '&apos;')
+    .replaceAll('\n', '&#10;')
+    .replaceAll('\r', '&#13;')
+    .replaceAll('\t', '&#9;');
+
 class XMLNode {
   XMLNode({
     required this.tag,
@@ -71,7 +90,7 @@ class XMLNode {
         'XML values must either be string or int',
       );
       if (value is String) {
-        return "$key='$value'";
+        return "$key='${_escapeAttribute(value)}'";
       } else {
         return '$key=$value';
       }
@@ -84,7 +103,7 @@ class XMLNode {
     if (children.isEmpty) {
       if (text != null && text!.isNotEmpty) {
         final attrString = attributes.isEmpty ? '' : ' ${renderAttributes()}';
-        return '<$tag$attrString>$text</$tag>';
+        return '<$tag$attrString>${_escape(text!)}</$tag>';
       } else {
         return '<$decl$tag ${renderAttributes()}${closeTag ? " />" : "$decl>"}';
       }

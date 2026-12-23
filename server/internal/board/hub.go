@@ -18,6 +18,8 @@ type Hub struct {
 	// Fast and Slow are the polling intervals with and without apps connected.
 	Fast, Slow time.Duration
 	Timeout    time.Duration
+	// ChatDomain is passed on to the apps.
+	ChatDomain string
 
 	mu    sync.Mutex
 	snap  Snapshot
@@ -122,6 +124,7 @@ func (h *Hub) Snapshot() Snapshot {
 	defer h.mu.Unlock()
 	s := h.snap
 	s.Now = time.Now().Unix()
+	s.ChatDomain = h.ChatDomain
 	if s.Sessions == nil {
 		s.Sessions = []Session{}
 	}

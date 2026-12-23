@@ -45,6 +45,16 @@ void main() {
     );
   });
 
+  test('What is written is read back the same', () {
+    const text = 'a < b && c > "d" \'e\'\n\t🎺 </body><x/>';
+    final back = XMLNode.fromString(
+      XMLNode(tag: 'body', attributes: {'a': text}, text: text).toXml(),
+    );
+    expect(back.innerText(), text);
+    expect(back.attributes['a'], text);
+    expect(XMLNode(tag: 'b', text: 'a\u001b[1m\ud83c b').toXml(), '<b>a[1m b</b>');
+  });
+
   test('Test XmlElement', () {
     expect(
       XMLNode.fromXmlElement(

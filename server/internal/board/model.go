@@ -55,4 +55,6 @@ type Snapshot struct {
 	Usage          string    `json:"usage,omitempty"`
 	Alerts         []Alert   `json:"alerts"`
 	AlertsSource   Source    `json:"alerts_source"`
+	// ChatDomain is where the sessions' chats are: <name>@<ChatDomain>.
+	ChatDomain string `json:"chat_domain,omitempty"`
 }

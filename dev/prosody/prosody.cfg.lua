@@ -9,4 +9,9 @@ default_archive_policy = true
 log = { info = "/tmp/prosody.log" }
 certificates = "/tmp/certs"
 c2s_require_encryption = true
+http_ports = { 5280 }
+https_ports = {}
 VirtualHost "localhost"
+Component "upload.localhost" "http_file_share"
+  http_host = "localhost"
+  http_external_url = "http://localhost:5280/"

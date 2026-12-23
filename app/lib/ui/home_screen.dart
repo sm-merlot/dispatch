@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../state.dart';
+import 'account_screen.dart';
 import 'alerts_view.dart';
 import 'board_view.dart';
 import 'setup_screen.dart';
@@ -32,7 +33,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(wide || _tab == 0 ? 'Sessions' : 'Alerts'),
-        actions: [IconButton(onPressed: _openSetup, tooltip: 'Server', icon: const Icon(Icons.dns_outlined))],
+        actions: [
+          if (board != null && board.chatDomain.isNotEmpty)
+            IconButton(
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
+              tooltip: 'Chat account',
+              icon: const Icon(Icons.person_outline),
+            ),
+          IconButton(onPressed: _openSetup, tooltip: 'Server', icon: const Icon(Icons.dns_outlined)),
+        ],
       ),
       body: SafeArea(
         child: Column(

@@ -26,7 +26,13 @@ typedef StanzaAckedCallback = bool Function(Stanza stanza);
 class StreamManagementManager extends XmppManagerBase {
   StreamManagementManager({
     this.ackTimeout = const Duration(seconds: 30),
+    this.resendOnNewStream = true,
   }) : super(smManager);
+
+  /// Whether stanzas the server had not confirmed when a stream was lost for
+  /// good are sent again on the next one. The server may have had them, so this
+  /// can double messages.
+  final bool resendOnNewStream;
 
   /// The queue of stanzas that are not (yet) acked
   final Map<int, SMQueueEntry> _unackedStanzas = {};
@@ -181,6 +187,7 @@ class StreamManagementManager extends XmppManagerBase {
       await onStreamResumed(event.h);
     } else if (event is StreamManagementEnabledEvent) {
       _enableStreamManagement();
+      if (!resendOnNewStream) _unackedStanzas.clear();
 
       await _ackLock.synchronized(() async {
         _pendingAcks = 0;

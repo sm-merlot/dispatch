@@ -1,0 +1,183 @@
+// The chat client against a private Prosody (dev/prosody/up.sh):
+// XMPP_TEST=<its certificate>. Bob (dave) plays the session.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:client/chat/client.dart';
+import 'package:client/chat/store.dart';
+import 'package:client/xmpp/link.dart';
+import 'package:client/xmpp/message.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
+import 'package:sqlite3/sqlite3.dart';
+
+final cert = Platform.environment['XMPP_TEST'];
+
+/// The way to the server, which can be cut.
+class Wire {
+  final _ends = <Socket>[];
+  bool open = true;
+
+  Future<Socket> connect(String host, int port) async {
+    if (!open) throw const SocketException('cut');
+    // Through a proxy: a socket can't be destroyed from outside once TLS has
+    // taken it over.
+    final proxy = await ServerSocket.bind('127.0.0.1', 0);
+    unawaited(proxy.first.then((near) async {
+      final far = await Socket.connect('127.0.0.1', port);
+      _ends.addAll([near, far]);
+      for (final (from, to) in [(near, far), (far, near)]) {
+        from.listen(to.add, onError: (_) => to.destroy(), onDone: to.destroy);
+        unawaited(from.done.then<void>((_) {}, onError: (_) {}));
+      }
+    }));
+    return Socket.connect('127.0.0.1', proxy.port);
+  }
+
+  void cut() {
+    open = false;
+    for (final s in _ends) {
+      s.destroy();
+    }
+    _ends.clear();
+  }
+}
+
+SecurityContext trust() => SecurityContext()..setTrustedCertificates(cert!);
+
+ChatClient carol(Database db, [Wire? wire]) => ChatClient(
+      account: 'carol@localhost',
+      domain: 'localhost',
+      store: ChatStore(db),
+      link: XmppLink(const ChatAccount(address: 'carol@localhost', password: 'pw-carol'),
+          trust: trust(), connect: (wire ?? Wire()).connect),
+    );
+
+class Bob implements LinkListener {
+  Bob() {
+    link.start(this);
+  }
+  final link = XmppLink(const ChatAccount(address: 'dave@localhost', password: 'pw-dave'),
+      trust: trust(), connect: Wire().connect);
+  final got = <Incoming>[];
+  final confirmed = <String>{};
+  final online = Completer<void>();
+  @override
+  void onState(LinkState state) {}
+  @override
+  void onOnline({required bool resumed}) => online.isCompleted ? null : online.complete();
+  @override
+  void onConfirmed(String id) => confirmed.add(id);
+  @override
+  void onMessage(XMLNode m) => got.add(Incoming.parse(m, account: 'dave@localhost')!);
+
+  /// Returns once the server has it.
+  Future<void> say(String text) async {
+    final id = '${DateTime.now().microsecondsSinceEpoch}';
+    await link.send(textMessage('carol@localhost', id, text));
+    await until(() => confirmed.contains(id), 'the server takes "$text"');
+  }
+
+  Future<void> tell(List<XMLNode> children) =>
+      link.send(Stanza.message(to: 'carol@localhost', type: 'chat', children: children));
+}
+
+Future<void> until(bool Function() ok, [String what = '']) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 15));
+  while (!ok()) {
+    if (DateTime.now().isAfter(deadline)) fail('Timed out: $what');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
+void main() {
+  const chat = 'dave@localhost';
+  List<String> bodies(ChatClient c, int n) => [for (final m in c.store.messages(chat, limit: n).reversed) m.body];
+
+  test('talks, catches up and loses nothing', () async {
+    final bob = Bob();
+    await bob.online.future;
+    final run = '${DateTime.now().microsecondsSinceEpoch}';
+    await bob.say('before $run');
+    final wire = Wire();
+    final file = '${Directory.systemTemp.createTempSync().path}/chat.db';
+    var a = carol(sqlite3.open(file), wire);
+    await until(() => a.store.caughtUpTo != null, 'first start');
+
+    // History is fetched when a chat is opened, and counts as read.
+    await a.loadOlder(chat);
+    expect(bodies(a, 1), ['before $run']);
+    expect(a.store.unread(), isEmpty);
+
+    // Both ways, with text that has to be escaped, and the ticks.
+    a.send(chat, 'x < y && "é🎺" $run');
+    await until(() => bob.got.any((m) => m.body == 'x < y && "é🎺" $run'), 'bob gets it');
+    ChatMessage mine() => a.store.messages(chat).firstWhere((m) => m.mine);
+    await until(() => mine().delivery == Delivery.sent, 'confirmed');
+    final sent = mine().id;
+    await bob.tell([XMLNode.xmlns(tag: 'received', xmlns: receiptsNs, attributes: {'id': sent})]);
+    await until(() => mine().delivery == Delivery.delivered, 'delivered');
+    await bob.tell([XMLNode.xmlns(tag: 'displayed', xmlns: markersNs, attributes: {'id': sent})]);
+    await until(() => mine().delivery == Delivery.read, 'read');
+    await bob.tell([XMLNode.xmlns(tag: 'composing', xmlns: statesNs)]);
+    await until(() => a.isTyping(chat), 'typing');
+    await bob.say('live $run');
+    await until(() => a.store.unread()[chat] == 1, 'unread');
+    expect(a.isTyping(chat), isFalse);
+
+    // The line is cut: both sides write meanwhile.
+    wire.cut();
+    await until(() => a.state == LinkState.lost, 'notices the cut');
+    a.send(chat, 'written offline $run');
+    await bob.say('while away 1 $run');
+    wire.open = true;
+    a.wake();
+    await until(() => bob.got.any((m) => m.body == 'written offline $run'), 'sent after the cut');
+    await until(() => bodies(a, 9).contains('while away 1 $run'), 'got what came meanwhile');
+
+    // Closed and started again.
+    a.send(chat, 'last words $run');
+    await a.close();
+    await bob.say('while closed $run');
+    a = carol(sqlite3.open(file));
+    await until(() => bodies(a, 9).contains('while closed $run'), 'catches up after a restart');
+    await until(() => a.store.waiting().isEmpty, 'nothing left waiting');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final all = bodies(a, 100).where((b) => b.endsWith(run)).toList();
+    expect(all.toSet().length, all.length, reason: 'nothing twice: $all');
+    expect(all, hasLength(7));
+    for (final text in ['x < y && "é🎺" $run', 'written offline $run', 'last words $run']) {
+      expect(bob.got.where((m) => m.body == text), hasLength(1), reason: text);
+    }
+
+    // A second device sees what this one sends and reads.
+    final b = carol(sqlite3.openInMemory());
+    await until(() => b.store.caughtUpTo != null && b.state == LinkState.online, 'second device');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await bob.say('to both $run');
+    await until(() => b.store.unread()[chat] == 1, 'second device gets it');
+    a.send(chat, 'from the first $run');
+    await until(() => bodies(b, 1).single == 'from the first $run', 'copy of what the first sent');
+    await until(() => bodies(a, 9).contains('to both $run'));
+    a.markRead(chat);
+    await until(() => b.store.unread().isEmpty, 'read on one is read on the other');
+
+    // A file.
+    await a.sendFile(chat, 'note.txt', utf8.encode('hello'), 'text/plain');
+    await until(() => bob.got.any((m) => m.url != null), 'bob gets the file');
+    expect((await http.get(Uri.parse(bob.got.last.url!))).body, 'hello');
+
+    await a.close();
+    await b.close();
+    await bob.link.stop();
+  }, skip: cert == null, timeout: const Timeout(Duration(seconds: 90)));
+
+  test('a wrong password is refused', () async {
+    expect(await XmppLink.check(const ChatAccount(address: 'carol@localhost', password: 'no'), trust: trust()),
+        contains('refused'));
+    expect(await XmppLink.check(const ChatAccount(address: 'carol@localhost', password: 'pw-carol'), trust: trust()),
+        isNull);
+  }, skip: cert == null);
+}

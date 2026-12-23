@@ -1,0 +1,348 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+import 'package:moxxmpp/moxxmpp.dart';
+
+import 'archive.dart';
+import 'socket.dart';
+
+/// Someone's XMPP account.
+class ChatAccount {
+  const ChatAccount({required this.address, required this.password});
+
+  /// `name@domain`, in lower case.
+  final String address;
+  final String password;
+
+  String get domain => address.substring(address.indexOf('@') + 1);
+
+  static String? parseAddress(String raw) {
+    final s = raw.trim().toLowerCase();
+    return RegExp(r'^[^\s@/<>&"]+@[^\s@/<>&":]+$').hasMatch(s) ? s : null;
+  }
+}
+
+/// `name@domain` without the device's part.
+String bare(String address) => address.split('/').first;
+
+enum LinkState {
+  connecting,
+  online,
+
+  /// Down, and trying again by itself.
+  lost,
+
+  /// The server turned the account away: trying again won't help.
+  refused,
+}
+
+class LinkError implements Exception {
+  const LinkError(this.message);
+
+  /// To show as it is.
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// What a [ChatLink] reports.
+abstract interface class LinkListener {
+  void onState(LinkState state);
+
+  /// Logged in. When [resumed] the server carries on where the connection was
+  /// lost: nothing was missed, and what it had not confirmed is sent again.
+  void onOnline({required bool resumed});
+
+  void onMessage(XMLNode message);
+
+  /// The server has the message with this id.
+  void onConfirmed(String id);
+}
+
+/// A connection to the account's server that is kept up until [stop].
+abstract interface class ChatLink {
+  void start(LinkListener listener);
+  Future<void> stop();
+
+  /// Now rather than at the next try; checks a connection that seems up.
+  void wake();
+
+  /// Sends it if the connection is up, else drops it.
+  Future<void> send(Stanza message);
+
+  /// The answer to a request; [LinkError] when it is an error or none comes.
+  Future<XMLNode> request(Stanza iq);
+
+  Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50});
+
+  /// Puts a file on the server and returns its address.
+  Future<String> upload(String name, List<int> bytes, String mime);
+}
+
+class XmppLink implements ChatLink {
+  XmppLink(this.account, {SecurityContext? trust, TcpConnect? connect})
+      : _connection = XmppConnection(
+          _NoReconnection(),
+          AlwaysConnectedConnectivityManager(),
+          ClientToServerNegotiator(),
+          XmppSocket(context: trust, connect: connect),
+          connectingTimeout: const Duration(seconds: 20),
+        ) {
+    _connection.connectionSettings =
+        ConnectionSettings(jid: JID.fromString(account.address), password: account.password);
+  }
+
+  final ChatAccount account;
+  final XmppConnection _connection;
+  final _archive = ArchiveManager();
+  final _stream = _StreamManagement();
+  final _uploads = HttpFileUploadManager();
+  LinkListener? _listener;
+  StreamSubscription<XmppEvent>? _events;
+  Timer? _retry;
+  Timer? _pulse;
+  Future<void>? _ready;
+  int _failures = 0;
+  bool _busy = false;
+  bool _stopped = false;
+
+  Future<void> _register() async {
+    await _connection.registerManagers([
+      PresenceManager(),
+      DiscoManager([const Identity(category: 'client', type: 'phone', name: 'Dispatch')]),
+      _archive,
+      _stream,
+      _uploads,
+      _Inbox((m) => _listener?.onMessage(m)),
+    ]);
+    await _connection.registerFeatureNegotiators([
+      StartTlsNegotiator(),
+      // Never the password itself.
+      SaslScramNegotiator(12, '', '', ScramHashType.sha512),
+      SaslScramNegotiator(11, '', '', ScramHashType.sha256),
+      SaslScramNegotiator(10, '', '', ScramHashType.sha1),
+      ResourceBindingNegotiator(),
+      StreamManagementNegotiator(),
+    ]);
+  }
+
+  @override
+  void start(LinkListener listener) {
+    _listener = listener;
+    _events = _connection.asBroadcastStream().listen(_onEvent);
+    _pulse = Timer.periodic(const Duration(minutes: 1), (_) => _check());
+    unawaited(_connect());
+  }
+
+  @override
+  Future<void> stop() async {
+    _stopped = true;
+    _listener = null;
+    _retry?.cancel();
+    _pulse?.cancel();
+    await _events?.cancel();
+    if (await _connection.getConnectionState() == XmppConnectionState.connected) await _connection.disconnect();
+  }
+
+  @override
+  void wake() {
+    _failures = 0;
+    if (_retry?.isActive ?? false) {
+      _retry!.cancel();
+      unawaited(_connect());
+    } else {
+      _check();
+    }
+  }
+
+  /// Asks the server for a sign of life; without one the stream management
+  /// drops the connection.
+  void _check() {
+    if (!_busy && _stream.isStreamManagementEnabled()) _stream.sendAckRequestPing();
+  }
+
+  Future<void> _connect() async {
+    if (_busy || _stopped) return;
+    _busy = true;
+    _listener?.onState(LinkState.connecting);
+    XmppError? error;
+    try {
+      await (_ready ??= _register());
+      final result = await _connection.connect(
+          waitUntilLogin: true, shouldReconnect: false, enableReconnectOnSuccess: false);
+      if (result.isType<XmppError>()) error = result.get<XmppError>();
+    } on Exception {
+      error = TimeoutError();
+    }
+    _busy = false;
+    if (_stopped) {
+      // Stopped while logging in.
+      if (error == null) await _connection.disconnect();
+      return;
+    }
+    if (error != null) return _down(error);
+    if (await _connection.getConnectionState() != XmppConnectionState.connected) return _down(null);
+    _failures = 0;
+    final resumed = _stream.streamResumed;
+    if (!resumed) unawaited(_carbons());
+    _listener?.onState(LinkState.online);
+    _listener?.onOnline(resumed: resumed);
+  }
+
+  /// Has the server copy to this device what the account's others send and get.
+  Future<void> _carbons() async {
+    try {
+      await request(Stanza.iq(type: 'set', children: [XMLNode.xmlns(tag: 'enable', xmlns: 'urn:xmpp:carbons:2')]));
+    } on LinkError {
+      // Then this device misses what the others send, until the next start.
+    }
+  }
+
+  void _down(XmppError? error) {
+    final cause = error is NegotiatorReturnedError ? error.error : error;
+    if (cause != null && !cause.isRecoverable()) {
+      _listener?.onState(LinkState.refused);
+      return;
+    }
+    _listener?.onState(LinkState.lost);
+    _retry?.cancel();
+    _retry = Timer(Duration(seconds: min(30, 1 << min(_failures++, 5))), _connect);
+  }
+
+  void _onEvent(XmppEvent event) {
+    if (_stopped) return;
+    switch (event) {
+      case StanzaAckedEvent(:final stanza) when stanza.id != null:
+        _listener?.onConfirmed(stanza.id!);
+      case ConnectionStateChangedEvent(state: XmppConnectionState.notConnected || XmppConnectionState.error)
+          when !_busy && !(_retry?.isActive ?? false):
+        _down(null);
+      default:
+    }
+  }
+
+  @override
+  Future<void> send(Stanza message) async {
+    // The library would keep it and send it on the next stream, where the
+    // client sends it as well.
+    if (await _connection.getConnectionState() != XmppConnectionState.connected) return;
+    await _connection.sendStanza(StanzaDetails(message, awaitable: false));
+  }
+
+  @override
+  Future<XMLNode> request(Stanza iq) async {
+    final reply = await _soon(_connection.sendStanza(StanzaDetails(iq)));
+    if (reply?.attributes['type'] != 'result') {
+      throw LinkError(reply?.firstTag('error')?.children.firstOrNull?.tag ?? 'No answer from the server.');
+    }
+    return reply!;
+  }
+
+  @override
+  Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50}) =>
+      _soon(_archive.page(jid: jid, after: after, before: before, max: max));
+
+  static Future<T> _soon<T>(Future<T> f) =>
+      f.timeout(const Duration(seconds: 20), onTimeout: () => throw const LinkError('No answer from the server.'));
+
+  @override
+  Future<String> upload(String name, List<int> bytes, String mime) async {
+    final result = await _soon(_uploads.requestUploadSlot(name, bytes.length, contentType: mime));
+    if (result.isType<HttpFileUploadError>()) {
+      throw LinkError(switch (result.get<HttpFileUploadError>()) {
+        FileTooBigError() => 'The file is too big for the server.',
+        NoEntityKnownError() => 'The server takes no files.',
+        _ => 'The server refused the file.',
+      });
+    }
+    final slot = result.get<HttpFileUploadSlot>();
+    try {
+      final reply = await http
+          .put(Uri.parse(slot.putUrl), headers: {...slot.headers, 'Content-Type': mime}, body: bytes)
+          .timeout(const Duration(minutes: 5));
+      if (reply.statusCode >= 300) throw LinkError('The server refused the file (${reply.statusCode}).');
+    } on LinkError {
+      rethrow;
+    } on Exception {
+      throw const LinkError('The file didn\'t get through.');
+    }
+    return slot.getUrl;
+  }
+
+  /// Logs in once. Null when that works, else what to tell the user.
+  static Future<String?> check(ChatAccount account, {SecurityContext? trust}) async {
+    final link = XmppLink(account, trust: trust);
+    final result = Completer<String?>();
+    link.start(_Checker((state) {
+      if (result.isCompleted) return;
+      switch (state) {
+        case LinkState.connecting:
+          break;
+        case LinkState.online:
+          result.complete(null);
+        case LinkState.refused:
+          result.complete('The server refused this address or password.');
+        case LinkState.lost:
+          result.complete('Can\'t reach ${account.domain}, or its certificate isn\'t valid.');
+      }
+    }));
+    final said = await result.future;
+    await link.stop();
+    return said;
+  }
+}
+
+class _Checker implements LinkListener {
+  _Checker(this._onState);
+  final void Function(LinkState) _onState;
+  @override
+  void onState(LinkState state) => _onState(state);
+  @override
+  void onOnline({required bool resumed}) {}
+  @override
+  void onMessage(XMLNode message) {}
+  @override
+  void onConfirmed(String id) {}
+}
+
+/// [XmppLink] reconnects by itself, so that a lost connection, a failed login
+/// and [XmppLink.wake] all go through one place.
+class _NoReconnection extends ReconnectionPolicy {
+  @override
+  Future<void> onSuccess() async {}
+}
+
+class _StreamManagement extends StreamManagementManager {
+  // Sending again on a new stream is the client's work, after the archive has
+  // told it what did arrive.
+  _StreamManagement() : super(ackTimeout: const Duration(seconds: 15), resendOnNewStream: false);
+
+  @override
+  bool shouldTriggerAckedEvent(Stanza stanza) => stanza.tag == 'message';
+}
+
+/// Takes every message the archive didn't, so that live and archived ones go
+/// through the same reader.
+class _Inbox extends XmppManagerBase {
+  _Inbox(this._onMessage) : super('client.inbox');
+  final void Function(XMLNode) _onMessage;
+
+  @override
+  Future<bool> isSupported() async => true;
+
+  @override
+  List<StanzaHandler> getIncomingPreStanzaHandlers() => [
+        StanzaHandler(
+          stanzaTag: 'message',
+          callback: (stanza, state) async {
+            state
+              ..done = true
+              ..skip = true;
+            _onMessage(stanza);
+            return state;
+          },
+        ),
+      ];
+}

@@ -100,6 +100,7 @@ class Board {
     this.usage = '',
     this.alerts = const [],
     this.alertsSource = const Source(),
+    this.chatDomain = '',
   });
 
   factory Board.fromJson(Json j) => Board(
@@ -109,6 +110,7 @@ class Board {
         usage: j['usage'] as String? ?? '',
         alerts: _list(j['alerts'], Alert.fromJson),
         alertsSource: Source.fromJson(j['alerts_source'] as Json?),
+        chatDomain: j['chat_domain'] as String? ?? '',
       );
 
   /// The server's clock when it sent this.
@@ -118,4 +120,7 @@ class Board {
   final String usage;
   final List<Alert> alerts;
   final Source alertsSource;
+
+  /// Where the sessions' chats are: `name@chatDomain`. Empty: no chats.
+  final String chatDomain;
 }

@@ -1,0 +1,210 @@
+import 'dart:async';
+
+import 'package:client/chat/client.dart';
+import 'package:client/chat/store.dart';
+import 'package:client/xmpp/archive.dart';
+import 'package:client/xmpp/link.dart';
+import 'package:client/xmpp/message.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moxxmpp/moxxmpp.dart' show XMLNode;
+import 'package:sqlite3/sqlite3.dart';
+
+import 'fake_link.dart';
+
+const me = 'me@example.org';
+const home = 'home@agents.example.org';
+final t0 = DateTime.utc(2026, 12, 1, 12);
+
+Incoming? parse(String xml) => Incoming.parse(XMLNode.fromString(xml), account: me);
+
+Incoming msg(String id, {bool mine = false, int at = 0, String? archive, String body = ''}) => Incoming(
+    chat: home, mine: mine, id: id, archiveId: archive, at: t0.add(Duration(minutes: at)), body: body.isEmpty ? id : body);
+
+void main() {
+  group('reading', () {
+    test('a copy only from our own server', () {
+      String copy(String from) => "<message from='$from' to='$me'><sent xmlns='urn:xmpp:carbons:2'>"
+          "<forwarded xmlns='urn:xmpp:forward:0'><message from='$me/phone' to='$home' type='chat' id='1'>"
+          '<body>hi</body></message></forwarded></sent></message>';
+      final m = parse(copy(me))!;
+      expect((m.chat, m.mine, m.body), (home, true, 'hi'));
+      expect(parse(copy('$home/x')), isNull);
+      expect(parse(copy('$me/phone')), isNull);
+    });
+
+    test('an archive id only from our own server', () {
+      final m = parse("<message from='$home/x' to='$me' type='chat' id='1'><body>hi</body>"
+          "<stanza-id xmlns='urn:xmpp:sid:0' by='$home' id='forged'/>"
+          "<stanza-id xmlns='urn:xmpp:sid:0' by='$me' id='real'/></message>")!;
+      expect(m.archiveId, 'real');
+    });
+
+    test('the text next to a retraction is not a message', () {
+      final m = parse("<message from='$home' to='$me' type='chat' id='2'><body>(retracted a message)</body>"
+          "<retract xmlns='urn:xmpp:message-retract:1' id='1'/></message>")!;
+      expect((m.body, m.retracts), ('', '1'));
+    });
+
+    test('addresses', () {
+      expect(ChatAccount.parseAddress(' Me@Example.org '), 'me@example.org');
+      for (final bad in ['me', 'me@', '@x', 'me@x/phone', 'a b@x', 'a@b@c']) {
+        expect(ChatAccount.parseAddress(bad), isNull, reason: bad);
+      }
+    });
+  });
+
+  group('store', () {
+    late ChatStore store;
+    setUp(() => store = ChatStore(sqlite3.openInMemory()));
+    tearDown(() => store.close());
+    List<String> bodies() => [for (final m in store.messages(home).reversed) m.body];
+
+    test('the same message twice is one, and the archive has the time', () {
+      store.addWaiting(home, 'a', 'mine', t0.add(const Duration(hours: 5)));
+      store.addAll([msg('b', at: 2, archive: 'B'), msg('a', mine: true, at: 1, archive: 'A', body: 'mine')], caughtUpTo: 'B');
+      store.addAll([msg('b', at: 2, archive: 'B'), msg('b', at: 2)]);
+      expect(bodies(), ['mine', 'b']);
+      expect(store.messages(home).last.delivery, Delivery.sent);
+      expect(store.waiting(), isEmpty);
+      expect(store.caughtUpTo, 'B');
+    });
+
+    test('edits, retractions and reactions, only by who wrote it', () {
+      Incoming edit(bool mine, String body) =>
+          Incoming(chat: home, mine: mine, at: t0, id: 'x$body', replaces: 'a', body: body);
+      store.addAll([msg('a')]);
+      store.addAll([edit(false, 'better')]);
+      expect(bodies(), ['better']);
+      // Mine has no message 'a': it becomes one, theirs stays.
+      store.addAll([edit(true, 'forged')]);
+      expect(store.messages(home).where((m) => !m.mine).single.body, 'better');
+      store.addAll([Incoming(chat: home, mine: true, at: t0, reactsTo: 'a', reactions: const ['👍'])]);
+      expect(store.messages(home).firstWhere((m) => !m.mine).myReaction, '👍');
+      store.addAll([Incoming(chat: home, mine: false, at: t0, retracts: 'a')]);
+      store.addAll([edit(false, 'back')]);
+      final gone = store.messages(home).firstWhere((m) => !m.mine);
+      expect((gone.retracted, gone.body), (true, ''));
+    });
+
+    test('ticks, also when the receipt is read before the message', () {
+      Incoming about(String id, {bool read = false, int at = 0}) => Incoming(
+          chat: home, mine: false, at: t0.add(Duration(minutes: at)), received: read ? null : id, displayed: read ? id : null);
+      store.addAll([about('late'), msg('late', mine: true, at: 3), msg('b', mine: true, at: 5), msg('c', mine: true, at: 7)]);
+      Delivery of(String id) => store.messages(home).firstWhere((m) => m.id == id).delivery;
+      expect((of('late'), of('b')), (Delivery.delivered, Delivery.sent));
+      store.addAll([about('b', read: true, at: 9)]);
+      expect((of('late'), of('b'), of('c')), (Delivery.read, Delivery.read, Delivery.sent));
+      store.addAll([Incoming(chat: home, mine: true, at: t0, id: 'c', error: 'no such contact')]);
+      expect(of('c'), Delivery.failed);
+      store.retry(home, 'c');
+      expect(store.waiting().single.id, 'c');
+    });
+
+    test('unread counts from the first start, until read here or elsewhere', () {
+      store.startFrom('X', t0);
+      store.addOlder(home, [msg('old', at: -9)], from: 'O', complete: true);
+      expect(store.unread(), isEmpty);
+      store.addAll([msg('a', at: 1), msg('b', at: 2), msg('me', mine: true, at: 3)]);
+      expect(store.unread(), {home: 2});
+      store.addAll([Incoming(chat: home, mine: true, at: t0.add(const Duration(hours: 1)), displayed: 'a')]);
+      expect(store.unread(), {home: 1});
+      expect(store.markRead(home), 'b');
+      expect(store.markRead(home), isNull);
+    });
+  });
+
+  group('client', () {
+    late FakeLink link;
+    late ChatClient client;
+    void open() => client = ChatClient(
+        account: me, domain: 'agents.example.org', store: ChatStore(sqlite3.openInMemory()), link: link);
+    setUp(() => link = FakeLink());
+    tearDown(() => client.close());
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 5));
+
+    test('what is still waiting goes out only after the archive was read', () async {
+      open();
+      client.store.startFrom('0', t0);
+      client.send(home, 'one');
+      client.send(home, 'two');
+      final one = client.store.waiting().first.id;
+      final gate = Completer<ArchivePage>();
+      link.pages = ({jid, after, before}) => gate.future;
+      link.online();
+      await settle();
+      expect(link.sent, isEmpty);
+      // The first did reach the server before the connection was lost.
+      gate.complete(archived([("<message from='$me/a' to='$home' type='chat' id='$one'><body>one</body></message>", 'A')]));
+      await settle();
+      expect([for (final s in link.sent) s.firstTag('body')?.innerText()], ['two']);
+      expect(client.store.caughtUpTo, 'A');
+      link.online(resumed: true);
+      await settle();
+      expect(link.sent, hasLength(1), reason: 'the link itself sends again on a resumed stream');
+    });
+
+    test('a live message during the catch-up does not move the mark past the gap', () async {
+      open();
+      client.store.startFrom('0', t0);
+      final gate = Completer<ArchivePage>();
+      link.pages = ({jid, after, before}) => gate.future;
+      link.online();
+      await settle();
+      const live = "<message from='$home/s' to='$me' type='chat' id='9'><body>nine</body>"
+          "<stanza-id xmlns='urn:xmpp:sid:0' by='$me' id='I'/></message>";
+      link.receive(live);
+      expect(client.store.caughtUpTo, '0');
+      gate.complete(archived([("<message from='$home/s' to='$me' type='chat' id='8'><body>eight</body></message>", 'H')]));
+      await settle();
+      expect(client.store.caughtUpTo, 'H');
+      link.receive(live);
+      expect(client.store.caughtUpTo, 'I');
+      expect(client.store.count(home), 2);
+    });
+
+    test('starts over when the archive no longer goes back that far', () async {
+      open();
+      client.store.startFrom('gone', t0);
+      client.store.addAll([msg('a')]);
+      link.pages = ({jid, after, before}) async {
+        if (after == 'gone') throw const ArchiveError('item-not-found');
+        return archived([("<message from='$home/s' to='$me' type='chat' id='z'><body>z</body></message>", 'Z')]);
+      };
+      link.online();
+      await settle();
+      expect(client.store.caughtUpTo, 'Z');
+      expect(client.store.count(home), 0);
+    });
+
+    test('fetches a picture once and keeps it', () async {
+      open();
+      link.pictures[home] = 'AAEC';
+      expect(client.picture(home), isNull);
+      link.online();
+      await settle();
+      expect(client.picture(home), [0, 1, 2]);
+      expect(client.store.picture(home)!.png, [0, 1, 2]);
+    });
+
+    test('messages from anyone else are left alone', () async {
+      open();
+      link.online();
+      await settle();
+      link.receive("<message from='friend@example.net/x' to='$me' type='chat' id='1'><body>hi</body></message>");
+      link.receive("<message from='home@agents.example.org.evil.net/x' to='$me' type='chat' id='1'><body>hi</body></message>");
+      expect(client.store.unread(), isEmpty);
+      expect(client.store.count('friend@example.net'), 0);
+    });
+  });
+
+  test('permission prompts', () {
+    const body = 'Bash: rm -r build\n\nAnswer yes / always / no, or react 👍 / ❤️ / 👎.';
+    expect(promptText(body), 'Bash: rm -r build');
+    expect(promptText('Answer yes / always / no?'), isNull);
+    ChatMessage m(String id, {String body = body, bool mine = false, List<String> reactions = const []}) =>
+        ChatMessage(id: id, mine: mine, at: t0, body: body, reactions: reactions);
+    expect(openPrompt([m('me', mine: true, body: 'hm'), m('p')])!.id, 'p');
+    expect(openPrompt([m('p', reactions: ['👌'])]), isNull);
+    expect(openPrompt([m('later', body: 'Done.'), m('p')]), isNull);
+  });
+}

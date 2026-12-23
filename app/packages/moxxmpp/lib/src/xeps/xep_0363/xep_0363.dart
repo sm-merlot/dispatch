@@ -179,7 +179,7 @@ class HttpFileUploadManager extends XmppManagerBase {
     final putUrl = slot.firstTag('put')!.attributes['url']! as String;
     final getUrl = slot.firstTag('get')!.attributes['url']! as String;
     final headers = Map<String, String>.fromEntries(
-      slot.findTags('header').map((tag) {
+      slot.firstTag('put')!.findTags('header').map((tag) {
         return MapEntry(
           tag.attributes['name']! as String,
           tag.innerText(),

@@ -1,0 +1,53 @@
+import 'package:client/xmpp/archive.dart';
+import 'package:client/xmpp/link.dart';
+import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
+
+typedef Pages = Future<ArchivePage> Function({String? jid, String? after, String? before});
+
+/// A connection the test plays the server of.
+class FakeLink implements ChatLink {
+  late LinkListener listener;
+  final sent = <Stanza>[];
+
+  /// Each contact's picture, in base64.
+  final pictures = <String, String>{};
+  Pages pages = ({jid, after, before}) async => const ArchivePage(messages: [], complete: true);
+
+  void online({bool resumed = false}) {
+    listener
+      ..onState(LinkState.online)
+      ..onOnline(resumed: resumed);
+  }
+
+  void receive(String xml) => listener.onMessage(XMLNode.fromString(xml));
+
+  @override
+  void start(LinkListener listener) => this.listener = listener;
+  @override
+  Future<void> stop() async {}
+  @override
+  void wake() {}
+  @override
+  Future<void> send(Stanza message) async => sent.add(message);
+  @override
+  Future<XMLNode> request(Stanza iq) async {
+    final png = pictures[iq.to];
+    if (png == null) throw const LinkError('item-not-found');
+    final node = iq.firstTag('pubsub')!.firstTag('items')!.attributes['node'];
+    return XMLNode.fromString("<iq type='result'><pubsub><items><item id='${png.hashCode}'>"
+        "${node == 'urn:xmpp:avatar:data' ? '<data>$png</data>' : '<metadata/>'}</item></items></pubsub></iq>");
+  }
+  @override
+  Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50}) =>
+      pages(jid: jid, after: after, before: before);
+  @override
+  Future<String> upload(String name, List<int> bytes, String mime) async => 'https://files.example.org/1/$name';
+}
+
+ArchivePage archived(List<(String xml, String id)> messages, {bool complete = true}) => ArchivePage(
+      messages: [
+        for (final (i, (xml, id)) in messages.indexed)
+          ArchivedMessage(id: id, at: DateTime.utc(2026, 12, 1, 12, i), message: XMLNode.fromString(xml)),
+      ],
+      complete: complete,
+    );
