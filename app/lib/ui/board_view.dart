@@ -296,10 +296,14 @@ class SessionCard extends StatelessWidget {
                 children: [
                   StateIcon(session.state),
                   const SizedBox(width: 6),
-                  Expanded(child: Text(stateWords(session, now), style: theme.textTheme.bodyMedium)),
+                  Expanded(
+                    child: Text(
+                      [stateWords(session, now), ?packUp?.toLowerCase()].join(', '),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
                 ],
               ),
-              if (packUp != null) Text(packUp, style: theme.textTheme.bodyMedium),
               if (session.status.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(

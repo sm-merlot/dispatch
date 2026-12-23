@@ -151,7 +151,7 @@ void main() {
     double height(String s) => t.getSize(find.ancestor(of: find.text(s), matching: find.byType(SessionCard))).height;
     expect(height('Home'), lessThan(height('General'))); // no pack-up time
     expect(t.widget<Text>(find.textContaining('Started the new project')).maxLines, 1);
-    expect(find.text('Packs up in 41 min'), findsOneWidget);
+    expect(find.text('Idle for 3 min, packs up in 41 min'), findsOneWidget);
     expect(find.text('Busy for 12 min'), findsOneWidget);
     await t.scrollUntilVisible(find.text('Background work for 2 min'), 200, scrollable: find.byType(Scrollable).first);
     await t.scrollUntilVisible(find.text('Get Chops'), 100, scrollable: find.byType(Scrollable).first);
