@@ -281,6 +281,29 @@ void main() {
     expect(a.said(bob).last.secrecy, Secrecy.unverified);
   });
 
+  test('the others are removed at once, and one in use adds itself again', () async {
+    final a = await user(alice);
+    final a2 = await user(alice), a3 = await user(alice);
+    a3.link.offline(); // no longer in use
+    List<int> ids() => [for (final d in a.client.store.keys.devices(alice)) if (d.listed) d.id];
+    await until(() => ids().length == 3, 'three');
+    final [mine, second, third] = [for (final u in [a, a2, a3]) u.client.store.keys.id!];
+    await a.client.omemo.removeOwn({second, third});
+    await until(() => ids().length == 2, 'the one in use is back');
+    expect({...ids()}, {mine, second});
+    expect(hub.items.keys.where((k) => k.$2.endsWith(':$third')), isEmpty);
+    final b = await user(bob);
+    b.client.send(alice, 'still here?');
+    await until(() => a2.texts(bob).contains('still here?') && a.texts(bob).contains('still here?'), 'both read it');
+
+    // One that was away when it was removed, too.
+    a3.link.online();
+    await until(() => ids().length == 3, 'the third is back');
+    await until(() => b.client.store.keys.devices(alice).where((d) => d.listed).length == 3, 'bob knows');
+    b.client.send(alice, 'and you?');
+    await until(() => a3.texts(bob).contains('and you?'), 'reads again');
+  });
+
   test('a conversation whose keys were lost starts again', () async {
     final a = await user(alice), b = await user(bob);
     a.client.send(bob, 'one');

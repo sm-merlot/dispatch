@@ -292,10 +292,25 @@ void main() {
     feed.addError(const ServerFailure('gone'));
     await t.pump();
     await t.pump();
-    expect(find.textContaining('Not connected. This is from'), findsOneWidget);
+    expect(find.textContaining('Not connected'), findsNothing); // not at the first failure
     expect(find.text('General'), findsOneWidget);
     await t.pump(const Duration(seconds: 2)); // the first retry
+    feed.addError(const ServerFailure('gone'));
+    await t.pump(const Duration(seconds: 4));
+    expect(find.textContaining('Not connected'), findsNothing);
+    feed.addError(const ServerFailure('gone'));
+    await t.pump(const Duration(seconds: 5));
+    await t.pump();
+    expect(find.textContaining('Not connected. This is from'), findsOneWidget);
+    // Coming back to the app, it is given time again.
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
+        AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+    await t.pump();
+    expect(find.textContaining('Not connected'), findsNothing);
     await send(t, feed, board());
+    await t.pump(const Duration(seconds: 11));
     expect(find.textContaining('Not connected'), findsNothing);
     feed.addError(const WrongToken());
     await t.pump();
@@ -485,6 +500,8 @@ void main() {
     await t.tap(find.text('Yes'));
     await t.pump();
     expect(find.text('Not connected, so the answer was not sent.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 11));
+    await t.pump();
     expect(find.textContaining('What you write is sent later'), findsOneWidget);
     expect(link.sent, hasLength(before));
     await close(t);
@@ -696,6 +713,8 @@ void main() {
     gone.addError(const ServerFailure('unreachable'));
     await t.pumpAndSettle();
     expect(find.text('Cooking'), findsOneWidget);
+    await t.pump(const Duration(seconds: 11));
+    await t.pump();
     expect(find.text('Try now'), findsOneWidget);
     link.online();
     await t.pumpAndSettle();
@@ -1530,14 +1549,36 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Encryption'));
       await t.pumpAndSettle();
+      expect(find.text('What you write is encrypted'), findsOneWidget);
+      expect(find.byType(Switch), findsNothing);
+      await t.tap(find.text('Compare keys'));
+      await t.pumpAndSettle();
       expect(find.text('Not verified'), findsNWidgets(2));
       expect(find.textContaining('0a0a0a0a 0a0a0a0a'), findsOneWidget);
+      // The first one changes who can read the messages.
       await t.tap(find.byType(Switch).first);
       await t.pumpAndSettle();
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(find.text('Verified'), findsNothing);
+      await t.tap(find.byType(Switch).first);
+      await t.pumpAndSettle();
+      await t.tap(find.text('It\'s the same'));
+      await t.pumpAndSettle();
       expect(find.text('Verified'), findsOneWidget);
+      expect(find.text('Not all of their devices get your messages'), findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
       expect(find.textContaining('uses a device you haven\'t verified'), findsOneWidget);
+      await t.tap(find.text('Compare keys'));
+      await t.pumpAndSettle();
+      expect(find.byType(Switch), findsNWidgets(2)); // at once
+      await t.tap(find.text('Trust all'));
+      await t.pumpAndSettle();
+      expect(find.text('Not verified'), findsNWidgets(2));
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.textContaining('uses a device you haven\'t verified'), findsNothing);
       await close(t);
     });
 
@@ -1979,6 +2020,55 @@ void main() {
     await t.pumpAndSettle();
     await t.runAsync(() => precacheImage(t.widget<Image>(find.byType(Image).last).image, t.element(find.byType(PictureScreen))));
     await shoot('large');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: encryption', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    clientOf(t).store.keys.setListed(signedIn.address, [94, 200, 17, 133]);
+    await t.pumpAndSettle();
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/enc-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Encryption'));
+    await shoot('person');
+    await t.tap(find.text('Compare keys'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Switch).first);
+    await shoot('warning');
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Your devices'));
+    await shoot('mine');
     await close(t);
   }, skip: shots == null);
 

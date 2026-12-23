@@ -99,17 +99,23 @@ class Omemo {
   Future<void> _announce(List<int> listed, int stream) async {
     await _haveKeys();
     if (_closed || stream != _stream) return;
-    if (!keys.published) await _publishKeys();
+    // Whoever took it off the list also removed its keys.
+    if (!keys.published || !listed.contains(keys.id)) await _publishKeys();
     if (_closed || stream != _stream || listed.contains(keys.id)) return;
     await _publishList([...listed, keys.id!]);
   }
 
+  /// Counts the news about the account's own list.
+  int _news = 0;
+
   Future<void> _publishList(List<int> ids) async {
+    final news = _news;
     await _publish(devicesNode, XMLNode.xmlns(tag: 'list', xmlns: omemoNs, children: [
       for (final id in ids) XMLNode(tag: 'device', attributes: {'id': '$id'}),
     ]));
     if (_closed) return;
-    keys.setListed(account, ids);
+    // Another device may have changed it since.
+    if (_news == news) keys.setListed(account, ids);
     _known.add(account);
     _changed();
   }
@@ -216,9 +222,13 @@ class Omemo {
     final ids = _parseList(list);
     keys.setListed(address, ids);
     _known.add(address);
+    if (address == account) _news++;
     // An app that doesn't know us took us off.
     if (address == account && keys.published && !ids.contains(keys.id) && _relisted++ < 3) {
-      unawaited(_quietly(() => _publishList([...ids, keys.id!])));
+      unawaited(_quietly(() async {
+        await _publishKeys(); // removed as well
+        if (!_closed) await _publishList([...ids, keys.id!]);
+      }));
     }
     _changed();
     return true;
@@ -252,6 +262,14 @@ class Omemo {
     _changed();
   }
 
+  /// Back to encrypting for every device of theirs.
+  void verifyNone(String address) {
+    for (final d in keys.devices(address)) {
+      if (d.verified) keys.setVerified(address, d.id, verified: false);
+    }
+    _changed();
+  }
+
   /// Gets the keys that are missing, to show them.
   Future<void> fetchKeys(String address) => _quietly(() async {
         await _haveKeys();
@@ -266,21 +284,27 @@ class Omemo {
         _changed();
       });
 
-  /// Takes one of the account's other devices off the list. Throws
-  /// [LinkError].
-  Future<void> removeOwn(Device device) async {
+  /// Takes devices of the account off its list. Throws [LinkError].
+  Future<void> removeOwn(Set<int> devices) async {
     _known.remove(account);
     final ids = await _ids(account);
-    await _publishList([for (final id in ids) if (id != device.id) id]);
-    try {
-      await _link.request(Stanza.iq(type: 'set', children: [
-        XMLNode.xmlns(tag: 'pubsub', xmlns: '$_pubsub#owner', children: [
-          XMLNode(tag: 'delete', attributes: {'node': '$_bundles${device.id}'}),
-        ]),
-      ]));
-    } on LinkError {
-      // Nobody asks for it any more.
-    }
+    // Before the list: one still in use publishes its keys again when it sees
+    // that it is off.
+    await Future.wait([
+      for (final id in devices)
+        () async {
+          try {
+            await _link.request(Stanza.iq(type: 'set', children: [
+              XMLNode.xmlns(tag: 'pubsub', xmlns: '$_pubsub#owner', children: [
+                XMLNode(tag: 'delete', attributes: {'node': '$_bundles$id'}),
+              ]),
+            ]));
+          } on LinkError {
+            // Nobody asks for it once it is off the list.
+          }
+        }(),
+    ]);
+    await _publishList([for (final id in ids) if (!devices.contains(id)) id]);
   }
 
   /// Signing out: nobody is to encrypt for this device any more.
@@ -288,7 +312,7 @@ class Omemo {
         final me = keys.id;
         if (me == null) return;
         keys.published = false; // or it puts itself back on
-        await removeOwn(Device(address: account, id: me));
+        await removeOwn({me});
       });
 
   // -------------------------------------------------------------- writing
