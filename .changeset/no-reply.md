@@ -2,4 +2,4 @@
 "dispatch-app": minor
 ---
 
-A message's notification no longer has Reply: tap it to open the chat. Permission prompts keep Yes and No.
+Notifications no longer have buttons: tap one to open the chat, and reply or answer a permission prompt there.

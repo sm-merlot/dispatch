@@ -27,7 +27,7 @@ abstract interface class PushDevice {
 
   /// Asks the user if need be. False when they don't want notifications, null
   /// where there are none.
-  Future<bool?> start(ServerConfig server);
+  Future<bool?> start();
 
   /// The chat on screen needs no notifications.
   Future<void> showing(String? session);
@@ -56,9 +56,9 @@ class ChannelPush implements PushDevice {
   Stream<PushTap> get taps => _taps.stream;
 
   @override
-  Future<bool?> start(ServerConfig server) async {
+  Future<bool?> start() async {
     try {
-      return await _channel.invokeMethod<bool>('start', {'url': server.url.toString(), 'token': server.token});
+      return await _channel.invokeMethod<bool>('start');
     } on MissingPluginException {
       return null;
     }
@@ -161,9 +161,8 @@ class PushNotifier extends Notifier<PushSettings> {
   }
 
   Future<void> _start() async {
-    final server = ref.read(configProvider).value;
-    if (server == null) return;
-    final allowed = await ref.read(pushDeviceProvider).start(server);
+    if (ref.read(configProvider).value == null) return;
+    final allowed = await ref.read(pushDeviceProvider).start();
     if (!ref.mounted || allowed == null) return;
     state = state.copyWith(allowed: allowed);
     await _register(); // the server may be another one

@@ -59,7 +59,7 @@ class FakePush implements PushDevice {
   @override
   Stream<PushTap> get taps => tap.stream;
   @override
-  Future<bool?> start(ServerConfig server) async => allowed;
+  Future<bool?> start() async => allowed;
   @override
   Future<void> showing(String? session) async => shown.add(session);
 }

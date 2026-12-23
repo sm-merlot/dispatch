@@ -7,7 +7,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -20,10 +19,6 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import kotlin.concurrent.thread
 
 /** Notifications. Talks to lib/push/push.dart; on the main thread, but for show and clear. */
 object Push {
@@ -50,10 +45,9 @@ object Push {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "start" -> {
-                        prefs(activity).edit()
-                            .putString("url", call.argument<String>("url"))
-                            .putString("token", call.argument<String>("token"))
-                            .apply()
+                        // Up to 0.8.0 this kept the server's address and token,
+                        // to answer from a notification.
+                        activity.getSharedPreferences("push", Context.MODE_PRIVATE).edit().clear().apply()
                         waiting?.success(false)
                         waiting = result
                         if (Build.VERSION.SDK_INT >= 33 && !allowed(activity)) {
@@ -112,8 +106,6 @@ object Push {
 
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
 
-    private fun prefs(context: Context) = context.getSharedPreferences("push", Context.MODE_PRIVATE)
-
     fun clear(context: Context, session: String) {
         val manager = manager(context)
         for (n in manager.activeNotifications) {
@@ -154,19 +146,7 @@ object Push {
             .setCategory(if (kind == "alert") Notification.CATEGORY_STATUS else Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
-        if (chat) {
-            stack(manager, tag, title, body, builder)
-        }
-        if (kind == "prompt") {
-            for ((answer, label) in listOf("yes" to "Yes", "no" to "No")) {
-                val press = Intent(context, AnswerReceiver::class.java).setAction(answer).setData(data)
-                    .putExtra("session", session).putExtra("id", id)
-                val action = Notification.Action.Builder(null, label, PendingIntent.getBroadcast(context, 0, press, flags))
-                // Yes runs a command: not from a locked phone.
-                if (Build.VERSION.SDK_INT >= 31 && answer == "yes") action.setAuthenticationRequired(true)
-                builder.addAction(action.build())
-            }
-        }
+        if (chat) stack(manager, tag, title, body, builder)
         manager.notify(tag, 1, builder.build())
     }
 
@@ -197,30 +177,6 @@ object Push {
                 putInt("count", count)
             })
     }
-
-    /** Sends an answer to the server. True when the bot has it. */
-    fun answer(context: Context, what: Map<String, String>): Boolean {
-        val url = prefs(context).getString("url", null) ?: return false
-        val token = prefs(context).getString("token", null) ?: return false
-        val connection = URL("$url/v1/answer").openConnection() as HttpURLConnection
-        return try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 40_000
-            connection.doOutput = true
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("Authorization", "Bearer $token")
-            connection.setRequestProperty("Content-Type", "application/json")
-            val body = JSONObject(what)
-            connection.outputStream.use { it.write(body.toString().toByteArray()) }
-            // 409: that prompt is no longer open. The chat says so.
-            connection.responseCode == 200 || connection.responseCode == 409
-        } catch (_: java.io.IOException) {
-            false
-        } finally {
-            connection.disconnect()
-        }
-    }
 }
 
 class PushService : FirebaseMessagingService() {
@@ -235,23 +191,6 @@ class PushService : FirebaseMessagingService() {
             null -> return
             "clear" -> Push.clear(this, session)
             else -> Push.show(this, kind, session, d["id"] ?: "", d["title"] ?: "", d["body"] ?: "")
-        }
-    }
-}
-
-/** Yes or No on a permission prompt's notification. */
-class AnswerReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val session = intent.getStringExtra("session") ?: return
-        val answer = intent.action ?: return
-        val id = intent.getStringExtra("id") ?: return
-        context.getSystemService(NotificationManager::class.java).cancel("$session|$id", 1)
-        val pending = goAsync()
-        thread {
-            if (!Push.answer(context, mapOf("session" to session, "id" to id, "answer" to answer))) {
-                Push.show(context, "failed", session, id, "Not answered", "The server could not be reached. Open the chat to answer.")
-            }
-            pending.finish()
         }
     }
 }
