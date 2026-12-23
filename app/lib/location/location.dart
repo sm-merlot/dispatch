@@ -8,13 +8,26 @@ import 'package:url_launcher/url_launcher.dart';
 /// A spot on the map, as chats send it: a `geo:` address (RFC 5870) that is
 /// all of a message.
 class Place {
-  const Place(this.latitude, this.longitude, {this.within});
+  const Place(this.latitude, this.longitude, {this.within, this.until, this.seen});
   final double latitude, longitude;
 
   /// How exact it is, in metres.
   final int? within;
 
+  /// A live location: it changes until then, and this is when it last did, by
+  /// the sender's clock.
+  final DateTime? until, seen;
+
+  Place live({required DateTime until, required DateTime seen}) => Place(latitude, longitude, within: within, until: until, seen: seen);
+
+  double metresTo(Place other) => Geolocator.distanceBetween(latitude, longitude, other.latitude, other.longitude);
+
   static final _geo = RegExp(r'^geo:(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)(?:,-?\d+(?:\.\d+)?)?((?:;[^;?\s]*)*)(?:\?\S*)?$', caseSensitive: false);
+  static final _untilText = RegExp(r';until=(\d{9,11})(?=;|$)'), _seenText = RegExp(r';seen=(\d{9,11})(?=;|$)');
+  static DateTime? _time(RegExp pattern, String text) => switch (pattern.firstMatch(text)?[1]) {
+        null => null,
+        final s => DateTime.fromMillisecondsSinceEpoch(int.parse(s) * 1000),
+      };
   static final _u = RegExp(r';u=(\d{1,7})(?:\.\d+)?(?=;|$)', caseSensitive: false);
 
   static Place? parse(String text) {
@@ -22,12 +35,13 @@ class Place {
     if (m == null) return null;
     final (lat, lon) = (double.parse(m[1]!), double.parse(m[2]!));
     if (lat.abs() > 90 || lon.abs() > 180) return null;
-    return Place(lat, lon, within: int.tryParse(_u.firstMatch(m[3]!)?[1] ?? ''));
+    return Place(lat, lon, within: int.tryParse(_u.firstMatch(m[3]!)?[1] ?? ''), until: _time(_untilText, m[3]!), seen: _time(_seenText, m[3]!));
   }
 
   /// Six decimals are a hand's breadth.
   String get _spot => '${latitude.toStringAsFixed(6)},${longitude.toStringAsFixed(6)}';
-  String get message => 'geo:$_spot${within == null ? '' : ';u=$within'}';
+  String get message => 'geo:$_spot${within == null ? '' : ';u=$within'}'
+      '${until == null ? '' : ';until=${until!.millisecondsSinceEpoch ~/ 1000}'}${seen == null ? '' : ';seen=${seen!.millisecondsSinceEpoch ~/ 1000}'}';
   String get words => '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}';
 
   /// "Within 15 m", when known.
@@ -57,6 +71,8 @@ class Place {
   }
 }
 
+Place placeOf(Position p) => Place(p.latitude, p.longitude, within: p.accuracy > 0 ? p.accuracy.ceil() : null);
+
 class LocationError implements Exception {
   const LocationError(this.message, {this.settings = false});
   final String message;
@@ -81,7 +97,7 @@ final locatorProvider = Provider<Locator>((_) => () async {
         if (allowed == LocationPermission.denied) throw const LocationError('Dispatch may not see where you are.');
         final p = await Geolocator.getCurrentPosition(
             locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 30)));
-        return Place(p.latitude, p.longitude, within: p.accuracy > 0 ? p.accuracy.ceil() : null);
+        return placeOf(p);
       } on LocationError {
         rethrow;
       } on TimeoutException {

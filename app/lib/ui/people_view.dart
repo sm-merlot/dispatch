@@ -12,6 +12,7 @@ import '../xmpp/message.dart' show Secrecy;
 import 'account_screen.dart';
 import 'chat_screen.dart';
 import '../voice/voice.dart';
+import 'location_view.dart' show LiveNotice;
 import 'encryption_screen.dart';
 import 'session_icon.dart';
 import 'unread.dart';
@@ -50,6 +51,7 @@ class PeopleView extends ConsumerWidget {
     if (people.isEmpty && asking.isEmpty) {
       return Column(children: [
         LinkNotice(client),
+        const LiveNotice(),
         Expanded(
           child: _Empty(
             text: 'No chats with people yet. Add someone by their address, or give them yours: ${client.account}',
@@ -62,6 +64,7 @@ class PeopleView extends ConsumerWidget {
     return Column(
       children: [
         LinkNotice(client),
+        const LiveNotice(),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.only(bottom: 24),
@@ -207,7 +210,7 @@ String personWords(Contact person) => person.accepted ? person.address : 'Hasn\'
 String preview(ChatMessage m) {
   if (m.retracted) return 'Message deleted';
   final text = textWithoutFiles(m).replaceAll(RegExp(r'\s+'), ' ').trim();
-  if (Place.parse(text) != null) return '📍 Location';
+  if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
   if (m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';

@@ -508,6 +508,21 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _changed();
   }
 
+  /// Sends a place that will [change], as a message of its own. Returns its id.
+  String sendPlace(String chat, String body) {
+    final id = _newId();
+    store.addWaiting(chat, id, body, _after(chat), encrypted: encryptsTo(chat));
+    _changed();
+    _flush();
+    return id;
+  }
+
+  void change(String chat, String id, String body) {
+    if (_closed) return;
+    _change(chat, id, body);
+    _changed();
+  }
+
   void _change(String chat, String id, String? body) {
     final unsent = store.isUnsent(chat, id) && !_underway.contains(id);
     if (unsent && body == null) {
@@ -817,7 +832,7 @@ String quotable(ChatMessage m) {
     for (final l in m.body.split('\n'))
       if (!m.urls.contains(l.trim()) && !l.trimLeft().startsWith('```')) l,
   ].join('\n').trim();
-  if (Place.parse(text) != null) return '📍 Location';
+  if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
   if (text.isEmpty) return m.urls.length > 1 ? '${m.urls.length} files' : 'A file';

@@ -21,6 +21,7 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/emoji.dart';
 import '../omemo/files.dart';
+import '../location/live.dart';
 import '../location/location.dart';
 import '../photos/photos.dart';
 import '../voice/voice.dart' show isSound, isVideo, playingProvider;
@@ -297,6 +298,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                 ),
                 if (peer case PersonPeer(:final contact) when client.omemo.leftOut(chat).isNotEmpty)
                   _LeftOut(contact),
+                LiveNotice(chat: chat),
                 _Composer(client: client, chat: chat, session: peer.title, agent: agent),
               ],
             ),
@@ -581,6 +583,8 @@ class _BubbleState extends State<_Bubble> {
       TimeOfDay.fromDateTime(m.at.toLocal()),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
+    // It changes all the time, which is not worth a word.
+    final live = Place.parse(m.body)?.until != null;
     final text = (widget.agent ? promptText(m.body) : null) ?? textWithoutFiles(m);
     final pictures = m.urls.where(isPicture).toList();
     final reactions = [...m.reactions, ?m.myReaction];
@@ -639,7 +643,7 @@ class _BubbleState extends State<_Bubble> {
                     if (m.secrecy == Secrecy.unreadable)
                       Text(unreadableText, style: TextStyle(color: ink, fontStyle: FontStyle.italic)),
                     if (Place.parse(text) case final place?)
-                      PlaceCard(place, color: ink)
+                      PlaceCard(place, color: ink, mine: m.mine)
                     else if (text.isNotEmpty)
                       for (final piece in pieces(text))
                         piece.isCode
@@ -653,7 +657,7 @@ class _BubbleState extends State<_Bubble> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (reactions.isNotEmpty) Text(reactions.join(' '), style: const TextStyle(fontSize: 13)),
-                      Text(m.edited && !m.retracted ? '$time, edited' : time, style: small),
+                      Text(m.edited && !m.retracted && !live ? '$time, edited' : time, style: small),
                       if (!widget.agent && (m.secrecy == Secrecy.plain || m.secrecy == Secrecy.unverified))
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -663,7 +667,7 @@ class _BubbleState extends State<_Bubble> {
                             Text(m.secrecy == Secrecy.plain ? 'Not encrypted' : 'Device not verified', style: small),
                           ],
                         ),
-                      if (m.mine && (!m.retracted || m.delivery == Delivery.waiting)) _Tick(m.delivery, small?.color),
+                      if (m.mine && (!m.retracted || m.delivery == Delivery.waiting)) _Tick(live && m.edited && m.delivery == Delivery.waiting ? Delivery.sent : m.delivery, small?.color),
                     ],
                   ),
                   if (m.delivery == Delivery.failed && !m.retracted)
@@ -1191,8 +1195,14 @@ class _ComposerState extends ConsumerState<_Composer> {
   /// Goes out at once, as a message of its own: what is typed stays.
   Future<void> _locate() async {
     final (client, chat) = (widget.client, widget.chat);
-    final place = await pickLocation(context, to: widget.session);
-    if (place != null) client.send(chat, place.message);
+    final live = ref.read(liveProvider.notifier);
+    final picked = await pickLocation(context, to: widget.session, live: !widget.agent);
+    if (picked == null) return;
+    if (picked.time case final time?) {
+      live.start(chat, picked.place, time);
+    } else {
+      client.send(chat, picked.place.message);
+    }
   }
 
   bool _recording = false;
