@@ -6,6 +6,7 @@ import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
+import '../location/location.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Secrecy;
 import 'account_screen.dart';
@@ -205,6 +206,7 @@ String personWords(Contact person) => person.accepted ? person.address : 'Hasn\'
 String preview(ChatMessage m) {
   if (m.retracted) return 'Message deleted';
   final text = textWithoutFiles(m).replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (Place.parse(text) != null) return '📍 Location';
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
   return m.urls.length == 1 ? 'A file' : '${m.urls.length} files';
