@@ -1,5 +1,11 @@
 # board-server
 
+## 0.9.0
+
+### Minor Changes
+
+- 45abc9a: Notifications for everyone with an account on the chat server, apart from the board owner's
+
 ## 0.8.0
 
 ### Minor Changes
