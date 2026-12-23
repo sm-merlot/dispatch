@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "988025773816",
+    "project_id": "dispatch-92988",
+    "storage_bucket": "dispatch-92988.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:988025773816:android:47ce6932e847544cb2a50d",
+        "android_client_info": {
+          "package_name": "com.scme0.dispatch"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCeytK8XUAXPo-G7WlsjJ6CWTvXfTfTifw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
