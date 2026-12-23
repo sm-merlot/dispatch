@@ -152,7 +152,7 @@ void main() {
     expect(t.getTopLeft(find.text('PodCrashLooping')).dy, lessThan(t.getTopLeft(find.text('DiskFilling')).dy));
     expect(find.text('Critical for 4 min in immich'), findsOneWidget);
     expect(find.text('Check the logs of the previous run.'), findsNothing);
-    await t.tap(find.text('PodCrashLooping'));
+    await t.tap(find.byTooltip('Show details'));
     await t.pumpAndSettle();
     expect(find.text('Check the logs of the previous run.'), findsOneWidget);
     await send(t, feed, board(firing: []));
@@ -160,28 +160,21 @@ void main() {
     await close(t);
   });
 
-  testWidgets('an alert can be copied, or asked about', (t) async {
+  testWidgets('tapping an alert copies its name', (t) async {
     String? copied;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
       return null;
     });
-    final link = FakeLink();
-    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    final feed = await open(t);
     await send(t, feed, board());
-    link.online();
     await t.tap(find.text('Alerts'));
     await t.pumpAndSettle();
     await t.tap(find.text('PodCrashLooping'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Copy name'));
-    await t.pumpAndSettle();
     expect(copied, 'PodCrashLooping');
-    await t.tap(find.text('Ask Home'));
-    await t.pumpAndSettle();
-    expect(t.widget<TextField>(find.byType(TextField)).controller!.text,
-        'About the alert PodCrashLooping in immich (immich-server keeps restarting): ');
-    expect(link.sent, isEmpty);
+    expect(find.text('Copied PodCrashLooping'), findsOneWidget);
+    expect(find.text('Check the logs of the previous run.'), findsNothing);
     await close(t);
   });
 
