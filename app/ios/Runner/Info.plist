@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>To record a voice message.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>To send where you are in a chat, when you choose to.</string>
 	<!-- Never asked for, but Apple wants it: the location plugin could. -->

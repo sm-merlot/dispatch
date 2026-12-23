@@ -1,0 +1,161 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../voice/voice.dart';
+
+/// A voice message, or another sound, in a chat.
+class VoiceView extends ConsumerWidget {
+  const VoiceView(this.url, {super.key, required this.color});
+  final String url;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(playingProvider.select((p) => p?.url == url ? p : null));
+    final player = ref.read(playingProvider.notifier);
+    final length = now?.length;
+    final at = now?.at ?? Duration.zero;
+    final most = (length ?? Duration.zero).inMilliseconds.toDouble();
+    final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: color.withValues(alpha: 0.8));
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          onPressed: now?.busy ?? false ? null : () => player.toggle(url),
+          tooltip: now?.on ?? false ? 'Pause' : 'Play',
+          icon: now?.busy ?? false
+              ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))
+              : Icon(now?.on ?? false ? Icons.pause : Icons.play_arrow, color: color),
+        ),
+        Flexible(
+          child: now?.error != null
+              ? Text(now!.error!, style: small)
+              : length == null
+                  ? Text('Voice message', style: TextStyle(color: color, fontSize: 15))
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 170),
+                            child: Slider(
+                              max: most <= 0 ? 1 : most,
+                              value: at.inMilliseconds.toDouble().clamp(0, most <= 0 ? 1 : most),
+                              semanticFormatterCallback: (v) => clock(Duration(milliseconds: v.round())),
+                              onChanged: (v) => player.seek(Duration(milliseconds: v.round())),
+                            ),
+                          ),
+                        ),
+                        Text(clock(at > Duration.zero ? at : length), style: small),
+                      ],
+                    ),
+        ),
+      ],
+    );
+  }
+}
+
+/// In place of the message box while a voice message is recorded.
+class RecordingBar extends ConsumerStatefulWidget {
+  const RecordingBar({super.key, required this.onDone});
+
+  /// With the recording, or null when it was thrown away or failed.
+  final void Function(Uint8List? bytes, {String? problem}) onDone;
+
+  @override
+  ConsumerState<RecordingBar> createState() => _RecordingBarState();
+}
+
+class _RecordingBarState extends ConsumerState<RecordingBar> {
+  late final VoiceRecorder _recorder = ref.read(voiceRecorderProvider);
+  final _time = Stopwatch();
+  Timer? _tick;
+  bool _started = false, _done = false;
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    // The system stops the microphone there.
+    _life = AppLifecycleListener(onHide: () => _started && _time.isRunning ? _pause() : null);
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      final allowed = await _recorder.start();
+      if (!mounted) return unawaited(allowed ? _recorder.cancel() : null);
+      if (!allowed) return _finish(null, 'Dispatch may not use the microphone. You can allow it in this device\'s settings.');
+      _time.start();
+      _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}));
+      setState(() => _started = true);
+    } on Exception {
+      if (mounted) _finish(null, 'Can\'t record on this device.');
+    }
+  }
+
+  void _finish(Uint8List? bytes, [String? problem]) {
+    if (_done) return;
+    _done = true;
+    widget.onDone(bytes, problem: problem);
+  }
+
+  Future<void> _pause() async {
+    setState(_time.isRunning ? _time.stop : _time.start);
+    await (_time.isRunning ? _recorder.resume() : _recorder.pause());
+  }
+
+  Future<void> _send() async {
+    // A slip of the finger.
+    if (_time.elapsed < const Duration(milliseconds: 700)) return _drop();
+    _stopClock();
+    try {
+      final bytes = await _recorder.stop();
+      _finish(bytes, bytes == null || bytes.isEmpty ? 'Nothing was recorded.' : null);
+    } on Exception {
+      _finish(null, 'The recording failed.');
+    }
+  }
+
+  void _drop() {
+    _stopClock();
+    unawaited(_recorder.cancel().catchError((_) {}));
+    _finish(null);
+  }
+
+  void _stopClock() {
+    _time.stop();
+    _tick?.cancel();
+  }
+
+  @override
+  void dispose() {
+    _stopClock();
+    _life.dispose();
+    if (_started && !_done) unawaited(_recorder.cancel().catchError((_) {}));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = _time.isRunning;
+    return Row(
+      children: [
+        IconButton(onPressed: _started ? _drop : null, tooltip: 'Throw away', icon: const Icon(Icons.delete_outline)),
+        Icon(Icons.circle, size: 12, color: on ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.outline),
+        const SizedBox(width: 8),
+        Expanded(child: Text(on || !_started ? 'Recording  ${clock(_time.elapsed)}' : 'Paused  ${clock(_time.elapsed)}')),
+        IconButton(
+          onPressed: _started ? _pause : null,
+          tooltip: on ? 'Pause' : 'Go on',
+          icon: Icon(on ? Icons.pause : Icons.mic_none),
+        ),
+        const SizedBox(width: 4),
+        IconButton.filled(onPressed: _started ? _send : null, tooltip: 'Send', icon: const Icon(Icons.arrow_upward)),
+      ],
+    );
+  }
+}

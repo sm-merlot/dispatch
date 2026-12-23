@@ -11,6 +11,7 @@ import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Secrecy;
 import 'account_screen.dart';
 import 'chat_screen.dart';
+import '../voice/voice.dart';
 import 'encryption_screen.dart';
 import 'session_icon.dart';
 import 'unread.dart';
@@ -209,6 +210,7 @@ String preview(ChatMessage m) {
   if (Place.parse(text) != null) return '📍 Location';
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
+  if (m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   return m.urls.length == 1 ? 'A file' : '${m.urls.length} files';
 }
 

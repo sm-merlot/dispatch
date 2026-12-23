@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../location/location.dart';
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
+import '../voice/voice.dart' show isSound;
 import '../xmpp/archive.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
@@ -817,6 +818,7 @@ String quotable(ChatMessage m) {
       if (!m.urls.contains(l.trim()) && !l.trimLeft().startsWith('```')) l,
   ].join('\n').trim();
   if (Place.parse(text) != null) return '📍 Location';
+  if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty) return m.urls.length > 1 ? '${m.urls.length} files' : 'A file';
   final letters = text.runes;
   return letters.length <= 300 ? text : '${String.fromCharCodes(letters.take(300)).trimRight()}…';
