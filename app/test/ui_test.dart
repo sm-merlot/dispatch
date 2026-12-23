@@ -1042,6 +1042,53 @@ void main() {
     await close(t);
   });
 
+  testWidgets('own messages to people can be edited and deleted', (t) async {
+    final link = FakeLink();
+    final box = find.widgetWithText(TextField, 'Message, encrypted');
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Edit or delete'), findsOneWidget); // only on my own
+    await t.enterText(box, 'half a sentence');
+    Future<void> choose(String what) async {
+      await t.tap(find.byTooltip('Edit or delete'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(what));
+      await t.pumpAndSettle();
+    }
+
+    String field() => t.widget<TextField>(box).controller!.text;
+    await choose('Edit');
+    expect(field(), 'Yes! Around eight?');
+    await t.tap(find.byTooltip('Don\'t edit'));
+    await t.pumpAndSettle();
+    expect(field(), 'half a sentence');
+    await choose('Edit');
+    await t.enterText(box, 'Yes! Around nine?');
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Around nine?'), findsOneWidget);
+    expect(find.textContaining('edited'), findsOneWidget);
+    expect(find.text('Edit message'), findsNothing);
+    expect(field(), 'half a sentence');
+    await choose('Delete');
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(find.text('Message deleted'), findsNothing);
+    await choose('Delete');
+    await t.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await t.pumpAndSettle();
+    expect(find.text('Message deleted'), findsOneWidget);
+    expect(find.byTooltip('Edit or delete'), findsNothing);
+    expect(link.sent.any((m) => m.firstTag('retract') != null), isTrue);
+    await close(t);
+  });
+
   testWidgets('a GIF from the keyboard is added as a file, and moves', (t) async {
     final link = FakeLink();
     final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
@@ -2123,6 +2170,48 @@ void main() {
     await t.tap(find.text('Cancel'));
     addSealed(clientOf(t), 'ana@example.net', ['Where are you?', 'I am here:', 'geo:48.107130,7.123456;u=15']);
     await shoot('sent');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: edit', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        locator: () async => const Place(48.10713, 7.123456, within: 15));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/edit-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Edit or delete'));
+    await shoot('menu');
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    await shoot('edit');
+    await t.tap(find.byTooltip('Don\'t edit'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Edit or delete'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Delete'));
+    await shoot('delete');
     await close(t);
   }, skip: shots == null);
 

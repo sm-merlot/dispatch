@@ -221,9 +221,9 @@ String _quoted(Quote? quote) =>
 /// The files' addresses are in the body too, for apps that show only that.
 /// So is what it answers, as a quote; [account] is who writes. With [sealed], the
 /// encrypted text, none of it is readable, and [body] is for apps that can't
-/// decrypt it.
+/// decrypt it. With [replaces] it is the new text of that message.
 Stanza textMessage(String to, String id, String body,
-    {List<String> urls = const [], Quote? quote, String account = '', XMLNode? sealed}) {
+    {List<String> urls = const [], Quote? quote, String account = '', XMLNode? sealed, String? replaces}) {
   final quoted = _quoted(quote);
   return _message(to, id, [
       XMLNode(tag: 'body', text: sealed == null ? '$quoted$body' : body),
@@ -239,11 +239,23 @@ Stanza textMessage(String to, String id, String body,
           XMLNode(tag: 'body', attributes: {'start': '0', 'end': '${quoted.runes.length}'}),
         ]),
       if (sealed == null) for (final url in urls) XMLNode.xmlns(tag: 'x', xmlns: oobNs, children: [XMLNode(tag: 'url', text: url)]),
-      XMLNode.xmlns(tag: 'request', xmlns: receiptsNs),
-      XMLNode.xmlns(tag: 'markable', xmlns: markersNs),
+      if (replaces != null)
+        XMLNode.xmlns(tag: 'replace', xmlns: correctNs, attributes: {'id': replaces})
+      else ...[
+        XMLNode.xmlns(tag: 'request', xmlns: receiptsNs),
+        XMLNode.xmlns(tag: 'markable', xmlns: markersNs),
+      ],
       XMLNode.xmlns(tag: 'origin-id', xmlns: stanzaIdNs, attributes: {'id': id}),
     ]);
 }
+
+/// Takes a message back. The text is for apps that don't know how.
+Stanza retractMessage(String to, String id, String target) => _message(to, id, [
+      XMLNode.xmlns(tag: 'retract', xmlns: retractNs, attributes: {'id': target}),
+      XMLNode.xmlns(tag: 'fallback', xmlns: fallbackNs, attributes: {'for': retractNs}),
+      XMLNode(tag: 'body', text: 'I deleted a message, but your app can\'t do that.'),
+      XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
+    ]);
 
 /// Brings another device keys, and nothing to read.
 Stanza keyMessage(String to, XMLNode sealed) => _message(to, sealed.hashCode.toRadixString(16), [

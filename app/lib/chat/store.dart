@@ -52,6 +52,10 @@ class ChatMessage {
 }
 
 /// A message that is still to be sent.
+/// An edit or a deletion that is still to be sent: [body] is null for the
+/// latter.
+typedef WaitingChange = ({String chat, String id, String target, String? body, Quote? quote});
+
 typedef WaitingMessage = ({String chat, String id, String body, List<String> urls, Quote? quote});
 
 /// A person on the account's contact list.
@@ -141,6 +145,17 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 5) {
+      _db.execute('''
+        BEGIN;
+        CREATE TABLE changes(
+          chat TEXT NOT NULL, target TEXT NOT NULL, id TEXT NOT NULL, body TEXT,
+          PRIMARY KEY(chat, target)
+        );
+        PRAGMA user_version = 5;
+        COMMIT;
+      ''');
+    }
   }
 
   final Database _db;
@@ -203,7 +218,7 @@ class ChatStore {
   /// Leaves nothing behind on the device.
   void wipe() {
     _together(() {
-      for (final table in ['messages', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'meta', ...KeyStore.tables]) {
+      for (final table in ['messages', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'meta', ...KeyStore.tables]) {
         _db.execute('DELETE FROM $table');
       }
     });
@@ -247,6 +262,10 @@ class ChatStore {
     if (m.retracts case final target?) {
       _db.execute("UPDATE messages SET retracted = 1, body = '', url = NULL WHERE chat = ? AND mine = ? AND id = ?",
           [m.chat, m.mine ? 1 : 0, target]);
+      if (_db.updatedRows > 0) return;
+      // Read backwards, a chat gives this before the message.
+      _insert(Incoming(chat: m.chat, mine: m.mine, at: m.at), target, at);
+      _db.execute('UPDATE messages SET retracted = 1 WHERE chat = ? AND mine = ? AND id = ?', [m.chat, m.mine ? 1 : 0, target]);
       return;
     }
     if (id == null || m.body.isEmpty && m.urls.isEmpty && m.secrecy != Secrecy.unreadable) return;
@@ -306,8 +325,37 @@ class ChatStore {
       [chat, id, mine ? 1 : 0]).firstOrNull?['n'] as int?;
 
   List<WaitingMessage> waiting() => [
-        for (final r in _db.select('SELECT * FROM messages WHERE delivery = ? ORDER BY seq', [Delivery.waiting.index]))
+        for (final r in _db.select('SELECT * FROM messages WHERE delivery = ? AND retracted = 0 ORDER BY seq', [Delivery.waiting.index]))
           (chat: r['chat'] as String, id: r['id'] as String, body: r['body'] as String, urls: _split(r['url']), quote: _quote(r)),
+      ];
+
+  /// Changes a message written here, or with null takes it back. The others
+  /// hear of it through [changes].
+  void change(String chat, String target, String id, String? body) => _together(() {
+        _db.execute(
+            body == null
+                ? "UPDATE messages SET retracted = 1, body = '', url = NULL WHERE chat = ? AND mine = 1 AND id = ? AND retracted = 0"
+                : 'UPDATE messages SET edited = 1, body = ? WHERE chat = ? AND mine = 1 AND id = ? AND retracted = 0',
+            [?body, chat, target]);
+        if (_db.updatedRows == 0) return;
+        _db.execute('INSERT OR REPLACE INTO changes(chat, target, id, body) VALUES(?, ?, ?, ?)', [chat, target, id, body]);
+      });
+
+  /// Waiting, or turned away.
+  bool isUnsent(String chat, String id) => _db.select(
+      'SELECT 1 FROM messages WHERE chat = ? AND id = ? AND mine = 1 AND delivery IN (?, ?)',
+      [chat, id, Delivery.waiting.index, Delivery.failed.index]).isNotEmpty;
+
+  /// For a message that never went out.
+  void rewrite(String chat, String id, String body) =>
+      _db.execute('UPDATE messages SET body = ? WHERE chat = ? AND mine = 1 AND id = ?', [body, chat, id]);
+  void drop(String chat, String id) =>
+      _db.execute('DELETE FROM messages WHERE chat = ? AND mine = 1 AND id = ?', [chat, id]);
+
+  List<WaitingChange> changes() => [
+        for (final r in _db.select('SELECT c.*, m.quote_id, m.quote_mine, m.quote_text FROM changes c '
+            'LEFT JOIN messages m ON m.chat = c.chat AND m.id = c.target AND m.mine = 1 ORDER BY c.rowid'))
+          (chat: r['chat'] as String, id: r['id'] as String, target: r['target'] as String, body: r['body'] as String?, quote: _quote(r)),
       ];
 
   /// How a message written here goes out.
@@ -329,6 +377,8 @@ class ChatStore {
   bool confirm(String id) {
     _db.execute('UPDATE messages SET delivery = ? WHERE id = ? AND mine = 1 AND delivery = ?',
         [Delivery.sent.index, id, Delivery.waiting.index]);
+    if (_db.updatedRows > 0) return true;
+    _db.execute('DELETE FROM changes WHERE id = ?', [id]);
     return _db.updatedRows > 0;
   }
 
@@ -344,7 +394,8 @@ class ChatStore {
     final theirRead = _db.select('SELECT their_read_at FROM chats WHERE chat = ?', [chat]).firstOrNull?['their_read_at'] as int? ?? 0;
     return [
       for (final r in _db.select(
-          'SELECT m.*, t.emojis AS theirs, o.emojis AS ours FROM messages m '
+          'SELECT m.*, t.emojis AS theirs, o.emojis AS ours, c.id AS changing FROM messages m '
+          'LEFT JOIN changes c ON c.chat = m.chat AND c.target = m.id AND m.mine = 1 '
           'LEFT JOIN reactions t ON t.chat = m.chat AND t.target = m.id AND t.mine = 0 '
           'LEFT JOIN reactions o ON o.chat = m.chat AND o.target = m.id AND o.mine = 1 '
           'WHERE m.chat = ? ORDER BY m.at DESC, m.seq DESC LIMIT ?',
@@ -368,7 +419,7 @@ class ChatStore {
       at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
       body: r['body'] as String,
       urls: _split(r['url']),
-      delivery: at <= theirRead && (delivery == Delivery.sent || delivery == Delivery.delivered) ? Delivery.read : delivery,
+      delivery: r['changing'] != null ? Delivery.waiting : at <= theirRead && (delivery == Delivery.sent || delivery == Delivery.delivered) ? Delivery.read : delivery,
       edited: r['edited'] == 1,
       retracted: r['retracted'] == 1,
       error: r['error'] as String?,

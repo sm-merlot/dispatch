@@ -254,6 +254,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           itemBuilder: (context, i) {
                             final m = rows[i].first;
                             final first = rows[i].last;
+                            final gone = [for (final p in rows[i]) if (client.canDelete(chat, p)) p];
                             final before = i + 1 < rows.length ? rows[i + 1].first : null;
                             final lit = _goal != null && rows[i].any((m) => _goal == (m.mine, m.id));
                             return Column(
@@ -273,6 +274,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onReply: m.retracted || agent && promptText(m.body) != null ? null : () => client.answerTo(chat, m),
                                   close: before != null && before.mine == m.mine && first.at.difference(before.at).inMinutes < 3,
                                   onRetry: () => client.retry(chat, m.id),
+                                  onEdit: rows[i].length == 1 && client.canEdit(chat, m) ? () => client.startEdit(chat, m) : null,
+                                  onDelete: gone.isEmpty ? null : () => _delete(context, client, chat, peer.title, gone),
                                   // A prompt is answered with its buttons.
                                   onReact: m.mine || m.retracted || agent && promptText(m.body) != null
                                       ? null
@@ -477,7 +480,11 @@ class _Bubble extends StatefulWidget {
     required this.onQuote,
     this.onReact,
     this.onReply,
+    this.onEdit,
+    this.onDelete,
   });
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
   final String session;
 
   /// Our own server and agents see everything anyway. With people, a message
@@ -574,7 +581,8 @@ class _BubbleState extends State<_Bubble> {
     final pictures = m.urls.where(isPicture).toList();
     final reactions = [...m.reactions, ?m.myReaction];
     final react = onReact;
-    final beside = 48.0 * [react, reply].nonNulls.length;
+    final change = widget.onEdit ?? widget.onDelete;
+    final beside = 48.0 * [react, reply, change].nonNulls.length;
     final replyButton = reply == null
         ? null
         : IconButton(
@@ -589,6 +597,7 @@ class _BubbleState extends State<_Bubble> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (change != null) _ChangeButton(onEdit: widget.onEdit, onDelete: widget.onDelete, color: scheme.outline),
             if (m.mine) ?replyButton,
             Container(
               margin: EdgeInsets.only(top: close ? 3 : 10),
@@ -645,10 +654,10 @@ class _BubbleState extends State<_Bubble> {
                             Text(m.secrecy == Secrecy.plain ? 'Not encrypted' : 'Device not verified', style: small),
                           ],
                         ),
-                      if (m.mine) _Tick(m.delivery, small?.color),
+                      if (m.mine && (!m.retracted || m.delivery == Delivery.waiting)) _Tick(m.delivery, small?.color),
                     ],
                   ),
-                  if (m.delivery == Delivery.failed)
+                  if (m.delivery == Delivery.failed && !m.retracted)
                     TextButton(onPressed: onRetry, child: Text('${m.error ?? 'Not sent'}. Send again')),
                 ],
               ),
@@ -661,6 +670,46 @@ class _BubbleState extends State<_Bubble> {
       ),
     );
   }
+}
+
+Future<void> _delete(BuildContext context, ChatClient client, String chat, String name, List<ChatMessage> gone) async {
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(gone.length == 1 ? 'Delete this message?' : 'Delete ${gone.length} messages?'),
+      content: Text('It is deleted for you and $name. They may have seen it already, and some other apps keep it.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+      ],
+    ),
+  );
+  if (sure != true) return;
+  for (final m in gone) {
+    client.delete(chat, m);
+  }
+}
+
+/// Beside a message of one's own.
+class _ChangeButton extends StatelessWidget {
+  const _ChangeButton({required this.onEdit, required this.onDelete, required this.color});
+  final VoidCallback? onEdit, onDelete;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+        menuChildren: [
+          if (onEdit != null)
+            MenuItemButton(leadingIcon: const Icon(Icons.edit_outlined), onPressed: onEdit, child: const Text('Edit')),
+          if (onDelete != null)
+            MenuItemButton(leadingIcon: const Icon(Icons.delete_outline), onPressed: onDelete, child: const Text('Delete')),
+        ],
+        builder: (_, menu, _) => IconButton(
+          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          tooltip: 'Edit or delete',
+          icon: Icon(Icons.more_horiz, size: 17, color: color),
+        ),
+      );
 }
 
 /// A few lines of the message that is answered.
@@ -963,6 +1012,7 @@ class _ComposerState extends ConsumerState<_Composer> {
   late final _text = TextEditingController(text: widget.client.drafts[widget.chat]);
   final _focus = FocusNode();
   late Quote? _quote = widget.client.answering(widget.chat);
+  late String? _editing = widget.client.editing(widget.chat)?.id;
 
   @override
   void didUpdateWidget(_Composer old) {
@@ -974,8 +1024,10 @@ class _ComposerState extends ConsumerState<_Composer> {
       _text.value = TextEditingValue(text: draft, selection: TextSelection.collapsed(offset: draft.length));
     }
     // Chosen just now: what comes next is typing.
-    if (quote != null && quote != _quote) _focus.requestFocus();
+    final editing = widget.client.editing(widget.chat)?.id;
+    if (quote != null && quote != _quote || editing != null && editing != _editing) _focus.requestFocus();
     _quote = quote;
+    _editing = editing;
   }
 
   @override
@@ -1066,6 +1118,10 @@ class _ComposerState extends ConsumerState<_Composer> {
   Future<void> _send() async {
     final (:client, :chat) = (client: widget.client, chat: widget.chat);
     if (client.isSending(chat)) return;
+    if (client.editing(chat) != null) {
+      if (_text.text.trim().isNotEmpty) client.endEdit(chat, _text.text);
+      return;
+    }
     if (client.attached(chat).isEmpty) {
       if (_text.text.trim().isEmpty) return;
       client.send(chat, _text.text);
@@ -1150,7 +1206,23 @@ class _ComposerState extends ConsumerState<_Composer> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_quote case final quote?)
+          if (widget.client.editing(widget.chat) != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 0, 4),
+              child: Row(
+                spacing: 8,
+                children: [
+                  const Icon(Icons.edit_outlined, size: 18),
+                  const Expanded(child: Text('Edit message')),
+                  IconButton(
+                    onPressed: () => widget.client.endEdit(widget.chat),
+                    tooltip: 'Don\'t edit',
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
+            )
+          else if (_quote case final quote?)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
               child: Row(

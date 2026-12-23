@@ -304,6 +304,58 @@ void main() {
     await until(() => a3.texts(bob).contains('and you?'), 'reads again');
   });
 
+  test('what was written can be changed and taken back, also offline', () async {
+    final a = await user(alice), a2 = await user(alice), b = await user(bob);
+    for (final text in ['one', 'two', 'three']) {
+      a.client.send(bob, text);
+    }
+    await until(() => b.said(alice).length == 3 && a2.said(bob).length == 3, 'arrive');
+    ChatMessage of(User u, String chat, int i) => u.said(chat)[i];
+    a.client.startEdit(bob, of(a, bob, 0));
+    a.client.endEdit(bob, 'uno, a secret');
+    await until(() => of(b, alice, 0).body == 'uno, a secret' && of(a2, bob, 0).body == 'uno, a secret', 'changed');
+    expect(of(b, alice, 0).edited, isTrue);
+    expect(of(b, alice, 0).secrecy, Secrecy.encrypted);
+    expect(hub.log.join(), isNot(contains('a secret')));
+    await until(() => of(a, bob, 0).delivery != Delivery.waiting, 'is said to be out');
+
+    // Without a connection it waits; the last change counts.
+    a.link.offline();
+    a.client.startEdit(bob, of(a, bob, 1));
+    a.client.endEdit(bob, 'dos');
+    a.client.delete(bob, of(a, bob, 1));
+    a.client.startEdit(bob, of(a, bob, 2));
+    a.client.endEdit(bob, 'tres');
+    expect(of(a, bob, 1).retracted, isTrue);
+    expect(of(a, bob, 1).delivery, Delivery.waiting);
+    // One that never went out just goes, or goes out as changed.
+    a.client.send(bob, 'four');
+    a.client.send(bob, 'five');
+    a.client.delete(bob, of(a, bob, 3));
+    a.client.startEdit(bob, of(a, bob, 3));
+    a.client.endEdit(bob, 'cinco');
+    expect(a.texts(bob), ['uno, a secret', '', 'tres', 'cinco']);
+    expect(b.texts(alice), ['uno, a secret', 'two', 'three']);
+    a.link.online();
+    await until(() => b.texts(alice).join('|') == 'uno, a secret||tres|cinco', 'all of it');
+    expect(of(b, alice, 1).retracted, isTrue);
+    expect(of(b, alice, 3).edited, isFalse);
+    await until(() => a.client.store.changes().isEmpty, 'nothing left to send');
+    // Only one's own.
+    b.client.delete(alice, of(b, alice, 0));
+    expect(of(b, alice, 0).retracted, isFalse);
+  });
+
+  test('read backwards, a deleted message stays deleted', () {
+    final store = ChatStore(sqlite3.openInMemory());
+    final at = DateTime.utc(2026);
+    store.addOlder(bob, [Incoming(chat: bob, mine: false, at: at.add(const Duration(minutes: 5)), id: 'r', archiveId: '9', retracts: 'm')], complete: false);
+    store.addOlder(bob, [Incoming(chat: bob, mine: false, at: at, id: 'm', archiveId: '1', body: 'oops')], complete: true);
+    final m = store.messages(bob).single;
+    expect((m.retracted, m.body, m.at), (true, '', at));
+    store.close();
+  });
+
   test('a conversation whose keys were lost starts again', () async {
     final a = await user(alice), b = await user(bob);
     a.client.send(bob, 'one');
