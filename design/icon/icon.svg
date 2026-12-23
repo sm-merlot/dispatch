@@ -1,8 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
 <rect width="1024" height="1024" fill="#171B3A"/>
-<circle cx="752" cy="272" r="104" fill="#3E4787"/>
-<circle cx="752" cy="752" r="104" fill="#3E4787"/>
-<path d="M272 272 C730 292 730 732 272 752" fill="none" stroke="#FFB02E" stroke-width="100" stroke-linecap="round"/>
-<circle cx="272" cy="272" r="104" fill="#FFF1D6"/>
-<circle cx="272" cy="752" r="104" fill="#FFF1D6"/>
+<path d="M560,470 C590,330 650,210 760,130 C790,250 770,370 700,470 Z" fill="#3E4787"/>
+<path d="M560 720 L520 806" stroke="#FFB02E" stroke-width="26" stroke-linecap="round"/>
+<path d="M452 818 L590 818" stroke="#FFB02E" stroke-width="76" stroke-linecap="round"/>
+<path d="M522 780 L522 856" stroke="#171B3A" stroke-width="18" stroke-linecap="butt"/>
+<path d="M132,668 C250,610 330,560 400,500 C480,420 610,400 688,352 C716,268 850,254 872,364 L934,390 L872,416 C872,630 670,770 440,716 C350,728 260,742 166,772 L248,694 Z" fill="#FFF1D6"/>
+<path d="M398,566 C300,440 262,290 300,150 C480,210 676,330 690,520 C640,632 490,660 398,566 Z" fill="#FFB02E"/>
+<path d="M430 326 L586 452" stroke="#171B3A" stroke-width="28" stroke-linecap="round"/>
+<path d="M456 446 L570 538" stroke="#171B3A" stroke-width="28" stroke-linecap="round"/>
+<circle cx="790" cy="350" r="24" fill="#171B3A"/>
 </svg>
