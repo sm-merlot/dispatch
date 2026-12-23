@@ -165,9 +165,13 @@ void main() {
     await until(() => b.store.unread().isEmpty, 'read on one is read on the other');
 
     // A file.
-    await a.sendFile(chat, 'note.txt', utf8.encode('hello'), 'text/plain');
-    await until(() => bob.got.any((m) => m.url != null), 'bob gets the file');
-    expect((await http.get(Uri.parse(bob.got.last.url!))).body, 'hello');
+    await a.maxFileSize().then((max) => expect(max, isNotNull));
+    a
+      ..attach(chat, Attachment(name: 'note.txt', bytes: utf8.encode('hello'), mime: 'text/plain'))
+      ..attach(chat, Attachment(name: 'two.txt', bytes: utf8.encode('hello again'), mime: 'text/plain'));
+    await a.sendWithFiles(chat, 'Two notes');
+    await until(() => bob.got.any((m) => m.urls.length == 2 && m.body.startsWith('Two notes\n')), 'bob gets the files');
+    expect((await http.get(Uri.parse(bob.got.last.urls.first))).body, 'hello');
 
     await a.close();
     await b.close();

@@ -10,6 +10,18 @@ import '../xmpp/link.dart';
 import '../xmpp/message.dart';
 import 'store.dart';
 
+/// A file to go with a message.
+class Attachment {
+  Attachment({required this.name, required this.bytes, required this.mime});
+  final String name;
+  final Uint8List bytes;
+  final String mime;
+  bool get isPicture => mime.startsWith('image/');
+
+  /// Where it is, once uploaded.
+  String? _url;
+}
+
 /// The account's chats with the agents of [domain]: keeps the store in step
 /// with the server and sends what is written. Notifies when anything a screen
 /// shows has changed.
@@ -29,6 +41,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   LinkState _state = LinkState.connecting;
   LinkState get state => _state;
+
+  /// What was typed in a chat and not sent, until the app closes.
+  final drafts = <String, String>{};
 
   final _typing = <String, Timer>{};
   bool isTyping(String chat) => _typing.containsKey(chat);
@@ -167,7 +182,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void _flush() {
     if (!_caughtUp) return;
     for (final m in store.waiting()) {
-      if (_underway.add(m.id)) unawaited(_sendWaiting(m.id, textMessage(m.chat, m.id, m.body, url: m.url)));
+      if (_underway.add(m.id)) unawaited(_sendWaiting(m.id, textMessage(m.chat, m.id, m.body, urls: m.urls)));
     }
   }
 
@@ -202,13 +217,56 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _flush();
   }
 
-  /// Throws [LinkError] when the file can't be sent.
-  Future<void> sendFile(String chat, String name, Uint8List bytes, String mime) async {
-    final url = await _link.upload(name, bytes, mime);
+  /// The files added to a chat's next message.
+  List<Attachment> attached(String chat) => _attached[chat] ?? const [];
+  final _attached = <String, List<Attachment>>{};
+
+  /// Its message is on the way up, with its files.
+  bool isSending(String chat) => _sending.contains(chat);
+  final _sending = <String>{};
+
+  /// The largest file the server takes. Null when it can't be asked, or
+  /// doesn't say.
+  Future<int?> maxFileSize() async {
+    if (_state != LinkState.online) return null;
+    try {
+      return await _link.maxFileSize();
+    } on LinkError {
+      return null;
+    }
+  }
+
+  void attach(String chat, Attachment file) {
     if (_closed) return;
-    // The address alone as the text is what other apps show as a file.
-    store.addWaiting(chat, _newId(), url, _after(chat), url: url);
+    (_attached[chat] ??= []).add(file);
     _changed();
+  }
+
+  void detach(String chat, Attachment file) {
+    _attached[chat]?.remove(file);
+    _changed();
+  }
+
+  /// Sends the added files and the text as one message. Throws [LinkError]
+  /// when a file can't be sent; then all of it stays as it was.
+  Future<void> sendWithFiles(String chat, String text) async {
+    final files = [...attached(chat)];
+    if (files.isEmpty || !_sending.add(chat)) return;
+    _changed();
+    try {
+      for (final f in files) {
+        // One that is up already stays there for the next try.
+        f._url ??= await _link.upload(f.name, f.bytes, f.mime);
+        if (_closed) return;
+      }
+      final urls = [for (final f in files) f._url!];
+      store.addWaiting(chat, _newId(), [if (text.trim().isNotEmpty) text.trim(), ...urls].join('\n'), _after(chat), urls: urls);
+      _attached.remove(chat);
+      drafts.remove(chat);
+    } finally {
+      _sending.remove(chat);
+      _changed();
+    }
     _flush();
   }
 
@@ -286,10 +344,18 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         if (chat == null) return;
         _fetched.add(chat);
         try {
-          final hash = (await _avatar(chat, 'urn:xmpp:avatar:metadata'))?.attributes['id'] as String?;
+          var kind = _plain;
+          XMLNode? about;
+          try {
+            about = await _avatar(chat, '$_metadata$kind');
+          } on LinkError {
+            kind = '';
+            about = await _avatar(chat, _metadata);
+          }
+          final hash = about?.attributes['id'] as String?;
           if (_closed) return;
           if (hash == null || store.picture(chat)?.hash == hash) continue;
-          final data = (await _avatar(chat, 'urn:xmpp:avatar:data'))?.firstTag('data')?.innerText();
+          final data = (await _avatar(chat, '$_data$kind'))?.firstTag('data')?.innerText();
           if (_closed) return;
           if (data == null) continue;
           final png = base64Decode(data.replaceAll(RegExp(r'\s'), ''));
@@ -306,6 +372,12 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _fetching = false;
     }
   }
+
+  static const _metadata = 'urn:xmpp:avatar:metadata';
+  static const _data = 'urn:xmpp:avatar:data';
+
+  /// Our bot's own: the picture without the tile it draws for other apps.
+  static const _plain = '#plain';
 
   Future<XMLNode?> _avatar(String chat, String node) async {
     final reply = await _link.request(Stanza.iq(to: chat, type: 'get', children: [

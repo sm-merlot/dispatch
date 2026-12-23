@@ -17,7 +17,7 @@ class ChatMessage {
     required this.mine,
     required this.at,
     required this.body,
-    this.url,
+    this.urls = const [],
     this.delivery = Delivery.sent,
     this.edited = false,
     this.retracted = false,
@@ -30,7 +30,7 @@ class ChatMessage {
   final bool mine;
   final DateTime at;
   final String body;
-  final String? url;
+  final List<String> urls;
 
   /// How far a message of mine got.
   final Delivery delivery;
@@ -193,11 +193,11 @@ class ChatStore {
           [m.chat, m.mine ? 1 : 0, target]);
       return;
     }
-    if (m.body.isEmpty && m.url == null || id == null) return;
+    if (m.body.isEmpty && m.urls.isEmpty || id == null) return;
     if (m.replaces case final target?) {
       _db.execute(
           'UPDATE messages SET body = ?, url = ?, edited = 1 WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0',
-          [m.body, m.url, m.chat, m.mine ? 1 : 0, target]);
+          [m.body, _lines(m.urls), m.chat, m.mine ? 1 : 0, target]);
       if (_db.updatedRows > 0) return;
       final gone = _db.select('SELECT 1 FROM messages WHERE chat = ? AND mine = ? AND id = ?',
           [m.chat, m.mine ? 1 : 0, target]).isNotEmpty;
@@ -222,21 +222,21 @@ class ChatStore {
       'at = CASE WHEN excluded.archive_id IS NULL THEN at ELSE excluded.at END, '
       'delivery = CASE WHEN delivery = ${Delivery.waiting.index} THEN excluded.delivery ELSE delivery END',
       [
-        m.chat, m.mine ? 1 : 0, id, edited ? null : m.archiveId, at, m.body, m.url,
+        m.chat, m.mine ? 1 : 0, id, edited ? null : m.archiveId, at, m.body, _lines(m.urls),
         (early ? Delivery.delivered : Delivery.sent).index, edited ? 1 : 0, //
       ],
     );
   }
 
   /// A message written here.
-  void addWaiting(String chat, String id, String body, DateTime at, {String? url}) => _db.execute(
+  void addWaiting(String chat, String id, String body, DateTime at, {List<String> urls = const []}) => _db.execute(
         'INSERT INTO messages(chat, mine, id, at, body, url, delivery) VALUES(?, 1, ?, ?, ?, ?, ?)',
-        [chat, id, at.millisecondsSinceEpoch, body, url, Delivery.waiting.index],
+        [chat, id, at.millisecondsSinceEpoch, body, _lines(urls), Delivery.waiting.index],
       );
 
-  List<({String chat, String id, String body, String? url})> waiting() => [
+  List<({String chat, String id, String body, List<String> urls})> waiting() => [
         for (final r in _db.select('SELECT chat, id, body, url FROM messages WHERE delivery = ? ORDER BY seq', [Delivery.waiting.index]))
-          (chat: r['chat'] as String, id: r['id'] as String, body: r['body'] as String, url: r['url'] as String?),
+          (chat: r['chat'] as String, id: r['id'] as String, body: r['body'] as String, urls: _split(r['url'])),
       ];
 
   /// True when that changed anything.
@@ -269,22 +269,25 @@ class ChatStore {
 
   int count(String chat) => _db.select('SELECT count(*) AS n FROM messages WHERE chat = ?', [chat]).first['n'] as int;
 
+  /// A message's files are kept as lines of its url column.
+  static String? _lines(List<String> urls) => urls.isEmpty ? null : urls.join('\n');
+  static List<String> _split(Object? s) => [for (final l in (s as String? ?? '').split('\n')) if (l.isNotEmpty) l];
+
   static ChatMessage _read(Row r, int theirRead) {
     final delivery = Delivery.values[r['delivery'] as int];
     final at = r['at'] as int;
-    List<String> emojis(Object? s) => [for (final e in (s as String? ?? '').split('\n')) if (e.isNotEmpty) e];
     return ChatMessage(
       id: r['id'] as String,
       mine: r['mine'] == 1,
       at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
       body: r['body'] as String,
-      url: r['url'] as String?,
+      urls: _split(r['url']),
       delivery: at <= theirRead && (delivery == Delivery.sent || delivery == Delivery.delivered) ? Delivery.read : delivery,
       edited: r['edited'] == 1,
       retracted: r['retracted'] == 1,
       error: r['error'] as String?,
-      reactions: emojis(r['theirs']),
-      myReaction: emojis(r['ours']).lastOrNull,
+      reactions: _split(r['theirs']),
+      myReaction: _split(r['ours']).lastOrNull,
     );
   }
 

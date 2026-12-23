@@ -1,7 +1,7 @@
 name: client
 description: "Live board of Claude sessions and alerts, and chat."
 publish_to: 'none'
-version: 0.1.0
+version: 0.2.1
 
 environment:
   sdk: ^3.13.2
@@ -22,8 +22,10 @@ dependencies:
   url_launcher: ^6.3.3
   image_picker: ^1.2.4
   file_selector: ^1.1.0
+  re_highlight: ^0.0.3
   mime: ^2.1.0
   uuid: ^4.5.1
+  desktop_drop: 0.8.4
 
 dev_dependencies:
   flutter_test:

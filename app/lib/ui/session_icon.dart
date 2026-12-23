@@ -23,7 +23,8 @@ class SessionIcon extends StatelessWidget {
         alignment: Alignment.center,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
+          // Lighter in the dark theme, or black drawings vanish on it.
+          color: scheme.brightness == Brightness.dark ? scheme.outlineVariant : scheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(size * 0.28),
         ),
         child: png != null

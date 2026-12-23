@@ -2,14 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
+import '../chat/state.dart';
 import '../state.dart';
 import 'account_screen.dart';
 import 'alerts_view.dart';
 import 'board_view.dart';
+import 'chat_screen.dart';
 import 'setup_screen.dart';
 import 'words.dart';
 
-/// The board and the alerts: side by side when there is room, else on tabs.
+/// Room for a chat beside the list: a tablet or a Mac, not a phone on its side.
+bool _roomy(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return size.width >= 720 && size.height >= 500;
+}
+
+/// The list, and the open chat: beside it when there is room, else on a page
+/// over it. Resizing the window moves the chat from one to the other.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -18,6 +27,87 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final open = ref.watch(openSessionProvider);
+    final roomy = _roomy(context);
+    return NavigatorPopHandler(
+      onPopWithResult: (_) => _navigator.currentState?.maybePop(),
+      child: Navigator(
+        key: _navigator,
+        pages: [
+          const MaterialPage(key: ValueKey('list'), child: _ListPage()),
+          if (open != null && !roomy)
+            MaterialPage(key: ValueKey(open.name), name: open.name, child: ChatScreen(session: open)),
+        ],
+        // Back from the chat. When the window grew, the chat is still open.
+        onDidRemovePage: (page) {
+          if (!roomy && ref.read(openSessionProvider)?.name == page.name) {
+            ref.read(openSessionProvider.notifier).close();
+          }
+        },
+      ),
+    );
+  }
+}
+
+class _ListPage extends ConsumerWidget {
+  const _ListPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final open = _roomy(context) ? ref.watch(openSessionProvider) : null;
+    final width = MediaQuery.sizeOf(context).width;
+    final close = ref.read(openSessionProvider.notifier).close;
+    return PopScope(
+      canPop: open == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) close();
+      },
+      child: Material(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: open == null ? width : (width * 0.4).clamp(300, 380),
+              child: MediaQuery.removePadding(
+                context: context,
+                removeRight: open != null,
+                child: _Lists(besideChat: open != null),
+              ),
+            ),
+            if (open != null) ...[
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: true,
+                  // Its own messages at the bottom, not on the list too.
+                  child: ScaffoldMessenger(
+                    child: ChatScreen(key: ValueKey(open.name), session: open, onClose: close),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The board and the alerts: side by side when there is room, else on tabs.
+class _Lists extends ConsumerStatefulWidget {
+  const _Lists({required this.besideChat});
+  final bool besideChat;
+
+  @override
+  ConsumerState<_Lists> createState() => _ListsState();
+}
+
+class _ListsState extends ConsumerState<_Lists> {
   int _tab = 0;
 
   void _openSetup() => Navigator.of(context).push(
@@ -28,20 +118,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final view = ref.watch(boardProvider);
     final board = view.board;
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final wide = !widget.besideChat && MediaQuery.sizeOf(context).width >= 900;
     final count = board?.alerts.length ?? 0;
     return Scaffold(
       appBar: AppBar(
         title: Text(wide || _tab == 0 ? 'Sessions' : 'Alerts'),
         actions: [
-          if (board != null && board.chatDomain.isNotEmpty)
-            IconButton(
-              onPressed: () => Navigator.of(context)
-                  .push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
-              tooltip: 'Chat account',
-              icon: const Icon(Icons.person_outline),
+          MenuAnchor(
+            menuChildren: [
+              if (board != null && board.chatDomain.isNotEmpty)
+                MenuItemButton(
+                  leadingIcon: const Icon(Icons.person_outline),
+                  onPressed: () => Navigator.of(context)
+                      .push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
+                  child: const Text('Chat account'),
+                ),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.dns_outlined),
+                onPressed: _openSetup,
+                child: const Text('Server'),
+              ),
+            ],
+            builder: (_, menu, _) => IconButton(
+              onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+              tooltip: 'Settings',
+              icon: const Icon(Icons.settings_outlined),
             ),
-          IconButton(onPressed: _openSetup, tooltip: 'Server', icon: const Icon(Icons.dns_outlined)),
+          ),
         ],
       ),
       body: SafeArea(
