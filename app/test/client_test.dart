@@ -43,12 +43,12 @@ void main() {
       expect(stateWords(s(SessionState.offline, since: 60 * 50), now), 'Offline for 2 d');
       expect(stateWords(s(SessionState.idle), now), 'Idle');
     });
-    test('packing up', () {
-      expect(packUpWords(s(SessionState.idle, at: 32), now), 'Packs up in 32 min');
-      expect(packUpWords(s(SessionState.idle, at: -10), now), 'Packs up any minute');
-      expect(packUpWords(s(SessionState.busy, sent: true), now), 'Packing up');
-      expect(packUpWords(s(SessionState.busy), now), isNull);
-      expect(packUpWords(s(SessionState.offline, sent: true), now), isNull);
+    test('on a card', () {
+      expect(cardWords(s(SessionState.idle, at: 32), now), 'Idle, closes in 32m');
+      expect(cardWords(s(SessionState.idle, since: 130, at: -10), now), 'Idle for 2h, closes in <1m');
+      expect(cardWords(s(SessionState.busy, sent: true), now), 'Busy, closing');
+      expect(cardWords(s(SessionState.busy, since: 0), now), 'Busy for <1m');
+      expect(cardWords(s(SessionState.offline, sent: true), now), 'Offline');
     });
   });
 

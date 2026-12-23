@@ -5,8 +5,20 @@ import '../chat/client.dart';
 
 const _seed = Color(0xFF3F4CB8);
 
+/// Softer than Material's own, whose background is close to black.
+final _dark = ColorScheme.fromSeed(seedColor: _seed, brightness: Brightness.dark).copyWith(
+  surface: const Color(0xFF1E1F26),
+  surfaceDim: const Color(0xFF1E1F26),
+  surfaceContainerLowest: const Color(0xFF17181E),
+  surfaceContainerLow: const Color(0xFF24252D),
+  surfaceContainer: const Color(0xFF2A2B34),
+  surfaceContainerHigh: const Color(0xFF34353F),
+  surfaceContainerHighest: const Color(0xFF3F404B),
+  surfaceBright: const Color(0xFF454651),
+);
+
 ThemeData appTheme(Brightness b) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: _seed, brightness: b),
+      colorScheme: b == Brightness.dark ? _dark : ColorScheme.fromSeed(seedColor: _seed),
       cardTheme: const CardThemeData(elevation: 0, margin: EdgeInsets.zero),
     );
 

@@ -18,21 +18,21 @@ String shortSpan(Duration d) => d.inHours < 1
         ? '${d.inHours}h'
         : '${d.inDays}d';
 
-String stateWords(Session s, DateTime now) {
-  final word = switch (s.state) {
-    SessionState.busy => s.background ? 'Background work' : 'Busy',
-    SessionState.idle => 'Idle',
-    SessionState.offline => 'Offline',
-  };
-  return s.since == null ? word : '$word for ${span(now.difference(s.since!))}';
-}
+String _word(Session s) => switch (s.state) {
+      SessionState.busy => s.background ? 'Background work' : 'Busy',
+      SessionState.idle => 'Idle',
+      SessionState.offline => 'Offline',
+    };
 
-/// How long until it packs up; null when it isn't going to.
-String? packUpWords(Session s, DateTime now) {
-  if (s.state == SessionState.offline) return null;
-  if (s.wrapupSent != null) return 'Packing up';
-  final at = s.wrapupAt;
-  if (at == null) return null;
-  final left = at.difference(now);
-  return left.inMinutes < 1 ? 'Packs up any minute' : 'Packs up in ${span(left)}';
+String stateWords(Session s, DateTime now) =>
+    s.since == null ? _word(s) : '${_word(s)} for ${span(now.difference(s.since!))}';
+
+/// "Idle for 3m, closes in 41m": the state, and when the agent will close if
+/// it is going to, on one line of a card.
+String cardWords(Session s, DateTime now) {
+  String short(Duration d) => d.inMinutes < 1 ? '<1m' : shortSpan(d);
+  final state = s.since == null ? _word(s) : '${_word(s)} for ${short(now.difference(s.since!))}';
+  if (s.state == SessionState.offline) return state;
+  if (s.wrapupSent != null) return '$state, closing';
+  return s.wrapupAt == null ? state : '$state, closes in ${short(s.wrapupAt!.difference(now))}';
 }
