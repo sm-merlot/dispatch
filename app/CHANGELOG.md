@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.15.0
+
+### Minor Changes
+
+- 60bff65: Share your live location with a person for 15 minutes, 1 hour or 8 hours, also with the app in the background. The card shows when it last moved and, if asked, how far away they are
+- 65fe2e6: Videos play in the app, and photos and videos can be taken from the chat on a phone or tablet
+- 685c0c9: Voice messages with people: record with the microphone button, and play them, and other sound files, in the chat
+
 ## 0.14.0
 
 ### Minor Changes
