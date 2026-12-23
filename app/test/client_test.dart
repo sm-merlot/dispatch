@@ -1,0 +1,131 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:client/api/board_client.dart';
+import 'package:client/api/models.dart';
+import 'package:client/state.dart';
+import 'package:client/ui/words.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('server address', () {
+    String? parse(String s) => ServerConfig.parseUrl(s)?.toString();
+    expect(parse(' board.example.org/ '), 'https://board.example.org');
+    expect(parse('https://example.org/board/'), 'https://example.org/board');
+    expect(parse('http://localhost:8080'), 'http://localhost:8080');
+    for (final bad in ['', 'http://board.example.org', 'ftp://x', 'https://']) {
+      expect(parse(bad), isNull, reason: bad);
+    }
+    final c = ServerConfig(url: Uri.parse('https://example.org/board'), token: 't');
+    expect(c.endpoint('/v1/stream').toString(), 'https://example.org/board/v1/stream');
+  });
+
+  test('retries back off to 30 seconds', () {
+    expect([for (var i = 0; i < 7; i++) BoardNotifier.retryDelay(i).inSeconds], [1, 2, 4, 8, 16, 30, 30]);
+  });
+
+  group('words', () {
+    final now = DateTime.utc(2026, 12, 23, 12);
+    Session s(SessionState state, {int? since, int? at, bool sent = false, bool background = false}) => Session(
+          name: 'x',
+          title: 'X',
+          state: state,
+          background: background,
+          since: since == null ? null : now.subtract(Duration(minutes: since)),
+          wrapupAt: at == null ? null : now.add(Duration(minutes: at)),
+          wrapupSent: sent ? now : null,
+        );
+    test('state', () {
+      expect(stateWords(s(SessionState.busy, since: 0), now), 'Busy for less than a minute');
+      expect(stateWords(s(SessionState.busy, since: 5, background: true), now), 'Background work for 5 min');
+      expect(stateWords(s(SessionState.idle, since: 130), now), 'Idle for 2 h 10 min');
+      expect(stateWords(s(SessionState.offline, since: 60 * 50), now), 'Offline for 2 d');
+      expect(stateWords(s(SessionState.idle), now), 'Idle');
+    });
+    test('packing up', () {
+      expect(packUpWords(s(SessionState.idle, at: 32), now), 'Packs up in 32 min');
+      expect(packUpWords(s(SessionState.idle, at: -10), now), 'Packs up any minute');
+      expect(packUpWords(s(SessionState.busy, sent: true), now), 'Packing up');
+      expect(packUpWords(s(SessionState.busy), now), isNull);
+      expect(packUpWords(s(SessionState.offline, sent: true), now), isNull);
+    });
+  });
+
+  group('stream', () {
+    late HttpServer server;
+    late void Function(HttpRequest) answer;
+    ServerConfig config() => ServerConfig(url: Uri.parse('http://127.0.0.1:${server.port}'), token: 'good');
+    setUp(() async {
+      server = await HttpServer.bind('127.0.0.1', 0);
+      server.listen((r) => answer(r));
+    });
+    tearDown(() => server.close(force: true));
+
+    void events(HttpRequest r) {
+      r.response.bufferOutput = false;
+      r.response.headers.contentType = ContentType('text', 'event-stream');
+    }
+
+    test('reads boards, even cut in the middle of a letter', () async {
+      answer = (r) async {
+        expect(r.uri.path, '/v1/stream');
+        expect(r.headers.value('authorization'), 'Bearer good');
+        events(r);
+        final bytes = utf8.encode('event: board\ndata: ${jsonEncode({
+              'now': 1000,
+              'sessions': [
+                {'name': 'general', 'title': 'Général', 'state': 'idle', 'since': 900, 'wrapup_at': 3600},
+                {'name': 'new', 'state': 'hibernating'},
+              ],
+              'sessions_source': {'at': 1000},
+              'alerts': [],
+              'alerts_source': {'error': 'Can\'t reach Alertmanager'},
+            })}\n\n');
+        final cut = bytes.indexOf(0xc3) + 1;
+        r.response.add(bytes.sublist(0, cut));
+        await r.response.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        r.response.add(bytes.sublist(cut));
+        await r.response.close();
+      };
+      final boards = await boardStream(config()).toList();
+      final b = boards.single;
+      expect(b.sessions.first.title, 'Général');
+      expect(b.sessions.first.wrapupAt!.millisecondsSinceEpoch, 3600000);
+      expect(b.sessions.last.title, 'new');
+      expect(b.sessions.last.state, SessionState.busy);
+      expect(b.sessionsSource.error, isNull);
+      expect(b.alertsSource.error, isNotNull);
+    });
+
+    test('a refused token is told apart', () {
+      answer = (r) {
+        r.response.statusCode = 401;
+        r.response.close();
+      };
+      expect(boardStream(config()).toList(), throwsA(isA<WrongToken>()));
+    });
+
+    test('a login page or a redirect is not a board', () async {
+      answer = (r) {
+        r.response.write('<html>');
+        r.response.close();
+      };
+      await expectLater(boardStream(config()).toList(), throwsA(isA<ServerFailure>()));
+      answer = (r) => r.response.redirect(Uri.parse('https://example.org/'));
+      await expectLater(boardStream(config()).toList(), throwsA(isA<ServerFailure>()));
+    });
+
+    test('silence ends the connection', () {
+      answer = (r) {
+        events(r);
+        r.response.write(': hello\n\n');
+      };
+      expect(
+        boardStream(config(), silence: const Duration(milliseconds: 100)).toList(),
+        throwsA(isA<TimeoutException>()),
+      );
+    });
+  });
+}

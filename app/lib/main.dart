@@ -1,0 +1,27 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'app_name.dart';
+import 'state.dart';
+import 'ui/home_screen.dart';
+import 'ui/setup_screen.dart';
+import 'ui/theme.dart';
+
+void main() => runApp(const ProviderScope(child: ClientApp()));
+
+class ClientApp extends ConsumerWidget {
+  const ClientApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
+        title: appName,
+        debugShowCheckedModeBanner: false,
+        theme: appTheme(Brightness.light),
+        darkTheme: appTheme(Brightness.dark),
+        home: switch (ref.watch(configProvider)) {
+          AsyncData(value: null) || AsyncError() => const SetupScreen(),
+          AsyncData() => const HomeScreen(),
+          _ => const Scaffold(),
+        },
+      );
+}

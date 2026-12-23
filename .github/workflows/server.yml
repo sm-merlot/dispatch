@@ -1,0 +1,28 @@
+name: Server
+
+on:
+  pull_request:
+    paths: [server/**, .github/workflows/server.yml]
+  push:
+    branches: [main]
+    paths: [server/**, .github/workflows/server.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # The image pins Go (keep it in step with go.mod) and has gcc for -race.
+    runs-on: homelab-2gb
+    container: golang:1.27.5
+    defaults:
+      run:
+        shell: bash
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: go vet ./...
+      - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go test -race ./...

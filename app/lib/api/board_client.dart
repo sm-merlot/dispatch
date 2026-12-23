@@ -1,0 +1,81 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+class ServerConfig {
+  const ServerConfig({required this.url, required this.token});
+
+  final Uri url;
+  final String token;
+
+  /// What the user typed, as a base address; null when it isn't usable. The
+  /// token travels with every request, so plain http is for this machine only.
+  static Uri? parseUrl(String typed) {
+    var s = typed.trim();
+    if (s.isEmpty) return null;
+    if (!s.contains('://')) s = 'https://$s';
+    final u = Uri.tryParse(s);
+    if (u == null || u.host.isEmpty) return null;
+    final local = u.host == 'localhost' || u.host == '127.0.0.1';
+    if (u.scheme != 'https' && !(u.scheme == 'http' && local)) return null;
+    return Uri(
+      scheme: u.scheme,
+      host: u.host,
+      port: u.hasPort ? u.port : null,
+      path: u.path.replaceFirst(RegExp(r'/+$'), ''),
+    );
+  }
+
+  Uri endpoint(String path) => url.replace(path: '${url.path}$path');
+}
+
+/// The server refused the token: trying again won't help.
+class WrongToken implements Exception {
+  const WrongToken();
+}
+
+class ServerFailure implements Exception {
+  const ServerFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// One connection to the server's stream. The stream ends when the server
+/// closes it, and fails with a [TimeoutException] when the server goes quiet
+/// for [silence]: it sends the board at least every 20 seconds.
+Stream<Board> boardStream(
+  ServerConfig config, {
+  http.Client Function() newClient = http.Client.new,
+  Duration silence = const Duration(seconds: 50),
+}) async* {
+  final client = newClient();
+  try {
+    final req = http.Request('GET', config.endpoint('/v1/stream'))
+      ..followRedirects = false // a redirect would take the token elsewhere
+      ..headers['Authorization'] = 'Bearer ${config.token}'
+      ..headers['Accept'] = 'text/event-stream';
+    final res = await client.send(req).timeout(const Duration(seconds: 15));
+    if (res.statusCode == 401) throw const WrongToken();
+    final type = res.headers['content-type'] ?? '';
+    if (res.statusCode != 200 || !type.startsWith('text/event-stream')) {
+      throw ServerFailure('The server answered ${res.statusCode}, not the board.');
+    }
+    final data = StringBuffer();
+    final lines = res.stream.timeout(silence).transform(utf8.decoder).transform(const LineSplitter());
+    await for (final line in lines) {
+      if (line.startsWith('data:')) {
+        data.write(line.substring(5).trimLeft());
+      } else if (line.isEmpty && data.isNotEmpty) {
+        final board = Board.fromJson(jsonDecode(data.toString()) as Json);
+        data.clear();
+        yield board;
+      }
+    }
+  } finally {
+    client.close();
+  }
+}

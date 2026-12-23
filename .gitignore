@@ -1,0 +1,5 @@
+*.out
+/server/board-server
+node_modules/
+.DS_Store
+**/.claude/worktrees/

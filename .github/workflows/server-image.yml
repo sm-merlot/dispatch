@@ -1,0 +1,48 @@
+name: Server image
+
+# Builds and pushes <dockerhub user>/board-server:<short sha> and :latest
+# (amd64), for sm-merlot/home apps/board. By hand only. The image's name does
+# not depend on the app's.
+#
+# No Docker daemon on the homelab runners: crane appends the binary as a layer
+# onto alpine/k8s, whose kubectl the server uses to read the sessions.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: homelab-2gb
+    container: golang:1.27.5
+    defaults:
+      run:
+        shell: bash
+    env:
+      BASE: alpine/k8s:1.38.0
+    steps:
+      - uses: actions/checkout@v7
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Build
+        working-directory: server
+        run: |
+          mkdir -p ../_layer
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../_layer/board-server ./cmd/board-server
+          tar -C ../_layer --owner=0 --group=0 --numeric-owner -cf ../layer.tar board-server
+      - name: Install crane
+        run: |
+          curl -fsSL https://github.com/google/go-containerregistry/releases/download/v0.20.6/go-containerregistry_Linux_x86_64.tar.gz \
+            | tar -xzf - -C /usr/local/bin crane
+      - name: Push
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | crane auth login index.docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+          image="$DOCKERHUB_USERNAME/board-server:$(git rev-parse --short HEAD)"
+          crane append --platform linux/amd64 -b "$BASE" -f layer.tar -t "$image"
+          crane mutate "$image" --entrypoint /board-server --exposed-ports 8080/tcp -t "$image"
+          crane tag "$image" latest
+          echo "pushed $image"

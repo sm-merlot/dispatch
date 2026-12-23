@@ -1,0 +1,27 @@
+name: App
+
+on:
+  pull_request:
+    paths: [app/**, .github/workflows/app.yml]
+  push:
+    branches: [main]
+    paths: [app/**, .github/workflows/app.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # The image tag is the Flutter pin.
+    runs-on: homelab-2gb
+    container: ghcr.io/sm-merlot/flutter:3.47.2
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
