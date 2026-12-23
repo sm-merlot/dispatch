@@ -11,7 +11,6 @@ import 'board_view.dart';
 import 'chat_screen.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
-import 'status_sheet.dart';
 import 'words.dart';
 
 /// Room for a chat beside the list: a tablet or a Mac, not a phone on its side.
@@ -127,23 +126,28 @@ class _ListsState extends ConsumerState<_Lists> {
     final wide = !widget.besideChat && MediaQuery.sizeOf(context).width >= 900;
     final count = board?.alerts.length ?? 0;
     final sessions = wide || tab == 0;
+    final ready = board != null && !(board.sessionsSource.pending && board.sessions.isEmpty);
     return Scaffold(
       appBar: sessions ? null : AppBar(title: const Text('Alerts'), actions: [_settings()]),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (sessions) _top(board, wide),
-            _LinkNote(view: view, onSetup: _openSetup),
-            Expanded(
-              child: board == null || (board.sessionsSource.pending && board.sessions.isEmpty)
-                  ? Center(child: view.link == Link.connecting || board != null ? const _Waiting() : const SizedBox())
-                  : wide
-                      ? _sideBySide(board)
-                      : tab == 0
-                          ? SessionsView(board: board)
-                          : AlertsView(board: board),
-            ),
-          ],
+      // No bar here to set it.
+      body: AnnotatedRegion(
+        value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: SafeArea(
+          child: Column(
+            children: [
+              if (sessions && !ready) Align(alignment: AlignmentDirectional.centerEnd, child: _settings()),
+              _LinkNote(view: view, onSetup: _openSetup),
+              Expanded(
+                child: !ready
+                    ? Center(child: view.link == Link.connecting || board != null ? const _Waiting() : const SizedBox())
+                    : wide
+                        ? _sideBySide(board)
+                        : tab == 0
+                            ? SessionsView(board: board, settings: _settings())
+                            : AlertsView(board: board),
+              ),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: wide
@@ -162,36 +166,6 @@ class _ListsState extends ConsumerState<_Lists> {
     );
   }
 
-  /// In place of a title: how the sessions are doing, and the settings.
-  Widget _top(Board? board, bool wide) => AnnotatedRegion(
-        value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-        child: LayoutBuilder(
-          builder: (context, box) => Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
-            child: Row(
-              spacing: 4,
-              children: [
-                Expanded(
-                  child: board == null || board.sessions.isEmpty
-                      ? const SizedBox()
-                      : Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: SizedBox(
-                            width: cardWidth(wide ? box.maxWidth - _alertsWidth - 1 : box.maxWidth),
-                            child: StatusSummary(
-                              board: board,
-                              onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
-                            ),
-                          ),
-                        ),
-                ),
-                _settings(),
-              ],
-            ),
-          ),
-        ),
-      );
-
   Widget _settings() => IconButton(
         onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
         tooltip: 'Settings',
@@ -209,11 +183,18 @@ class _ListsState extends ConsumerState<_Lists> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: Semantics(
-                    header: true,
-                    child: Text(board.alerts.isEmpty ? 'Alerts' : 'Alerts (${board.alerts.length})',
-                        style: Theme.of(context).textTheme.titleLarge),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(board.alerts.isEmpty ? 'Alerts' : 'Alerts (${board.alerts.length})',
+                              style: Theme.of(context).textTheme.titleLarge),
+                        ),
+                      ),
+                      _settings(),
+                    ],
                   ),
                 ),
                 Expanded(child: AlertsView(board: board)),

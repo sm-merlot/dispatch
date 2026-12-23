@@ -7,7 +7,7 @@ import '../chat/state.dart';
 import '../state.dart';
 import 'chat_screen.dart';
 import 'session_icon.dart';
-import 'status_sheet.dart' show StateIcon;
+import 'status_sheet.dart' show StateIcon, StatusSummary;
 import 'words.dart';
 
 const _gap = 12.0;
@@ -27,30 +27,28 @@ bool _matches(Session s, String search) {
   return search.toLowerCase().split(RegExp(r'\s+')).every(text.contains);
 }
 
-int _columns(double width) => (width / 340).floor().clamp(1, 4);
-
-/// How wide a session's card is in a list this wide.
-double cardWidth(double list) {
-  final width = list - 2 * 16;
-  final columns = _columns(width);
-  return (width - (columns - 1) * _gap) / columns;
-}
-
 /// General first, then the busy sessions, then the idle ones, then the offline
-/// ones as a plain list.
+/// ones as a plain list. With room for two columns the busy ones are on the
+/// left and the idle ones on the right, with General above them.
 class SessionsView extends ConsumerWidget {
-  const SessionsView({super.key, required this.board});
+  const SessionsView({super.key, required this.board, this.settings});
   final Board board;
+
+  /// The button for them, where it has no better place.
+  final Widget? settings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(chatProvider);
-    return client == null
-        ? _board(context, ref, null)
-        : ListenableBuilder(listenable: client, builder: (context, _) => _board(context, ref, client));
+    return LayoutBuilder(builder: (context, box) {
+      final two = box.maxWidth >= 2 * 340 + _gap + 2 * 16;
+      return client == null
+          ? _board(context, ref, null, two)
+          : ListenableBuilder(listenable: client, builder: (context, _) => _board(context, ref, client, two));
+    });
   }
 
-  Widget _board(BuildContext context, WidgetRef ref, ChatClient? client) {
+  Widget _board(BuildContext context, WidgetRef ref, ChatClient? client, bool two) {
     final now = ref.watch(serverNowProvider);
     final open = ref.watch(openSessionProvider)?.name;
     final unread = client?.store.unread() ?? const <String, int>{};
@@ -62,90 +60,144 @@ class SessionsView extends ConsumerWidget {
           unread: unread[client?.address(s.name)] ?? 0,
           onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, s),
         );
+    // In two columns the icons are in line with the cards above, and the times
+    // stay clear of the next agent.
+    Widget offlineRow(Session s, {double left = 16, double right = 16}) => _OfflineRow(
+          s,
+          now,
+          padding: EdgeInsets.fromLTRB(left, 8, right, 8),
+          selected: s.name == open,
+          icon: SessionIcon(session: s, client: client, size: 28),
+          unread: unread[client?.address(s.name)] ?? 0,
+          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, s),
+        );
     final search = ref.watch(searchProvider).trim();
-    final sessions = board.sessions.where((s) => _matches(s, search));
-    final general = sessions.where((s) => s.isGeneral).firstOrNull;
-    final others = sessions.where((s) => !s.isGeneral);
-    Iterable<Session> those(SessionState state) => others.where((s) => s.state == state);
-    final cards = [?general, ...those(SessionState.busy), ...those(SessionState.idle)];
-    final offline = [...those(SessionState.offline)];
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          sliver: SliverToBoxAdapter(child: SourceNote(source: board.sessionsSource, now: now)),
-        ),
-        if (board.sessions.isNotEmpty)
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, _gap),
-            sliver: SliverLayoutBuilder(
-              builder: (context, box) => SliverToBoxAdapter(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox(width: cardWidth(box.crossAxisExtent + 2 * 16), child: const _Search()),
+    final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
+    final others = board.sessions.where((s) => !s.isGeneral && _matches(s, search));
+    List<Session> those(SessionState state) => [...others.where((s) => s.state == state)];
+    final (busy, idle, offline) = (those(SessionState.busy), those(SessionState.idle), those(SessionState.offline));
+    final generalFound = general != null && _matches(general, search);
+    final status = StatusSummary(
+      board: board,
+      onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
+    );
+    return Column(
+      children: [
+        if (board.sessions.isEmpty)
+          Align(alignment: AlignmentDirectional.centerEnd, child: settings)
+        else
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, two || settings == null ? 16 : 4, _gap),
+            child: two
+                // Both sides end at the same height, whichever needs more.
+                ? IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: _gap,
+                            children: [
+                              Expanded(child: status),
+                              // Here it leaves the two columns in line with those below.
+                              Row(spacing: 4, children: [const Expanded(child: _Search()), ?settings]),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: _gap),
+                        Expanded(child: general == null ? const SizedBox() : card(general)),
+                      ],
+                    ),
+                  )
+                : Row(spacing: 4, children: [Expanded(child: status), ?settings]),
+          ),
+        Expanded(
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverToBoxAdapter(child: SourceNote(source: board.sessionsSource, now: now)),
+              ),
+              if (!two && board.sessions.isNotEmpty)
+                const SliverPadding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, _gap),
+                  sliver: SliverToBoxAdapter(child: _Search()),
                 ),
-              ),
-            ),
-          ),
-        if (search.isNotEmpty && sessions.isEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text('No agents match “$search”.', textAlign: TextAlign.center),
-            ),
-          ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: SliverLayoutBuilder(builder: (context, box) {
-            // Cards of a row share a height, and grow with the text size.
-            final columns = _columns(box.crossAxisExtent);
-            final rows = (cards.length / columns).ceil();
-            return SliverList.separated(
-              itemCount: rows,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (_, row) => IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: _gap,
-                  children: [
-                    for (var c = 0; c < columns; c++)
-                      Expanded(
-                        child: row * columns + c < cards.length
-                            ? card(cards[row * columns + c])
-                            : const SizedBox(),
-                      ),
-                  ],
+              if (search.isNotEmpty && others.isEmpty && !generalFound)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text('No agents match “$search”.', textAlign: TextAlign.center),
+                  ),
                 ),
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: two
+                    ? SliverCrossAxisGroup(
+                        slivers: [
+                          SliverCrossAxisExpanded(flex: 1, sliver: _column('Active', busy, card)),
+                          const SliverConstrainedCrossAxis(
+                              maxExtent: _gap, sliver: SliverToBoxAdapter(child: SizedBox(width: _gap))),
+                          SliverCrossAxisExpanded(flex: 1, sliver: _column('Idle', idle, card)),
+                        ],
+                      )
+                    : _cards([if (generalFound) general, ...busy, ...idle], card),
               ),
-            );
-          }),
+              if (offline.isNotEmpty) ...[
+                const SliverPadding(
+                  padding: EdgeInsets.fromLTRB(16, 24, 16, 4),
+                  sliver: SliverToBoxAdapter(child: _Header('Offline')),
+                ),
+                SliverList.builder(
+                  itemCount: two ? (offline.length / 2).ceil() : offline.length,
+                  itemBuilder: (_, i) => two
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: offlineRow(offline[2 * i], right: 28)),
+                            Expanded(
+                              child: 2 * i + 1 < offline.length
+                                  ? offlineRow(offline[2 * i + 1], left: _gap / 2, right: 38)
+                                  : const SizedBox(),
+                            ),
+                          ],
+                        )
+                      : offlineRow(offline[i]),
+                ),
+              ],
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+            ],
+          ),
         ),
-        if (offline.isNotEmpty) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
-              child: Semantics(
-                header: true,
-                child: Text('Offline', style: Theme.of(context).textTheme.titleSmall),
-              ),
-            ),
-          ),
-          SliverList.builder(
-            itemCount: offline.length,
-            itemBuilder: (_, i) => _OfflineRow(
-              offline[i],
-              now,
-              selected: offline[i].name == open,
-              icon: SessionIcon(session: offline[i], client: client, size: 28),
-              unread: unread[client?.address(offline[i].name)] ?? 0,
-              onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, offline[i]),
-            ),
-          ),
-        ],
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     );
   }
+
+  Widget _cards(List<Session> sessions, SessionCard Function(Session) card) => SliverList.separated(
+        itemCount: sessions.length,
+        separatorBuilder: (_, _) => const SizedBox(height: _gap),
+        itemBuilder: (_, i) => card(sessions[i]),
+      );
+
+  Widget _column(String title, List<Session> sessions, SessionCard Function(Session) card) => SliverMainAxisGroup(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
+            sliver: SliverToBoxAdapter(child: _Header(title)),
+          ),
+          if (sessions.isEmpty) const SliverToBoxAdapter(child: Text('None')) else _cards(sessions, card),
+        ],
+      );
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.titleSmall));
 }
 
 class _Search extends ConsumerStatefulWidget {
@@ -283,7 +335,8 @@ class _Unread extends StatelessWidget {
 }
 
 class _OfflineRow extends StatelessWidget {
-  const _OfflineRow(this.session, this.now, {required this.icon, required this.unread, required this.selected, this.onTap});
+  const _OfflineRow(this.session, this.now, {required this.padding, required this.icon, required this.unread, required this.selected, this.onTap});
+  final EdgeInsets padding;
   final bool selected;
   final Session session;
   final DateTime now;
@@ -299,7 +352,7 @@ class _OfflineRow extends StatelessWidget {
       child: InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: padding,
         child: Row(
           children: [
             icon,

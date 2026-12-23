@@ -514,7 +514,14 @@ void main() {
     link.online();
     await t.pumpAndSettle();
     expect(find.text('Alerts (2)'), findsOneWidget);
-    expect(t.getSize(find.byType(StatusSummary)).width, t.getSize(find.byType(SessionCard).first).width);
+    // General beside the status, then the busy ones left and the idle right.
+    Finder agent(String s) => find.widgetWithText(SessionCard, s);
+    expect(t.getTopLeft(agent('General')).dy, t.getTopLeft(find.byType(StatusSummary)).dy);
+    expect(t.getBottomLeft(agent('General')).dy, t.getBottomLeft(find.widgetWithText(TextField, 'Search agents')).dy);
+    expect(t.getTopLeft(agent('Home')).dx, t.getTopLeft(find.byType(StatusSummary)).dx);
+    expect(t.getTopLeft(agent('Get Chops')).dx, t.getTopLeft(agent('General')).dx);
+    expect(t.getTopLeft(agent('Get Chops')).dy, t.getTopLeft(agent('Home')).dy);
+    expect(t.getSize(agent('Home')).width, t.getSize(agent('General')).width);
 
     await t.tap(find.text('Home'));
     await t.pumpAndSettle();
@@ -885,6 +892,19 @@ void main() {
     });
   }
 
+  testWidgets('an upright tablet has the two columns in line, and the settings', (t) async {
+    final feed = await open(t, size: const Size(834, 1194));
+    await send(t, feed, board());
+    Finder agent(String s) => find.widgetWithText(SessionCard, s);
+    expect(t.getTopLeft(agent('Get Chops')).dx, t.getTopLeft(agent('General')).dx);
+    expect(t.getTopRight(agent('Get Chops')).dx, t.getTopRight(agent('General')).dx);
+    // The offline ones too, in rows.
+    expect(t.getTopLeft(find.text('Cooking')).dy, t.getTopLeft(find.text('Webcam Keeper')).dy);
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
   testWidgets('Android back closes a chat on a phone', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -925,6 +945,9 @@ void main() {
     final feed = await open(t, size: const Size(320, 640));
     await send(t, feed, board());
     expect(t.takeException(), isNull);
+    t.view.physicalSize = const Size(1200, 760) * 2;
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
     await close(t);
   });
 
@@ -935,6 +958,7 @@ void main() {
     ('phone-alerts', const Size(390, 844), true, 1),
     ('phone-light', const Size(390, 844), false, 0),
     ('mac', const Size(1200, 760), true, 0),
+    ('tablet', const Size(834, 1194), false, 0),
     ('chat', const Size(390, 844), true, 2),
     ('status', const Size(390, 844), true, 3),
     ('status-light', const Size(390, 844), false, 3),
