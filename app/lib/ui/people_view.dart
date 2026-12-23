@@ -16,6 +16,7 @@ import '../voice/voice.dart';
 import 'location_view.dart' show LiveNotice;
 import 'encryption_screen.dart';
 import 'session_icon.dart';
+import 'media_screen.dart';
 import 'search_screen.dart';
 import 'unread.dart';
 
@@ -406,6 +407,11 @@ class PersonMenu extends ConsumerWidget {
             value: () => Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => SearchScreen(client: client, person: person))),
             child: const Text('Search'),
+          ),
+          PopupMenuItem(
+            value: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => MediaScreen(client: client, person: person))),
+            child: const Text('Media, files and links'),
           ),
           PopupMenuItem(
             value: () => Navigator.of(context).push(MaterialPageRoute<void>(

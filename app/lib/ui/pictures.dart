@@ -90,7 +90,7 @@ class PictureGrid extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _Picture(urls[i], fit: BoxFit.cover, width: 640),
+                  PictureView(urls[i], fit: BoxFit.cover, width: 640),
                   if (i == 3 && more > 0)
                     ColoredBox(
                       color: Colors.black54,
@@ -128,8 +128,8 @@ class PictureGrid extends StatelessWidget {
 }
 
 /// A picture from the web, or from an encrypted chat.
-class _Picture extends ConsumerWidget {
-  const _Picture(this.url, {required this.fit, this.width});
+class PictureView extends ConsumerWidget {
+  const PictureView(this.url, {super.key, required this.fit, this.width});
   final String url;
   final BoxFit fit;
 
@@ -290,7 +290,7 @@ class _PictureScreenState extends ConsumerState<PictureScreen> {
                     transformationController: i == _at ? _zoom : null,
                     panEnabled: _close,
                     maxScale: 6,
-                    child: SizedBox.expand(child: _Picture(widget.urls[i], fit: BoxFit.contain)),
+                    child: SizedBox.expand(child: PictureView(widget.urls[i], fit: BoxFit.contain)),
                   ),
                 ),
               ),

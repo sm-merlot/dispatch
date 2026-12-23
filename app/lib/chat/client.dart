@@ -517,6 +517,18 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _changed();
   }
 
+  /// Removes messages from this device only.
+  void deleteHere(String chat, List<ChatMessage> messages) {
+    for (final m in messages) {
+      if (_editing[chat]?.message.id == m.id) endEdit(chat);
+      store.forget(chat, m);
+      for (final url in m.urls) {
+        if (isSealedFile(url)) unawaited(keptFiles.forget(url));
+      }
+    }
+    _changed();
+  }
+
   /// Sends a place that will [change], as a message of its own. Returns its id.
   String sendPlace(String chat, String body) {
     final id = _newId();

@@ -1476,10 +1476,58 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Message deleted'), findsNothing);
     await choose('Delete');
-    await t.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await t.tap(find.widgetWithText(FilledButton, 'Delete for everyone'));
     await t.pumpAndSettle();
     expect(find.text('Message deleted'), findsOneWidget);
     expect(link.sent.any((m) => m.firstTag('retract') != null), isTrue);
+    await close(t);
+  });
+
+  testWidgets('deletes here only, shows marks, and lists files and links', (t) async {
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    final client = clientOf(t);
+    Incoming m(int n, String body, [List<String> urls = const []]) =>
+        Incoming(chat: 'ana@example.net', mine: false, at: DateTime.utc(2026, 1, n), id: 'm$n', body: body, urls: urls);
+    client.store.addAll([
+      m(1, '*Big* and _soft *both*_ but snake_case_name, 2*3*4 and * this *'),
+      m(2, 'https://x.org/a.pdf', ['https://x.org/a.pdf']),
+      m(3, 'Look: https://example.org/page.'),
+    ]);
+    client.write('ana@example.net', '');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Big and soft both but snake_case_name, 2*3*4 and * this *', findRichText: true), findsOneWidget);
+
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Media, files and links'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('No pictures'), findsOneWidget);
+    await t.tap(find.text('Files'));
+    await t.pumpAndSettle();
+    expect(find.text('a.pdf'), findsOneWidget);
+    await t.tap(find.text('Links'));
+    await t.pumpAndSettle();
+    expect(find.text('https://example.org/page'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+
+    await t.tap(find.byTooltip('Message options').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Delete'));
+    await t.pumpAndSettle();
+    expect(find.text('Delete for everyone'), findsNothing);
+    await t.tap(find.text('Delete for me'));
+    await t.pumpAndSettle();
+    expect(client.store.count('ana@example.net'), 2);
+    client.store.addAll([m(3, 'Look: https://example.org/page.')]); // from the archive again
+    expect(client.store.count('ana@example.net'), 2);
+    expect(link.sent.any((m) => m.firstTag('retract') != null), isFalse);
     await close(t);
   });
 

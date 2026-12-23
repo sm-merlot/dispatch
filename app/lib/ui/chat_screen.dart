@@ -291,7 +291,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   close: before != null && before.mine == m.mine && first.at.difference(before.at).inMinutes < 3,
                                   onRetry: () => client.retry(chat, m.id),
                                   onEdit: rows[i].length == 1 && client.canEdit(chat, m) ? () => client.startEdit(chat, m) : null,
-                                  onDelete: gone.isEmpty ? null : () => _delete(context, client, chat, peer.title, gone),
+                                  onDelete: agent ? null : () => _delete(context, client, chat, peer.title, rows[i], gone),
                                   // A shared place that moves on belongs to its chat.
                                   onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null
                                       ? null
@@ -672,7 +672,7 @@ class _BubbleState extends State<_Bubble> {
                       else if (isVideo(url))
                         VideoTile(url)
                       else if (pictures.length < 2 || !isPicture(url))
-                        _File(url),
+                        FileView(url),
                     if (m.secrecy == Secrecy.unreadable)
                       Text(unreadableText, style: TextStyle(color: ink, fontStyle: FontStyle.italic)),
                     if (Place.parse(text) case final place?)
@@ -682,7 +682,7 @@ class _BubbleState extends State<_Bubble> {
                         piece.isCode
                             // It scrolls sideways itself.
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!))
-                            : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35)),
+                            : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35), marks: !widget.agent),
                   ],
                   const SizedBox(height: 2),
                   Wrap(
@@ -720,19 +720,26 @@ class _BubbleState extends State<_Bubble> {
   }
 }
 
-Future<void> _delete(BuildContext context, ChatClient client, String chat, String name, List<ChatMessage> gone) async {
-  final sure = await showDialog<bool>(
+Future<void> _delete(BuildContext context, ChatClient client, String chat, String name, List<ChatMessage> row, List<ChatMessage> gone) async {
+  // True: for both sides.
+  final all = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(gone.length == 1 ? 'Delete this message?' : 'Delete ${gone.length} messages?'),
-      content: Text('It is deleted for you and $name. They may have seen it already, and some other apps keep it.'),
+      title: Text(row.length == 1 ? 'Delete this message?' : 'Delete ${row.length} messages?'),
+      content: Text(gone.isEmpty
+          ? 'It goes from this device only.'
+          : 'For everyone deletes it for $name too. They may have seen it already, and some other apps keep it. '
+              'For me removes it from this device only.'),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Delete for me')),
+        if (gone.isNotEmpty)
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete for everyone')),
       ],
     ),
   );
-  if (sure != true) return;
+  if (all == null) return;
+  if (!all) return client.deleteHere(chat, row);
   for (final m in gone) {
     client.delete(chat, m);
   }
@@ -900,7 +907,11 @@ class _Tick extends StatelessWidget {
 /// Text that can be selected, with its web addresses as links and `code` in
 /// a fixed-width font.
 class _Linked extends StatefulWidget {
-  const _Linked(this.text, this.style);
+  const _Linked(this.text, this.style, {this.marks = false});
+
+  /// *Bold*, _italic_ and ~struck out~ (XEP-0393), as other apps have it. Not
+  /// for agents, whose words are full of stars and underscores.
+  final bool marks;
   final String text;
   final TextStyle style;
 
@@ -910,6 +921,9 @@ class _Linked extends StatefulWidget {
 
 class _LinkedState extends State<_Linked> {
   static final _special = RegExp(r'`([^`\n]+)`|https?://[^\s<>"]*[^\s<>".,;:!?)\]}\x27]');
+  static final _marked = RegExp(
+      _special.pattern + r'|(?<![\p{L}\p{N}*_~])(?<mark>[*_~])(?=\S)(?<inner>[^\n]*?\S)\k<mark>(?![\p{L}\p{N}])',
+      unicode: true);
   final _taps = <TapGestureRecognizer>[];
   late List<InlineSpan> _spans = _parse();
 
@@ -918,11 +932,26 @@ class _LinkedState extends State<_Linked> {
       t.dispose();
     }
     _taps.clear();
+    return _spansOf(widget.text);
+  }
+
+  List<InlineSpan> _spansOf(String text) {
     final spans = <InlineSpan>[];
     var at = 0;
-    for (final match in _special.allMatches(widget.text)) {
-      spans.add(TextSpan(text: widget.text.substring(at, match.start)));
+    for (final match in (widget.marks ? _marked : _special).allMatches(text)) {
+      spans.add(TextSpan(text: text.substring(at, match.start)));
       at = match.end;
+      if (widget.marks && match.namedGroup('mark') != null) {
+        spans.add(TextSpan(
+          style: switch (match.namedGroup('mark')) {
+            '*' => const TextStyle(fontWeight: FontWeight.w700),
+            '_' => const TextStyle(fontStyle: FontStyle.italic),
+            _ => const TextStyle(decoration: TextDecoration.lineThrough),
+          },
+          children: _spansOf(match.namedGroup('inner')!),
+        ));
+        continue;
+      }
       if (match[1] case final code?) {
         spans.add(TextSpan(
           text: code,
@@ -933,7 +962,7 @@ class _LinkedState extends State<_Linked> {
         ));
         continue;
       }
-      final tap = TapGestureRecognizer()..onTap = () => _open(match[0]!);
+      final tap = TapGestureRecognizer()..onTap = () => openLink(match[0]!);
       _taps.add(tap);
       spans.add(TextSpan(
         text: match[0],
@@ -941,7 +970,7 @@ class _LinkedState extends State<_Linked> {
         style: const TextStyle(decoration: TextDecoration.underline),
       ));
     }
-    return spans..add(TextSpan(text: widget.text.substring(at)));
+    return spans..add(TextSpan(text: text.substring(at)));
   }
 
   @override
@@ -962,15 +991,15 @@ class _LinkedState extends State<_Linked> {
   Widget build(BuildContext context) => SelectableText.rich(TextSpan(children: _spans), style: widget.style);
 }
 
-void _open(String url) {
+void openLink(String url) {
   final uri = Uri.tryParse(url);
   // Whoever writes a message picks the address: nothing but the web.
   if (uri == null || !(uri.isScheme('https') || uri.isScheme('http'))) return;
   unawaited(launchUrl(uri, mode: LaunchMode.externalApplication).then<void>((_) {}, onError: (_) {}));
 }
 
-class _File extends StatelessWidget {
-  const _File(this.url);
+class FileView extends StatelessWidget {
+  const FileView(this.url, {super.key});
   final String url;
 
   @override
@@ -989,7 +1018,7 @@ class _File extends StatelessWidget {
       button: true,
       label: picture ? 'Picture $name' : null,
       child: InkWell(
-        onTap: () => picture ? showPictures(context, [url], 0) : _open(url),
+        onTap: () => picture ? showPictures(context, [url], 0) : openLink(url),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: picture
