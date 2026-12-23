@@ -8,6 +8,7 @@ import '../push/push.dart';
 import '../state.dart';
 import 'account_screen.dart';
 import 'board_view.dart';
+import 'encryption_screen.dart';
 import 'setup_screen.dart';
 
 final appVersionProvider = FutureProvider<String>((_) async {
@@ -40,6 +41,13 @@ class SettingsScreen extends ConsumerWidget {
                     title: const Text('Chat account'),
                     subtitle: Text(account?.address ?? 'Not signed in'),
                     onTap: () => go(const AccountScreen()),
+                  ),
+                if (account != null && board != null && board.chatDomain.isNotEmpty)
+                  ListTile(
+                    leading: const Icon(Icons.devices_outlined),
+                    title: const Text('Your devices'),
+                    subtitle: const Text('For encrypted chats with people'),
+                    onTap: () => go(const EncryptionScreen.mine()),
                   ),
                 ListTile(
                   leading: const Icon(Icons.dns_outlined),

@@ -1,5 +1,6 @@
 import 'package:sqlite3/sqlite3.dart';
 
+import '../omemo/keys.dart';
 import '../xmpp/message.dart';
 
 enum Delivery {
@@ -25,7 +26,10 @@ class ChatMessage {
     this.reactions = const [],
     this.myReaction,
     this.quote,
+    this.secrecy = Secrecy.plain,
   });
+
+  final Secrecy secrecy;
 
   final String id;
   final bool mine;
@@ -46,6 +50,9 @@ class ChatMessage {
   /// The message this one answers.
   final Quote? quote;
 }
+
+/// A message that is still to be sent.
+typedef WaitingMessage = ({String chat, String id, String body, List<String> urls, Quote? quote});
 
 /// A person on the account's contact list.
 class Contact {
@@ -125,9 +132,19 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 4) {
+      _db.execute('''
+        BEGIN;
+        ALTER TABLE messages ADD COLUMN secrecy INTEGER NOT NULL DEFAULT 0;
+        ${KeyStore.schema}
+        PRAGMA user_version = 4;
+        COMMIT;
+      ''');
+    }
   }
 
   final Database _db;
+  late final keys = KeyStore(_db);
 
   void close() => _db.close();
 
@@ -155,15 +172,18 @@ class ChatStore {
         if (_meta('since') == null) _setMeta('since', '${now.millisecondsSinceEpoch}');
       });
 
-  /// Takes in messages, oldest first, and notes [caughtUpTo] with them.
-  void addAll(Iterable<Incoming> messages, {String? caughtUpTo}) => _together(() {
+  /// Takes in messages, oldest first, and notes [caughtUpTo] with them. [and]
+  /// is saved together with them.
+  void addAll(Iterable<Incoming> messages, {String? caughtUpTo, void Function()? and}) => _together(() {
         messages.forEach(_add);
+        and?.call();
         if (caughtUpTo != null) _setMeta('caught_up_to', caughtUpTo);
       });
 
   /// Takes in a page of a chat's older messages.
-  void addOlder(String chat, Iterable<Incoming> messages, {String? from, required bool complete}) => _together(() {
+  void addOlder(String chat, Iterable<Incoming> messages, {String? from, required bool complete, void Function()? and}) => _together(() {
         messages.forEach(_add);
+        and?.call();
         _chat(chat);
         _db.execute('UPDATE chats SET older_from = coalesce(?, older_from), complete = ? WHERE chat = ?',
             [from, complete ? 1 : 0, chat]);
@@ -183,7 +203,7 @@ class ChatStore {
   /// Leaves nothing behind on the device.
   void wipe() {
     _together(() {
-      for (final table in ['messages', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'meta']) {
+      for (final table in ['messages', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'meta', ...KeyStore.tables]) {
         _db.execute('DELETE FROM $table');
       }
     });
@@ -229,11 +249,12 @@ class ChatStore {
           [m.chat, m.mine ? 1 : 0, target]);
       return;
     }
-    if (m.body.isEmpty && m.urls.isEmpty || id == null) return;
+    if (id == null || m.body.isEmpty && m.urls.isEmpty && m.secrecy != Secrecy.unreadable) return;
     if (m.replaces case final target?) {
+      if (m.secrecy == Secrecy.unreadable) return; // rather the text it had
       _db.execute(
-          'UPDATE messages SET body = ?, url = ?, edited = 1 WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0',
-          [m.body, _lines(m.urls), m.chat, m.mine ? 1 : 0, target]);
+          'UPDATE messages SET body = ?, url = ?, secrecy = ?, edited = 1 WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0',
+          [m.body, _lines(m.urls), m.secrecy.index, m.chat, m.mine ? 1 : 0, target]);
       if (_db.updatedRows > 0) return;
       final gone = _db.select('SELECT 1 FROM messages WHERE chat = ? AND mine = ? AND id = ?',
           [m.chat, m.mine ? 1 : 0, target]).isNotEmpty;
@@ -253,24 +274,24 @@ class ChatStore {
       return;
     }
     _db.execute(
-      'INSERT INTO messages(chat, mine, id, archive_id, at, body, url, delivery, edited, quote_id, quote_mine, quote_text) '
-      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      'INSERT INTO messages(chat, mine, id, archive_id, at, body, url, delivery, edited, quote_id, quote_mine, quote_text, secrecy) '
+      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
       'ON CONFLICT(chat, mine, id) DO UPDATE SET archive_id = coalesce(archive_id, excluded.archive_id), '
       'at = CASE WHEN excluded.archive_id IS NULL THEN at ELSE excluded.at END, '
       'delivery = CASE WHEN delivery = ${Delivery.waiting.index} THEN excluded.delivery ELSE delivery END',
       [
         m.chat, m.mine ? 1 : 0, id, edited ? null : m.archiveId, at, m.body, _lines(m.urls),
         (early ? Delivery.delivered : Delivery.sent).index, edited ? 1 : 0,
-        ..._quoted(m.quote),
+        ..._quoted(m.quote), m.secrecy.index,
       ],
     );
   }
 
   /// A message written here.
-  void addWaiting(String chat, String id, String body, DateTime at, {List<String> urls = const [], Quote? quote}) => _db.execute(
-        'INSERT INTO messages(chat, mine, id, at, body, url, delivery, quote_id, quote_mine, quote_text) '
-        'VALUES(?, 1, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [chat, id, at.millisecondsSinceEpoch, body, _lines(urls), Delivery.waiting.index, ..._quoted(quote)],
+  void addWaiting(String chat, String id, String body, DateTime at, {List<String> urls = const [], Quote? quote, bool encrypted = false}) => _db.execute(
+        'INSERT INTO messages(chat, mine, id, at, body, url, delivery, quote_id, quote_mine, quote_text, secrecy) '
+        'VALUES(?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [chat, id, at.millisecondsSinceEpoch, body, _lines(urls), Delivery.waiting.index, ..._quoted(quote), (encrypted ? Secrecy.encrypted : Secrecy.plain).index],
       );
 
   static List<Object?> _quoted(Quote? q) => q == null ? const [null, null, null] : [q.id, q.mine ? 1 : 0, q.text];
@@ -284,10 +305,25 @@ class ChatStore {
       'FROM messages m WHERE m.chat = ? AND m.id = ? AND m.mine = ?',
       [chat, id, mine ? 1 : 0]).firstOrNull?['n'] as int?;
 
-  List<({String chat, String id, String body, List<String> urls, Quote? quote})> waiting() => [
+  List<WaitingMessage> waiting() => [
         for (final r in _db.select('SELECT * FROM messages WHERE delivery = ? ORDER BY seq', [Delivery.waiting.index]))
           (chat: r['chat'] as String, id: r['id'] as String, body: r['body'] as String, urls: _split(r['url']), quote: _quote(r)),
       ];
+
+  /// How a message written here goes out.
+  void setEncrypted(String chat, String id, {required bool encrypted}) => _db.execute(
+      'UPDATE messages SET secrecy = ? WHERE chat = ? AND mine = 1 AND id = ?',
+      [(encrypted ? Secrecy.encrypted : Secrecy.plain).index, chat, id]);
+
+  /// A message written here can't go out.
+  void fail(String chat, String id, String why) => _db.execute(
+      'UPDATE messages SET delivery = ?, error = ? WHERE chat = ? AND mine = 1 AND id = ? AND delivery = ?',
+      [Delivery.failed.index, why, chat, id, Delivery.waiting.index]);
+
+  /// The message is here, and could be read.
+  bool has(Incoming m) => _db.select(
+      'SELECT 1 FROM messages WHERE (archive_id = ? OR chat = ? AND mine = ? AND id = ?) AND secrecy <> ?',
+      [m.archiveId, m.chat, m.mine ? 1 : 0, m.id, Secrecy.unreadable.index]).isNotEmpty;
 
   /// True when that changed anything.
   bool confirm(String id) {
@@ -339,6 +375,7 @@ class ChatStore {
       reactions: _split(r['theirs']),
       myReaction: _split(r['ours']).lastOrNull,
       quote: _quote(r),
+      secrecy: Secrecy.values[r['secrecy'] as int],
     );
   }
 

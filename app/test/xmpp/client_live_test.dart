@@ -225,4 +225,69 @@ void main() {
     expect(await XmppLink.check(const ChatAccount(address: 'carol@localhost', password: 'pw-carol'), trust: trust()),
         isNull);
   }, skip: cert == null);
+
+  test('a new device is made known to the others', () async {
+    ChatClient alice() {
+      final client = ChatClient(
+        account: 'alice@localhost',
+        domain: 'agents.localhost',
+        store: ChatStore(sqlite3.openInMemory()),
+        link: XmppLink(const ChatAccount(address: 'alice@localhost', password: 'pw-alice'), trust: trust(), connect: Wire().connect),
+      );
+      addTearDown(client.close);
+      return client;
+    }
+
+    Set<int> listed(ChatClient c) => {for (final d in c.store.keys.devices('alice@localhost')) if (d.listed) d.id};
+    Future<void> until(bool Function() yes) async {
+      for (var i = 0; i < 150 && !yes(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(yes(), isTrue);
+    }
+
+    final one = alice();
+    await until(() => listed(one).contains(one.store.keys.id));
+    final two = alice();
+    await until(() => two.store.keys.id != null && listed(one).contains(two.store.keys.id));
+    await two.leave();
+    await until(() => !listed(one).contains(two.store.keys.id));
+    expect(listed(one), contains(one.store.keys.id));
+  }, skip: cert == null);
+
+  // dev/omemo-echo.sh starts slixmpp-omemo's echo client as bob.
+  test('encrypted, with an app that isn\'t ours', () async {
+    final db = sqlite3.openInMemory();
+    final client = ChatClient(
+      account: 'carol@localhost',
+      domain: 'agents.localhost',
+      store: ChatStore(db),
+      link: XmppLink(const ChatAccount(address: 'carol@localhost', password: 'pw-carol'), trust: trust(), connect: Wire().connect),
+    );
+    addTearDown(client.close);
+    const echo = 'bob@localhost';
+    List<ChatMessage> heard() => [for (final m in client.store.messages(echo).reversed) if (!m.mine) m];
+    Future<void> until(bool Function() yes) async {
+      for (var i = 0; i < 200 && !yes(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(yes(), isTrue);
+    }
+
+    await until(() => client.store.keys.id != null && client.store.keys.published);
+    await client.omemo.look(echo);
+    expect(client.encryptsTo(echo), isTrue);
+    for (var i = 0; i < 5; i++) {
+      client.send(echo, 'Bonjour, été 🎄 $i');
+      if (i.isEven) await until(() => heard().length > i);
+    }
+    await until(() => heard().length >= 5);
+    for (final m in heard()) {
+      printOnFailure('${m.secrecy} ${m.body}');
+      expect(m.secrecy, Secrecy.encrypted);
+      expect(m.body, contains('Bonjour, été 🎄'));
+    }
+    await client.omemo.fetchKeys(echo);
+    expect(client.store.keys.devices(echo).where((d) => d.fingerprint.isNotEmpty), isNotEmpty);
+  }, skip: Platform.environment['OMEMO_ECHO'] == null);
 }
