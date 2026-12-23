@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
@@ -71,6 +72,28 @@ class BoardView {
   BoardView linked(Link l) => BoardView(board: board, link: l, skew: skew, receivedAt: receivedAt);
 }
 
+/// The last board, kept on the device: away from the server, the app still
+/// knows the agents and where their chats are.
+abstract final class KeptBoard {
+  static const _key = 'last_board';
+
+  static Future<({Board board, DateTime at})?> load(ServerConfig config) async {
+    try {
+      final j = jsonDecode((await SharedPreferences.getInstance()).getString(_key) ?? 'null') as Json?;
+      if (j == null || j['server'] != '${config.url}') return null;
+      return (board: Board.fromJson(j['board'] as Json), at: DateTime.parse(j['at'] as String));
+    } on Object {
+      return null; // from another version of the app
+    }
+  }
+
+  static Future<void> save(ServerConfig config, Board board, DateTime at) async {
+    if (board.json == null) return;
+    await (await SharedPreferences.getInstance()).setString(
+        _key, jsonEncode({'server': '${config.url}', 'at': at.toIso8601String(), 'board': board.json}));
+  }
+}
+
 typedef BoardConnector = Stream<Board> Function(ServerConfig config);
 
 final boardConnectorProvider = Provider<BoardConnector>((_) => boardStream);
@@ -92,8 +115,21 @@ class BoardNotifier extends Notifier<BoardView> {
       _close();
     });
     _failures = 0;
-    if (_config != null) _open();
+    _kept = null;
+    if (_config case final config?) {
+      _open();
+      unawaited(_recall(config));
+    }
     return const BoardView();
+  }
+
+  /// When the board was last kept.
+  DateTime? _kept;
+
+  Future<void> _recall(ServerConfig config) async {
+    final last = await KeptBoard.load(config);
+    if (last == null || !ref.mounted || !identical(config, _config) || state.board != null) return;
+    state = BoardView(board: last.board, link: state.link, receivedAt: last.at);
   }
 
   /// Now, without waiting for the next try.
@@ -118,6 +154,10 @@ class BoardNotifier extends Notifier<BoardView> {
         _failures = 0;
         final now = DateTime.now().toUtc();
         state = BoardView(board: board, link: Link.live, skew: board.now.difference(now), receivedAt: now);
+        if (_kept == null || now.difference(_kept!) > const Duration(minutes: 1)) {
+          _kept = now;
+          unawaited(KeptBoard.save(config, board, now));
+        }
       },
       onError: (Object e) => _dropped(e),
       onDone: () => _dropped(null),
