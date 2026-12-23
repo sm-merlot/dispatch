@@ -816,6 +816,41 @@ void main() {
     await close(t);
   });
 
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('the keys for words, on ${platform.name}', (t) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final feed = await open(t, size: const Size(1200, 760));
+      await send(t, feed, board());
+      final field = find.widgetWithText(TextField, 'Search agents');
+      Future<void> press(LogicalKeyboardKey key, {bool shift = false}) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        if (shift) await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await t.sendKeyEvent(key);
+        if (shift) await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await t.pump();
+      }
+
+      await t.tap(field);
+      await t.enterText(field, 'one two three');
+      await t.pump(); // the keys go by the words as drawn
+      final text = t.widget<TextField>(field).controller!;
+      await press(LogicalKeyboardKey.keyW);
+      expect(text.text, 'one two ');
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(text.selection, const TextSelection.collapsed(offset: 4));
+      await press(LogicalKeyboardKey.arrowRight, shift: true);
+      expect(text.selection.textInside(text.text), 'two');
+      await press(LogicalKeyboardKey.arrowLeft);
+      await press(LogicalKeyboardKey.keyK);
+      expect(text.text, 'one ');
+      await press(LogicalKeyboardKey.keyU);
+      expect(text.text, isEmpty);
+      debugDefaultTargetPlatformOverride = null;
+      await close(t);
+    });
+  }
+
   testWidgets('Android back closes a chat on a phone', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
