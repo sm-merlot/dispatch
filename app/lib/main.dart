@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app_name.dart';
 import 'chat/state.dart';
 import 'emoji/data.dart' show emojiLicense;
+import 'push/reader.dart';
 import 'state.dart';
 import 'ui/account_screen.dart';
 import 'ui/editing_shortcuts.dart';
@@ -15,6 +16,10 @@ void main() {
   LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(['gemoji'], emojiLicense)));
   runApp(const ProviderScope(child: ClientApp()));
 }
+
+/// Started by Android, for a notification while the app isn't running.
+@pragma('vm:entry-point')
+void notificationMain() => readInBackground();
 
 class ClientApp extends ConsumerWidget {
   const ClientApp({super.key});

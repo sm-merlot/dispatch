@@ -51,6 +51,9 @@ class ChatMessage {
   final Quote? quote;
 }
 
+/// Found by a search.
+typedef FoundMessage = ({String chat, ChatMessage message});
+
 /// A message that is still to be sent.
 /// An edit or a deletion that is still to be sent: [body] is null for the
 /// latter.
@@ -348,6 +351,27 @@ class ChatStore {
         final r => _read(r, 0),
       };
 
+  /// The newest messages of these chats that contain [words], in lower case.
+  /// SQLite only knows the case of plain letters, so it is done here.
+  List<FoundMessage> search(String words, Set<String> chats, {int most = 100}) {
+    final all = _db.prepare('SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m '
+        "WHERE retracted = 0 AND body <> '' AND body NOT LIKE 'geo:%' ORDER BY at DESC, seq DESC");
+    try {
+      final found = <FoundMessage>[];
+      final rows = all.selectCursor();
+      while (found.length < most && rows.moveNext()) {
+        final r = rows.current;
+        if (!chats.contains(r['chat'])) continue;
+        final urls = _split(r['url']);
+        final text = (r['body'] as String).split('\n').where((l) => !urls.contains(l.trim())).join('\n');
+        if (text.toLowerCase().contains(words)) found.add((chat: r['chat'] as String, message: _read(r, 0)));
+      }
+      return found;
+    } finally {
+      all.close();
+    }
+  }
+
   /// Waiting, or turned away.
   bool isUnsent(String chat, String id) => _db.select(
       'SELECT 1 FROM messages WHERE chat = ? AND id = ? AND mine = 1 AND delivery IN (?, ?)',
@@ -482,6 +506,8 @@ class ChatStore {
     final r = _db.select('SELECT hash, png FROM pictures WHERE address = ?', [address]).firstOrNull;
     return r == null ? null : (hash: r['hash'] as String, png: r['png'] as List<int>);
   }
+
+  void removePicture(String address) => _db.execute('DELETE FROM pictures WHERE address = ?', [address]);
 
   void setPicture(String address, String hash, List<int> png) => _db.execute(
       'INSERT INTO pictures VALUES(?, ?, ?) ON CONFLICT DO UPDATE SET hash = excluded.hash, png = excluded.png',

@@ -125,8 +125,8 @@ class XmppLink implements ChatLink {
     await _connection.registerManagers([
       PresenceManager(),
       DiscoManager([const Identity(category: 'client', type: 'phone', name: 'Dispatch')])
-        // The server then tells of the contacts' new devices.
-        ..addFeatures(['$devicesNode+notify']),
+        // The server then tells of the contacts' new devices and pictures.
+        ..addFeatures(['$devicesNode+notify', 'urn:xmpp:avatar:metadata+notify']),
       _Capabilities(),
       _archive,
       _stream,

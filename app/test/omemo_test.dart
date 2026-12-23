@@ -356,6 +356,35 @@ void main() {
     store.close();
   });
 
+  test('a picture reaches the contacts, and goes away again', () async {
+    final a = await user(alice), b = await user(bob);
+    expect(b.client.picture(alice), isNull);
+    await until(() => b.client.state == LinkState.online, 'online');
+    await a.client.setOwnPicture(Uint8List.fromList([1, 2, 3]));
+    await until(() => b.client.picture(alice)?.length == 3, 'seen');
+    expect(a.client.picture(alice), [1, 2, 3]);
+    await a.client.setOwnPicture(Uint8List.fromList([4]));
+    await until(() => b.client.picture(alice)?.length == 1, 'the new one');
+    await a.client.setOwnPicture(null);
+    await until(() => b.client.picture(alice) == null, 'gone');
+    expect(a.client.picture(alice), isNull);
+  });
+
+  test('messages are found by what they say, newest first', () {
+    final store = ChatStore(sqlite3.openInMemory());
+    void add(String chat, String id, String body, {List<String> urls = const []}) => store.addAll([
+          Incoming(chat: chat, mine: false, at: DateTime.utc(2026, 1, int.parse(id)), id: id, body: body, urls: urls),
+        ]);
+    add(bob, '1', 'Été à la plage');
+    add(bob, '2', 'nothing');
+    add('home@agents.example.org', '3', 'the plage of an agent');
+    add(bob, '4', 'PLAGE?');
+    add(bob, '5', 'https://x.org/plage.png', urls: ['https://x.org/plage.png']);
+    expect([for (final f in store.search('plage', {bob})) f.message.id], ['4', '1']);
+    expect(store.search('été', {bob}).single.message.id, '1');
+    store.close();
+  });
+
   test('a conversation whose keys were lost starts again', () async {
     final a = await user(alice), b = await user(bob);
     a.client.send(bob, 'one');
@@ -380,6 +409,8 @@ void main() {
     await a.client.leave();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(listed(hub, alice, a), isFalse);
+    await a.client.close();
+    await a.client.close(); // by the background reader, and whoever made it
   });
 
   test('files go up encrypted, each in its own message', () async {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -64,6 +65,13 @@ final linkProvider = Provider<ChatLink Function(ChatAccount)>((_) => XmppLink.ne
 
 /// Opens an account's chats on this device.
 final databaseProvider = Provider<Future<Database> Function(ChatAccount)>((_) => (account) async {
+      try {
+        // On Android another copy may have them open, to read a message for
+        // its notification. Two would spoil the encryption keys.
+        await const MethodChannel('dispatch/reader').invokeMethod<void>('free');
+      } on MissingPluginException {
+        // Only there.
+      }
       final folder = await getApplicationSupportDirectory();
       // An address can't hold a slash.
       return sqlite3.open(p.join(folder.path, 'chat-${account.address}.db'));

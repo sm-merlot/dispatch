@@ -3,11 +3,15 @@ package app.client
 import android.content.Intent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         Push.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, Reader.CHANNEL).setMethodCallHandler { call, result ->
+            if (call.method == "free") Reader.close { result.success(null) } else result.notImplemented()
+        }
         Share.attach(flutterEngine.dartExecutor.binaryMessenger)
         Photos.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         // Not when Android brings back an activity whose tap was handled.

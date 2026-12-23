@@ -41,6 +41,7 @@ import 'video_view.dart';
 import 'voice_view.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
+import 'search_screen.dart' show jumpProvider;
 import 'theme.dart';
 import 'words.dart';
 
@@ -126,6 +127,15 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     client.addListener(_onChange);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onChange());
+    // Found by a search. The chat may be on the screen already.
+    ref.listenManual(jumpProvider, (_, found) {
+      if (found == null || found.chat != chat) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(jumpProvider.notifier).to(null);
+        unawaited(_goTo(Quote(id: found.message.id, mine: found.message.mine)));
+      });
+    }, fireImmediately: true);
   }
 
   @override

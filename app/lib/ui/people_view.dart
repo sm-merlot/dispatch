@@ -15,6 +15,7 @@ import '../voice/voice.dart';
 import 'location_view.dart' show LiveNotice;
 import 'encryption_screen.dart';
 import 'session_icon.dart';
+import 'search_screen.dart';
 import 'unread.dart';
 
 /// The chats with people, newest first, and who asks to be added.
@@ -69,6 +70,16 @@ class PeopleView extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 24),
             children: [
+              if (people.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, minimumSize: const Size.fromHeight(48)),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SearchScreen(client: client))),
+                    icon: const Icon(Icons.search),
+                    label: const Text('Search people and messages'),
+                  ),
+                ),
               for (final address in asking)
                 _Request(address, client: client, onAccept: () => _accept(context, ref, client, address)),
               for (final p in people)
@@ -358,6 +369,11 @@ class PersonMenu extends ConsumerWidget {
           }
         },
         itemBuilder: (_) => [
+          PopupMenuItem(
+            value: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => SearchScreen(client: client, person: person))),
+            child: const Text('Search'),
+          ),
           PopupMenuItem(
             value: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => EncryptionScreen.of(person.address, name: person.title))),
