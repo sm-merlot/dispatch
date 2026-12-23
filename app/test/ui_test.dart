@@ -130,19 +130,24 @@ Future<void> close(WidgetTester t) async {
 }
 
 void main() {
-  testWidgets('general is first and larger, then the others, then offline', (t) async {
+  testWidgets('the counts, general, then busy, idle and offline, each with one line', (t) async {
     final feed = await open(t);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byTooltip('Settings'), findsOneWidget);
     await send(t, feed, board());
     double top(String s) => t.getTopLeft(find.text(s)).dy;
-    expect(top('General'), lessThan(top('Get Chops')));
-    expect(top('Get Chops'), lessThan(top('Home')));
-    final large = t.getSize(find.ancestor(of: find.text('General'), matching: find.byType(SessionCard)));
-    final small = t.getSize(find.ancestor(of: find.text('Get Chops'), matching: find.byType(SessionCard)));
-    expect(large.height, greaterThan(small.height));
+    expect(find.text('Sessions'), findsOneWidget); // the tab
+    expect(top('3 busy'), lessThan(top('General')));
+    expect(top('General'), lessThan(top('Home')));
+    expect(top('Home'), lessThan(top('Stitches')));
+    double height(String s) => t.getSize(find.ancestor(of: find.text(s), matching: find.byType(SessionCard))).height;
+    expect(height('Home'), lessThan(height('General'))); // no pack-up time
+    expect(t.widget<Text>(find.textContaining('Started the new project')).maxLines, 1);
     expect(find.text('Packs up in 41 min'), findsOneWidget);
     expect(find.text('Busy for 12 min'), findsOneWidget);
     await t.scrollUntilVisible(find.text('Background work for 2 min'), 200, scrollable: find.byType(Scrollable).first);
+    await t.scrollUntilVisible(find.text('Get Chops'), 100, scrollable: find.byType(Scrollable).first);
+    expect(top('Workshop'), lessThan(top('Get Chops')));
     await t.scrollUntilVisible(find.text('Cooking'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('3 d'), findsOneWidget);
     await close(t);
@@ -499,6 +504,7 @@ void main() {
     link.online();
     await t.pumpAndSettle();
     expect(find.text('Alerts (2)'), findsOneWidget);
+    expect(t.getSize(find.byType(StatusSummary)).width, t.getSize(find.byType(SessionCard).first).width);
 
     await t.tap(find.text('Home'));
     await t.pumpAndSettle();
@@ -508,11 +514,15 @@ void main() {
     await t.enterText(find.byType(TextField), 'half a thought');
 
     // Another chat from the list, and back: what was typed is still there.
+    await t.scrollUntilVisible(find.text('Get Chops'), 100,
+        scrollable: find.descendant(of: find.byType(SessionsView), matching: find.byType(Scrollable)).first);
+    await t.pumpAndSettle();
     await t.tap(find.text('Get Chops'));
     await t.pumpAndSettle();
     String typed() => t.widget<TextField>(find.byType(TextField)).controller!.text;
     expect(typed(), isEmpty);
-    await t.ensureVisible(find.widgetWithText(SessionCard, 'Home'));
+    await t.scrollUntilVisible(find.widgetWithText(SessionCard, 'Home'), -100,
+        scrollable: find.descendant(of: find.byType(SessionsView), matching: find.byType(Scrollable)).first);
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(SessionCard, 'Home'));
     await t.pumpAndSettle();
