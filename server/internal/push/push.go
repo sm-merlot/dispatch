@@ -25,14 +25,17 @@ const (
 	// Prompt is a permission prompt: it can be answered from the notification.
 	Prompt Kind = "prompt"
 	Alert  Kind = "alert"
-	// Clear takes away a session's notifications: it was read elsewhere.
+	// Person is a message from a person.
+	Person Kind = "person"
+	// Clear takes away a chat's notifications: it was read elsewhere.
 	Clear Kind = "clear"
 )
 
 // Note is one notification.
 type Note struct {
 	Kind Kind `json:"kind"`
-	// Session is the chat it belongs to; empty for an alert.
+	// Session is the chat it belongs to: an agent's name, or a person's
+	// address. Empty for an alert.
 	Session string `json:"session,omitempty"`
 	// ID is the message's, or the alert's.
 	ID    string `json:"id,omitempty"`
@@ -54,15 +57,20 @@ type Device struct {
 	Platform Platform `json:"platform"`
 	Token    string   `json:"token"`
 	// Sandbox is set by a build run from Xcode: Apple keeps those apart.
-	Sandbox  bool  `json:"sandbox,omitempty"`
-	Sessions bool  `json:"sessions"`
-	Alerts   bool  `json:"alerts"`
-	Seen     int64 `json:"seen"`
+	Sandbox  bool `json:"sandbox,omitempty"`
+	Sessions bool `json:"sessions"`
+	Alerts   bool `json:"alerts"`
+	// People is missing from an app that has no chats with people.
+	People bool  `json:"people,omitempty"`
+	Seen   int64 `json:"seen"`
 }
 
-func (d Device) wants(k Kind) bool {
-	if k == Alert {
+func (d Device) wants(n Note) bool {
+	switch {
+	case n.Kind == Alert:
 		return d.Alerts
+	case strings.Contains(n.Session, "@"): // no agent's name has one
+		return d.People
 	}
 	return d.Sessions
 }
@@ -197,7 +205,7 @@ func (s *Service) Send(ctx context.Context, n Note) {
 	var wg sync.WaitGroup
 	for _, d := range devices {
 		sender := s.senders[d.Platform]
-		if sender == nil || !d.wants(n.Kind) {
+		if sender == nil || !d.wants(n) {
 			continue
 		}
 		wg.Go(func() { s.sendOne(ctx, sender, d, n) })

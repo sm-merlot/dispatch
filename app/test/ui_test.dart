@@ -59,13 +59,16 @@ class FakePush implements PushDevice {
   @override
   Stream<PushTap> get taps => tap.stream;
   @override
-  Future<bool?> start(ServerConfig server) async => allowed;
+  Future<bool?> start() async => allowed;
   @override
   Future<void> showing(String? session) async => shown.add(session);
 }
 
 /// Where a message is typed; the list has a search field.
 final messageField = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message');
+
+final messageOrPerson = find.byWidgetPredicate(
+    (w) => w is TextField && (w.decoration?.hintText?.startsWith('Message') ?? false));
 
 const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
@@ -696,7 +699,7 @@ void main() {
     await t.pump();
     await t.pump();
     expect(asked, hasLength(1));
-    expect(asked.last.$2, {'platform': 'android', 'token': 'T1', 'sessions': true, 'alerts': true});
+    expect(asked.last.$2, {'platform': 'android', 'token': 'T1', 'sessions': true, 'alerts': true, 'people': true});
     status = 204;
     await t.pump(const Duration(seconds: 31));
     expect(asked, hasLength(2));
@@ -714,6 +717,9 @@ void main() {
     expect(asked.last.$2, containsPair('alerts', false));
     expect(asked.last.$2, containsPair('sessions', true));
     await t.tap(find.widgetWithText(SwitchListTile, 'Agents'));
+    await t.pumpAndSettle();
+    expect(asked.last.$2, containsPair('people', true));
+    await t.tap(find.widgetWithText(SwitchListTile, 'People'));
     await t.pumpAndSettle();
     expect(asked.last.$2, isNull);
     expect({for (final a in asked) a.$1}, hasLength(1));
@@ -742,6 +748,77 @@ void main() {
     expect(find.textContaining('turned off for'), findsOneWidget);
     await close(t);
   });
+
+  testWidgets('a tapped notification opens the chat with a person', (t) async {
+    final push = FakePush();
+    final link = FakeLink()..roster['ana@example.net'] = {'subscription': 'both', 'name': 'Ana'};
+    final feed = await open(t, account: MemoryAccount(signedIn), push: push, link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    push.tap.add((kind: 'person', session: 'ana@example.net'));
+    await t.pumpAndSettle();
+    expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'ana@example.net');
+    expect(push.shown.last, 'ana@example.net');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('Ana'), findsOneWidget); // on the Chats tab
+    push.tap.add((kind: 'person', session: 'gone@example.net'));
+    await t.pumpAndSettle();
+    expect(find.byType(ChatScreen), findsNothing);
+    await close(t);
+  });
+
+  for (final (where, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1200, 760))]) {
+    testWidgets('a tapped notification brings its chat to the front, on a $where', (t) async {
+      final push = FakePush();
+      final link = FakeLink()..roster['ana@example.net'] = {'subscription': 'both', 'name': 'Ana'};
+      final feed = await open(t, size: size, account: MemoryAccount(signedIn), push: push, link: link);
+      await send(t, feed, board());
+      await t.pump();
+      link.online();
+      await t.pumpAndSettle();
+      Future<void> tap(String kind, String session) async {
+        push.tap.add((kind: kind, session: session));
+        await t.pumpAndSettle();
+      }
+
+      void inFront(String key) {
+        expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, key);
+        expect(messageOrPerson.hitTestable(), findsOneWidget);
+      }
+
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      await tap('message', 'home');
+      inFront('home');
+      // From one chat to another, with something open on top.
+      await t.tap(find.byTooltip('Emoji'));
+      await t.pumpAndSettle();
+      await tap('person', 'ana@example.net');
+      inFront('ana@example.net');
+      await t.tap(find.byTooltip('More'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Remove'));
+      await t.pumpAndSettle();
+      await tap('prompt', 'getchops');
+      inFront('getchops');
+      // The chat that is open already, behind something else.
+      await t.tap(find.byTooltip('Emoji'));
+      await t.pumpAndSettle();
+      await tap('message', 'getchops');
+      inFront('getchops');
+      if (where == 'phone') await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      await tap('alert', '');
+      expect(find.text('PodCrashLooping').hitTestable(), findsOneWidget);
+      expect(link.roster, isNotEmpty);
+      await close(t);
+    });
+  }
 
   testWidgets('searches the list by name and last message', (t) async {
     final feed = await open(t);

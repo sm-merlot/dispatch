@@ -15,7 +15,8 @@ import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../state.dart';
 
-/// A notification that was tapped. An alert has no session.
+/// A notification that was tapped. [session] is an agent's name or a person's
+/// address; an alert has none.
 typedef PushTap = ({String kind, String session});
 
 /// The device's side: apple/Push.swift and Push.kt.
@@ -26,7 +27,7 @@ abstract interface class PushDevice {
 
   /// Asks the user if need be. False when they don't want notifications, null
   /// where there are none.
-  Future<bool?> start(ServerConfig server);
+  Future<bool?> start();
 
   /// The chat on screen needs no notifications.
   Future<void> showing(String? session);
@@ -55,9 +56,9 @@ class ChannelPush implements PushDevice {
   Stream<PushTap> get taps => _taps.stream;
 
   @override
-  Future<bool?> start(ServerConfig server) async {
+  Future<bool?> start() async {
     try {
-      return await _channel.invokeMethod<bool>('start', {'url': server.url.toString(), 'token': server.token});
+      return await _channel.invokeMethod<bool>('start');
     } on MissingPluginException {
       return null;
     }
@@ -98,21 +99,22 @@ final pushRegistrarProvider = Provider<PushRegistrar>((_) => (server, device, wa
     });
 
 class PushSettings {
-  const PushSettings({this.sessions = true, this.alerts = true, this.allowed});
+  const PushSettings({this.sessions = true, this.alerts = true, this.people = true, this.allowed});
   final bool sessions;
+  final bool people;
   final bool alerts;
 
   /// Whether the device lets the app show any. Null when not known.
   final bool? allowed;
 
-  PushSettings copyWith({bool? sessions, bool? alerts, bool? allowed}) => PushSettings(
-      sessions: sessions ?? this.sessions, alerts: alerts ?? this.alerts, allowed: allowed ?? this.allowed);
+  PushSettings copyWith({bool? sessions, bool? alerts, bool? people, bool? allowed}) => PushSettings(
+      sessions: sessions ?? this.sessions, alerts: alerts ?? this.alerts, people: people ?? this.people, allowed: allowed ?? this.allowed);
 }
 
 /// Keeps the server informed of this device and what it wants, and opens what
 /// a tapped notification is about.
 class PushNotifier extends Notifier<PushSettings> {
-  static const _id = 'push_device', _sessions = 'push_sessions', _alerts = 'push_alerts';
+  static const _id = 'push_device', _sessions = 'push_sessions', _alerts = 'push_alerts', _people = 'push_people';
 
   String? _token;
   Timer? _retry;
@@ -144,8 +146,9 @@ class PushNotifier extends Notifier<PushSettings> {
         unawaited(taps.cancel());
       })
       ..listen(configProvider, (_, _) => unawaited(_start()))
-      ..listen(openChatProvider, (_, open) => unawaited(device.showing(open is AgentPeer ? open.key : null)))
-      ..listen(boardProvider, (_, _) => _open());
+      ..listen(openChatProvider, (_, open) => unawaited(device.showing(open?.key)))
+      ..listen(boardProvider, (_, _) => _open())
+      ..listen(chatProvider, (_, _) => _open());
     unawaited(_load());
     return const PushSettings();
   }
@@ -153,24 +156,24 @@ class PushNotifier extends Notifier<PushSettings> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     if (!ref.mounted) return;
-    state = state.copyWith(sessions: prefs.getBool(_sessions), alerts: prefs.getBool(_alerts));
+    state = state.copyWith(sessions: prefs.getBool(_sessions), alerts: prefs.getBool(_alerts), people: prefs.getBool(_people));
     await _start();
   }
 
   Future<void> _start() async {
-    final server = ref.read(configProvider).value;
-    if (server == null) return;
-    final allowed = await ref.read(pushDeviceProvider).start(server);
+    if (ref.read(configProvider).value == null) return;
+    final allowed = await ref.read(pushDeviceProvider).start();
     if (!ref.mounted || allowed == null) return;
     state = state.copyWith(allowed: allowed);
     await _register(); // the server may be another one
   }
 
-  Future<void> want({bool? sessions, bool? alerts}) async {
-    state = state.copyWith(sessions: sessions, alerts: alerts);
+  Future<void> want({bool? sessions, bool? alerts, bool? people}) async {
+    state = state.copyWith(sessions: sessions, alerts: alerts, people: people);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_sessions, state.sessions);
     await prefs.setBool(_alerts, state.alerts);
+    await prefs.setBool(_people, state.people);
     if (ref.mounted) await _register();
   }
 
@@ -185,7 +188,7 @@ class PushNotifier extends Notifier<PushSettings> {
     var id = prefs.getString(_id);
     if (id == null) await prefs.setString(_id, id = const Uuid().v4());
     if (round != _round) return;
-    final wanted = state.sessions || state.alerts;
+    final wanted = state.sessions || state.alerts || state.people;
     int? status;
     try {
       status = await ref.read(pushRegistrarProvider)(server, id, wanted
@@ -194,6 +197,7 @@ class PushNotifier extends Notifier<PushSettings> {
               'token': token,
               'sessions': state.sessions,
               'alerts': state.alerts,
+              'people': state.people,
             }
           : null);
     } catch (_) {
@@ -212,27 +216,53 @@ class PushNotifier extends Notifier<PushSettings> {
     if (tap.kind == 'alert') {
       ref.read(openChatProvider.notifier).close();
       ref.read(tabProvider.notifier).show(HomeTab.alerts);
+      ref.read(frontProvider.notifier).bring();
       return;
     }
     _toOpen = tap.session;
     _open();
   }
 
-  /// The board may not be here yet: the tap may have started the app.
+  /// The board and the chats may not be here yet: the tap may have started the
+  /// app.
   void _open() {
     final name = _toOpen;
     if (name == null) return;
+    if (name.contains('@')) {
+      final client = ref.read(chatProvider);
+      if (client == null) return;
+      _toOpen = null;
+      final person = client.person(name);
+      if (person == null) return; // removed meanwhile
+      ref.read(tabProvider.notifier).show(HomeTab.chats);
+      ref.read(openChatProvider.notifier).open(PersonPeer(person));
+      ref.read(frontProvider.notifier).bring();
+      return;
+    }
     final session = ref.read(boardProvider).board?.sessions.where((s) => s.name == name).firstOrNull;
     if (session == null) return;
     _toOpen = null;
     // Without an account there is no chat to show.
     unawaited(ref.read(accountProvider.future).then((account) {
-      if (account != null && ref.mounted) ref.read(openChatProvider.notifier).open(AgentPeer(session));
+      if (account == null || !ref.mounted) return;
+      ref.read(tabProvider.notifier).show(HomeTab.agents);
+      ref.read(openChatProvider.notifier).open(AgentPeer(session));
+      ref.read(frontProvider.notifier).bring();
     }));
   }
 }
 
 final pushProvider = NotifierProvider<PushNotifier, PushSettings>(PushNotifier.new);
+
+/// Counts the taps on notifications: each one closes what lies over the lists
+/// and the open chat.
+class FrontNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+  void bring() => state++;
+}
+
+final frontProvider = NotifierProvider<FrontNotifier, int>(FrontNotifier.new);
 
 enum HomeTab { agents, chats, alerts }
 

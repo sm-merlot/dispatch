@@ -46,6 +46,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    ref.listenManual(frontProvider, (_, _) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      // The lists and the chat are pages; settings, dialogs and menus are not.
+      _navigator.currentState?.popUntil((route) => route.settings is Page);
+    });
     ref.listenManual(sharedProvider, fireImmediately: true, (_, shared) {
       if (shared == null || _choosing) return;
       _choosing = true;

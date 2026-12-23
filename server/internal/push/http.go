@@ -100,7 +100,7 @@ func (s *Service) saved(w http.ResponseWriter, err error) {
 
 // Internal is for the cluster only, on a port of its own without a token:
 //
-//	POST /v1/push   the chat bot has a note to send
+//	POST /v1/push   the chat bot or the chat server has a note to send
 //	GET  /metrics   for Prometheus
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
@@ -109,7 +109,7 @@ func (s *Service) Internal() http.Handler {
 		if !read(w, r, &n) {
 			return
 		}
-		if n.Session == "" || (n.Kind != Message && n.Kind != Prompt && n.Kind != Clear) {
+		if n.Session == "" || (n.Kind != Message && n.Kind != Prompt && n.Kind != Person && n.Kind != Clear) {
 			http.Error(w, "a note needs a session and a kind", http.StatusBadRequest)
 			return
 		}
