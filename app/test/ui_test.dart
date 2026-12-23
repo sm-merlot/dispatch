@@ -160,6 +160,31 @@ void main() {
     await close(t);
   });
 
+  testWidgets('an alert can be copied, or asked about', (t) async {
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    link.online();
+    await t.tap(find.text('Alerts'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('PodCrashLooping'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Copy name'));
+    await t.pumpAndSettle();
+    expect(copied, 'PodCrashLooping');
+    await t.tap(find.text('Ask Home'));
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(find.byType(TextField)).controller!.text,
+        'About the alert PodCrashLooping in immich (immich-server keeps restarting): ');
+    expect(link.sent, isEmpty);
+    await close(t);
+  });
+
   testWidgets('never says nothing is firing when the alerts could not be read', (t) async {
     final feed = await open(t);
     await send(t, feed, board(firing: [], alerts: Source(at: ago(9), error: 'Can\'t reach Alertmanager')));
@@ -408,7 +433,11 @@ void main() {
         await t.pumpAndSettle();
       }
       if (tab == 3) await t.tap(find.text('3 busy'));
-      if (tab == 1) await t.tap(find.text('Alerts'));
+      if (tab == 1) {
+        await t.tap(find.text('Alerts'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('PodCrashLooping'));
+      }
       await t.pumpAndSettle();
       final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
       await t.runAsync(() async {

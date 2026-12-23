@@ -24,7 +24,8 @@ import 'theme.dart';
 import 'words.dart';
 
 /// Opens a session's chat, after the account's sign-in where there is none.
-Future<void> openChat(BuildContext context, WidgetRef ref, Session session) async {
+/// [draft] is put in the message field, not sent.
+Future<void> openChat(BuildContext context, WidgetRef ref, Session session, {String draft = ''}) async {
   final navigator = Navigator.of(context);
   if (await ref.read(accountProvider.future) == null) {
     if (!context.mounted) return;
@@ -32,11 +33,12 @@ Future<void> openChat(BuildContext context, WidgetRef ref, Session session) asyn
         .push<bool>(MaterialPageRoute(builder: (_) => const AccountScreen()));
     if (signedIn != true) return;
   }
-  await navigator.push(MaterialPageRoute<void>(builder: (_) => ChatScreen(session: session)));
+  await navigator.push(MaterialPageRoute<void>(builder: (_) => ChatScreen(session: session, draft: draft)));
 }
 
 class ChatScreen extends ConsumerWidget {
-  const ChatScreen({super.key, required this.session});
+  const ChatScreen({super.key, required this.session, this.draft = ''});
+  final String draft;
 
   /// As it was when the chat was opened.
   final Session session;
@@ -50,13 +52,14 @@ class ChatScreen extends ConsumerWidget {
     }
     return ListenableBuilder(
       listenable: client,
-      builder: (context, _) => _Chat(key: ObjectKey(client), session: now ?? session, client: client),
+      builder: (context, _) => _Chat(key: ObjectKey(client), session: now ?? session, client: client, draft: draft),
     );
   }
 }
 
 class _Chat extends ConsumerStatefulWidget {
-  const _Chat({super.key, required this.session, required this.client});
+  const _Chat({super.key, required this.session, required this.client, required this.draft});
+  final String draft;
   final Session session;
   final ChatClient client;
 
@@ -186,7 +189,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           },
                         ),
                 ),
-                _Composer(client: client, chat: chat),
+                _Composer(client: client, chat: chat, draft: widget.draft),
               ],
             ),
           ),
@@ -529,7 +532,8 @@ class _Answers extends StatelessWidget {
 }
 
 class _Composer extends StatefulWidget {
-  const _Composer({required this.client, required this.chat});
+  const _Composer({required this.client, required this.chat, required this.draft});
+  final String draft;
   final ChatClient client;
   final String chat;
 
@@ -538,7 +542,7 @@ class _Composer extends StatefulWidget {
 }
 
 class _ComposerState extends State<_Composer> {
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.draft);
   String? _sending;
 
   @override
@@ -626,6 +630,7 @@ class _ComposerState extends State<_Composer> {
                   onKeyEvent: _onKey,
                   child: TextField(
                     controller: _text,
+                    autofocus: widget.draft.isNotEmpty,
                     minLines: 1,
                     maxLines: 6,
                     textCapitalization: TextCapitalization.sentences,
