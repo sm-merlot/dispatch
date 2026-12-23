@@ -47,6 +47,20 @@ class ChatMessage {
   final Quote? quote;
 }
 
+/// A person on the account's contact list.
+class Contact {
+  const Contact({required this.address, this.name = '', this.accepted = false});
+  final String address;
+
+  /// As the user named them; may be empty.
+  final String name;
+
+  /// They agreed to be a contact.
+  final bool accepted;
+
+  String get title => name.isNotEmpty ? name : address.split('@').first;
+}
+
 /// The chats of one account, kept on this device.
 ///
 /// The server's archive is the original. [caughtUpTo] is the last archive id
@@ -100,6 +114,14 @@ class ChatStore {
         ALTER TABLE messages ADD COLUMN quote_mine INTEGER;
         ALTER TABLE messages ADD COLUMN quote_text TEXT;
         PRAGMA user_version = 2;
+        COMMIT;
+      ''');
+    }
+    if (version < 3) {
+      _db.execute('''
+        BEGIN;
+        CREATE TABLE contacts(address TEXT PRIMARY KEY, name TEXT NOT NULL, accepted INTEGER NOT NULL);
+        PRAGMA user_version = 3;
         COMMIT;
       ''');
     }
@@ -161,7 +183,7 @@ class ChatStore {
   /// Leaves nothing behind on the device.
   void wipe() {
     _together(() {
-      for (final table in ['messages', 'reactions', 'early_receipts', 'chats', 'pictures', 'meta']) {
+      for (final table in ['messages', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'meta']) {
         _db.execute('DELETE FROM $table');
       }
     });
@@ -344,6 +366,22 @@ class ChatStore {
     _db.execute('UPDATE chats SET read_at = ? WHERE chat = ?', [newest['at'], chat]);
     return newest['id'] as String;
   }
+
+  List<Contact> contacts() => [
+        for (final r in _db.select('SELECT * FROM contacts'))
+          Contact(address: r['address'] as String, name: r['name'] as String, accepted: r['accepted'] == 1),
+      ];
+
+  void setContacts(Iterable<Contact> contacts) => _together(() {
+        _db.execute('DELETE FROM contacts');
+        contacts.forEach(setContact);
+      });
+
+  void setContact(Contact c) => _db.execute(
+      'INSERT INTO contacts VALUES(?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name, accepted = excluded.accepted',
+      [c.address, c.name, c.accepted ? 1 : 0]);
+
+  void removeContact(String address) => _db.execute('DELETE FROM contacts WHERE address = ?', [address]);
 
   ({String hash, List<int> png})? picture(String address) {
     final r = _db.select('SELECT hash, png FROM pictures WHERE address = ?', [address]).firstOrNull;

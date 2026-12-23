@@ -216,14 +216,87 @@ void main() {
       expect(client.store.picture(home)!.png, [0, 1, 2]);
     });
 
-    test('messages from anyone else are left alone', () async {
+    test('messages from strangers do not count, nor from a domain like the agents\'', () async {
       open();
       link.online();
       await settle();
       link.receive("<message from='friend@example.net/x' to='$me' type='chat' id='1'><body>hi</body></message>");
       link.receive("<message from='home@agents.example.org.evil.net/x' to='$me' type='chat' id='1'><body>hi</body></message>");
-      expect(client.store.unread(), isEmpty);
-      expect(client.store.count('friend@example.net'), 0);
+      expect(client.unread(), isEmpty);
+      expect(client.people, isEmpty);
+    });
+
+    group('people', () {
+      const friend = 'friend@example.net';
+      Iterable<(String?, String?)> presences() =>
+          [for (final s in link.sent) if (s.tag == 'presence') (s.to, s.type)];
+
+      test('adds someone, who agrees and writes', () async {
+        open();
+        link.online();
+        await settle();
+        await client.addPerson(friend, name: ' Fred ');
+        expect(presences(), [(friend, 'subscribe')]);
+        expect((client.person(friend)!.title, client.person(friend)!.accepted), ('Fred', false));
+        // They ask back: no question for someone the user added.
+        link.listener.onAsked(friend, 'subscribe');
+        expect(client.asking, isEmpty);
+        expect(presences().last, (friend, 'subscribed'));
+        link.listener.onContact(XMLNode.fromString("<item jid='$friend' name='Fred' subscription='both'/>"));
+        expect(client.person(friend)!.accepted, isTrue);
+        link.receive("<message from='$friend/x' to='$me' type='chat' id='m1'><body>hi</body>"
+            "<request xmlns='urn:xmpp:receipts'/></message>");
+        expect(client.unread(), {friend: 1});
+        expect(link.sent.last.firstTag('received')!.attributes['id'], 'm1');
+        await client.renamePerson(friend, 'Freddy');
+        expect(client.person(friend)!.title, 'Freddy');
+        await client.removePerson(friend);
+        expect(client.people, isEmpty);
+        expect(client.unread(), isEmpty);
+      });
+
+      test('someone asks: accepted or refused', () async {
+        open();
+        link.online();
+        await settle();
+        link.listener
+          ..onAsked(friend, 'subscribe')
+          ..onAsked('spam@example.net', 'subscribe')
+          ..onAsked('new@agents.example.org', 'subscribe');
+        // An agent of ours needs no question.
+        expect(presences(), [('new@agents.example.org', 'subscribed')]);
+        expect(client.asking, [friend, 'spam@example.net']);
+        client.refuse('spam@example.net');
+        expect(presences().last, ('spam@example.net', 'unsubscribed'));
+        await client.addPerson(friend);
+        expect(presences().skip(2), [(friend, 'subscribed'), (friend, 'subscribe')]);
+        expect(client.asking, isEmpty);
+        expect(client.person(friend)!.title, 'friend');
+      });
+
+      test('who asks during the login is kept, who no longer asks is not', () async {
+        open();
+        link.listener.onAsked(friend, 'subscribe'); // comes before the login is done
+        link.online();
+        await settle();
+        expect(client.asking, [friend]);
+        link.listener.onState(LinkState.lost);
+        link.listener.onAsked('new@example.net', 'subscribe');
+        link.online(); // and nothing more about the friend: refused on another device
+        await settle();
+        expect(client.asking, ['new@example.net']);
+      });
+
+      test('the list is the server\'s, without the agents, and kept', () async {
+        open();
+        client.store.setContact(const Contact(address: 'gone@example.net'));
+        link.roster[home] = {'subscription': 'both'};
+        link.roster[friend] = {'subscription': 'to', 'name': 'Fred'};
+        link.online();
+        await settle();
+        expect([for (final c in client.people) c.title], ['Fred']);
+        expect([for (final c in client.store.contacts()) (c.address, c.accepted)], [(friend, true)]);
+      });
     });
   });
 

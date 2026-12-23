@@ -22,19 +22,22 @@ class Attachment {
   String? _url;
 }
 
-/// The account's chats with the agents of [domain]: keeps the store in step
-/// with the server and sends what is written. Notifies when anything a screen
+/// The account's chats, with the agents of [domain] and with people: keeps the
+/// store in step with the server and sends what is written. Notifies when anything a screen
 /// shows has changed.
 class ChatClient extends ChangeNotifier implements LinkListener {
   ChatClient({required this.account, required this.domain, required this.store, required this._link}) {
+    for (final c in store.contacts()) {
+      _contacts[c.address] = c;
+    }
     _link.start(this);
   }
 
   /// The account's address.
   final String account;
 
-  /// Where the agents live: a session's chat is `name@domain`. Chats with
-  /// anyone else are left alone.
+  /// Where the agents live: a session's chat is `name@domain`. Everyone else
+  /// is a person.
   final String domain;
   final ChatStore store;
   final ChatLink _link;
@@ -55,6 +58,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Everything up to the newest live message is in the store.
   bool _caughtUp = false;
   int _run = 0;
+
+  /// On a new device, what is older counts as read.
+  final _began = DateTime.now().toUtc();
   bool _closed = false;
 
   String address(String session) => '${session.toLowerCase()}@$domain';
@@ -82,6 +88,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (state != LinkState.online) {
       _caughtUp = false;
       _run++;
+      _askedBefore.addAll(_asking);
     }
     _changed();
   }
@@ -89,8 +96,16 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   @override
   void onOnline({required bool resumed}) {
     if (_closed) return;
-    if (!resumed) _underway.clear();
-    unawaited(_catchUp(++_run));
+    final run = ++_run;
+    if (!resumed) {
+      _underway.clear();
+      // Who still asks was said again, before this or after it.
+      _asking.removeAll(_askedBefore);
+      unawaited(_fetchContacts(run));
+    }
+    _askedBefore.clear();
+    _checkAsking();
+    unawaited(_catchUp(run));
   }
 
   /// Fetches what was missed, then sends what is still waiting. In that order:
@@ -105,14 +120,16 @@ class ChatClient extends ChangeNotifier implements LinkListener {
           final newest = await _link.archive(max: 1);
           if (!current()) return;
           // An empty archive: the first live message starts it.
-          if (newest.messages.isNotEmpty) store.startFrom(newest.messages.last.id, DateTime.now().toUtc());
+          if (newest.messages.isNotEmpty) store.startFrom(newest.messages.last.id, _began);
         } else {
           for (var complete = false; !complete;) {
             final page = await _link.archive(after: after, max: 100);
             if (!current()) return;
             if (page.messages.isEmpty) break;
             after = page.messages.last.id;
-            store.addAll(_read(page), caughtUpTo: after);
+            final read = [..._read(page)];
+            store.addAll(read, caughtUpTo: after);
+            read.forEach(_confirmReceipt);
             complete = page.complete;
             _changed();
           }
@@ -140,24 +157,163 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   Iterable<Incoming> _read(ArchivePage page) => [
         for (final m in page.messages)
           if (Incoming.parse(m.message, account: account, archiveId: m.id, archivedAt: m.at) case final i?)
-            if (_isAgent(i.chat)) i,
+            if (_isChat(i.chat)) i,
       ];
 
-  bool _isAgent(String chat) => chat.endsWith('@$domain');
+  bool isAgent(String chat) => domain.isNotEmpty && chat.endsWith('@$domain');
+
+  /// Not the account itself, nor a server.
+  bool _isChat(String chat) => chat != account && chat.contains('@');
+
+  void _confirmReceipt(Incoming m) {
+    // Only contacts learn when this account is online.
+    if (!m.wantsReceipt || m.id == null || !_contacts.containsKey(m.chat)) return;
+    unawaited(_link.send(receivedMessage(m.chat, _newId(), m.id!)));
+  }
+
+  final _contacts = <String, Contact>{};
+  final _asking = <String>{};
+
+  /// Those from before the connection was lost.
+  final _askedBefore = <String>{};
+
+  /// The people on the contact list, in no particular order.
+  Iterable<Contact> get people => _contacts.values;
+  Contact? person(String address) => _contacts[address];
+
+  /// Unread messages per chat with an agent or a contact.
+  Map<String, int> unread() => store.unread()..removeWhere((chat, _) => !isAgent(chat) && !_contacts.containsKey(chat));
+
+  /// Who asks to be a contact.
+  List<String> get asking => _asking.toList()..sort();
+
+  Future<void> _fetchContacts(int run) async {
+    var wait = const Duration(seconds: 2);
+    while (!_closed && run == _run) {
+      try {
+        final reply = await _link.request(_roster('get'));
+        if (_closed || run != _run) return;
+        final list = [for (final i in reply.firstTag('query')?.findTags('item') ?? const <XMLNode>[]) ?_contact(i)];
+        store.setContacts(list);
+        _contacts
+          ..clear()
+          ..addEntries([for (final c in list) MapEntry(c.address, c)]);
+        _checkAsking();
+        _changed();
+        return;
+      } on LinkError {
+        await Future<void>.delayed(wait);
+        wait *= 2;
+      }
+    }
+  }
+
+  Stanza _roster(String type, [XMLNode? item]) =>
+      Stanza.iq(type: type, children: [XMLNode.xmlns(tag: 'query', xmlns: rosterNs, children: [?item])]);
+
+  /// Null when it isn't a person.
+  Contact? _contact(XMLNode item) {
+    final address = ('${item.attributes['jid'] ?? ''}').toLowerCase();
+    final state = item.attributes['subscription'];
+    if (!_isChat(address) || isAgent(address)) return null;
+    return Contact(
+      address: address,
+      name: (item.attributes['name'] as String? ?? '').trim(),
+      accepted: state == 'to' || state == 'both',
+    );
+  }
+
+  @override
+  void onContact(XMLNode item) {
+    if (_closed) return;
+    final contact = item.attributes['subscription'] == 'remove' ? null : _contact(item);
+    if (contact == null) {
+      final address = ('${item.attributes['jid'] ?? ''}').toLowerCase();
+      if (_contacts.remove(address) == null) return;
+      store.removeContact(address);
+    } else {
+      final news = contact.accepted && !(_contacts[contact.address]?.accepted ?? false);
+      _contacts[contact.address] = contact;
+      store.setContact(contact);
+      _checkAsking(); // added on another device
+      // Now they let us see their picture.
+      if (news && _fetched.remove(contact.address)) unawaited(_fetchPictures());
+    }
+    _changed();
+  }
+
+  @override
+  void onAsked(String address, String type) {
+    if (_closed || !_isChat(address)) return;
+    if (type != 'subscribe') {
+      if (_asking.remove(address)) _changed();
+      return;
+    }
+    _askedBefore.remove(address);
+    if (_asking.add(address)) {
+      _checkAsking();
+      _changed();
+    }
+  }
+
+  /// Our own agents, and those the user added first, need no question.
+  void _checkAsking() {
+    if (_state != LinkState.online) return;
+    for (final address in [..._asking]) {
+      if (!isAgent(address) && !_contacts.containsKey(address)) continue;
+      _asking.remove(address);
+      _presence(address, 'subscribed');
+    }
+  }
+
+  void _presence(String to, String type) => unawaited(_link.send(Stanza.presence(to: to, type: type)));
+
+  /// Puts [address] on the contact list and asks them to agree. Also the way
+  /// to accept someone who asks. Throws [LinkError].
+  Future<void> addPerson(String address, {String name = ''}) async {
+    await _link.request(_roster(
+        'set', XMLNode(tag: 'item', attributes: {'jid': address, if (name.trim().isNotEmpty) 'name': name.trim()})));
+    if (_closed) return;
+    if (_asking.remove(address)) _presence(address, 'subscribed');
+    _presence(address, 'subscribe');
+    _contacts[address] = Contact(address: address, name: name.trim(), accepted: _contacts[address]?.accepted ?? false);
+    store.setContact(_contacts[address]!);
+    _changed();
+  }
+
+  void refuse(String address) {
+    if (_state != LinkState.online || !_asking.remove(address)) return;
+    _presence(address, 'unsubscribed');
+    _changed();
+  }
+
+  /// Throws [LinkError].
+  Future<void> renamePerson(String address, String name) =>
+      _link.request(_roster('set', XMLNode(tag: 'item', attributes: {'jid': address, 'name': name.trim()})));
+
+  /// Takes them off the list, on both sides. The messages stay. Throws
+  /// [LinkError].
+  Future<void> removePerson(String address) async {
+    await _link.request(_roster('set', XMLNode(tag: 'item', attributes: {'jid': address, 'subscription': 'remove'})));
+    if (_closed) return;
+    _contacts.remove(address);
+    store.removeContact(address);
+    _changed();
+  }
 
   @override
   void onMessage(XMLNode message) {
     if (_closed) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
-    final now = DateTime.now().toUtc();
-    if (_caughtUp && m.archiveId != null && store.caughtUpTo == null) store.startFrom(m.archiveId!, now);
+    if (_caughtUp && m.archiveId != null && store.caughtUpTo == null) store.startFrom(m.archiveId!, _began);
     final upTo = _caughtUp ? m.archiveId : null;
-    if (!_isAgent(m.chat)) {
+    if (!_isChat(m.chat)) {
       if (upTo != null) store.addAll(const [], caughtUpTo: upTo);
       return;
     }
     store.addAll([m], caughtUpTo: upTo);
+    _confirmReceipt(m);
     if (!m.mine && m.typing != null) _setTyping(m.chat, m.typing!);
     _changed();
   }
@@ -166,7 +322,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _typing.remove(chat)?.cancel();
     if (!typing) return;
     // In case the end of it never comes: a session can work for long.
-    _typing[chat] = Timer(const Duration(minutes: 30), () {
+    _typing[chat] = Timer(Duration(minutes: isAgent(chat) ? 30 : 2), () {
       _typing.remove(chat);
       _changed();
     });

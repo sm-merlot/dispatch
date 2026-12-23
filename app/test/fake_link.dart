@@ -36,8 +36,28 @@ class FakeLink implements ChatLink {
     sent.add(message);
     return true;
   }
+  /// The contact list, as attributes of its items.
+  final roster = <String, Map<String, String>>{};
+
+  XMLNode _changed(XMLNode query) {
+    final item = query.firstTag('item');
+    if (item == null) {
+      return XMLNode(tag: 'iq', children: [
+        XMLNode(tag: 'query', children: [
+          for (final MapEntry(:key, :value) in roster.entries) XMLNode(tag: 'item', attributes: {'jid': key, ...value}),
+        ]),
+      ]);
+    }
+    final {'jid': jid as String} = item.attributes;
+    final now = {'subscription': 'none', ...?roster[jid], for (final e in item.attributes.entries) e.key: '${e.value}'}..remove('jid');
+    now['subscription'] == 'remove' ? roster.remove(jid) : roster[jid] = now;
+    listener.onContact(XMLNode(tag: 'item', attributes: {'jid': jid, ...now}));
+    return XMLNode(tag: 'iq');
+  }
+
   @override
   Future<XMLNode> request(Stanza iq) async {
+    if (iq.firstTag('query', xmlns: 'jabber:iq:roster') case final query?) return _changed(query);
     final png = pictures[iq.to];
     if (png == null) throw const LinkError('item-not-found');
     final node = iq.firstTag('pubsub')!.firstTag('items')!.attributes['node'];

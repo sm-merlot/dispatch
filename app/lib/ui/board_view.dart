@@ -51,7 +51,7 @@ class SessionsView extends ConsumerWidget {
   Widget _board(BuildContext context, WidgetRef ref, ChatClient? client, bool two) {
     final now = ref.watch(serverNowProvider);
     final open = ref.watch(openSessionProvider)?.name;
-    final unread = client?.store.unread() ?? const <String, int>{};
+    final unread = client?.unread() ?? const <String, int>{};
     SessionCard card(Session s) => SessionCard(
           session: s,
           now: now,
