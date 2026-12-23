@@ -15,6 +15,6 @@ While a package is on 0.x: **minor** for new features or anything an older app o
 
 As in Get Chops. On every push to main, `release.yml` opens or updates a draft **chore: version packages** PR from the pending changesets. To ship, comment `/release` on it: the full suite (`test.yml`) runs on the PR, and when it passes the PR merges itself and Release tags each package whose version moved (`app-v<version>`, `server-v<version>`). A new app tag runs `app-build.yml`, which sends it to TestFlight and Firebase. `/release-tests` runs the suite without merging.
 
-The server image is not tied to releases: `server-image.yml` builds it on every push to main that touches `server/`. It goes live with `kubectl -n board rollout restart deploy/board-server`.
+`server-image.yml` builds the server's image on every push to main that touches `server/`, and Release builds it when its version moved. The tags `<version>` and `app-<version>` on it are how the server knows the newest versions, for the app's settings. It goes live with `kubectl -n board rollout restart deploy/board-server`.
 
 `app-build.yml` can also be run by hand to rebuild a version, for one platform, or with publish off to check the builds sign.

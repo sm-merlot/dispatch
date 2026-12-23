@@ -1,6 +1,6 @@
 name: Server image
 
-# Builds and pushes <dockerhub user>/board-server:<short sha> and :latest
+# Builds and pushes <dockerhub user>/board-server:<short sha>, :<version> and :latest
 # (amd64), for sm-merlot/home apps/board, on every push to main that touches
 # server/, or by hand. The image's name does not depend on the app's. The
 # deployment pulls :latest on restart:
@@ -14,6 +14,8 @@ on:
     branches: [main]
     paths: [server/**, .github/workflows/server-image.yml]
   workflow_dispatch:
+  # From release.yml, for the build that carries a new version.
+  workflow_call:
 
 concurrency:
   group: server-image
@@ -59,5 +61,7 @@ jobs:
           image="$DOCKERHUB_USERNAME/board-server:$(git rev-parse --short HEAD)"
           crane append --platform linux/amd64 -b "$BASE" -f layer.tar -t "$image"
           crane mutate "$image" --entrypoint /board-server --exposed-ports 8080/tcp -t "$image"
+          # Read by the server, to say when a newer one is out.
+          crane tag "$image" "$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' server/package.json)"
           crane tag "$image" latest
           echo "pushed $image"

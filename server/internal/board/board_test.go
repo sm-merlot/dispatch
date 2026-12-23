@@ -201,3 +201,26 @@ func TestNoEventWithoutChange(t *testing.T) {
 	default:
 	}
 }
+
+func TestReleases(t *testing.T) {
+	names := `{"results":[{"name":"latest"},{"name":"app-0.9.0"},{"name":"300a38e"},{"name":"0.9.2"},{"name":"0.10.0"},{"name":"app-0.8.0"},{"name":"0.10.0-rc1"},{"name":"1234567"}]}`
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		io.WriteString(w, names)
+	}))
+	defer srv.Close()
+	h := newHub(nil, nil)
+	h.Releases = ImageTags(srv.URL, srv.Client())
+	h.readReleases(t.Context())
+	check := func() {
+		t.Helper()
+		if s := h.Snapshot(); s.ServerLatest != "0.10.0" || s.AppLatest != "0.9.0" {
+			t.Errorf("server %q, app %q", s.ServerLatest, s.AppLatest)
+		}
+	}
+	check()
+	status = http.StatusTooManyRequests
+	h.readReleases(t.Context())
+	check() // what it knew
+}

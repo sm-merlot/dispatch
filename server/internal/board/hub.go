@@ -20,6 +20,8 @@ type Hub struct {
 	Timeout    time.Duration
 	// OnAlerts gets the alerts after each good read. Optional.
 	OnAlerts func(context.Context, []Alert)
+	// Releases tells the newest versions. Optional, read once an hour.
+	Releases ReleaseReader
 	// ChatDomain and Version are passed on to the apps.
 	ChatDomain string
 	Version    string
@@ -41,7 +43,37 @@ func (h *Hub) Run(ctx context.Context) {
 		h.mu.Unlock()
 		wg.Go(func() { h.loop(ctx, wake, read) })
 	}
+	if h.Releases != nil {
+		wg.Go(func() {
+			for {
+				h.readReleases(ctx)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(time.Hour):
+				}
+			}
+		})
+	}
 	wg.Wait()
+}
+
+// readReleases keeps what it knew when the read fails: the apps can do without.
+func (h *Hub) readReleases(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, h.Timeout)
+	defer cancel()
+	r, err := h.Releases(ctx)
+	if err != nil {
+		h.Log.Warn("newest versions not known", "err", err)
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.snap.ServerLatest == r.Server && h.snap.AppLatest == r.App {
+		return
+	}
+	h.snap.ServerLatest, h.snap.AppLatest = r.Server, r.App
+	h.tell()
 }
 
 func (h *Hub) loop(ctx context.Context, wake chan struct{}, read func(context.Context)) {
@@ -108,9 +140,13 @@ func (h *Hub) apply(what string, err error, set func(*Snapshot) *Source, failed 
 	}
 	changed := !reflect.DeepEqual(withoutTimes(h.snap), withoutTimes(next))
 	h.snap = next
-	if !changed {
-		return
+	if changed {
+		h.tell()
 	}
+}
+
+// tell wakes the apps; the caller holds mu.
+func (h *Hub) tell() {
 	for ch := range h.subs {
 		select {
 		case ch <- struct{}{}:

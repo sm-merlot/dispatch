@@ -102,6 +102,8 @@ class Board {
     this.alertsSource = const Source(),
     this.chatDomain = '',
     this.serverVersion = '',
+    this.serverLatest = '',
+    this.appLatest = '',
   });
 
   factory Board.fromJson(Json j) => Board(
@@ -113,6 +115,8 @@ class Board {
         alertsSource: Source.fromJson(j['alerts_source'] as Json?),
         chatDomain: j['chat_domain'] as String? ?? '',
         serverVersion: j['server_version'] as String? ?? '',
+        serverLatest: j['server_latest'] as String? ?? '',
+        appLatest: j['app_latest'] as String? ?? '',
       );
 
   /// The server's clock when it sent this.
@@ -128,4 +132,8 @@ class Board {
 
   /// Empty from a server older than 0.5.0.
   final String serverVersion;
+
+  /// The newest versions released. Empty when the server doesn't know.
+  final String serverLatest;
+  final String appLatest;
 }
