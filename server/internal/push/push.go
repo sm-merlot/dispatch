@@ -25,8 +25,7 @@ const (
 	// Prompt is a permission prompt: it can be answered from the notification.
 	Prompt Kind = "prompt"
 	Alert  Kind = "alert"
-	// Person is a message from a person. It can't be answered from the
-	// notification: that goes through this server, which must not read it.
+	// Person is a message from a person.
 	Person Kind = "person"
 	// Clear takes away a chat's notifications: it was read elsewhere.
 	Clear Kind = "clear"

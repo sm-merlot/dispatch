@@ -7,7 +7,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
-import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -32,7 +31,6 @@ object Push {
     private const val SESSIONS = "sessions"
     private const val PEOPLE = "people"
     private const val ALERTS = "alerts"
-    const val REPLY = "reply"
 
     private var activity: Activity? = null
     private var channel: MethodChannel? = null
@@ -159,17 +157,6 @@ object Push {
         if (chat) {
             stack(manager, tag, title, body, builder)
         }
-        // Not to people: a reply goes through the board server, which must not read those.
-        if (kind == "message") {
-            val reply = Intent(context, AnswerReceiver::class.java).setAction(REPLY).setData(data).putExtra("session", session)
-            // Mutable: Android puts the text in.
-            val mutable = PendingIntent.FLAG_UPDATE_CURRENT or
-                if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-            val action = Notification.Action.Builder(null, "Reply", PendingIntent.getBroadcast(context, 0, reply, mutable))
-                .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Message").build())
-            if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(true)
-            builder.addAction(action.build())
-        }
         if (kind == "prompt") {
             for ((answer, label) in listOf("yes" to "Yes", "no" to "No")) {
                 val press = Intent(context, AnswerReceiver::class.java).setAction(answer).setData(data)
@@ -211,17 +198,7 @@ object Push {
             })
     }
 
-    /** Takes away a notification that was replied on. Newer Androids keep one
-     *  that is only cancelled, with a spinner, until it is posted once more. */
-    fun replied(context: Context, tag: String) {
-        val manager = manager(context)
-        val shown = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification ?: return
-        shown.flags = shown.flags or Notification.FLAG_ONLY_ALERT_ONCE
-        manager.notify(tag, 1, shown)
-        manager.cancel(tag, 1)
-    }
-
-    /** Sends an answer or a reply to the server. True when the bot has it. */
+    /** Sends an answer to the server. True when the bot has it. */
     fun answer(context: Context, what: Map<String, String>): Boolean {
         val url = prefs(context).getString("url", null) ?: return false
         val token = prefs(context).getString("token", null) ?: return false
@@ -262,24 +239,11 @@ class PushService : FirebaseMessagingService() {
     }
 }
 
-/** Yes or No on a permission prompt's notification, or a reply typed on a message's. */
+/** Yes or No on a permission prompt's notification. */
 class AnswerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val session = intent.getStringExtra("session") ?: return
         val answer = intent.action ?: return
-        if (answer == Push.REPLY) {
-            val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Push.REPLY)?.toString()?.trim() ?: ""
-            Push.replied(context, "$session|")
-            if (text.isEmpty()) return
-            val pending = goAsync()
-            thread {
-                if (!Push.answer(context, mapOf("session" to session, "text" to text))) {
-                    Push.show(context, "failed", session, "reply", "Your reply may not have been sent", text)
-                }
-                pending.finish()
-            }
-            return
-        }
         val id = intent.getStringExtra("id") ?: return
         context.getSystemService(NotificationManager::class.java).cancel("$session|$id", 1)
         val pending = goAsync()
