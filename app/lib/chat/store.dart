@@ -27,9 +27,13 @@ class ChatMessage {
     this.myReaction,
     this.quote,
     this.secrecy = Secrecy.plain,
+    this.starred = false,
   });
 
   final Secrecy secrecy;
+
+  /// Marked by the user, on this device.
+  final bool starred;
 
   final String id;
   final bool mine;
@@ -54,7 +58,14 @@ class ChatMessage {
 /// Found by a search.
 typedef FoundMessage = ({String chat, ChatMessage message});
 
-/// A message that is still to be sent.
+/// How a chat is kept in the list, on this device.
+class ChatSettings {
+  const ChatSettings({this.pinned = false, this.archived = false, this.mutedUntil});
+  final bool pinned, archived;
+  final DateTime? mutedUntil;
+  bool get muted => mutedUntil?.isAfter(DateTime.now()) ?? false;
+}
+
 /// An edit or a deletion that is still to be sent: [body] is null for the
 /// latter.
 typedef WaitingChange = ({String chat, String id, String target, String? body, Quote? quote});
@@ -159,6 +170,17 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 6) {
+      _db.execute('''
+        BEGIN;
+        ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE chats ADD COLUMN muted_until INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE messages ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;
+        PRAGMA user_version = 6;
+        COMMIT;
+      ''');
+    }
   }
 
   final Database _db;
@@ -207,11 +229,11 @@ class ChatStore {
             [from, complete ? 1 : 0, chat]);
       });
 
-  /// Forgets all but what still has to be sent: the archive no longer goes
+  /// Forgets all but what is starred or still has to be sent: the archive no longer goes
   /// back to where this device was.
   void startOver() => _together(() {
         _db
-          ..execute('DELETE FROM messages WHERE delivery NOT IN (?, ?)', [Delivery.waiting.index, Delivery.failed.index])
+          ..execute('DELETE FROM messages WHERE starred = 0 AND delivery NOT IN (?, ?)', [Delivery.waiting.index, Delivery.failed.index])
           ..execute('DELETE FROM reactions')
           ..execute('DELETE FROM early_receipts')
           ..execute('UPDATE chats SET older_from = NULL, complete = 0')
@@ -351,6 +373,39 @@ class ChatStore {
         final r => _read(r, 0),
       };
 
+  /// For the chats that differ from the usual.
+  Map<String, ChatSettings> settings() => {
+        for (final r in _db.select('SELECT * FROM chats WHERE pinned = 1 OR archived = 1 OR muted_until > 0'))
+          r['chat'] as String: ChatSettings(
+            pinned: r['pinned'] == 1,
+            archived: r['archived'] == 1,
+            mutedUntil: r['muted_until'] == 0 ? null : DateTime.fromMillisecondsSinceEpoch(r['muted_until'] as int),
+          ),
+      };
+
+  void arrange(String chat, {bool? pinned, bool? archived, DateTime? mutedUntil}) => _together(() {
+        _chat(chat);
+        _db.execute(
+            'UPDATE chats SET pinned = coalesce(?, pinned), archived = coalesce(?, archived), '
+            'muted_until = coalesce(?, muted_until) WHERE chat = ?',
+            [
+              if (pinned == null) null else pinned ? 1 : 0,
+              if (archived == null) null else archived ? 1 : 0,
+              mutedUntil?.millisecondsSinceEpoch,
+              chat,
+            ]);
+      });
+
+  void star(String chat, ChatMessage m, bool on) => _db.execute(
+      'UPDATE messages SET starred = ? WHERE chat = ? AND mine = ? AND id = ?', [on ? 1 : 0, chat, m.mine ? 1 : 0, m.id]);
+
+  /// The starred messages of these chats, newest first.
+  List<FoundMessage> starred(Set<String> chats) => [
+        for (final r in _db.select('SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m '
+            'WHERE starred = 1 AND retracted = 0 ORDER BY at DESC, seq DESC'))
+          if (chats.contains(r['chat'])) (chat: r['chat'] as String, message: _read(r, 0)),
+      ];
+
   /// The newest messages of these chats that contain [words], in lower case.
   /// SQLite only knows the case of plain letters, so it is done here.
   List<FoundMessage> search(String words, Set<String> chats, {int most = 100}) {
@@ -458,6 +513,7 @@ class ChatStore {
       myReaction: _split(r['ours']).lastOrNull,
       quote: _quote(r),
       secrecy: Secrecy.values[r['secrecy'] as int],
+      starred: r['starred'] == 1,
     );
   }
 

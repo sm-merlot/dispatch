@@ -1,0 +1,83 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/material.dart';
+
+import '../chat/client.dart';
+import '../chat/store.dart';
+import '../push/muted.dart';
+
+/// Android's notifications are shown by the app, which can leave them out. On
+/// Apple's devices only the server could.
+bool get canMute => defaultTargetPlatform == TargetPlatform.android;
+
+typedef ChatOption = ({IconData icon, String label, Future<void> Function() act});
+
+/// What can be done with a chat in the list: pin, mute, archive.
+List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact person) {
+  final chat = person.address;
+  final now = client.store.settings()[chat] ?? const ChatSettings();
+  return [
+    (
+      icon: now.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+      label: now.pinned ? 'Unpin' : 'Pin',
+      act: () async => client.arrange(chat, pinned: !now.pinned),
+    ),
+    if (canMute)
+      (
+        icon: now.muted ? Icons.notifications_outlined : Icons.notifications_off_outlined,
+        label: now.muted ? 'Unmute' : 'Mute',
+        act: () async {
+          final until = now.muted ? DateTime.fromMillisecondsSinceEpoch(0) : await _askHowLong(context, person);
+          if (until == null) return;
+          client.arrange(chat, mutedUntil: until);
+          await noteMuted(client.store);
+        },
+      ),
+    (
+      icon: now.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+      label: now.archived ? 'Unarchive' : 'Archive',
+      act: () async => client.arrange(chat, archived: !now.archived),
+    ),
+  ];
+}
+
+Future<DateTime?> _askHowLong(BuildContext context, Contact person) => showDialog<DateTime>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('Mute ${person.title}'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text('No notifications from this chat on this device.'),
+          ),
+          for (final (label, until) in [
+            ('8 hours', () => DateTime.now().add(const Duration(hours: 8))),
+            ('1 week', () => DateTime.now().add(const Duration(days: 7))),
+            ('Always', () => DateTime.utc(9999)),
+          ])
+            SimpleDialogOption(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              onPressed: () => Navigator.of(context).pop(until()),
+              child: Text(label),
+            ),
+        ],
+      ),
+    );
+
+/// The options from the bottom, for a long press on a chat.
+Future<void> showChatOptions(BuildContext context, ChatClient client, Contact person) async {
+  final options = chatOptions(context, client, person);
+  final chosen = await showModalBottomSheet<ChatOption>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final o in options)
+            ListTile(leading: Icon(o.icon), title: Text(o.label), onTap: () => Navigator.of(context).pop(o)),
+        ],
+      ),
+    ),
+  );
+  await chosen?.act();
+}

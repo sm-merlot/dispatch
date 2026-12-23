@@ -578,6 +578,34 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _flush();
   }
 
+  /// Sends messages from another chat on to this one. False, and nothing sent,
+  /// when that would take something encrypted to a chat that is not.
+  Future<bool> forward(String chat, List<ChatMessage> messages) async {
+    if (_state == LinkState.online && !isAgent(chat)) await omemo.look(chat);
+    if (_closed) return false;
+    final sealing = encryptsTo(chat);
+    if (!sealing && messages.any((m) => m.secrecy != Secrecy.plain || m.urls.any(isSealedFile))) return false;
+    for (final m in messages) {
+      // Other apps show an encrypted file only when it is all of a message.
+      store.addWaiting(chat, _newId(), m.body, _after(chat), urls: m.urls, encrypted: sealing);
+    }
+    _changed();
+    _flush();
+    return true;
+  }
+
+  void star(String chat, List<ChatMessage> messages, bool on) {
+    for (final m in messages) {
+      store.star(chat, m, on);
+    }
+    _changed();
+  }
+
+  void arrange(String chat, {bool? pinned, bool? archived, DateTime? mutedUntil}) {
+    store.arrange(chat, pinned: pinned, archived: archived, mutedUntil: mutedUntil);
+    _changed();
+  }
+
   /// What a chat's next message answers.
   Quote? answering(String chat) => _answering[chat];
   final _answering = <String, Quote>{};

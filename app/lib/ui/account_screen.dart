@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_name.dart';
 import '../chat/state.dart';
+import '../push/muted.dart';
 import '../push/push.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
@@ -64,6 +65,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     await ref.read(pushProvider.notifier).leave();
     await client?.leave();
     client?.store.wipe();
+    if (client != null) await noteMuted(client.store);
     await ref.read(accountProvider.notifier).save(null);
     if (!mounted) return;
     // Without a board server there is nothing left but to sign in again.

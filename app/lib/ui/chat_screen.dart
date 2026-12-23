@@ -34,6 +34,7 @@ import 'code.dart';
 import 'emoji_picker.dart';
 import 'encryption_screen.dart';
 import 'people_view.dart';
+import 'forward_screen.dart';
 import 'location_view.dart';
 import 'patience.dart';
 import 'pictures.dart';
@@ -291,6 +292,12 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onRetry: () => client.retry(chat, m.id),
                                   onEdit: rows[i].length == 1 && client.canEdit(chat, m) ? () => client.startEdit(chat, m) : null,
                                   onDelete: gone.isEmpty ? null : () => _delete(context, client, chat, peer.title, gone),
+                                  // A shared place that moves on belongs to its chat.
+                                  onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null
+                                      ? null
+                                      : () => forward(context, client, [...rows[i].reversed]),
+                                  onStar: agent || m.retracted || m.secrecy == Secrecy.unreadable ? null : () => client.star(chat, rows[i], !rows[i].any((m) => m.starred)),
+                                  starred: rows[i].any((m) => m.starred),
                                   // A prompt is answered with its buttons.
                                   onReact: m.mine || m.retracted || agent && promptText(m.body) != null
                                       ? null
@@ -498,9 +505,15 @@ class _Bubble extends StatefulWidget {
     this.onReply,
     this.onEdit,
     this.onDelete,
+    this.onForward,
+    this.onStar,
+    this.starred = false,
   });
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final VoidCallback? onForward;
+  final VoidCallback? onStar;
+  final bool starred;
   final String session;
 
   /// Our own server and agents see everything anyway. With people, a message
@@ -599,7 +612,17 @@ class _BubbleState extends State<_Bubble> {
     final pictures = m.urls.where(isPicture).toList();
     final reactions = [...m.reactions, ?m.myReaction];
     final react = onReact;
-    final change = widget.onEdit ?? widget.onDelete;
+    final change = widget.onEdit ?? widget.onDelete ?? widget.onForward ?? widget.onStar;
+    final more = change == null
+        ? null
+        : _MoreButton(
+            onEdit: widget.onEdit,
+            onDelete: widget.onDelete,
+            onForward: widget.onForward,
+            onStar: widget.onStar,
+            starred: widget.starred,
+            color: scheme.outline,
+          );
     final beside = 48.0 * [react, reply, change].nonNulls.length;
     final replyButton = reply == null
         ? null
@@ -615,7 +638,7 @@ class _BubbleState extends State<_Bubble> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            if (change != null) _ChangeButton(onEdit: widget.onEdit, onDelete: widget.onDelete, color: scheme.outline),
+            if (m.mine) ?more,
             if (m.mine) ?replyButton,
             Container(
               margin: EdgeInsets.only(top: close ? 3 : 10),
@@ -667,6 +690,7 @@ class _BubbleState extends State<_Bubble> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (reactions.isNotEmpty) Text(reactions.join(' '), style: const TextStyle(fontSize: 13)),
+                      if (widget.starred) Icon(Icons.star, size: 11, color: small?.color, semanticLabel: 'Starred'),
                       Text(m.edited && !m.retracted && !live ? '$time, edited' : time, style: small),
                       if (!widget.agent && (m.secrecy == Secrecy.plain || m.secrecy == Secrecy.unverified))
                         Row(
@@ -688,6 +712,7 @@ class _BubbleState extends State<_Bubble> {
             // Beside the bubble, so that it adds no height.
             if (react != null) _ReactButton(current: m.myReaction, onReact: react, color: scheme.outline),
             if (!m.mine) ?replyButton,
+            if (!m.mine) ?more,
           ],
         ),
       ),
@@ -713,15 +738,24 @@ Future<void> _delete(BuildContext context, ChatClient client, String chat, Strin
   }
 }
 
-/// Beside a message of one's own.
-class _ChangeButton extends StatelessWidget {
-  const _ChangeButton({required this.onEdit, required this.onDelete, required this.color});
-  final VoidCallback? onEdit, onDelete;
+/// Beside a message.
+class _MoreButton extends StatelessWidget {
+  const _MoreButton(
+      {required this.onEdit, required this.onDelete, required this.onForward, required this.onStar, required this.starred, required this.color});
+  final VoidCallback? onEdit, onDelete, onForward, onStar;
+  final bool starred;
   final Color color;
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
         menuChildren: [
+          if (onForward != null)
+            MenuItemButton(leadingIcon: const Icon(Icons.forward), onPressed: onForward, child: const Text('Forward')),
+          if (onStar != null)
+            MenuItemButton(
+                leadingIcon: Icon(starred ? Icons.star : Icons.star_border),
+                onPressed: onStar,
+                child: Text(starred ? 'Unstar' : 'Star')),
           if (onEdit != null)
             MenuItemButton(leadingIcon: const Icon(Icons.edit_outlined), onPressed: onEdit, child: const Text('Edit')),
           if (onDelete != null)
@@ -729,7 +763,7 @@ class _ChangeButton extends StatelessWidget {
         ],
         builder: (_, menu, _) => IconButton(
           onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-          tooltip: 'Edit or delete',
+          tooltip: 'Message options',
           icon: Icon(Icons.more_horiz, size: 17, color: color),
         ),
       );

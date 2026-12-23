@@ -19,6 +19,8 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONException
+import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -214,6 +216,7 @@ class PushService : FirebaseMessagingService() {
             null -> return
             "clear" -> Push.clear(this, session)
             else -> {
+                if (kind == "person" && muted(session)) return
                 val id = d["id"] ?: ""
                 val body = d["body"] ?: ""
                 // All the server can say of an encrypted one.
@@ -223,9 +226,17 @@ class PushService : FirebaseMessagingService() {
         }
     }
 
+    private fun settings() = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+
+    /** Noted by lib/push/muted.dart. */
+    private fun muted(session: String) = try {
+        JSONObject(settings().getString("flutter.muted_chats", null) ?: "{}").optLong(session) > System.currentTimeMillis()
+    } catch (_: JSONException) {
+        false
+    }
+
     /** The switch in the app's settings: lib/push/reader.dart. */
-    private fun wanted() =
-        getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).getBoolean("flutter.push_texts", false)
+    private fun wanted() = settings().getBoolean("flutter.push_texts", false)
 
     /** Not on the main thread. Android gives this about ten seconds. */
     private fun read(session: String, id: String): String? {
