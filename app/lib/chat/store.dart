@@ -341,6 +341,13 @@ class ChatStore {
         _db.execute('INSERT OR REPLACE INTO changes(chat, target, id, body) VALUES(?, ?, ?, ?)', [chat, target, id, body]);
       });
 
+  /// A message written here or on another device of the account.
+  ChatMessage? mine(String chat, String id) => switch (_db.select(
+        'SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m WHERE chat = ? AND mine = 1 AND id = ?', [chat, id]).firstOrNull) {
+        null => null,
+        final r => _read(r, 0),
+      };
+
   /// Waiting, or turned away.
   bool isUnsent(String chat, String id) => _db.select(
       'SELECT 1 FROM messages WHERE chat = ? AND id = ? AND mine = 1 AND delivery IN (?, ?)',

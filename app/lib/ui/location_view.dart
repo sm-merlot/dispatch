@@ -1,17 +1,96 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../location/live.dart';
 import '../location/location.dart';
+import 'board_view.dart' show Notice;
+
+/// Where this device is, once the user asked how far away someone is.
+final herePlaceProvider = NotifierProvider<HerePlace, Place?>(HerePlace.new);
+
+class HerePlace extends Notifier<Place?> {
+  @override
+  Place? build() => null;
+  Future<void> find() async {
+    final place = await ref.read(locatorProvider)();
+    if (ref.mounted) state = place;
+  }
+}
 
 /// A place in a chat. Tapping it opens a maps app.
-class PlaceCard extends StatelessWidget {
-  const PlaceCard(this.place, {super.key, required this.color});
+class PlaceCard extends ConsumerStatefulWidget {
+  const PlaceCard(this.place, {super.key, required this.color, required this.mine});
   final Place place;
   final Color color;
+  final bool mine;
+
+  @override
+  ConsumerState<PlaceCard> createState() => _PlaceCardState();
+}
+
+class _PlaceCardState extends ConsumerState<PlaceCard> {
+  Timer? _clock;
+  bool _finding = false;
+
+  bool get _live => widget.place.until?.isAfter(DateTime.now()) ?? false;
+
+  @override
+  void initState() {
+    super.initState();
+    _wind();
+  }
+
+  @override
+  void didUpdateWidget(PlaceCard old) {
+    super.didUpdateWidget(old);
+    _wind();
+  }
+
+  /// "Moved 2 min ago" goes on by itself.
+  void _wind() {
+    if (!_live) {
+      _clock?.cancel();
+      _clock = null;
+    } else {
+      _clock ??= Timer.periodic(const Duration(seconds: 15), (_) {
+        setState(() {});
+        _wind();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _measure() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _finding = true);
+    try {
+      await ref.read(herePlaceProvider.notifier).find();
+    } on LocationError catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _finding = false);
+    }
+  }
+
+  static String _ago(DateTime seen) {
+    final d = DateTime.now().difference(seen);
+    return d.inSeconds < 45 ? 'just now' : d.inMinutes < 60 ? '${max(1, d.inMinutes)} min ago' : '${d.inHours} h ago';
+  }
 
   @override
   Widget build(BuildContext context) {
+    final (:place, :color, :mine) = (place: widget.place, color: widget.color, mine: widget.mine);
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: color.withValues(alpha: 0.8));
+    final live = _live;
+    final here = ref.watch(herePlaceProvider);
     return Semantics(
       button: true,
       child: InkWell(
@@ -22,14 +101,28 @@ class PlaceCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 10,
             children: [
-              Icon(Icons.location_on, size: 34, color: Theme.of(context).colorScheme.primary),
+              Icon(live ? Icons.share_location : Icons.location_on, size: 34, color: Theme.of(context).colorScheme.primary),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Location', style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600)),
-                    Text([place.words, ?place.exactness].join('\n'), style: small),
+                    Text(live ? 'Live location' : place.until != null ? 'Live location ended' : 'Location',
+                        style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600)),
+                    if (live && !mine && here != null)
+                      Text('${distance(here.metresTo(place))} from you', style: TextStyle(color: color, fontSize: 15)),
+                    Text([
+                      if (place.until == null) place.words,
+                      ?place.exactness,
+                      if (place.seen case final seen?) 'Updated ${_ago(seen)}',
+                      if (live) 'Until ${TimeOfDay.fromDateTime(place.until!).format(context)}',
+                    ].join('\n'), style: small),
                     Text('Open in maps', style: small?.copyWith(decoration: TextDecoration.underline)),
+                    if (live && !mine)
+                      TextButton(
+                        onPressed: _finding ? null : _measure,
+                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                        child: Text(_finding ? 'Finding you…' : here == null ? 'How far away?' : 'Measure again'),
+                      ),
                   ],
                 ),
               ),
@@ -41,14 +134,43 @@ class PlaceCard extends StatelessWidget {
   }
 }
 
+/// As the crow flies.
+String distance(double metres) => metres < 1000
+    ? '${(metres / 10).round() * 10} m'
+    : '${(metres / 1000).toStringAsFixed(metres < 10000 ? 1 : 0)} km';
+
+/// As long as this device shares its live location, with a way to stop. For
+/// one [chat], or for all.
+class LiveNotice extends ConsumerWidget {
+  const LiveNotice({super.key, this.chat});
+  final String? chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shares = ref.watch(liveProvider);
+    final chats = [for (final c in shares.keys) if (chat == null || c == chat) c];
+    if (chats.isEmpty) return const SizedBox.shrink();
+    final until = [for (final c in chats) shares[c]!.until].reduce((a, b) => a.isAfter(b) ? a : b);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Notice(
+        'You share your live location until ${TimeOfDay.fromDateTime(until).format(context)}.',
+        action: TextButton(onPressed: () => chats.forEach(ref.read(liveProvider.notifier).stop), child: const Text('Stop')),
+      ),
+    );
+  }
+}
+
 /// Finds where this device is and asks before it is sent. Null when it isn't
 /// to be.
-Future<Place?> pickLocation(BuildContext context, {required String to}) =>
-    showModalBottomSheet<Place>(context: context, showDragHandle: true, isScrollControlled: true, builder: (_) => _Finder(to: to));
+/// With a time, it is to be shared live for that long, which [live] offers.
+Future<({Place place, Duration? time})?> pickLocation(BuildContext context, {required String to, required bool live}) =>
+    showModalBottomSheet(context: context, showDragHandle: true, isScrollControlled: true, builder: (_) => _Finder(to: to, live: live));
 
 class _Finder extends ConsumerStatefulWidget {
-  const _Finder({required this.to});
+  const _Finder({required this.to, required this.live});
   final String to;
+  final bool live;
 
   @override
   ConsumerState<_Finder> createState() => _FinderState();
@@ -110,13 +232,38 @@ class _FinderState extends ConsumerState<_Finder> {
               ),
             ),
             const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
               spacing: 8,
+              overflowSpacing: 8,
               children: [
                 TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-                if (error == null)
-                  FilledButton(onPressed: place == null ? null : () => Navigator.of(context).pop(place), child: const Text('Send'))
+                if (error == null) ...[
+                  if (widget.live)
+                    MenuAnchor(
+                      menuChildren: [
+                        for (final (words, time) in const [
+                          ('For 15 minutes', Duration(minutes: 15)),
+                          ('For 1 hour', Duration(hours: 1)),
+                          ('For 8 hours', Duration(hours: 8)),
+                        ])
+                          MenuItemButton(
+                            onPressed: () => Navigator.of(context).pop((place: place!, time: time)),
+                            child: Text(words),
+                          ),
+                      ],
+                      builder: (_, menu, _) => OutlinedButton.icon(
+                        onPressed: place == null ? null : () => menu.isOpen ? menu.close() : menu.open(),
+                        icon: const Icon(Icons.share_location, size: 18),
+                        label: const Text('Share live'),
+                      ),
+                    ),
+                  FilledButton(
+                    onPressed: place == null ? null : () => Navigator.of(context).pop((place: place, time: null)),
+                    child: const Text('Send'),
+                  ),
+                ]
                 else ...[
                   if (error.settings)
                     TextButton(onPressed: () => ref.read(locationSettingsProvider)(), child: const Text('Settings')),
