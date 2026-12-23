@@ -7,10 +7,10 @@ import '../chat/state.dart';
 import '../state.dart';
 import 'chat_screen.dart';
 import 'session_icon.dart';
-import 'status_sheet.dart';
+import 'status_sheet.dart' show StateIcon;
 import 'words.dart';
 
-/// General on a large card, the running sessions below it, then the offline
+/// General first, then the busy sessions, then the idle ones, then the offline
 /// ones as a plain list.
 class SessionsView extends ConsumerWidget {
   const SessionsView({super.key, required this.board});
@@ -28,41 +28,31 @@ class SessionsView extends ConsumerWidget {
     final now = ref.watch(serverNowProvider);
     final open = ref.watch(openSessionProvider)?.name;
     final unread = client?.store.unread() ?? const <String, int>{};
-    SessionCard card(Session s, {bool large = false}) => SessionCard(
+    SessionCard card(Session s) => SessionCard(
           session: s,
           now: now,
-          large: large,
           selected: s.name == open,
-          icon: SessionIcon(session: s, client: client, size: large ? 48 : 36),
+          icon: SessionIcon(session: s, client: client, size: 36),
           unread: unread[client?.address(s.name)] ?? 0,
           onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, s),
         );
     final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
     final others = board.sessions.where((s) => !s.isGeneral);
-    final running = [...others.where((s) => s.state != SessionState.offline)];
-    final offline = [...others.where((s) => s.state == SessionState.offline)];
+    Iterable<Session> those(SessionState state) => others.where((s) => s.state == state);
+    final cards = [?general, ...those(SessionState.busy), ...those(SessionState.idle)];
+    final offline = [...those(SessionState.offline)];
     return CustomScrollView(
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          sliver: SliverList.list(children: [
-            SourceNote(source: board.sessionsSource, now: now),
-            if (general != null) card(general, large: true),
-            if (board.sessions.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              StatusSummary(
-                board: board,
-                onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
-              ),
-            ],
-          ]),
+          sliver: SliverToBoxAdapter(child: SourceNote(source: board.sessionsSource, now: now)),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverLayoutBuilder(builder: (context, box) {
             // Cards of a row share a height, and grow with the text size.
             final columns = (box.crossAxisExtent / 340).floor().clamp(1, 4);
-            final rows = (running.length / columns).ceil();
+            final rows = (cards.length / columns).ceil();
             return SliverList.separated(
               itemCount: rows,
               separatorBuilder: (_, _) => const SizedBox(height: 12),
@@ -73,8 +63,8 @@ class SessionsView extends ConsumerWidget {
                   children: [
                     for (var c = 0; c < columns; c++)
                       Expanded(
-                        child: row * columns + c < running.length
-                            ? card(running[row * columns + c])
+                        child: row * columns + c < cards.length
+                            ? card(cards[row * columns + c])
                             : const SizedBox(),
                       ),
                   ],
@@ -117,7 +107,6 @@ class SessionCard extends StatelessWidget {
     required this.session,
     required this.now,
     required this.icon,
-    this.large = false,
     this.selected = false,
     this.unread = 0,
     this.onTap,
@@ -125,7 +114,6 @@ class SessionCard extends StatelessWidget {
   final Session session;
   final DateTime now;
   final Widget icon;
-  final bool large;
 
   /// Its chat is open.
   final bool selected;
@@ -138,7 +126,7 @@ class SessionCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final packUp = packUpWords(session, now);
     return Card(
-      color: large ? scheme.primaryContainer : scheme.surfaceContainer,
+      color: session.isGeneral ? scheme.primaryContainer : scheme.surfaceContainer,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: selected ? BorderSide(color: scheme.primary, width: 2) : BorderSide.none,
@@ -147,7 +135,7 @@ class SessionCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: EdgeInsets.all(large ? 20 : 14),
+          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -156,7 +144,7 @@ class SessionCard extends StatelessWidget {
                   icon,
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(session.title, style: large ? theme.textTheme.headlineSmall : theme.textTheme.titleMedium),
+                    child: Text(session.title, style: theme.textTheme.titleMedium),
                   ),
                   if (unread > 0) _Unread(unread),
                 ],
@@ -174,10 +162,10 @@ class SessionCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   session.status,
-                  maxLines: large ? 4 : 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: (large ? theme.textTheme.bodyLarge : theme.textTheme.bodyMedium)
-                      ?.copyWith(color: large ? scheme.onPrimaryContainer : scheme.onSurfaceVariant),
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: session.isGeneral ? scheme.onPrimaryContainer : scheme.onSurfaceVariant),
                 ),
               ],
             ],

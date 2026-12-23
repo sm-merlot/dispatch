@@ -90,7 +90,7 @@ class StatusSummary extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.expand_less),
+              const Icon(Icons.expand_more),
             ],
           ),
         ),

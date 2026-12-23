@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
@@ -11,6 +12,7 @@ import 'board_view.dart';
 import 'chat_screen.dart';
 import 'notifications_screen.dart';
 import 'setup_screen.dart';
+import 'status_sheet.dart';
 import 'words.dart';
 
 /// Room for a chat beside the list: a tablet or a Mac, not a phone on its side.
@@ -122,42 +124,13 @@ class _ListsState extends ConsumerState<_Lists> {
     final board = view.board;
     final wide = !widget.besideChat && MediaQuery.sizeOf(context).width >= 900;
     final count = board?.alerts.length ?? 0;
+    final sessions = wide || tab == 0;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(wide || tab == 0 ? 'Sessions' : 'Alerts'),
-        actions: [
-          MenuAnchor(
-            menuChildren: [
-              if (board != null && board.chatDomain.isNotEmpty)
-                MenuItemButton(
-                  leadingIcon: const Icon(Icons.person_outline),
-                  onPressed: () => Navigator.of(context)
-                      .push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
-                  child: const Text('Chat account'),
-                ),
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.notifications_outlined),
-                onPressed: () => Navigator.of(context)
-                    .push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen())),
-                child: const Text('Notifications'),
-              ),
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.dns_outlined),
-                onPressed: _openSetup,
-                child: const Text('Server'),
-              ),
-            ],
-            builder: (_, menu, _) => IconButton(
-              onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-              tooltip: 'Settings',
-              icon: const Icon(Icons.settings_outlined),
-            ),
-          ),
-        ],
-      ),
+      appBar: sessions ? null : AppBar(title: const Text('Alerts'), actions: [_settings(board)]),
       body: SafeArea(
         child: Column(
           children: [
+            if (sessions) _top(board),
             _LinkNote(view: view, onSetup: _openSetup),
             Expanded(
               child: board == null || (board.sessionsSource.pending && board.sessions.isEmpty)
@@ -186,6 +159,56 @@ class _ListsState extends ConsumerState<_Lists> {
             ),
     );
   }
+
+  /// In place of a title: how the sessions are doing, and the settings.
+  Widget _top(Board? board) => AnnotatedRegion(
+        value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
+          child: Row(
+            spacing: 4,
+            children: [
+              Expanded(
+                child: board == null || board.sessions.isEmpty
+                    ? const SizedBox()
+                    : StatusSummary(
+                        board: board,
+                        onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
+                      ),
+              ),
+              _settings(board),
+            ],
+          ),
+        ),
+      );
+
+  Widget _settings(Board? board) => MenuAnchor(
+      menuChildren: [
+        if (board != null && board.chatDomain.isNotEmpty)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.person_outline),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
+            child: const Text('Chat account'),
+          ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.notifications_outlined),
+          onPressed: () => Navigator.of(context)
+              .push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen())),
+          child: const Text('Notifications'),
+        ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.dns_outlined),
+          onPressed: _openSetup,
+          child: const Text('Server'),
+        ),
+      ],
+      builder: (_, menu, _) => IconButton(
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        tooltip: 'Settings',
+        icon: const Icon(Icons.settings_outlined),
+      ),
+    );
 
   Widget _sideBySide(Board board) => Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
