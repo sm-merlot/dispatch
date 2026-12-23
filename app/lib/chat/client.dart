@@ -70,7 +70,10 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   String address(String session) => '${session.toLowerCase()}@$domain';
 
-  Future<void> close() async {
+  Future<void>? _closing;
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     _closed = true;
     omemo.close();
     await _link.stop();

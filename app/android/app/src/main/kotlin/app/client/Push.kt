@@ -19,6 +19,9 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Notifications. Talks to lib/push/push.dart; on the main thread, but for show and clear. */
 object Push {
@@ -84,6 +87,26 @@ object Push {
         tap = null
         if (!ok) return
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token(it) }
+    }
+
+    /**
+     * What a person's message says: from the app while it runs, else from the
+     * [Reader]. On the main thread.
+     */
+    fun text(context: Context, session: String, id: String, done: (String?) -> Unit) {
+        val app = channel
+        if (app != null) ask(app, session, id, done) else Reader.text(context, session, id, done)
+    }
+
+    fun ask(channel: MethodChannel?, session: String, id: String, done: (String?) -> Unit) {
+        if (channel == null) return done(null)
+        channel.invokeMethod("text", mapOf("session" to session, "id" to id), answer { done(it as? String) })
+    }
+
+    fun answer(done: (Any?) -> Unit) = object : MethodChannel.Result {
+        override fun success(result: Any?) = done(result)
+        override fun error(code: String, message: String?, details: Any?) = done(null)
+        override fun notImplemented() = done(null)
     }
 
     fun token(token: String) {
@@ -190,7 +213,31 @@ class PushService : FirebaseMessagingService() {
         when (val kind = d["kind"]) {
             null -> return
             "clear" -> Push.clear(this, session)
-            else -> Push.show(this, kind, session, d["id"] ?: "", d["title"] ?: "", d["body"] ?: "")
+            else -> {
+                val id = d["id"] ?: ""
+                val body = d["body"] ?: ""
+                // All the server can say of an encrypted one.
+                val text = if (kind == "person" && body == "New message") read(session, id) else null
+                Push.show(this, kind, session, id, d["title"] ?: "", text ?: body)
+            }
         }
+    }
+
+    /** Not on the main thread. Android gives this about ten seconds. */
+    private fun read(session: String, id: String): String? {
+        val answered = CountDownLatch(1)
+        val text = AtomicReference<String?>()
+        Handler(Looper.getMainLooper()).post {
+            try {
+                Push.text(this, session, id) {
+                    text.set(it)
+                    answered.countDown()
+                }
+            } catch (_: Exception) {
+                answered.countDown() // the notification matters more
+            }
+        }
+        answered.await(9, TimeUnit.SECONDS)
+        return text.get()
     }
 }

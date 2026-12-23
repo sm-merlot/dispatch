@@ -65,6 +65,8 @@ class MemoryAccount implements AccountStore {
 }
 
 class FakePush implements PushDevice {
+  @override
+  late Future<String?> Function(String chat, String id) reader;
   final token = StreamController<String>.broadcast(sync: true);
   final tap = StreamController<PushTap>.broadcast(sync: true);
   final shown = <String?>[];
@@ -1242,6 +1244,30 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.text('The server no longer has this file.'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a notification gets the text of a message, once it is here', (t) async {
+    final (link, push) = (FakeLink(), FakePush());
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, push: push);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    await t.pumpAndSettle();
+    String? text = 'nothing yet';
+    unawaited(push.reader('ana@example.net', 's1').then((v) => text = v));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(text, 'nothing yet');
+    addSealed(clientOf(t), 'ana@example.net', ['first', 'See you at eight?']);
+    await t.pump(const Duration(milliseconds: 200));
+    expect(text, 'See you at eight?');
+    // One that can't be read, or doesn't come, keeps the server's words.
+    clientOf(t).store.addAll([
+      Incoming(chat: 'ana@example.net', mine: false, at: DateTime.now().toUtc(), id: 'u', secrecy: Secrecy.unreadable),
+    ]);
+    unawaited(push.reader('ana@example.net', 'u').then((v) => text = v));
+    await t.pump(const Duration(milliseconds: 200));
+    expect(text, isNull);
     await close(t);
   });
 

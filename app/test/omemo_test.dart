@@ -380,6 +380,8 @@ void main() {
     await a.client.leave();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(listed(hub, alice, a), isFalse);
+    await a.client.close();
+    await a.client.close(); // by the background reader, and whoever made it
   });
 
   test('files go up encrypted, each in its own message', () async {
