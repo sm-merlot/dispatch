@@ -10,6 +10,7 @@ import '../location/location.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Secrecy;
 import 'account_screen.dart';
+import 'chat_options.dart';
 import 'chat_screen.dart';
 import '../voice/voice.dart';
 import 'location_view.dart' show LiveNotice;
@@ -49,6 +50,19 @@ class PeopleView extends ConsumerWidget {
         return a.title.toLowerCase().compareTo(b.title.toLowerCase());
       });
     final asking = client.asking;
+    final settings = client.store.settings();
+    ChatSettings of(Contact p) => settings[p.address] ?? const ChatSettings();
+    final archived = [for (final p in people) if (of(p).archived) p];
+    final shown = [for (final p in people) if (!of(p).archived) p];
+    Widget row(Contact p) => _PersonRow(
+          p,
+          client: client,
+          settings: of(p),
+          last: last[p.address],
+          unread: unread[p.address] ?? 0,
+          selected: p.address == open,
+          onTap: () => ref.read(openChatProvider.notifier).open(PersonPeer(p)),
+        );
     if (people.isEmpty && asking.isEmpty) {
       return Column(children: [
         LinkNotice(client),
@@ -82,14 +96,19 @@ class PeopleView extends ConsumerWidget {
                 ),
               for (final address in asking)
                 _Request(address, client: client, onAccept: () => _accept(context, ref, client, address)),
-              for (final p in people)
-                _PersonRow(
-                  p,
-                  client: client,
-                  last: last[p.address],
-                  unread: unread[p.address] ?? 0,
-                  selected: p.address == open,
-                  onTap: () => ref.read(openChatProvider.notifier).open(PersonPeer(p)),
+              for (final p in shown) if (of(p).pinned) row(p),
+              for (final p in shown) if (!of(p).pinned) row(p),
+              if (archived.isNotEmpty)
+                ExpansionTile(
+                  leading: const Icon(Icons.archive_outlined),
+                  title: Text('Archived (${archived.length})'),
+                  subtitle: switch (archived.where((p) => (unread[p.address] ?? 0) > 0).length) {
+                    0 => null,
+                    1 => const Text('1 chat with new messages'),
+                    final n => Text('$n chats with new messages'),
+                  },
+                  shape: const Border(),
+                  children: [for (final p in archived) row(p)],
                 ),
             ],
           ),
@@ -177,9 +196,10 @@ class _Request extends StatelessWidget {
 
 class _PersonRow extends StatelessWidget {
   const _PersonRow(this.person,
-      {required this.client, required this.last, required this.unread, required this.selected, required this.onTap});
+      {required this.client, required this.settings, required this.last, required this.unread, required this.selected, required this.onTap});
   final Contact person;
   final ChatClient client;
+  final ChatSettings settings;
   final ChatMessage? last;
   final int unread;
   final bool selected;
@@ -190,7 +210,16 @@ class _PersonRow extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final last = this.last;
-    return ListTile(
+    final marks = [
+      if (settings.muted) Icon(Icons.notifications_off_outlined, size: 16, color: muted?.color, semanticLabel: 'Muted'),
+      if (settings.pinned) Icon(Icons.push_pin, size: 16, color: muted?.color, semanticLabel: 'Pinned'),
+      if (unread > 0) Unread(unread),
+    ];
+    void options() => showChatOptions(context, client, person);
+    return GestureDetector(
+      onSecondaryTap: options,
+      child: ListTile(
+      onLongPress: options,
       selected: selected,
       selectedColor: theme.colorScheme.onSecondaryContainer,
       selectedTileColor: theme.colorScheme.secondaryContainer,
@@ -201,15 +230,19 @@ class _PersonRow extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: last == null
+      trailing: last == null && marks.isEmpty
           ? null
           : Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               spacing: 4,
-              children: [Text(_when(context, last.at), style: muted), if (unread > 0) Unread(unread)],
+              children: [
+                if (last != null) Text(_when(context, last.at), style: muted),
+                if (marks.isNotEmpty) Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: marks),
+              ],
             ),
       onTap: onTap,
+      ),
     );
   }
 }
@@ -379,6 +412,7 @@ class PersonMenu extends ConsumerWidget {
                 builder: (_) => EncryptionScreen.of(person.address, name: person.title))),
             child: const Text('Encryption'),
           ),
+          for (final o in chatOptions(context, client, person)) PopupMenuItem(value: o.act, child: Text(o.label)),
           PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
           PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
         ],

@@ -37,7 +37,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final named = person != null || words.isEmpty ? const <Contact>[] : [
       for (final p in people.values) if ('${p.title} ${p.address}'.toLowerCase().contains(words)) p,
     ];
-    final found = words.length < 2 ? const <FoundMessage>[] : widget.client.store.search(words, people.keys.toSet());
+    final found = words.isEmpty ? widget.client.store.starred(people.keys.toSet()) : words.length < 2 ? const <FoundMessage>[] : widget.client.store.search(words, people.keys.toSet());
     void open(Contact p, [FoundMessage? message]) {
       ref.read(jumpProvider.notifier).to(message);
       ref.read(openChatProvider.notifier).open(PersonPeer(p));
@@ -59,14 +59,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       ),
       body: SafeArea(
-        child: words.length < 2 && named.isEmpty
-            ? const _Words('Finds messages that are on this device.')
+        child: words.length < 2 && named.isEmpty && found.isEmpty
+            ? const _Words('Finds messages that are on this device. Your starred messages show here too.')
             : named.isEmpty && found.isEmpty
                 ? _Words('Nothing matches “${_text.trim()}” on this device.')
                 : ListView(
                     children: [
                       for (final p in named)
                         ListTile(leading: const Icon(Icons.person_outline), title: Text(p.title), subtitle: Text(p.address), onTap: () => open(p)),
+                      if (words.isEmpty) const ListTile(leading: Icon(Icons.star), title: Text('Starred messages')),
                       for (final f in found)
                         ListTile(
                           title: Row(
@@ -107,7 +108,7 @@ class _Found extends StatelessWidget {
   Widget build(BuildContext context) {
     final lower = text.toLowerCase();
     // Lower case can be longer, in a few languages.
-    final at = lower.length == text.length ? lower.indexOf(words) : -1;
+    final at = words.isEmpty ? -1 : lower.length == text.length ? lower.indexOf(words) : -1;
     if (at < 0) return Text(text, maxLines: 2, overflow: TextOverflow.ellipsis);
     final from = at <= 40 ? 0 : text.indexOf(' ', at - 30).clamp(0, at);
     return Text.rich(

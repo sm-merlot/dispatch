@@ -1438,10 +1438,17 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
-    expect(find.byTooltip('Edit or delete'), findsOneWidget); // only on my own
+    // Only my own message can be edited and deleted.
+    final mine = find.byTooltip('Message options').at(1); // the newest is first
+    await t.tap(find.byTooltip('Message options').first);
+    await t.pumpAndSettle();
+    expect(find.text('Forward'), findsOneWidget);
+    expect(find.text('Edit'), findsNothing);
+    await t.tapAt(const Offset(5, 300));
+    await t.pumpAndSettle();
     await t.enterText(box, 'half a sentence');
     Future<void> choose(String what) async {
-      await t.tap(find.byTooltip('Edit or delete'));
+      await t.tap(mine);
       await t.pumpAndSettle();
       await t.tap(find.text(what));
       await t.pumpAndSettle();
@@ -1470,8 +1477,93 @@ void main() {
     await t.tap(find.widgetWithText(FilledButton, 'Delete'));
     await t.pumpAndSettle();
     expect(find.text('Message deleted'), findsOneWidget);
-    expect(find.byTooltip('Edit or delete'), findsNothing);
     expect(link.sent.any((m) => m.firstTag('retract') != null), isTrue);
+    await close(t);
+  });
+
+  testWidgets('a chat can be pinned, muted and archived', (t) async {
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    for (final name in ['Ana', 'Bo']) {
+      link.listener.onContact(XMLNode(
+          tag: 'item', attributes: {'jid': '${name.toLowerCase()}@example.net', 'name': name, 'subscription': 'both'}));
+    }
+    await t.pumpAndSettle();
+    double top(String name) => t.getTopLeft(find.text(name)).dy;
+    Future<void> choose(String name, String what) async {
+      await t.longPress(find.text(name));
+      await t.pumpAndSettle();
+      await t.tap(find.text(what));
+      await t.pumpAndSettle();
+    }
+
+    expect(top('Ana'), lessThan(top('Bo')));
+    await choose('Bo', 'Pin');
+    expect(top('Bo'), lessThan(top('Ana')));
+    await choose('Bo', 'Unpin');
+    expect(top('Ana'), lessThan(top('Bo')));
+
+    Future<Map<String, Object?>> noted() async =>
+        jsonDecode((await SharedPreferences.getInstance()).getString('muted_chats')!) as Map<String, Object?>;
+    await choose('Ana', 'Mute');
+    await t.tap(find.text('8 hours'));
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
+    expect((await noted()).keys, ['ana@example.net']);
+    await choose('Ana', 'Unmute');
+    expect(find.byIcon(Icons.notifications_off_outlined), findsNothing);
+    expect(await noted(), isEmpty);
+
+    await choose('Ana', 'Archive');
+    expect(find.text('Ana'), findsNothing);
+    await t.tap(find.text('Archived (1)'));
+    await t.pumpAndSettle();
+    await choose('Ana', 'Unarchive');
+    expect(find.text('Archived (1)'), findsNothing);
+    expect(find.text('Ana'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a message can be starred, found again, and forwarded', (t) async {
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    for (final name in ['Ana', 'Bo']) {
+      link.listener.onContact(XMLNode(
+          tag: 'item', attributes: {'jid': '${name.toLowerCase()}@example.net', 'name': name, 'subscription': 'both'}));
+    }
+    final client = clientOf(t);
+    client.store.addAll([
+      Incoming(chat: 'ana@example.net', mine: false, at: DateTime.utc(2026), id: 'p', body: 'Bring the blue box'),
+      Incoming(chat: 'bo@example.net', mine: false, at: DateTime.utc(2025), id: 's', body: 'A secret', secrecy: Secrecy.encrypted),
+    ]);
+    client.write('ana@example.net', '');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    Future<void> choose(String what) async {
+      await t.tap(find.byTooltip('Message options'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(what));
+      await t.pumpAndSettle();
+    }
+
+    await choose('Star');
+    expect(client.store.starred({'ana@example.net'}).single.message.id, 'p');
+    expect(client.store.starred({'bo@example.net'}), isEmpty);
+    await choose('Forward');
+    await t.tap(find.widgetWithText(ListTile, 'Bo').last);
+    await t.pumpAndSettle();
+    expect(find.text('Forwarded to Bo'), findsOneWidget);
+    expect(client.store.messages('bo@example.net').first.body, 'Bring the blue box');
+
+    // What was encrypted does not go where it would not be.
+    final secret = client.store.messages('bo@example.net').last;
+    expect(await client.forward('ana@example.net', [secret]), isFalse);
+    expect(client.store.count('ana@example.net'), 1);
     await close(t);
   });
 
@@ -2735,14 +2827,14 @@ void main() {
 
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Edit or delete'));
+    await t.tap(find.byTooltip('Message options').at(1));
     await shoot('menu');
     await t.tap(find.text('Edit'));
     await t.pumpAndSettle();
     await shoot('edit');
     await t.tap(find.byTooltip('Don\'t edit'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Edit or delete'));
+    await t.tap(find.byTooltip('Message options').at(1));
     await t.pumpAndSettle();
     await t.tap(find.text('Delete'));
     await shoot('delete');
