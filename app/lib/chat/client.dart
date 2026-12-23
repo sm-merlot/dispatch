@@ -182,7 +182,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void _flush() {
     if (!_caughtUp) return;
     for (final m in store.waiting()) {
-      if (_underway.add(m.id)) unawaited(_sendWaiting(m.id, textMessage(m.chat, m.id, m.body, urls: m.urls)));
+      if (_underway.add(m.id)) unawaited(_sendWaiting(m.id, textMessage(m.chat, m.id, m.body, urls: m.urls, quote: m.quote, account: account)));
     }
   }
 
@@ -197,9 +197,22 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void send(String chat, String text) {
     final body = text.trim();
     if (body.isEmpty) return;
-    store.addWaiting(chat, _newId(), body, _after(chat));
+    store.addWaiting(chat, _newId(), body, _after(chat), quote: _answering.remove(chat));
     _changed();
     _flush();
+  }
+
+  /// What a chat's next message answers.
+  Quote? answering(String chat) => _answering[chat];
+  final _answering = <String, Quote>{};
+
+  void answerTo(String chat, ChatMessage? message) {
+    if (message == null) {
+      _answering.remove(chat);
+    } else {
+      _answering[chat] = Quote(id: message.id, mine: message.mine, text: quotable(message));
+    }
+    _changed();
   }
 
   /// Now, or just after the newest message if this device's clock is behind:
@@ -260,7 +273,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         if (_closed) return;
       }
       final urls = [for (final f in files) f._url!];
-      store.addWaiting(chat, _newId(), [if (text.trim().isNotEmpty) text.trim(), ...urls].join('\n'), _after(chat), urls: urls);
+      store.addWaiting(chat, _newId(), [if (text.trim().isNotEmpty) text.trim(), ...urls].join('\n'), _after(chat), urls: urls, quote: _answering.remove(chat));
       _attached.remove(chat);
       drafts.remove(chat);
     } finally {
@@ -387,6 +400,17 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     ]));
     return reply.firstTag('pubsub')?.firstTag('items')?.firstTag('item');
   }
+}
+
+/// How a message starts, to quote it.
+String quotable(ChatMessage m) {
+  final text = [
+    for (final l in m.body.split('\n'))
+      if (!m.urls.contains(l.trim()) && !l.trimLeft().startsWith('```')) l,
+  ].join('\n').trim();
+  if (text.isEmpty) return m.urls.length > 1 ? '${m.urls.length} files' : 'A file';
+  final letters = text.runes;
+  return letters.length <= 300 ? text : '${String.fromCharCodes(letters.take(300)).trimRight()}…';
 }
 
 enum Answer {

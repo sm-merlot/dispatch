@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -18,6 +19,7 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
+import '../xmpp/message.dart' show Quote;
 import 'account_screen.dart';
 import 'board_view.dart';
 import 'code.dart';
@@ -81,6 +83,11 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
   int _limit = _step;
   LinkState? _seen;
 
+  /// The message a tapped quote leads to, lit up for a moment.
+  final _target = GlobalKey();
+  (bool, String)? _goal;
+  Timer? _dim;
+
   ChatClient get client => widget.client;
   late final String chat = client.address(widget.session.name);
 
@@ -95,6 +102,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _dim?.cancel();
     client.removeListener(_onChange);
     WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
@@ -113,6 +121,38 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
       _seen = client.state;
       if (client.state == LinkState.online && client.store.count(chat) < _step) unawaited(client.loadOlder(chat));
     }
+  }
+
+  /// Scrolls to a message that was quoted, fetching older ones if need be.
+  Future<void> _goTo(Quote quote) async {
+    int? place() => client.store.newerThan(chat, quote.id, mine: quote.mine);
+    for (var i = 0; i < 10 && place() == null; i++) {
+      final had = client.store.count(chat);
+      await client.loadOlder(chat);
+      if (!mounted) return;
+      if (client.store.count(chat) == had) break;
+    }
+    final at = place();
+    if (at == null) {
+      ScaffoldMessenger.of(context).showSnackBar(_notice(const Text('Can\'t find that message.')));
+      return;
+    }
+    setState(() {
+      _limit = max(_limit, at + _step);
+      _goal = (quote.mine, quote.id);
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    // The list only knows how tall its rows are once it has shown them.
+    while (mounted && _target.currentContext == null && _scroll.position.extentAfter > 0) {
+      final p = _scroll.position;
+      _scroll.jumpTo(min(p.maxScrollExtent, p.pixels + p.viewportDimension * 0.8));
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final row = _target.currentContext;
+    if (row == null || !row.mounted) return;
+    await Scrollable.ensureVisible(row, alignment: 0.5, duration: const Duration(milliseconds: 250));
+    _dim?.cancel();
+    _dim = Timer(const Duration(seconds: 2), () => setState(() => _goal = null));
   }
 
   void _onScroll() {
@@ -182,7 +222,13 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                               children: [
                                 if (before == null || !_sameDay(before.at, m.at)) _Day(m.at),
                                 _Bubble(
+                                  key: _goal == (m.mine, m.id) ? _target : null,
+                                  lit: _goal == (m.mine, m.id),
                                   message: m,
+                                  session: session.title,
+                                  onQuote: _goTo,
+                                  // Not a prompt: it has its own answers.
+                                  onReply: m.retracted || promptText(m.body) != null ? null : () => client.answerTo(chat, m),
                                   close: before != null && before.mine == m.mine && m.at.difference(before.at).inMinutes < 3,
                                   onRetry: () => client.retry(chat, m.id),
                                   // A prompt is answered with its buttons.
@@ -200,7 +246,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           },
                         ),
                 ),
-                _Composer(client: client, chat: chat),
+                _Composer(client: client, chat: chat, session: session.title),
               ],
             ),
           ),
@@ -340,8 +386,22 @@ class _LinkNotice extends StatelessWidget {
   }
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.close, required this.onRetry, this.onReact});
+class _Bubble extends StatefulWidget {
+  const _Bubble({
+    super.key,
+    required this.message,
+    required this.session,
+    required this.close,
+    required this.lit,
+    required this.onRetry,
+    required this.onQuote,
+    this.onReact,
+    this.onReply,
+  });
+  final String session;
+  final bool lit;
+  final void Function(Quote) onQuote;
+  final VoidCallback? onReply;
   final ChatMessage message;
 
   /// Right after another one from the same side.
@@ -352,7 +412,71 @@ class _Bubble extends StatelessWidget {
   final void Function(String? emoji)? onReact;
 
   @override
-  Widget build(BuildContext context) {
+  State<_Bubble> createState() => _BubbleState();
+}
+
+class _BubbleState extends State<_Bubble> {
+  static const _far = 56.0;
+
+  /// Where a finger went down that may swipe, and how far it has come.
+  Offset? _down;
+  double _pulled = 0;
+  bool _onCode = false;
+
+  // By the raw touches: text that can be selected takes the swipes for itself.
+  void _onDown(PointerDownEvent e) {
+    final code = _onCode;
+    _onCode = false;
+    _down = code || widget.onReply == null || e.kind != PointerDeviceKind.touch ? null : e.position;
+  }
+
+  void _onMove(PointerMoveEvent e) {
+    final down = _down;
+    if (down == null) return;
+    final d = e.position - down;
+    if (_pulled == 0) {
+      if (d.dy.abs() > 14 || d.dx < -14) _down = null; // scrolling
+      if (_down == null || d.dx < 18) return;
+    }
+    final pulled = (d.dx - 18).clamp(0.01, _far + 16);
+    if (_pulled < _far && pulled >= _far) unawaited(HapticFeedback.selectionClick());
+    setState(() => _pulled = pulled);
+  }
+
+  void _onUp(PointerEvent e) {
+    final reply = _pulled >= _far && e is PointerUpEvent;
+    _down = null;
+    if (_pulled > 0) setState(() => _pulled = 0);
+    if (reply) widget.onReply?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: _onDown,
+        onPointerMove: _onMove,
+        onPointerUp: _onUp,
+        onPointerCancel: _onUp,
+        child: Semantics(
+          customSemanticsActions: {const CustomSemanticsAction(label: 'Reply'): ?widget.onReply},
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              if (_pulled > 0)
+                Opacity(
+                  opacity: min(1, _pulled / _far),
+                  child: Icon(Icons.reply, color: Theme.of(context).colorScheme.primary),
+                ),
+              Transform.translate(offset: Offset(_pulled, 0), child: _bubble(context)),
+            ],
+          ),
+        ),
+      );
+
+  Widget _bubble(BuildContext context) {
+    final (:message, :close, :onRetry, :onReact) =
+        (message: widget.message, close: widget.close, onRetry: widget.onRetry, onReact: widget.onReact);
+    // Without a finger to swipe with.
+    final reply = defaultTargetPlatform == TargetPlatform.macOS ? widget.onReply : null;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final m = message;
@@ -367,6 +491,14 @@ class _Bubble extends StatelessWidget {
         (m.urls.isEmpty ? m.body : m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n').trim());
     final reactions = [...m.reactions, ?m.myReaction];
     final react = onReact;
+    final beside = 48.0 * [react, reply].nonNulls.length;
+    final replyButton = reply == null
+        ? null
+        : IconButton(
+            onPressed: reply,
+            tooltip: 'Reply',
+            icon: Icon(Icons.reply, size: 17, color: scheme.outline),
+          );
     return Align(
       alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
       child: LayoutBuilder(
@@ -374,17 +506,29 @@ class _Bubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (m.mine) ?replyButton,
             Container(
               margin: EdgeInsets.only(top: close ? 3 : 10),
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-              constraints: BoxConstraints(maxWidth: react == null ? box.maxWidth * 0.86 : min(box.maxWidth * 0.86, box.maxWidth - 48)),
+              constraints: BoxConstraints(maxWidth: min(box.maxWidth * 0.86, box.maxWidth - beside)),
               decoration: BoxDecoration(
                 color: m.mine ? scheme.primaryContainer : scheme.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(16),
+                border: widget.lit
+                    ? Border.all(color: scheme.primary, width: 2, strokeAlign: BorderSide.strokeAlignOutside)
+                    : null,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (m.quote case final quote? when !m.retracted)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: InkWell(
+                        onTap: () => widget.onQuote(quote),
+                        child: _QuoteView(quote, session: widget.session, color: ink),
+                      ),
+                    ),
                   if (m.retracted)
                     Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
                   else ...[
@@ -392,7 +536,8 @@ class _Bubble extends StatelessWidget {
                     if (text.isNotEmpty)
                       for (final piece in pieces(text))
                         piece.isCode
-                            ? CodeBlock(piece.text, piece.language!)
+                            // It scrolls sideways itself.
+                            ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!))
                             : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35)),
                   ],
                   const SizedBox(height: 2),
@@ -412,11 +557,39 @@ class _Bubble extends StatelessWidget {
             ),
             // Beside the bubble, so that it adds no height.
             if (react != null) _ReactButton(current: m.myReaction, onReact: react, color: scheme.outline),
+            if (!m.mine) ?replyButton,
           ],
         ),
       ),
     );
   }
+}
+
+/// A few lines of the message that is answered.
+class _QuoteView extends StatelessWidget {
+  const _QuoteView(this.quote, {required this.session, required this.color});
+  final Quote quote;
+  final String session;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(8, 1, 0, 1),
+        decoration: BoxDecoration(border: Border(left: BorderSide(color: color.withValues(alpha: 0.5), width: 3))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(quote.mine ? 'You' : session,
+                style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
+            Text(
+              quote.text.isEmpty ? 'An earlier message' : quote.text.replaceAll(RegExp(r'\s+'), ' '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color.withValues(alpha: 0.8), fontSize: 13),
+            ),
+          ],
+        ),
+      );
 }
 
 class _ReactButton extends StatelessWidget {
@@ -641,7 +814,8 @@ class _Answers extends StatelessWidget {
 }
 
 class _Composer extends StatefulWidget {
-  const _Composer({required this.client, required this.chat});
+  const _Composer({required this.client, required this.chat, required this.session});
+  final String session;
   final ChatClient client;
   final String chat;
 
@@ -651,6 +825,18 @@ class _Composer extends StatefulWidget {
 
 class _ComposerState extends State<_Composer> {
   late final _text = TextEditingController(text: widget.client.drafts[widget.chat]);
+  final _focus = FocusNode();
+  late Quote? _quote = widget.client.answering(widget.chat);
+
+  @override
+  void didUpdateWidget(_Composer old) {
+    super.didUpdateWidget(old);
+    final quote = widget.client.answering(widget.chat);
+    // Chosen just now: what comes next is typing.
+    if (quote != null && quote != _quote) _focus.requestFocus();
+    _quote = quote;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -660,6 +846,7 @@ class _ComposerState extends State<_Composer> {
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -720,6 +907,22 @@ class _ComposerState extends State<_Composer> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_quote case final quote?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _QuoteView(quote, session: widget.session, color: Theme.of(context).colorScheme.onSurface),
+                  ),
+                  IconButton(
+                    onPressed: sending ? null : () => widget.client.answerTo(widget.chat, null),
+                    tooltip: 'Don\'t reply to this',
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
+            ),
           if (files.isNotEmpty)
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 170),
@@ -764,6 +967,7 @@ class _ComposerState extends State<_Composer> {
                   onKeyEvent: _onKey,
                   child: TextField(
                     controller: _text,
+                    focusNode: _focus,
                     readOnly: sending,
                     minLines: 1,
                     maxLines: 6,

@@ -45,6 +45,21 @@ void main() {
       expect((m.body, m.retracts), ('', '1'));
     });
 
+    test('a reply: the quote is told apart from the text, also with emoji', () {
+      const quote = Quote(id: 'q1', mine: false, text: 'Merge it? 🎉\nOr wait');
+      final sent = textMessage('home@agents', 'r1', 'Merge', quote: quote, account: 'me@x');
+      expect(sent.firstTag('body')!.innerText(), '> Merge it? 🎉\n> Or wait\nMerge');
+      final xml = sent.toXml().replaceFirst('<message ', "<message from='me@x/a' ");
+      final got = Incoming.parse(XMLNode.fromString(xml), account: 'me@x')!;
+      expect(got.body, 'Merge');
+      expect((got.quote!.id, got.quote!.mine, got.quote!.text), ('q1', false, quote.text));
+      // A range that can't be right leaves the text alone.
+      final odd = Incoming.parse(XMLNode.fromString("<message from='home@agents' to='me@x' id='1'><body>Hi</body>"
+          "<reply xmlns='urn:xmpp:reply:0' to='me@x/a' id='q2'/><fallback xmlns='urn:xmpp:fallback:0' for='urn:xmpp:reply:0'>"
+          "<body start='0' end='99'/></fallback></message>"), account: 'me@x')!;
+      expect((odd.body, odd.quote!.mine, odd.quote!.text), ('Hi', true, ''));
+    });
+
     test('addresses', () {
       expect(ChatAccount.parseAddress(' Me@Example.org '), 'me@example.org');
       for (final bad in ['me', 'me@', '@x', 'me@x/phone', 'a b@x', 'a@b@c']) {

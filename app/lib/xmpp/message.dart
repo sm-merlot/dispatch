@@ -11,6 +11,21 @@ const retractNs = 'urn:xmpp:message-retract:1';
 const stanzaIdNs = 'urn:xmpp:sid:0';
 const oobNs = 'jabber:x:oob';
 const hintsNs = 'urn:xmpp:hints';
+const replyNs = 'urn:xmpp:reply:0';
+const fallbackNs = 'urn:xmpp:fallback:0';
+
+/// The message another one answers.
+class Quote {
+  const Quote({required this.id, required this.mine, this.text = ''});
+  final String id;
+
+  /// Written by this account.
+  final bool mine;
+
+  /// How it starts. It may be older than what is on this device. Empty when
+  /// the other app didn't say.
+  final String text;
+}
 
 /// What one message stanza says: something to read, or news about an earlier
 /// message.
@@ -31,7 +46,11 @@ class Incoming {
     this.displayed,
     this.typing,
     this.error,
+    this.quote,
   });
+
+  /// The message this one answers.
+  final Quote? quote;
 
   /// The other side's address.
   final String chat;
@@ -93,7 +112,7 @@ class Incoming {
     String? about(String tag, String ns) => m.firstTag(tag, xmlns: ns)?.attributes['id'] as String?;
     final retracts = about('retract', retractNs);
     final reactions = m.firstTag('reactions', xmlns: reactionsNs);
-    final body = m.firstTag('body')?.innerText() ?? '';
+    final (:body, :quote) = _unquote(m, account);
     final urls = {for (final x in m.findTags('x', xmlns: oobNs)) x.firstTag('url')?.innerText().trim() ?? ''};
     final state = m.children.where((c) => c.xmlns == statesNs).firstOrNull?.tag;
     // The body of a reaction or a retraction is for apps that know neither.
@@ -111,6 +130,7 @@ class Incoming {
               .firstOrNull
               ?.attributes['id'] as String?,
       body: aside ? '' : body,
+      quote: aside ? null : quote,
       urls: aside ? const [] : [for (final u in urls) if (u.isNotEmpty) u],
       replaces: aside ? null : about('replace', correctNs),
       retracts: retracts,
@@ -120,6 +140,24 @@ class Incoming {
       displayed: about('displayed', markersNs),
       typing: state == null && body.isEmpty ? null : state == 'composing',
     );
+  }
+
+  /// The body without the quote that is there for apps that don't know
+  /// replies (XEP-0461, XEP-0428), and what it answers.
+  static ({String body, Quote? quote}) _unquote(XMLNode m, String account) {
+    final body = m.firstTag('body')?.innerText() ?? '';
+    final reply = m.firstTag('reply', xmlns: replyNs);
+    final id = reply?.attributes['id'] as String?;
+    if (id == null || id.isEmpty) return (body: body, quote: null);
+    var text = '', rest = body;
+    final part = m.findTags('fallback', xmlns: fallbackNs).where((f) => f.attributes['for'] == replyNs).firstOrNull?.firstTag('body');
+    final start = int.tryParse('${part?.attributes['start']}'), end = int.tryParse('${part?.attributes['end']}');
+    final letters = body.runes.toList(); // counted in code points
+    if (start != null && end != null && 0 <= start && start < end && end <= letters.length) {
+      text = String.fromCharCodes(letters.sublist(start, end)).replaceAll(RegExp('^> ?', multiLine: true), '').trim();
+      rest = String.fromCharCodes([...letters.take(start), ...letters.skip(end)]);
+    }
+    return (body: rest, quote: Quote(id: id, mine: bare(reply!.attributes['to'] as String? ?? '') == account, text: text));
   }
 
   /// When the server held the message back, the time it got it.
@@ -137,13 +175,23 @@ Stanza _message(String to, String id, List<XMLNode> children) =>
     Stanza.message(to: to, type: 'chat', id: id, children: children);
 
 /// The files' addresses are in the body too, for apps that show only that.
-Stanza textMessage(String to, String id, String body, {List<String> urls = const []}) => _message(to, id, [
-      XMLNode(tag: 'body', text: body),
+/// So is what it answers, as a quote; [account] is who writes.
+Stanza textMessage(String to, String id, String body, {List<String> urls = const [], Quote? quote, String account = ''}) {
+  final quoted = quote == null || quote.text.isEmpty ? '' : [for (final l in quote.text.split('\n')) '> $l\n'].join();
+  return _message(to, id, [
+      XMLNode(tag: 'body', text: '$quoted$body'),
+      if (quote != null)
+        XMLNode.xmlns(tag: 'reply', xmlns: replyNs, attributes: {'to': quote.mine ? account : to, 'id': quote.id}),
+      if (quoted.isNotEmpty)
+        XMLNode.xmlns(tag: 'fallback', xmlns: fallbackNs, attributes: {'for': replyNs}, children: [
+          XMLNode(tag: 'body', attributes: {'start': '0', 'end': '${quoted.runes.length}'}),
+        ]),
       for (final url in urls) XMLNode.xmlns(tag: 'x', xmlns: oobNs, children: [XMLNode(tag: 'url', text: url)]),
       XMLNode.xmlns(tag: 'request', xmlns: receiptsNs),
       XMLNode.xmlns(tag: 'markable', xmlns: markersNs),
       XMLNode.xmlns(tag: 'origin-id', xmlns: stanzaIdNs, attributes: {'id': id}),
     ]);
+}
 
 Stanza reactionMessage(String to, String id, String target, List<String> emojis) => _message(to, id, [
       XMLNode.xmlns(tag: 'reactions', xmlns: reactionsNs, attributes: {'id': target}, children: [
