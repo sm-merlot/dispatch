@@ -216,9 +216,15 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// so that it can't land on another prompt. Returns false when offline: an
   /// answer sent later could surprise.
   bool answer(String chat, String prompt, Answer answer) {
+    return react(chat, prompt, answer.emoji);
+  }
+
+  /// Sets this account's reaction to a message, or takes it away with null.
+  /// Returns false when offline.
+  bool react(String chat, String id, String? emoji) {
     if (_state != LinkState.online) return false;
-    store.react(chat, prompt, answer.emoji);
-    unawaited(_link.send(reactionMessage(chat, _newId(), prompt, [answer.emoji])));
+    store.react(chat, id, emoji);
+    unawaited(_link.send(reactionMessage(chat, _newId(), id, [?emoji])));
     _changed();
     return true;
   }

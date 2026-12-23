@@ -250,8 +250,8 @@ class ChatStore {
       'UPDATE messages SET delivery = ?, error = NULL WHERE chat = ? AND id = ? AND mine = 1 AND delivery = ?',
       [Delivery.waiting.index, chat, id, Delivery.failed.index]);
 
-  void react(String chat, String target, String emoji) => _add(Incoming(
-      chat: chat, mine: true, at: DateTime.now().toUtc(), reactsTo: target, reactions: [emoji]));
+  void react(String chat, String target, String? emoji) => _add(Incoming(
+      chat: chat, mine: true, at: DateTime.now().toUtc(), reactsTo: target, reactions: [?emoji]));
 
   /// The newest [limit] messages, newest first.
   List<ChatMessage> messages(String chat, {int limit = 60}) {

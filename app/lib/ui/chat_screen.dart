@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -170,6 +171,14 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   message: m,
                                   close: before != null && before.mine == m.mine && m.at.difference(before.at).inMinutes < 3,
                                   onRetry: () => client.retry(chat, m.id),
+                                  // A prompt is answered with its buttons.
+                                  onReact: m.mine || m.retracted || promptText(m.body) != null
+                                      ? null
+                                      : (emoji) {
+                                          if (client.react(chat, m.id, emoji)) return;
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(content: Text('Not connected, so the reaction was not sent.')));
+                                        },
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
                               ],
@@ -234,12 +243,15 @@ class _LinkNotice extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.close, required this.onRetry});
+  const _Bubble({required this.message, required this.close, required this.onRetry, this.onReact});
   final ChatMessage message;
 
   /// Right after another one from the same side.
   final bool close;
   final VoidCallback onRetry;
+
+  /// Sets the reaction, or takes it away with null.
+  final void Function(String? emoji)? onReact;
 
   @override
   Widget build(BuildContext context) {
@@ -256,44 +268,94 @@ class _Bubble extends StatelessWidget {
     // A file's text is its address, unless something was written with it.
     final text = promptText(m.body) ?? (url != null && m.body.trim() == url ? '' : m.body);
     final reactions = [...m.reactions, ?m.myReaction];
+    final react = onReact;
     return Align(
       alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
       child: LayoutBuilder(
-        builder: (context, box) => Container(
-          margin: EdgeInsets.only(top: close ? 3 : 10),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          constraints: BoxConstraints(maxWidth: box.maxWidth * 0.86),
-          decoration: BoxDecoration(
-            color: m.mine ? scheme.primaryContainer : scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (m.retracted)
-                Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
-              else ...[
-                if (url != null) _File(url),
-                if (text.isNotEmpty) _Linked(text, TextStyle(color: ink, fontSize: 15, height: 1.35)),
-              ],
-              const SizedBox(height: 2),
-              Wrap(
-                spacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
+        builder: (context, box) => Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Container(
+              margin: EdgeInsets.only(top: close ? 3 : 10),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+              constraints: BoxConstraints(maxWidth: react == null ? box.maxWidth * 0.86 : min(box.maxWidth * 0.86, box.maxWidth - 48)),
+              decoration: BoxDecoration(
+                color: m.mine ? scheme.primaryContainer : scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (reactions.isNotEmpty) Text(reactions.join(' '), style: const TextStyle(fontSize: 13)),
-                  Text(m.edited && !m.retracted ? '$time, edited' : time, style: small),
-                  if (m.mine) _Tick(m.delivery, small?.color),
+                  if (m.retracted)
+                    Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
+                  else ...[
+                    if (url != null) _File(url),
+                    if (text.isNotEmpty) _Linked(text, TextStyle(color: ink, fontSize: 15, height: 1.35)),
+                  ],
+                  const SizedBox(height: 2),
+                  Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (reactions.isNotEmpty) Text(reactions.join(' '), style: const TextStyle(fontSize: 13)),
+                      Text(m.edited && !m.retracted ? '$time, edited' : time, style: small),
+                      if (m.mine) _Tick(m.delivery, small?.color),
+                    ],
+                  ),
+                  if (m.delivery == Delivery.failed)
+                    TextButton(onPressed: onRetry, child: Text('${m.error ?? 'Not sent'}. Send again')),
                 ],
               ),
-              if (m.delivery == Delivery.failed)
-                TextButton(onPressed: onRetry, child: Text('${m.error ?? 'Not sent'}. Send again')),
-            ],
-          ),
+            ),
+            // Beside the bubble, so that it adds no height.
+            if (react != null) _ReactButton(current: m.myReaction, onReact: react, color: scheme.outline),
+          ],
         ),
       ),
     );
   }
+}
+
+class _ReactButton extends StatelessWidget {
+  const _ReactButton({required this.current, required this.onReact, required this.color});
+  static const _choices = ['👍', '❤️', '😂', '🎉', '🤔', '👎'];
+  final String? current;
+  final void Function(String?) onReact;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+        menuChildren: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                for (final e in _choices)
+                  Builder(
+                    builder: (context) => IconButton(
+                      isSelected: e == current,
+                      style: IconButton.styleFrom(
+                        backgroundColor: e == current ? Theme.of(context).colorScheme.secondaryContainer : null,
+                      ),
+                      tooltip: e == current ? 'Take $e away' : 'React with $e',
+                      onPressed: () {
+                        MenuController.maybeOf(context)?.close();
+                        onReact(e == current ? null : e);
+                      },
+                      icon: Text(e, style: const TextStyle(fontSize: 22)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        builder: (_, menu, _) => IconButton(
+          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          tooltip: 'React',
+          icon: Icon(Icons.add_reaction_outlined, size: 17, color: color),
+        ),
+      );
 }
 
 class _Tick extends StatelessWidget {

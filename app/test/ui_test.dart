@@ -254,6 +254,39 @@ void main() {
     await close(t);
   });
 
+  testWidgets('reacts to a message, and takes it back', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    link.receive(from('home', 'q', 'Shall I merge it?'));
+    await t.pumpAndSettle();
+    List<String> sent() =>
+        [for (final r in link.sent.last.firstTag('reactions')!.children) r.innerText()];
+    await t.tap(find.byTooltip('React'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('React with 👍'));
+    await t.pumpAndSettle();
+    expect(link.sent.last.firstTag('reactions')!.attributes['id'], 'q');
+    expect(sent(), ['👍']);
+    expect(find.text('👍'), findsOneWidget);
+    await t.tap(find.byTooltip('React'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Take 👍 away'));
+    await t.pumpAndSettle();
+    expect(sent(), isEmpty);
+    expect(find.text('👍'), findsNothing);
+    // A prompt has its buttons instead.
+    link.receive(from('home', 'p', prompt));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('React'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('unread messages show on the card until the chat is opened', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -348,6 +381,9 @@ void main() {
               "<displayed xmlns='urn:xmpp:chat-markers:0' id='$id'/></message>")
           ..receive(from('getchops', 'b', 'On it. The tests pass, so I am starting the build.'))
           ..receive(from('getchops', 'c', prompt));
+        await t.pumpAndSettle();
+        await t.tap(find.byTooltip('React').first);
+        await t.pumpAndSettle();
       }
       if (tab == 1) await t.tap(find.text('Alerts'));
       await t.pumpAndSettle();
