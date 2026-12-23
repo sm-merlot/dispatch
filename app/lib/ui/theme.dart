@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
+import '../chat/client.dart';
 
 const _seed = Color(0xFF3F4CB8);
 
@@ -17,6 +18,21 @@ Color stateColor(BuildContext context, SessionState s) {
     SessionState.idle => dark ? const Color(0xFFFFB02E) : const Color(0xFF8F5600),
     SessionState.offline => Theme.of(context).colorScheme.outline,
   };
+}
+
+/// Green, orange and red for the answers to a permission prompt. Orange for
+/// "always", which allows more than this once.
+ButtonStyle answerStyle(BuildContext context, Answer a) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return FilledButton.styleFrom(
+    backgroundColor: switch (a) {
+      Answer.yes => stateColor(context, SessionState.busy),
+      // The same in both: dark enough for white text, orange is brown.
+      Answer.always => const Color(0xFFFFB02E),
+      Answer.no => dark ? const Color(0xFFFF7A70) : const Color(0xFFB3261E),
+    },
+    foregroundColor: dark || a == Answer.always ? Colors.black : Colors.white,
+  );
 }
 
 Color severityColor(BuildContext context, String severity) => switch (severity) {

@@ -446,9 +446,12 @@ class _Answers extends StatelessWidget {
             spacing: 8,
             runSpacing: 4,
             children: [
-              FilledButton(onPressed: () => _answer(context, Answer.yes), child: Text(Answer.yes.label)),
-              FilledButton.tonal(onPressed: () => _answer(context, Answer.always), child: Text(Answer.always.label)),
-              OutlinedButton(onPressed: () => _answer(context, Answer.no), child: Text(Answer.no.label)),
+              for (final a in Answer.values)
+                FilledButton(
+                  style: answerStyle(context, a),
+                  onPressed: () => _answer(context, a),
+                  child: Text(a.label),
+                ),
             ],
           ),
           if (given != null)
