@@ -69,8 +69,8 @@ abstract interface class ChatLink {
   /// Now rather than at the next try; checks a connection that seems up.
   void wake();
 
-  /// Sends it if the connection is up, else drops it.
-  Future<void> send(Stanza message);
+  /// Sends it if the connection is up, else drops it and returns false.
+  Future<bool> send(Stanza message);
 
   /// The answer to a request; [LinkError] when it is an error or none comes.
   Future<XMLNode> request(Stanza iq);
@@ -224,11 +224,12 @@ class XmppLink implements ChatLink {
   }
 
   @override
-  Future<void> send(Stanza message) async {
+  Future<bool> send(Stanza message) async {
     // The library would keep it and send it on the next stream, where the
     // client sends it as well.
-    if (await _connection.getConnectionState() != XmppConnectionState.connected) return;
+    if (await _connection.getConnectionState() != XmppConnectionState.connected) return false;
     await _connection.sendStanza(StanzaDetails(message, awaitable: false));
+    return true;
   }
 
   @override

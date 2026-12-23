@@ -9,6 +9,9 @@ class FakeLink implements ChatLink {
   late LinkListener listener;
   final sent = <Stanza>[];
 
+  /// The connection is gone, but the client hasn't been told.
+  bool down = false;
+
   /// Each contact's picture, in base64.
   final pictures = <String, String>{};
   Pages pages = ({jid, after, before}) async => const ArchivePage(messages: [], complete: true);
@@ -28,7 +31,11 @@ class FakeLink implements ChatLink {
   @override
   void wake() {}
   @override
-  Future<void> send(Stanza message) async => sent.add(message);
+  Future<bool> send(Stanza message) async {
+    if (down) return false;
+    sent.add(message);
+    return true;
+  }
   @override
   Future<XMLNode> request(Stanza iq) async {
     final png = pictures[iq.to];

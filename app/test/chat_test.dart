@@ -176,6 +176,21 @@ void main() {
       expect(client.store.count(home), 0);
     });
 
+    test('a message dropped just as the connection goes is sent when it resumes', () async {
+      open();
+      link.online();
+      await settle();
+      link.down = true;
+      client.send(home, 'hi');
+      await settle();
+      expect(link.sent, isEmpty);
+      link
+        ..down = false
+        ..online(resumed: true);
+      await settle();
+      expect(link.sent, hasLength(1));
+    });
+
     test('fetches a picture once and keeps it', () async {
       open();
       link.pictures[home] = 'AAEC';

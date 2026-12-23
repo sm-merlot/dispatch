@@ -167,8 +167,14 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void _flush() {
     if (!_caughtUp) return;
     for (final m in store.waiting()) {
-      if (_underway.add(m.id)) unawaited(_link.send(textMessage(m.chat, m.id, m.body, url: m.url)));
+      if (_underway.add(m.id)) unawaited(_sendWaiting(m.id, textMessage(m.chat, m.id, m.body, url: m.url)));
     }
+  }
+
+  Future<void> _sendWaiting(String id, Stanza message) async {
+    // Dropped: the link won't send it again on a resumed stream, so the next
+    // flush has to.
+    if (!await _link.send(message)) _underway.remove(id);
   }
 
   static String _newId() => const Uuid().v4();
