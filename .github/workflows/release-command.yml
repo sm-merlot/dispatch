@@ -1,0 +1,33 @@
+name: Release command
+
+# /release on the version packages PR: the full Tests run, then the merge, then
+# Release. /release-tests (or the release-tests label) runs Tests only. The
+# logic is shared by every project: sm-merlot/.github, release-command.yml.
+# A full Tests run started from the Actions page reports here too (workflow_run),
+# and merges a version PR waiting on /release.
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [labeled]
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+
+permissions:
+  # Starts Tests, then Release after the merge.
+  actions: write
+  # Merges the version PR.
+  contents: write
+  issues: write
+  pull-requests: write
+  # The "Full tests" status on the PR's commit.
+  statuses: write
+
+jobs:
+  release:
+    uses: sm-merlot/.github/.github/workflows/release-command.yml@f9c2ba38c9880088db5aca03d32cf3e31f833c4f # v1.0.0
+    with:
+      tests-workflow: test.yml
+      dispatch: release.yml

@@ -1,0 +1,28 @@
+name: Tests
+
+# The full suite: server, app, the platform builds and the release scripts
+# together, whatever changed. PRs and pushes run each suite only when its files
+# change (server.yml, app.yml, compile.yml, scripts.yml). A release is tagged only
+# after a passing run of this on the version PR (scripts/create-tags.js):
+# comment /release on it (release-command.yml).
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    uses: ./.github/workflows/server.yml
+  app:
+    uses: ./.github/workflows/app.yml
+  compile:
+    uses: ./.github/workflows/compile.yml
+  scripts:
+    uses: ./.github/workflows/scripts.yml

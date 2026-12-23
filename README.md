@@ -30,3 +30,7 @@ go vet ./... && go test -race ./...                  # in server/
 ```
 
 `server/cmd/board-server/main.go` lists the server's settings.
+
+## Releases
+
+Versions come from changesets, as in the other projects: see [.changeset/README.md](.changeset/README.md).
