@@ -1,5 +1,39 @@
 package app.client
 
+import android.content.Intent
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        Push.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+        // Not when Android brings back an activity whose tap was handled.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Push.tapped(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Push.tapped(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Push.active(this)
+    }
+
+    override fun onPause() {
+        Push.inFront = false
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        Push.detach(this)
+        super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == Push.PERMISSION) Push.asked(this)
+    }
+}
