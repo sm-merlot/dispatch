@@ -77,6 +77,9 @@ abstract interface class ChatLink {
 
   Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50});
 
+  /// The largest file the server takes, in bytes. Null when unknown.
+  Future<int?> maxFileSize();
+
   /// Puts a file on the server and returns its address.
   Future<String> upload(String name, List<int> bytes, String mime);
 }
@@ -247,6 +250,9 @@ class XmppLink implements ChatLink {
 
   static Future<T> _soon<T>(Future<T> f) =>
       f.timeout(const Duration(seconds: 20), onTimeout: () => throw const LinkError('No answer from the server.'));
+
+  @override
+  Future<int?> maxFileSize() => _soon(_uploads.maxUploadSize());
 
   @override
   Future<String> upload(String name, List<int> bytes, String mime) async {

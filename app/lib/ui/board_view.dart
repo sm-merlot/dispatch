@@ -26,11 +26,13 @@ class SessionsView extends ConsumerWidget {
 
   Widget _board(BuildContext context, WidgetRef ref, ChatClient? client) {
     final now = ref.watch(serverNowProvider);
+    final open = ref.watch(openSessionProvider)?.name;
     final unread = client?.store.unread() ?? const <String, int>{};
     SessionCard card(Session s, {bool large = false}) => SessionCard(
           session: s,
           now: now,
           large: large,
+          selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: large ? 48 : 36),
           unread: unread[client?.address(s.name)] ?? 0,
           onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, s),
@@ -96,6 +98,7 @@ class SessionsView extends ConsumerWidget {
             itemBuilder: (_, i) => _OfflineRow(
               offline[i],
               now,
+              selected: offline[i].name == open,
               icon: SessionIcon(session: offline[i], client: client, size: 28),
               unread: unread[client?.address(offline[i].name)] ?? 0,
               onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, offline[i]),
@@ -115,6 +118,7 @@ class SessionCard extends StatelessWidget {
     required this.now,
     required this.icon,
     this.large = false,
+    this.selected = false,
     this.unread = 0,
     this.onTap,
   });
@@ -122,6 +126,9 @@ class SessionCard extends StatelessWidget {
   final DateTime now;
   final Widget icon;
   final bool large;
+
+  /// Its chat is open.
+  final bool selected;
   final int unread;
   final VoidCallback? onTap;
 
@@ -132,6 +139,10 @@ class SessionCard extends StatelessWidget {
     final packUp = packUpWords(session, now);
     return Card(
       color: large ? scheme.primaryContainer : scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: selected ? BorderSide(color: scheme.primary, width: 2) : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -194,7 +205,8 @@ class _Unread extends StatelessWidget {
 }
 
 class _OfflineRow extends StatelessWidget {
-  const _OfflineRow(this.session, this.now, {required this.icon, required this.unread, this.onTap});
+  const _OfflineRow(this.session, this.now, {required this.icon, required this.unread, required this.selected, this.onTap});
+  final bool selected;
   final Session session;
   final DateTime now;
   final Widget icon;
@@ -204,7 +216,9 @@ class _OfflineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return InkWell(
+    return Material(
+      color: selected ? Theme.of(context).colorScheme.secondaryContainer : Colors.transparent,
+      child: InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -219,6 +233,7 @@ class _OfflineRow extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted)),
           ],
         ),
+      ),
       ),
     );
   }

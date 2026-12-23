@@ -42,13 +42,22 @@ class FakeLink implements ChatLink {
     if (png == null) throw const LinkError('item-not-found');
     final node = iq.firstTag('pubsub')!.firstTag('items')!.attributes['node'];
     return XMLNode.fromString("<iq type='result'><pubsub><items><item id='${png.hashCode}'>"
-        "${node == 'urn:xmpp:avatar:data' ? '<data>$png</data>' : '<metadata/>'}</item></items></pubsub></iq>");
+        "${node == 'urn:xmpp:avatar:data#plain' ? '<data>$png</data>' : '<metadata/>'}</item></items></pubsub></iq>");
   }
   @override
   Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50}) =>
       pages(jid: jid, after: after, before: before);
+  /// Files it refuses.
+  final refuses = <String>{};
+  final uploaded = <String>[];
   @override
-  Future<String> upload(String name, List<int> bytes, String mime) async => 'https://files.example.org/1/$name';
+  Future<int?> maxFileSize() async => 1024 * 1024;
+  @override
+  Future<String> upload(String name, List<int> bytes, String mime) async {
+    if (refuses.contains(name)) throw const LinkError('The server refused the file.');
+    uploaded.add(name);
+    return 'https://files.example.org/1/$name';
+  }
 }
 
 ArchivePage archived(List<(String xml, String id)> messages, {bool complete = true}) => ArchivePage(

@@ -91,6 +91,9 @@ class HttpFileUploadManager extends XmppManagerBase {
     }
   }
 
+  /// The largest file the server takes, in bytes. Null when it does not say.
+  Future<int?> maxUploadSize() async => await isSupported() ? _maxUploadSize : null;
+
   @override
   Future<bool> isSupported() async {
     if (_gotSupported) return _supported;

@@ -22,7 +22,7 @@ class Incoming {
     this.id,
     this.archiveId,
     this.body = '',
-    this.url,
+    this.urls = const [],
     this.replaces,
     this.retracts,
     this.reactsTo,
@@ -44,8 +44,8 @@ class Incoming {
 
   final String body;
 
-  /// A file, when the message is one.
-  final String? url;
+  /// The addresses of the files that came with it.
+  final List<String> urls;
 
   /// The ids of the messages it is about.
   final String? replaces;
@@ -94,7 +94,7 @@ class Incoming {
     final retracts = about('retract', retractNs);
     final reactions = m.firstTag('reactions', xmlns: reactionsNs);
     final body = m.firstTag('body')?.innerText() ?? '';
-    final url = m.firstTag('x', xmlns: oobNs)?.firstTag('url')?.innerText();
+    final urls = {for (final x in m.findTags('x', xmlns: oobNs)) x.firstTag('url')?.innerText().trim() ?? ''};
     final state = m.children.where((c) => c.xmlns == statesNs).firstOrNull?.tag;
     // The body of a reaction or a retraction is for apps that know neither.
     final aside = retracts != null || reactions != null;
@@ -111,7 +111,7 @@ class Incoming {
               .firstOrNull
               ?.attributes['id'] as String?,
       body: aside ? '' : body,
-      url: aside || url == null || url.isEmpty ? null : url,
+      urls: aside ? const [] : [for (final u in urls) if (u.isNotEmpty) u],
       replaces: aside ? null : about('replace', correctNs),
       retracts: retracts,
       reactsTo: reactions?.attributes['id'] as String?,
@@ -136,9 +136,10 @@ class Incoming {
 Stanza _message(String to, String id, List<XMLNode> children) =>
     Stanza.message(to: to, type: 'chat', id: id, children: children);
 
-Stanza textMessage(String to, String id, String body, {String? url}) => _message(to, id, [
+/// The files' addresses are in the body too, for apps that show only that.
+Stanza textMessage(String to, String id, String body, {List<String> urls = const []}) => _message(to, id, [
       XMLNode(tag: 'body', text: body),
-      if (url != null) XMLNode.xmlns(tag: 'x', xmlns: oobNs, children: [XMLNode(tag: 'url', text: url)]),
+      for (final url in urls) XMLNode.xmlns(tag: 'x', xmlns: oobNs, children: [XMLNode(tag: 'url', text: url)]),
       XMLNode.xmlns(tag: 'request', xmlns: receiptsNs),
       XMLNode.xmlns(tag: 'markable', xmlns: markersNs),
       XMLNode.xmlns(tag: 'origin-id', xmlns: stanzaIdNs, attributes: {'id': id}),

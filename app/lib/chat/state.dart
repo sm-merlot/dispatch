@@ -5,8 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/sqlite3.dart' hide Session;
 
+import '../api/models.dart' show Session;
 import '../state.dart';
 import '../xmpp/link.dart';
 import 'client.dart';
@@ -69,6 +70,23 @@ final databaseProvider = Provider<Future<Database> Function(ChatAccount)>((_) =>
     });
 
 final chatDomainProvider = Provider<String>((ref) => ref.watch(boardProvider.select((v) => v.board?.chatDomain ?? '')));
+
+/// The session whose chat is open, as it was when it was opened.
+class OpenSession extends Notifier<Session?> {
+  @override
+  Session? build() {
+    // Signing out closes it.
+    ref.listen(accountProvider, (_, account) {
+      if (account.hasValue && account.value == null) state = null;
+    });
+    return null;
+  }
+
+  void open(Session session) => state = session;
+  void close() => state = null;
+}
+
+final openSessionProvider = NotifierProvider<OpenSession, Session?>(OpenSession.new);
 
 /// The chats with the sessions. Null without an account, or before the board
 /// has said where the sessions are.

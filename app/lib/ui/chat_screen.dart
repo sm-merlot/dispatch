@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
@@ -25,18 +26,21 @@ import 'words.dart';
 
 /// Opens a session's chat, after the account's sign-in where there is none.
 Future<void> openChat(BuildContext context, WidgetRef ref, Session session) async {
-  final navigator = Navigator.of(context);
+  final open = ref.read(openSessionProvider.notifier);
   if (await ref.read(accountProvider.future) == null) {
     if (!context.mounted) return;
     final signedIn = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const AccountScreen()));
     if (signedIn != true) return;
   }
-  await navigator.push(MaterialPageRoute<void>(builder: (_) => ChatScreen(session: session)));
+  open.open(session);
 }
 
 class ChatScreen extends ConsumerWidget {
-  const ChatScreen({super.key, required this.session});
+  const ChatScreen({super.key, required this.session, this.onClose});
+
+  /// Closes the chat where it has no page of its own to go back from.
+  final VoidCallback? onClose;
 
   /// As it was when the chat was opened.
   final Session session;
@@ -46,17 +50,23 @@ class ChatScreen extends ConsumerWidget {
     final now = ref.watch(boardProvider.select((v) => v.board?.sessions.where((s) => s.name == session.name).firstOrNull));
     final client = ref.watch(chatProvider);
     if (client == null) {
-      return Scaffold(appBar: AppBar(title: Text(session.title)), body: const Center(child: CircularProgressIndicator()));
+      return Scaffold(
+          appBar: AppBar(leading: _close(onClose), title: Text(session.title)),
+          body: const Center(child: CircularProgressIndicator()));
     }
     return ListenableBuilder(
       listenable: client,
-      builder: (context, _) => _Chat(key: ObjectKey(client), session: now ?? session, client: client),
+      builder: (context, _) => _Chat(key: ObjectKey(client), session: now ?? session, client: client, onClose: onClose),
     );
   }
 }
 
+Widget? _close(VoidCallback? onClose) =>
+    onClose == null ? null : IconButton(onPressed: onClose, tooltip: 'Close chat', icon: const Icon(Icons.close));
+
 class _Chat extends ConsumerStatefulWidget {
-  const _Chat({super.key, required this.session, required this.client});
+  const _Chat({super.key, required this.session, required this.client, this.onClose});
+  final VoidCallback? onClose;
   final Session session;
   final ChatClient client;
 
@@ -122,6 +132,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     final prompt = openPrompt(messages);
     return Scaffold(
       appBar: AppBar(
+        leading: _close(widget.onClose),
         titleSpacing: 0,
         title: Row(
           children: [
@@ -144,7 +155,9 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
           ],
         ),
       ),
-      body: SafeArea(
+      body: _DropZone(
+        onFiles: (files) => _addFiles(ScaffoldMessenger.of(context), client, chat, files),
+        child: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 820),
@@ -177,7 +190,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                       : (emoji) {
                                           if (client.react(chat, m.id, emoji)) return;
                                           ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(content: Text('Not connected, so the reaction was not sent.')));
+                                              _notice(const Text('Not connected, so the reaction was not sent.')));
                                         },
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
@@ -191,6 +204,90 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             ),
           ),
         ),
+      ),
+      ),
+    );
+  }
+}
+
+/// Adds files to the next message. Says which ones it can't take.
+Future<void> _addFiles(ScaffoldMessengerState messenger, ChatClient client, String chat, List<XFile> files) async {
+  final max = files.isEmpty ? null : await client.maxFileSize();
+  final refused = <String>[];
+  for (final f in files) {
+    try {
+      final size = await f.length();
+      if (max != null && size > max) {
+        refused.add('${f.name} is too big (${_mb(size)}). The server takes files up to ${_mb(max)}.');
+        continue;
+      }
+      final bytes = await f.readAsBytes();
+      client.attach(chat, Attachment(
+        name: f.name,
+        bytes: bytes,
+        mime: f.mimeType ?? lookupMimeType(f.name, headerBytes: bytes.take(16).toList()) ?? 'application/octet-stream',
+      ));
+    } on Exception {
+      // A folder, for one.
+      refused.add('Can\'t read ${f.name}.');
+    }
+  }
+  if (refused.isNotEmpty && messenger.mounted) {
+    messenger.showSnackBar(_notice(Text(refused.join('\n')), seconds: 8));
+  }
+}
+
+/// Above the message field, so that Send stays within reach.
+SnackBar _notice(Text text, {int seconds = 4}) => SnackBar(
+      content: text,
+      duration: Duration(seconds: seconds),
+      behavior: SnackBarBehavior.floating,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 100),
+    );
+
+String _mb(int bytes) => '${(bytes / (1024 * 1024)).ceil()} MB';
+
+/// Takes files dragged in from elsewhere, on a Mac or an Android tablet.
+class _DropZone extends StatefulWidget {
+  const _DropZone({required this.onFiles, required this.child});
+  final void Function(List<XFile>) onFiles;
+  final Widget child;
+
+  @override
+  State<_DropZone> createState() => _DropZoneState();
+}
+
+class _DropZoneState extends State<_DropZone> {
+  bool _over = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DropTarget(
+      // It would take them under another page as well.
+      enable: ModalRoute.isCurrentOf(context) ?? true,
+      onDragEntered: (_) => setState(() => _over = true),
+      onDragExited: (_) => setState(() => _over = false),
+      onDragDone: (drop) => widget.onFiles(drop.files),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          if (_over)
+            IgnorePointer(
+              child: Container(
+                margin: const EdgeInsets.all(8),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.9),
+                  border: Border.all(color: scheme.primary, width: 2),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text('Drop to add to your message',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(color: scheme.onPrimaryContainer)),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -264,9 +361,9 @@ class _Bubble extends StatelessWidget {
       TimeOfDay.fromDateTime(m.at.toLocal()),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
-    final url = m.url;
-    // A file's text is its address, unless something was written with it.
-    final text = promptText(m.body) ?? (url != null && m.body.trim() == url ? '' : m.body);
+    // The files' addresses are lines of the text, for other apps.
+    final text = promptText(m.body) ??
+        (m.urls.isEmpty ? m.body : m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n').trim());
     final reactions = [...m.reactions, ?m.myReaction];
     final react = onReact;
     return Align(
@@ -290,7 +387,7 @@ class _Bubble extends StatelessWidget {
                   if (m.retracted)
                     Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
                   else ...[
-                    if (url != null) _File(url),
+                    for (final url in m.urls) _File(url),
                     if (text.isNotEmpty) _Linked(text, TextStyle(color: ink, fontSize: 15, height: 1.35)),
                   ],
                   const SizedBox(height: 2),
@@ -493,7 +590,7 @@ class _Answers extends StatelessWidget {
   void _answer(BuildContext context, Answer a) {
     if (client.answer(chat, prompt.id, a)) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Not connected, so the answer was not sent.')));
+        .showSnackBar(_notice(const Text('Not connected, so the answer was not sent.')));
   }
 
   @override
@@ -538,8 +635,12 @@ class _Composer extends StatefulWidget {
 }
 
 class _ComposerState extends State<_Composer> {
-  final _text = TextEditingController();
-  String? _sending;
+  late final _text = TextEditingController(text: widget.client.drafts[widget.chat]);
+  @override
+  void initState() {
+    super.initState();
+    _text.addListener(() => widget.client.drafts[widget.chat] = _text.text);
+  }
 
   @override
   void dispose() {
@@ -547,10 +648,27 @@ class _ComposerState extends State<_Composer> {
     super.dispose();
   }
 
-  void _send() {
-    if (_text.text.trim().isEmpty) return;
-    widget.client.send(widget.chat, _text.text);
-    _text.clear();
+  Future<void> _send() async {
+    final (:client, :chat) = (client: widget.client, chat: widget.chat);
+    if (client.isSending(chat)) return;
+    if (client.attached(chat).isEmpty) {
+      if (_text.text.trim().isEmpty) return;
+      client.send(chat, _text.text);
+      _text.clear();
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    // Files go up at once, so they need the connection.
+    if (client.state != LinkState.online) {
+      messenger.showSnackBar(_notice(const Text('Not connected. The files stay here until you send them.')));
+      return;
+    }
+    try {
+      await client.sendWithFiles(chat, _text.text);
+      if (mounted) _text.clear();
+    } on LinkError catch (e) {
+      if (messenger.mounted) messenger.showSnackBar(_notice(Text(e.message)));
+    }
   }
 
   /// Enter sends on a Mac, shift+Enter starts a line. A phone's Enter always
@@ -564,40 +682,46 @@ class _ComposerState extends State<_Composer> {
         _text.value.isComposingRangeValid) {
       return KeyEventResult.ignored;
     }
-    _send();
+    unawaited(_send());
     return KeyEventResult.handled;
   }
 
-  Future<void> _attach(Future<XFile?> Function() pick) async {
+  Future<void> _attach(Future<List<XFile>> Function() pick) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final file = await pick();
-      if (file == null || !mounted) return;
-      setState(() => _sending = file.name);
-      final Uint8List bytes = await file.readAsBytes();
-      await widget.client.sendFile(
-          widget.chat, file.name, bytes, file.mimeType ?? lookupMimeType(file.name) ?? 'application/octet-stream');
-    } on LinkError catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      await _addFiles(messenger, widget.client, widget.chat, await pick());
     } on Exception {
-      messenger.showSnackBar(const SnackBar(content: Text('Can\'t read that file.')));
-    } finally {
-      if (mounted) setState(() => _sending = null);
+      if (messenger.mounted) messenger.showSnackBar(_notice(const Text('Can\'t open the files.')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final online = widget.client.state == LinkState.online;
+    final files = widget.client.attached(widget.chat);
+    final sending = widget.client.isSending(widget.chat);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_sending != null) ...[
-            Text('Sending $_sending…', maxLines: 1, overflow: TextOverflow.ellipsis),
-            const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
-          ],
+          if (files.isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 170),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(8, 4, 0, 8),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final f in files)
+                      _Attached(f, onRemove: sending ? null : () => widget.client.detach(widget.chat, f)),
+                  ],
+                ),
+              ),
+            ),
+          if (sending)
+            const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(semanticsLabel: 'Sending')),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -605,18 +729,17 @@ class _ComposerState extends State<_Composer> {
                 menuChildren: [
                   MenuItemButton(
                     leadingIcon: const Icon(Icons.photo_outlined),
-                    onPressed: () => _attach(() => ImagePicker().pickImage(source: ImageSource.gallery)),
-                    child: const Text('Photo'),
+                    onPressed: () => _attach(() => ImagePicker().pickMultiImage()),
+                    child: const Text('Photos'),
                   ),
                   MenuItemButton(
                     leadingIcon: const Icon(Icons.insert_drive_file_outlined),
-                    onPressed: () => _attach(openFile),
-                    child: const Text('File'),
+                    onPressed: () => _attach(openFiles),
+                    child: const Text('Files'),
                   ),
                 ],
                 builder: (_, menu, _) => IconButton(
-                  // A file goes up at once, so it needs the connection.
-                  onPressed: online && _sending == null ? () => menu.isOpen ? menu.close() : menu.open() : null,
+                  onPressed: !sending ? () => menu.isOpen ? menu.close() : menu.open() : null,
                   tooltip: 'Attach',
                   icon: const Icon(Icons.add),
                 ),
@@ -626,6 +749,7 @@ class _ComposerState extends State<_Composer> {
                   onKeyEvent: _onKey,
                   child: TextField(
                     controller: _text,
+                    readOnly: sending,
                     minLines: 1,
                     maxLines: 6,
                     textCapitalization: TextCapitalization.sentences,
@@ -639,9 +763,44 @@ class _ComposerState extends State<_Composer> {
                 ),
               ),
               const SizedBox(width: 4),
-              IconButton.filled(onPressed: _send, tooltip: 'Send', icon: const Icon(Icons.arrow_upward)),
+              IconButton.filled(onPressed: sending ? null : _send, tooltip: 'Send', icon: const Icon(Icons.arrow_upward)),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A file waiting to go with the message.
+class _Attached extends StatelessWidget {
+  const _Attached(this.file, {required this.onRemove});
+  final Attachment file;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final name = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 160),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 0, 0),
+        child: Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+      ),
+    );
+    return Container(
+      height: 64,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (file.isPicture)
+            Image.memory(file.bytes, width: 64, height: 64, cacheHeight: 192, fit: BoxFit.cover,
+                semanticLabel: file.name, errorBuilder: (_, _, _) => name)
+          else
+            name,
+          IconButton(onPressed: onRemove, tooltip: 'Remove ${file.name}', icon: const Icon(Icons.close, size: 18)),
         ],
       ),
     );

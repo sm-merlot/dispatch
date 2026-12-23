@@ -5,10 +5,12 @@ import 'dart:ui' as ui;
 
 import 'package:client/api/board_client.dart';
 import 'package:client/api/models.dart';
+import 'package:client/chat/client.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
+import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:flutter/material.dart';
@@ -346,6 +348,160 @@ void main() {
     await close(t);
   });
 
+  testWidgets('with room the chat is beside the list, and moves when the window is resized', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    expect(find.text('Alerts (2)'), findsOneWidget);
+
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    expect(find.text('No messages yet.'), findsOneWidget);
+    expect(find.byType(SessionsView), findsOneWidget);
+    expect(t.getSize(find.byType(SessionsView)).width, 380);
+    await t.enterText(find.byType(TextField), 'half a thought');
+
+    // Another chat from the list, and back: what was typed is still there.
+    await t.tap(find.text('Get Chops'));
+    await t.pumpAndSettle();
+    String typed() => t.widget<TextField>(find.byType(TextField)).controller!.text;
+    expect(typed(), isEmpty);
+    await t.ensureVisible(find.widgetWithText(SessionCard, 'Home'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(SessionCard, 'Home'));
+    await t.pumpAndSettle();
+    expect(typed(), 'half a thought');
+
+    // Too small for both: the chat has the window, and going back closes it.
+    t.view.physicalSize = const Size(600, 760) * 2;
+    await t.pumpAndSettle();
+    expect(find.byType(SessionsView), findsNothing);
+    expect(typed(), 'half a thought');
+    t.view.physicalSize = const Size(1200, 760) * 2;
+    await t.pumpAndSettle();
+    expect(find.byType(SessionsView), findsOneWidget);
+    expect(typed(), 'half a thought');
+    t.view.physicalSize = const Size(600, 760) * 2;
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    t.view.physicalSize = const Size(1200, 760) * 2;
+    await t.pumpAndSettle();
+    expect(find.text('Alerts (2)'), findsOneWidget);
+
+    // Closing: with the button, and with Android's back.
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Close chat'));
+    await t.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Alerts (2)'), findsOneWidget);
+
+    // Signing out closes it too.
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Chat account'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sign out'));
+    await t.pumpAndSettle();
+    expect(find.byType(TextField, skipOffstage: false).evaluate().where((e) => e.findAncestorWidgetOfExactType<ChatScreen>() != null), isEmpty);
+    await close(t);
+  });
+
+  testWidgets('files wait for the text, and go as one message', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final icon = File('../design/icon/icon-192.png').readAsBytesSync();
+    String put(String name, List<int> bytes) => (File('${folder.path}/$name')..writeAsBytesSync(bytes)).path;
+    Future<void> native(String method, Object? arguments) => t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'desktop_drop', const StandardMethodCodec().encodeMethodCall(MethodCall(method, arguments)), (_) {});
+    Future<void> drop(List<String> paths, {Offset at = const Offset(800, 300)}) async {
+      await t.runAsync(() async {
+        await native('entered', [at.dx, at.dy]);
+        await native('updated', [at.dx, at.dy]);
+        await native('performOperation_macos', [
+          for (final p in paths) {'path': p, 'apple-bookmark': null, 'isDirectory': false, 'fromPromise': false},
+        ]);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await t.pumpAndSettle();
+    }
+
+    // On the list it is not for this chat.
+    await drop([put('elsewhere.txt', [1])], at: const Offset(100, 300));
+    expect(find.text('elsewhere.txt'), findsNothing);
+
+    await drop([put('icon.png', icon), put('notes.pdf', [1, 2]), put('film.mov', List.filled(1024 * 1024 + 1, 0))]);
+    expect(find.text('Drop to add to your message'), findsNothing);
+    expect(find.text('film.mov is too big (2 MB). The server takes files up to 1 MB.'), findsOneWidget);
+    expect(find.byTooltip('Remove icon.png'), findsOneWidget);
+    expect(find.text('notes.pdf'), findsOneWidget);
+    expect(link.uploaded, isEmpty);
+    await drop([put('oops.txt', [1])]);
+    await t.tap(find.byTooltip('Remove oops.txt'));
+    await t.pumpAndSettle();
+    expect(find.text('oops.txt'), findsNothing);
+
+    // One is refused: nothing is sent, and all of it is still there.
+    link.refuses.add('notes.pdf');
+    final before = link.sent.length;
+    await t.enterText(find.byType(TextField), 'Look at these');
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    expect(link.sent, hasLength(before));
+    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, 'Look at these');
+    expect(find.text('notes.pdf'), findsOneWidget);
+
+    link.refuses.clear();
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    expect(link.uploaded, ['icon.png', 'notes.pdf']);
+    final message = link.sent.skip(before).single;
+    const urls = ['https://files.example.org/1/icon.png', 'https://files.example.org/1/notes.pdf'];
+    expect(message.firstTag('body')!.innerText(), 'Look at these\n${urls.join('\n')}');
+    expect([for (final x in message.findTags('x')) x.firstTag('url')!.innerText()], urls);
+    expect(find.byTooltip('Remove icon.png'), findsNothing);
+    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    // The bubble shows the text and the files, not their addresses.
+    expect(find.text('Look at these'), findsOneWidget);
+    expect(find.text('notes.pdf'), findsOneWidget);
+    expect(find.textContaining('files.example.org'), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('Android back closes a chat on a phone', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.tap(find.text('Get Chops'));
+    await t.pumpAndSettle();
+    expect(find.byType(ChatScreen), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.byType(ChatScreen), findsNothing);
+    expect(find.text('General'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('no chats when the server does not say where they are', (t) async {
     final feed = await open(t);
     await send(t, feed, Board(now: DateTime.now().toUtc(), sessionsSource: Source(at: ago(0)), sessions: const [
@@ -353,6 +509,9 @@ void main() {
     ]));
     await t.tap(find.text('Home'));
     await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    expect(find.text('Server'), findsOneWidget);
     expect(find.text('Chat account'), findsNothing);
     expect(find.text('Home'), findsOneWidget);
     await close(t);
@@ -379,6 +538,7 @@ void main() {
     ('status-light', const Size(390, 844), false, 3),
     ('chat-light', const Size(390, 844), false, 2),
     ('chat-mac', const Size(1200, 760), true, 2),
+    ('chat-tablet', const Size(834, 1194), false, 2),
   ]) {
     testWidgets('pictures: $name', (t) async {
       await t.runAsync(() async {
@@ -422,7 +582,18 @@ void main() {
           ..receive(from('getchops', 'b', 'On it. The tests pass, so I am starting the build.'))
           ..receive(from('getchops', 'c', prompt));
         await t.pumpAndSettle();
-        await t.tap(find.byTooltip('React').first);
+        if (name == 'chat-mac') {
+          // With files waiting to go.
+          final chat = t.widget<ChatScreen>(find.byType(ChatScreen));
+          final client = ProviderScope.containerOf(t.element(find.byWidget(chat))).read(chatProvider)!;
+          client
+            ..attach('getchops@agents.example.org', Attachment(name: 'tuner.png', bytes: icon, mime: 'image/png'))
+            ..attach('getchops@agents.example.org', Attachment(name: 'Notes for the tuner.pdf', bytes: icon, mime: 'application/pdf'));
+          await t.enterText(find.byType(TextField), 'This is how it should look');
+          await t.runAsync(() => precacheImage(ResizeImage(MemoryImage(icon), height: 192), t.element(find.byType(ChatScreen))));
+        } else {
+          await t.tap(find.byTooltip('React').first);
+        }
         await t.pumpAndSettle();
       }
       if (tab == 3) await t.tap(find.text('3 busy'));
