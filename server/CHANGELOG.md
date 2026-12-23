@@ -1,5 +1,11 @@
 # board-server
 
+## 0.8.0
+
+### Minor Changes
+
+- dbba11b: The server no longer passes answers on to agents. Apps from 0.9.0 on answer in the chat.
+
 ## 0.7.0
 
 ### Minor Changes
