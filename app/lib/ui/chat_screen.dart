@@ -22,6 +22,7 @@ import '../emoji/emoji.dart';
 import '../omemo/files.dart';
 import '../location/location.dart';
 import '../photos/photos.dart';
+import '../voice/voice.dart' show isSound, playingProvider;
 import '../state.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Quote, Secrecy;
@@ -34,6 +35,7 @@ import 'people_view.dart';
 import 'location_view.dart';
 import 'patience.dart';
 import 'pictures.dart';
+import 'voice_view.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
 import 'theme.dart';
@@ -626,7 +628,10 @@ class _BubbleState extends State<_Bubble> {
                   else ...[
                     if (pictures.length > 1) PictureGrid(pictures),
                     for (final url in m.urls)
-                      if (pictures.length < 2 || !isPicture(url)) _File(url),
+                      if (isSound(url))
+                        VoiceView(url, color: ink)
+                      else if (pictures.length < 2 || !isPicture(url))
+                        _File(url),
                     if (m.secrecy == Secrecy.unreadable)
                       Text(unreadableText, style: TextStyle(color: ink, fontStyle: FontStyle.italic)),
                     if (Place.parse(text) case final place?)
@@ -1186,6 +1191,24 @@ class _ComposerState extends ConsumerState<_Composer> {
     if (place != null) client.send(chat, place.message);
   }
 
+  bool _recording = false;
+
+  Future<void> _record() async {
+    // It would be heard in the recording.
+    await ref.read(playingProvider.notifier).stop();
+    if (mounted) setState(() => _recording = true);
+  }
+
+  Future<void> _recorded(Uint8List? bytes, {String? problem}) async {
+    final (client, chat, messenger) = (widget.client, widget.chat, ScaffoldMessenger.of(context));
+    setState(() => _recording = false);
+    if (problem != null) messenger.showSnackBar(_notice(Text(problem)));
+    if (bytes == null || bytes.isEmpty) return;
+    client.attach(chat, Attachment(name: 'voice.m4a', bytes: bytes, mime: 'audio/mp4'));
+    // If it can't go now, it stays with the message, to be sent again.
+    await _send();
+  }
+
   Future<void> _attach(Future<List<XFile>> Function() pick) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -1294,7 +1317,10 @@ class _ComposerState extends ConsumerState<_Composer> {
           ),
           if (sending)
             const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(semanticsLabel: 'Sending')),
-          Row(
+          if (_recording)
+            RecordingBar(onDone: _recorded)
+          else
+            Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               MenuAnchor(
@@ -1350,7 +1376,18 @@ class _ComposerState extends ConsumerState<_Composer> {
                 ),
               ),
               const SizedBox(width: 4),
-              IconButton.filled(onPressed: sending ? null : _send, tooltip: 'Send', icon: const Icon(Icons.arrow_upward)),
+              ValueListenableBuilder(
+                valueListenable: _text,
+                builder: (_, text, _) =>
+                    // An agent can't listen.
+                    !widget.agent && !sending && files.isEmpty && text.text.trim().isEmpty && widget.client.editing(widget.chat) == null
+                        ? IconButton.filled(
+                            onPressed: _record,
+                            tooltip: 'Record a voice message',
+                            icon: const Icon(Icons.mic_none),
+                          )
+                        : IconButton.filled(onPressed: sending ? null : _send, tooltip: 'Send', icon: const Icon(Icons.arrow_upward)),
+              ),
             ],
           ),
         ],

@@ -11,6 +11,7 @@ import 'package:client/main.dart';
 import 'package:client/omemo/keys.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/location/location.dart';
+import 'package:client/omemo/files.dart';
 import 'package:client/push/push.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
@@ -18,6 +19,8 @@ import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/location_view.dart';
 import 'package:client/ui/pictures.dart';
+import 'package:client/ui/voice_view.dart';
+import 'package:client/voice/voice.dart';
 import 'package:client/ui/sealed_file.dart';
 import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
@@ -116,7 +119,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Future<bool> Function()? locationSettings}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<bool> Function()? locationSettings}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -135,6 +138,9 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       pushRegistrarProvider.overrideWithValue(registrar ?? (_, _, _) async => 204),
       linkProvider.overrideWithValue((_) => link ?? FakeLink()),
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
+      if (recorder != null) voiceRecorderProvider.overrideWithValue(recorder),
+      if (player != null) voicePlayerProvider.overrideWithValue(player),
+      if (sounds != null) soundFetcherProvider.overrideWithValue(sounds),
       if (locator != null) locatorProvider.overrideWithValue(locator),
       if (locationSettings != null) locationSettingsProvider.overrideWithValue(locationSettings),
       if (files != null) sealedFileProvider.overrideWith((_, url) => files(url)),
@@ -188,6 +194,50 @@ void encryptedChat(ChatClient client, FakeLink link, String who) {
 
 /// Encrypted messages from [who] as they are kept once opened: a text, or the
 /// name of a picture.
+class FakeRecorder implements VoiceRecorder {
+  bool allowed = true;
+  final did = <String>[];
+  @override
+  Future<bool> start() async {
+    did.add('start');
+    return allowed;
+  }
+
+  @override
+  Future<void> pause() async => did.add('pause');
+  @override
+  Future<void> resume() async => did.add('resume');
+  @override
+  Future<Uint8List?> stop() async {
+    did.add('stop');
+    return Uint8List.fromList([1, 2, 3]);
+  }
+
+  @override
+  Future<void> cancel() async => did.add('cancel');
+}
+
+class FakePlayer implements VoicePlayer {
+  final did = <String>[];
+  final at = StreamController<Duration>.broadcast(), long = StreamController<Duration>.broadcast(), end = StreamController<void>.broadcast();
+  @override
+  Future<void> play(Uint8List bytes, String name) async => did.add('play ${bytes.first}');
+  @override
+  Future<void> pause() async => did.add('pause');
+  @override
+  Future<void> resume() async => did.add('resume');
+  @override
+  Future<void> seek(Duration to) async => did.add('seek');
+  @override
+  Future<void> stop() async {}
+  @override
+  Stream<Duration> get position => at.stream;
+  @override
+  Stream<Duration> get length => long.stream;
+  @override
+  Stream<void> get finished => end.stream;
+}
+
 void addSealed(ChatClient client, String who, List<String> what) {
   final at = DateTime.now().toUtc().subtract(const Duration(minutes: 1));
   client.store.addAll([
@@ -390,6 +440,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(ChatScreen), findsOneWidget);
       await t.enterText(messageOrPerson, 'Hi!');
+      await t.pump();
       await t.tap(find.byTooltip('Send'));
       await t.pumpAndSettle();
       expect(link.sent.any((m) => m.firstTag('body')?.innerText() == 'Hi!'), isTrue);
@@ -475,6 +526,7 @@ void main() {
     expect(find.text('No messages yet.'), findsOneWidget);
 
     await t.enterText(messageField, 'How is the build?');
+    await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
     expect(link.sent.where((s) => s.firstTag('body')?.innerText() == 'How is the build?'), hasLength(1));
@@ -540,6 +592,7 @@ void main() {
     await t.drag(last, const Offset(120, 0));
     await t.pumpAndSettle();
     await t.enterText(messageField, 'No');
+    await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
     expect(find.byTooltip('Don\'t reply to this'), findsNothing);
@@ -725,6 +778,7 @@ void main() {
     await t.tap(find.text('Cooking'));
     await t.pumpAndSettle();
     await t.enterText(messageField, 'Hello from the train');
+    await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
     expect(link.sent.last.to, 'cooking@agents.example.org');
@@ -884,6 +938,7 @@ void main() {
     link.refuses.add('notes.pdf');
     final before = link.sent.length;
     await t.enterText(messageField, 'Look at these');
+    await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
     expect(link.sent, hasLength(before));
@@ -891,6 +946,7 @@ void main() {
     expect(find.text('notes.pdf'), findsOneWidget);
 
     link.refuses.clear();
+    await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
     expect(link.uploaded, ['icon.png', 'notes.pdf']);
@@ -1042,6 +1098,113 @@ void main() {
     await close(t);
   });
 
+  testWidgets('voice messages: recorded and sent, and played one at a time', (t) async {
+    final link = FakeLink();
+    final (recorder, player) = (FakeRecorder(), FakePlayer());
+    var missing = false;
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, recorder: recorder, player: player,
+        sounds: (url) async => missing ? throw const SealedFileError('The server no longer has this file.') : Uint8List.fromList([url.contains('one') ? 1 : 2]));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    final mic = find.byTooltip('Record a voice message');
+    await t.enterText(find.widgetWithText(TextField, 'Message, encrypted'), 'x');
+    await t.pump();
+    expect(mic, findsNothing);
+    await t.enterText(find.widgetWithText(TextField, 'Message, encrypted'), '');
+    await t.pump();
+
+    recorder.allowed = false;
+    await t.tap(mic);
+    await t.pump();
+    await t.pump();
+    await t.pump();
+    expect(find.textContaining('may not use the microphone'), findsOneWidget);
+    recorder.allowed = true;
+    await t.tap(mic);
+    await t.pump();
+    await t.pump();
+    await t.pump();
+    expect(find.textContaining('Recording'), findsOneWidget);
+    await t.tap(find.byTooltip('Pause'));
+    await t.pump();
+    expect(find.textContaining('Paused'), findsOneWidget);
+    await t.tap(find.byTooltip('Throw away'));
+    await t.pump();
+    expect(recorder.did, ['start', 'start', 'pause', 'cancel']);
+    await t.tap(mic);
+    await t.pump();
+    await t.pump();
+    await t.pump();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await t.pump();
+    await t.tap(find.byTooltip('Send'));
+    for (var i = 0; i < 20; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await t.pump();
+    }
+    expect(recorder.did.last, 'stop');
+    expect(find.byType(VoiceView), findsOneWidget);
+    expect(mic, findsOneWidget);
+
+    addSealed(clientOf(t), 'ana@example.net', ['one', 'two']);
+    clientOf(t).store.addAll([
+      for (final (i, n) in ['one', 'two'].indexed)
+        Incoming(chat: 'ana@example.net', mine: false, at: DateTime.now().toUtc().add(Duration(minutes: 1 + i)), id: 'v$n',
+            body: 'aesgcm://f.example.org/$n.m4a#k', urls: ['aesgcm://f.example.org/$n.m4a#k'], secrecy: Secrecy.encrypted),
+    ]);
+    clientOf(t).write('ana@example.net', '');
+    await t.pump();
+    await t.pump();
+    Finder button(String n, String what) => find.descendant(
+        of: find.byWidgetPredicate((w) => w is VoiceView && w.url.contains(n)), matching: find.byTooltip(what));
+    await t.tap(button('one.m4a', 'Play'));
+    await t.pump();
+    await t.pump();
+    player.long.add(const Duration(seconds: 65));
+    await t.pump();
+    await t.pump();
+    expect(find.text('1:05'), findsOneWidget);
+    player.at.add(const Duration(seconds: 7));
+    await t.pump();
+    await t.pump();
+    expect(find.text('0:07'), findsOneWidget);
+    await t.tap(button('one.m4a', 'Pause'));
+    await t.pump();
+    await t.tap(button('one.m4a', 'Play'));
+    await t.pump();
+    await t.tap(button('two.m4a', 'Play'));
+    await t.pump();
+    await t.pump();
+    expect(player.did, ['play 1', 'pause', 'resume', 'play 2']);
+    expect(button('one.m4a', 'Play'), findsOneWidget);
+    expect(button('two.m4a', 'Pause'), findsOneWidget);
+    await t.tap(mic);
+    for (var i = 0; i < 4; i++) {
+      await t.pump();
+    }
+    expect(button('two.m4a', 'Play'), findsOneWidget); // not into the microphone
+    await t.tap(find.byTooltip('Throw away'));
+    await t.pump();
+    await t.tap(button('two.m4a', 'Play'));
+    await t.pump();
+    await t.pump();
+    player.end.add(null);
+    await t.pump();
+    await t.pump();
+    expect(button('two.m4a', 'Play'), findsOneWidget);
+    missing = true;
+    await t.tap(button('one.m4a', 'Play'));
+    await t.pump();
+    await t.pump();
+    expect(find.text('The server no longer has this file.'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('own messages to people can be edited and deleted', (t) async {
     final link = FakeLink();
     final box = find.widgetWithText(TextField, 'Message, encrypted');
@@ -1070,6 +1233,7 @@ void main() {
     expect(field(), 'half a sentence');
     await choose('Edit');
     await t.enterText(box, 'Yes! Around nine?');
+    await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
     expect(find.textContaining('Around nine?'), findsOneWidget);
@@ -1113,6 +1277,7 @@ void main() {
     });
     await t.pump();
     expect(find.byTooltip('Remove image.gif'), findsOneWidget);
+    await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pump(const Duration(milliseconds: 100));
     expect(link.uploaded, ['image.gif']);
@@ -1630,6 +1795,7 @@ void main() {
       expect(find.text('Hasn\'t accepted yet'), findsOneWidget);
       final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message, not encrypted');
       await t.enterText(field, 'Hello');
+      await t.pump();
       await t.tap(find.byTooltip('Send'));
       await t.pumpAndSettle();
       expect(link.sent.last.to, friend);
@@ -1958,6 +2124,7 @@ void main() {
         await t.pumpAndSettle();
         link.receive(from('getchops', 'a', 'Release 0.9.0 is on TestFlight.\nhttps://github.com/example/getchops/releases/tag/v0.9.0'));
         await t.enterText(messageField, 'Great. Can you build the next one with the new tuner?');
+        await t.pump();
         await t.tap(find.byTooltip('Send'));
         await t.pump();
         final id = link.sent.last.id!;
@@ -2024,6 +2191,7 @@ void main() {
           await t.tap(find.text('Ana'));
           await t.pumpAndSettle();
           await t.enterText(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message, not encrypted'), 'Yes! Around eight?');
+          await t.pump();
           await t.tap(find.byTooltip('Send'));
           await t.pump();
           link.listener.onConfirmed(link.sent.last.id!);
@@ -2132,6 +2300,55 @@ void main() {
     await t.pumpAndSettle();
     await t.runAsync(() => precacheImage(t.widget<Image>(find.byType(Image).last).image, t.element(find.byType(PictureScreen))));
     await shoot('large');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: voice', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final (link, player) = (FakeLink(), FakePlayer());
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        recorder: FakeRecorder(), player: player, sounds: (_) async => Uint8List(1));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/voice-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    clientOf(t).store.addAll([
+      for (final (i, n) in ['one', 'two'].indexed)
+        Incoming(chat: 'ana@example.net', mine: i == 1, at: DateTime.now().toUtc().subtract(Duration(seconds: 9 - i)), id: 'v$n',
+            body: 'aesgcm://f.example.org/$n.m4a#k', urls: ['aesgcm://f.example.org/$n.m4a#k'], secrecy: Secrecy.encrypted),
+    ]);
+    clientOf(t).write('ana@example.net', '');
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Play').first);
+    await t.pump();
+    await t.pump();
+    player.long.add(const Duration(seconds: 23));
+    player.at.add(const Duration(seconds: 9));
+    await t.pump();
+    await shoot('play');
+    await t.tap(find.byTooltip('Record a voice message'));
+    await t.pump();
+    await t.pump();
+    await shoot('record');
     await close(t);
   }, skip: shots == null);
 
