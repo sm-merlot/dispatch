@@ -6,37 +6,27 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../files/plain.dart';
 import '../omemo/files.dart';
 
-final _sound = RegExp(r'\.(m4a|aac|mp3|ogg|oga|opus|wav|amr|3gp)$', caseSensitive: false);
+final _sound = RegExp(r'\.(m4a|aac|mp3|ogg|oga|opus|wav|amr)$', caseSensitive: false);
 
 bool isSound(String url) {
   final uri = Uri.tryParse(url);
   return uri != null && (isSealedFile(url) || uri.isScheme('https')) && _sound.hasMatch(uri.path);
 }
 
+final _video = RegExp(r'\.(mp4|mov|m4v|webm|mkv|3gp)$', caseSensitive: false);
+
+bool isVideo(String url) {
+  final uri = Uri.tryParse(url);
+  return uri != null && (isSealedFile(url) || uri.isScheme('https')) && _video.hasMatch(uri.path);
+}
+
 /// "1:05"
 String clock(Duration d) => '${d.inMinutes}:${'${d.inSeconds % 60}'.padLeft(2, '0')}';
-
-/// What was recorded, or is to be played, is in the open only here, and only
-/// for as long as it takes.
-Future<Directory> _folder() async => Directory(p.join((await getTemporaryDirectory()).path, 'voice')).create(recursive: true);
-
-var _swept = false;
-
-/// Removes what an earlier run of the app that was killed left there.
-Future<Directory> _cleanFolder() async {
-  var folder = await _folder();
-  if (!_swept) {
-    _swept = true;
-    await folder.delete(recursive: true);
-    folder = await _folder();
-  }
-  return folder;
-}
 
 /// The microphone.
 abstract class VoiceRecorder {
@@ -67,7 +57,7 @@ class _Recorder implements VoiceRecorder {
   @override
   Future<bool> start() async {
     if (!await _mic.hasPermission()) return false;
-    final file = _file = File(p.join((await _cleanFolder()).path, 'recording.m4a'));
+    final file = _file = File(p.join((await plainFolder()).path, 'recording.m4a'));
     // Every phone plays this; about 0.3 MB a minute.
     await _mic.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 40000, sampleRate: 44100, numChannels: 1), path: file.path);
     return true;
@@ -134,9 +124,7 @@ class _Player implements VoicePlayer {
   @override
   Future<void> play(Uint8List bytes, String name) async {
     await stop();
-    // The ending tells Apple's player what it is.
-    final file = _file = File(p.join((await _cleanFolder()).path, 'play-${DateTime.now().microsecondsSinceEpoch}${p.extension(name).toLowerCase()}'));
-    await file.writeAsBytes(bytes);
+    final file = _file = await plainFile(bytes, name);
     await _player.play(DeviceFileSource(file.path));
   }
 

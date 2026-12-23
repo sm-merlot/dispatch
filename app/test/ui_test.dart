@@ -19,6 +19,7 @@ import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/location_view.dart';
 import 'package:client/ui/pictures.dart';
+import 'package:client/ui/video_view.dart';
 import 'package:client/ui/voice_view.dart';
 import 'package:client/voice/voice.dart';
 import 'package:client/ui/sealed_file.dart';
@@ -41,6 +42,7 @@ import 'package:moxxmpp/moxxmpp.dart' show XMLNode;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import 'fake_link.dart';
 
@@ -119,7 +121,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<bool> Function()? locationSettings}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -140,6 +142,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
       if (recorder != null) voiceRecorderProvider.overrideWithValue(recorder),
       if (player != null) voicePlayerProvider.overrideWithValue(player),
+      if (plain != null) plainFileProvider.overrideWithValue(plain),
       if (sounds != null) soundFetcherProvider.overrideWithValue(sounds),
       if (locator != null) locatorProvider.overrideWithValue(locator),
       if (locationSettings != null) locationSettingsProvider.overrideWithValue(locationSettings),
@@ -236,6 +239,43 @@ class FakePlayer implements VoicePlayer {
   Stream<Duration> get length => long.stream;
   @override
   Stream<void> get finished => end.stream;
+}
+
+class FakeVideo extends VideoPlayerPlatform {
+  final did = <String>[];
+  final events = StreamController<VideoEvent>();
+  bool broken = false;
+  @override
+  Future<void> init() async {}
+  @override
+  Future<int?> createWithOptions(VideoCreationOptions options) async {
+    did.add('open');
+    if (broken) {
+      events.addError(PlatformException(code: 'no'));
+    } else {
+      events.add(VideoEvent(eventType: VideoEventType.initialized, size: const Size(160, 90), duration: const Duration(seconds: 65)));
+    }
+    return 1;
+  }
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int playerId) => events.stream;
+  @override
+  Future<void> play(int playerId) async => did.add('play');
+  @override
+  Future<void> pause(int playerId) async => did.add('pause');
+  @override
+  Future<void> setLooping(int playerId, bool looping) async {}
+  @override
+  Future<void> setVolume(int playerId, double volume) async {}
+  @override
+  Future<void> setPlaybackSpeed(int playerId, double speed) async {}
+  @override
+  Future<Duration> getPosition(int playerId) async => const Duration(seconds: 7);
+  @override
+  Widget buildViewWithOptions(VideoViewOptions options) => const ColoredBox(color: Colors.blueGrey);
+  @override
+  Future<void> dispose(int playerId) async => did.add('close');
 }
 
 void addSealed(ChatClient client, String who, List<String> what) {
@@ -1202,6 +1242,51 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.text('The server no longer has this file.'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a video is fetched and played when tapped', (t) async {
+    final link = FakeLink();
+    final video = VideoPlayerPlatform.instance = FakeVideo();
+    var missing = true;
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        plain: (_, name) async => File('/nowhere/$name'),
+        sounds: (_) async => missing ? throw const SealedFileError('The file can\'t be fetched.') : Uint8List(1));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    clientOf(t).store.addAll([
+      Incoming(chat: 'ana@example.net', mine: false, at: DateTime.now().toUtc().subtract(const Duration(seconds: 9)), id: 'v',
+          body: 'aesgcm://f.example.org/v.mp4#k', urls: ['aesgcm://f.example.org/v.mp4#k'], secrecy: Secrecy.encrypted),
+    ]);
+    clientOf(t).write('ana@example.net', '');
+    await t.pumpAndSettle();
+    expect(find.textContaining('🎬 Video'), findsOneWidget);
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(VideoTile));
+    await t.pumpAndSettle();
+    expect(find.text('The file can\'t be fetched.'), findsOneWidget);
+    missing = false;
+    await t.tap(find.text('Try again'));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(video.did.first, 'open');
+    expect(video.did.last, 'play');
+    expect(find.textContaining('/ 1:05'), findsOneWidget);
+    await t.tap(find.byTooltip('Pause'));
+    await t.pump();
+    expect(video.did.last, 'pause');
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await t.pump();
+    expect(video.did.last, 'close');
+    await t.tap(find.byTooltip('Attach'));
+    await t.pumpAndSettle();
+    expect(find.text('Take a photo'), findsOneWidget);
     await close(t);
   });
 
@@ -2300,6 +2385,53 @@ void main() {
     await t.pumpAndSettle();
     await t.runAsync(() => precacheImage(t.widget<Image>(find.byType(Image).last).image, t.element(find.byType(PictureScreen))));
     await shoot('large');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: video', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final link = FakeLink();
+    VideoPlayerPlatform.instance = FakeVideo();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        plain: (_, name) async => File('/nowhere/$name'),
+        sounds: (_) async => Uint8List(1));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    clientOf(t).store.addAll([
+      Incoming(chat: 'ana@example.net', mine: false, at: DateTime.now().toUtc().subtract(const Duration(seconds: 9)), id: 'v',
+          body: 'aesgcm://f.example.org/v.mp4#k', urls: ['aesgcm://f.example.org/v.mp4#k'], secrecy: Secrecy.encrypted),
+    ]);
+    clientOf(t).write('ana@example.net', '');
+    await t.pumpAndSettle();
+    Future<void> shoot(String name) async {
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 400));
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/video-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Attach'));
+    await shoot('menu');
+    await t.tapAt(const Offset(300, 100));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(VideoTile));
+    await shoot('play');
+    await t.pump(const Duration(milliseconds: 500));
+    await shoot('play');
     await close(t);
   }, skip: shots == null);
 

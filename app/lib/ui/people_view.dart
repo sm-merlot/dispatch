@@ -211,6 +211,7 @@ String preview(ChatMessage m) {
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
   if (m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
+  if (m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
   return m.urls.length == 1 ? 'A file' : '${m.urls.length} files';
 }
 

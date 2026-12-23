@@ -1,0 +1,25 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+/// Decrypted files that a player or recorder needs on the disk are here, and
+/// only for as long as it takes.
+Future<Directory> _folder() async => Directory(p.join((await getTemporaryDirectory()).path, 'plain')).create(recursive: true);
+
+Future<Directory>? _swept;
+
+/// The first time, removes what an earlier run of the app that was killed left
+/// there.
+Future<Directory> plainFolder() => _swept ??= () async {
+      await (await _folder()).delete(recursive: true);
+      return _folder();
+    }();
+
+/// [name] is only for its ending, which tells players what it is.
+Future<File> plainFile(Uint8List bytes, String name) async {
+  final end = RegExp(r'\.[A-Za-z0-9]{1,5}$').firstMatch(name)?[0]?.toLowerCase() ?? '';
+  final file = File(p.join((await plainFolder()).path, '${DateTime.now().microsecondsSinceEpoch}$end'));
+  return file.writeAsBytes(bytes, flush: true);
+}
