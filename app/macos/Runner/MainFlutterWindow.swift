@@ -10,6 +10,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     Push.shared.attach(flutterViewController.engine.binaryMessenger)
+    Video.attach(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
 

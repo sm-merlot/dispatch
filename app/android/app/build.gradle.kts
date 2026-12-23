@@ -64,6 +64,9 @@ kotlin {
 
 dependencies {
     implementation("com.google.firebase:firebase-messaging:26.0.3")
+    // To make videos smaller. The version video_player has.
+    implementation("androidx.media3:media3-transformer:1.9.2")
+    implementation("androidx.media3:media3-effect:1.9.2")
 }
 
 flutter {

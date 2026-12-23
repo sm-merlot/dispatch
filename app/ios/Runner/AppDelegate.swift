@@ -18,6 +18,7 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     Push.shared.attach(engineBridge.applicationRegistrar.messenger())
+    Video.attach(engineBridge.applicationRegistrar.messenger())
   }
 
   override func application(

@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
+import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
@@ -21,6 +22,7 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/emoji.dart';
 import '../omemo/files.dart';
+import '../files/shrink.dart';
 import '../location/live.dart';
 import '../location/location.dart';
 import '../photos/photos.dart';
@@ -362,6 +364,15 @@ Future<void> addFiles(ScaffoldMessengerState messenger, ChatClient client, Strin
     // What comes from the keyboard has no name.
     final name = f.name.isEmpty ? 'image.${extensionFromMime(f.mimeType ?? '') ?? 'png'}' : f.name;
     try {
+      if ((f.mimeType ?? lookupMimeType(name) ?? '').startsWith('video/') && await f.length() > shrinkFrom && !client.isAgent(chat)) {
+        if (messenger.mounted) messenger.showSnackBar(_notice(const Text('Making the video smaller…'), seconds: 600));
+        final small = await shrinkVideo(f.path);
+        if (messenger.mounted) messenger.hideCurrentSnackBar();
+        if (small != null) {
+          client.attach(chat, Attachment(name: '${p.basenameWithoutExtension(name)}.mp4', bytes: small, mime: 'video/mp4'));
+          continue;
+        }
+      }
       final size = await f.length();
       if (max != null && size > max) {
         refused.add('$name is too big (${_mb(size)}). The server takes files up to ${_mb(max)}.');
