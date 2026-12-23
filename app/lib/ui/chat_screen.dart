@@ -15,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
 import '../chat/client.dart';
+import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/emoji.dart';
@@ -25,43 +26,55 @@ import 'account_screen.dart';
 import 'board_view.dart';
 import 'code.dart';
 import 'emoji_picker.dart';
+import 'people_view.dart';
 import 'session_icon.dart';
 import 'theme.dart';
 import 'words.dart';
 
-/// Opens a session's chat, after the account's sign-in where there is none.
-Future<void> openChat(BuildContext context, WidgetRef ref, Session session) async {
-  final open = ref.read(openSessionProvider.notifier);
+/// Opens a chat, after the account's sign-in where there is none.
+Future<void> openChat(BuildContext context, WidgetRef ref, Peer peer) async {
+  final open = ref.read(openChatProvider.notifier);
   if (await ref.read(accountProvider.future) == null) {
     if (!context.mounted) return;
     final signedIn = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const AccountScreen()));
     if (signedIn != true) return;
   }
-  open.open(session);
+  open.open(peer);
 }
 
 class ChatScreen extends ConsumerWidget {
-  const ChatScreen({super.key, required this.session, this.onClose});
+  const ChatScreen({super.key, required this.peer, this.onClose});
 
   /// Closes the chat where it has no page of its own to go back from.
   final VoidCallback? onClose;
 
-  /// As it was when the chat was opened.
-  final Session session;
+  final Peer peer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(boardProvider.select((v) => v.board?.sessions.where((s) => s.name == session.name).firstOrNull));
+    final session = switch (peer) {
+      AgentPeer(:final session) =>
+        ref.watch(boardProvider.select((v) => v.board?.sessions.where((s) => s.name == session.name).firstOrNull)),
+      PersonPeer() => null,
+    };
     final client = ref.watch(chatProvider);
     if (client == null) {
       return Scaffold(
-          appBar: AppBar(leading: _close(onClose), title: Text(session.title)),
+          appBar: AppBar(leading: _close(onClose), title: Text(peer.title)),
           body: const Center(child: CircularProgressIndicator()));
     }
     return ListenableBuilder(
       listenable: client,
-      builder: (context, _) => _Chat(key: ObjectKey(client), session: now ?? session, client: client, onClose: onClose),
+      builder: (context, _) => _Chat(
+        key: ObjectKey(client),
+        peer: switch (peer) {
+          AgentPeer() => session == null ? peer : AgentPeer(session),
+          PersonPeer(:final contact) => PersonPeer(client.person(contact.address) ?? contact),
+        },
+        client: client,
+        onClose: onClose,
+      ),
     );
   }
 }
@@ -70,9 +83,9 @@ Widget? _close(VoidCallback? onClose) =>
     onClose == null ? null : IconButton(onPressed: onClose, tooltip: 'Close chat', icon: const Icon(Icons.close));
 
 class _Chat extends ConsumerStatefulWidget {
-  const _Chat({super.key, required this.session, required this.client, this.onClose});
+  const _Chat({super.key, required this.peer, required this.client, this.onClose});
   final VoidCallback? onClose;
-  final Session session;
+  final Peer peer;
   final ChatClient client;
 
   @override
@@ -91,7 +104,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
   Timer? _dim;
 
   ChatClient get client => widget.client;
-  late final String chat = client.address(widget.session.name);
+  late final String chat = widget.peer.address(client);
 
   @override
   void initState() {
@@ -170,33 +183,46 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final session = widget.session;
+    final peer = widget.peer;
+    final agent = peer is AgentPeer;
     final messages = client.store.messages(chat, limit: _limit);
-    final prompt = openPrompt(messages);
+    final prompt = agent ? openPrompt(messages) : null;
     return Scaffold(
       appBar: AppBar(
         leading: _close(widget.onClose),
         titleSpacing: 0,
         title: Row(
           children: [
-            SessionIcon(session: session, client: client, size: 36),
+            switch (peer) {
+              AgentPeer(:final session) => SessionIcon(session: session, client: client, size: 36),
+              PersonPeer(:final contact) => PersonIcon(contact, client: client, size: 36),
+            },
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(session.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
+                  Text(peer.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
                   Text(
-                    client.isTyping(chat) ? 'Working on your message…' : stateWords(session, ref.watch(serverNowProvider)),
+                    switch (peer) {
+                      AgentPeer() when client.isTyping(chat) => 'Working on your message…',
+                      AgentPeer(:final session) => stateWords(session, ref.watch(serverNowProvider)),
+                      PersonPeer() when client.isTyping(chat) => 'Typing…',
+                      PersonPeer(:final contact) => personWords(contact),
+                    },
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: stateColor(context, session.state)),
+                    style: theme.textTheme.bodySmall?.copyWith(color: peer is AgentPeer ? stateColor(context, peer.session.state) : null),
                   ),
                 ],
               ),
             ),
           ],
         ),
+        actions: [
+          if (peer case PersonPeer(:final contact) when client.person(contact.address) != null)
+            PersonMenu(contact, client: client),
+        ],
       ),
       body: _DropZone(
         onFiles: (files) => addFiles(ScaffoldMessenger.of(context), client, chat, files),
@@ -206,7 +232,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             constraints: const BoxConstraints(maxWidth: 820),
             child: Column(
               children: [
-                _LinkNotice(client),
+                LinkNotice(client),
                 Expanded(
                   child: messages.isEmpty
                       ? Center(child: Text(client.store.olderFrom(chat).complete ? 'No messages yet.' : ''))
@@ -227,14 +253,15 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   key: _goal == (m.mine, m.id) ? _target : null,
                                   lit: _goal == (m.mine, m.id),
                                   message: m,
-                                  session: session.title,
+                                  session: peer.title,
+                                  agent: agent,
                                   onQuote: _goTo,
                                   // Not a prompt: it has its own answers.
-                                  onReply: m.retracted || promptText(m.body) != null ? null : () => client.answerTo(chat, m),
+                                  onReply: m.retracted || agent && promptText(m.body) != null ? null : () => client.answerTo(chat, m),
                                   close: before != null && before.mine == m.mine && m.at.difference(before.at).inMinutes < 3,
                                   onRetry: () => client.retry(chat, m.id),
                                   // A prompt is answered with its buttons.
-                                  onReact: m.mine || m.retracted || promptText(m.body) != null
+                                  onReact: m.mine || m.retracted || agent && promptText(m.body) != null
                                       ? null
                                       : (emoji) {
                                           if (client.react(chat, m.id, emoji) || !context.mounted) return;
@@ -248,7 +275,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           },
                         ),
                 ),
-                _Composer(client: client, chat: chat, session: session.title),
+                _Composer(client: client, chat: chat, session: peer.title, agent: agent),
               ],
             ),
           ),
@@ -344,6 +371,10 @@ class _DropZoneState extends State<_DropZone> {
   }
 }
 
+/// The files' addresses are lines of the text, for other apps.
+String textWithoutFiles(ChatMessage m) =>
+    m.urls.isEmpty ? m.body : m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n').trim();
+
 bool _sameDay(DateTime a, DateTime b) => DateUtils.isSameDay(a.toLocal(), b.toLocal());
 
 class _Day extends StatelessWidget {
@@ -367,8 +398,8 @@ class _Day extends StatelessWidget {
   }
 }
 
-class _LinkNotice extends StatelessWidget {
-  const _LinkNotice(this.client);
+class LinkNotice extends StatelessWidget {
+  const LinkNotice(this.client, {super.key});
   final ChatClient client;
 
   @override
@@ -395,6 +426,7 @@ class _Bubble extends StatefulWidget {
     super.key,
     required this.message,
     required this.session,
+    required this.agent,
     required this.close,
     required this.lit,
     required this.onRetry,
@@ -403,6 +435,10 @@ class _Bubble extends StatefulWidget {
     this.onReply,
   });
   final String session;
+
+  /// Our own server and agents see everything anyway. With people, a message
+  /// that is not encrypted says so.
+  final bool agent;
   final bool lit;
   final void Function(Quote) onQuote;
   final VoidCallback? onReply;
@@ -490,9 +526,7 @@ class _BubbleState extends State<_Bubble> {
       TimeOfDay.fromDateTime(m.at.toLocal()),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
-    // The files' addresses are lines of the text, for other apps.
-    final text = promptText(m.body) ??
-        (m.urls.isEmpty ? m.body : m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n').trim());
+    final text = (widget.agent ? promptText(m.body) : null) ?? textWithoutFiles(m);
     final reactions = [...m.reactions, ?m.myReaction];
     final react = onReact;
     final beside = 48.0 * [react, reply].nonNulls.length;
@@ -551,6 +585,15 @@ class _BubbleState extends State<_Bubble> {
                     children: [
                       if (reactions.isNotEmpty) Text(reactions.join(' '), style: const TextStyle(fontSize: 13)),
                       Text(m.edited && !m.retracted ? '$time, edited' : time, style: small),
+                      if (!widget.agent)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 3,
+                          children: [
+                            Icon(Icons.lock_open, size: 11, color: small?.color),
+                            Text('Not encrypted', style: small),
+                          ],
+                        ),
                       if (m.mine) _Tick(m.delivery, small?.color),
                     ],
                   ),
@@ -851,7 +894,8 @@ class _Answers extends StatelessWidget {
 }
 
 class _Composer extends ConsumerStatefulWidget {
-  const _Composer({required this.client, required this.chat, required this.session});
+  const _Composer({required this.client, required this.chat, required this.session, required this.agent});
+  final bool agent;
   final String session;
   final ChatClient client;
   final String chat;
@@ -1124,7 +1168,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                       onContentInserted: _inserted,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Message',
+                      hintText: widget.agent ? 'Message' : 'Message, not encrypted',
                       isDense: true,
                       suffixIcon: IconButton(
                         onPressed: sending ? null : _pick,

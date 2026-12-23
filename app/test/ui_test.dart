@@ -15,6 +15,7 @@ import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/status_sheet.dart';
+import 'package:client/ui/unread.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -23,6 +24,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moxxmpp/moxxmpp.dart' show XMLNode;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
@@ -530,7 +532,7 @@ void main() {
     await t.pump();
     link.online();
     await t.pumpAndSettle();
-    expect(find.text('Alerts (2)'), findsOneWidget);
+    expect(find.byType(NavigationRail), findsOneWidget);
     // General beside the status, then the busy ones left and the idle right.
     Finder agent(String s) => find.widgetWithText(SessionCard, s);
     expect(t.getTopLeft(agent('General')).dy, t.getTopLeft(find.byType(StatusSummary)).dy);
@@ -582,7 +584,7 @@ void main() {
     expect(messageField, findsNothing);
     t.view.physicalSize = const Size(1200, 760) * 2;
     await t.pumpAndSettle();
-    expect(find.text('Alerts (2)'), findsOneWidget);
+    expect(find.byType(SessionsView), findsOneWidget);
 
     // Closing: with the button, and with Android's back.
     await t.tap(find.text('Home'));
@@ -595,7 +597,7 @@ void main() {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(messageField, findsNothing);
-    expect(find.text('Alerts (2)'), findsOneWidget);
+    expect(find.byType(SessionsView), findsOneWidget);
 
     // Signing out closes it too.
     await t.tap(find.text('Home'));
@@ -727,7 +729,7 @@ void main() {
     expect(find.byType(ChatScreen), findsNothing);
     await send(t, feed, board());
     await t.pumpAndSettle();
-    expect(t.widget<ChatScreen>(find.byType(ChatScreen)).session.name, 'home');
+    expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'home');
     expect(push.shown.last, 'home');
     push.tap.add((kind: 'alert', session: ''));
     await t.pumpAndSettle();
@@ -944,7 +946,7 @@ void main() {
       await t.pumpAndSettle();
       Finder agent(String s) => find.widgetWithText(SessionCard, s);
       double chat() => t.getTopLeft(find.byType(ChatScreen)).dx;
-      expect(chat(), 381);
+      expect(chat(), 81 + 381); // after the bar
       expect(find.text('Active'), findsNothing);
 
       Future<void> drag(double from, double by) async {
@@ -952,16 +954,16 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await drag(385, 370);
-      expect(chat(), closeTo(756, 1));
+      await drag(466, 370);
+      expect(chat(), closeTo(837, 1));
       expect(find.text('Active'), findsOneWidget);
       expect(t.getTopLeft(agent('Get Chops')).dx, greaterThan(t.getTopLeft(agent('Home')).dx));
       expect((await SharedPreferences.getInstance()).getDouble('list_width'), closeTo(755, 1));
       // Not so far that one of them has no room.
-      await drag(758, 400);
+      await drag(839, 400);
       expect(chat(), 841);
       await drag(845, -800);
-      expect(chat(), 301);
+      expect(chat(), 81 + 301);
       expect(t.takeException(), isNull);
       // Closing the chat is still possible beside the line.
       await t.tap(find.byTooltip('Close chat'));
@@ -1049,6 +1051,131 @@ void main() {
     });
   });
 
+  group('people', () {
+    const friend = 'ana@example.net';
+    Future<(FakeLink, StreamController<Board>)> chats(WidgetTester t, {Size size = const Size(390, 844), bool known = true}) async {
+      final link = FakeLink();
+      if (known) link.roster[friend] = {'subscription': 'both', 'name': 'Ana'};
+      final feed = await open(t, size: size, account: MemoryAccount(signedIn), link: link);
+      await send(t, feed, board());
+      await t.pump();
+      link.online();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Chats').last);
+      await t.pumpAndSettle();
+      return (link, feed);
+    }
+
+    testWidgets('adds someone by address and writes, marked as not encrypted', (t) async {
+      final (link, _) = await chats(t, known: false);
+      expect(find.textContaining('No chats with people yet'), findsOneWidget);
+      await t.tap(find.byTooltip('Add a person'));
+      await t.pumpAndSettle();
+      Future<void> add(String address) async {
+        await t.enterText(find.widgetWithText(TextField, 'Address'), address);
+        await t.tap(find.widgetWithText(FilledButton, 'Add'));
+        await t.pumpAndSettle();
+      }
+
+      await add('ana');
+      expect(find.text('Enter the address as name@example.org.'), findsOneWidget);
+      await add('me@example.org');
+      expect(find.text('That is your own address.'), findsOneWidget);
+      await add('home@agents.example.org');
+      expect(find.textContaining('That is an agent.'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Name (optional)'), 'Ana');
+      await add('Ana@Example.net');
+      expect(link.roster[friend], containsPair('name', 'Ana'));
+      // In the chat with them.
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(find.text('Hasn\'t accepted yet'), findsOneWidget);
+      final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message, not encrypted');
+      await t.enterText(field, 'Hello');
+      await t.tap(find.byTooltip('Send'));
+      await t.pumpAndSettle();
+      expect(link.sent.last.to, friend);
+      link.receive("<message from='$friend/x' to='me@example.org' type='chat' id='p1'><body>$prompt</body></message>");
+      await t.pumpAndSettle();
+      // Each message says so, and nobody but an agent can ask for a permission.
+      expect(find.text('Not encrypted'), findsNWidgets(2));
+      expect(find.widgetWithText(FilledButton, 'Yes'), findsNothing);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('Ana'), findsOneWidget);
+      await close(t);
+    });
+
+    testWidgets('requests: accept opens the chat, refuse takes it away', (t) async {
+      final (link, _) = await chats(t, known: false);
+      link.listener
+        ..onAsked(friend, 'subscribe')
+        ..onAsked('spam@example.net', 'subscribe');
+      await t.pumpAndSettle();
+      expect(find.text('Wants to chat with you'), findsNWidgets(2));
+      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('2')), findsNWidgets(2)); // and the alerts
+      await t.tap(find.widgetWithText(TextButton, 'Refuse').last);
+      await t.pumpAndSettle();
+      expect(find.text('spam@example.net'), findsNothing);
+      await t.tap(find.widgetWithText(FilledButton, 'Accept'));
+      await t.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(link.roster.keys, [friend]);
+      await close(t);
+    });
+
+    testWidgets('the list has the last message and what is unread', (t) async {
+      final (link, _) = await chats(t);
+      expect(find.text(friend), findsOneWidget);
+      link.receive("<message from='$friend/x' to='me@example.org' type='chat' id='1'><body>See you at eight</body></message>");
+      await t.pumpAndSettle();
+      expect(find.text('See you at eight'), findsOneWidget);
+      expect(find.byType(Unread), findsOneWidget);
+      await t.tap(find.text('Ana'));
+      await t.pumpAndSettle();
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.byType(Unread), findsNothing);
+      await close(t);
+    });
+
+    testWidgets('renames and removes', (t) async {
+      final (link, _) = await chats(t);
+      await t.tap(find.text('Ana'));
+      await t.pumpAndSettle();
+      Future<void> menu(String item) async {
+        await t.tap(find.byTooltip('More'));
+        await t.pumpAndSettle();
+        await t.tap(find.text(item));
+        await t.pumpAndSettle();
+      }
+
+      await menu('Rename');
+      await t.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'Ana M');
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(find.text('Ana M'), findsOneWidget);
+      await menu('Remove');
+      expect(link.roster, isNotEmpty);
+      await t.tap(find.widgetWithText(FilledButton, 'Remove'));
+      await t.pumpAndSettle();
+      expect(link.roster, isEmpty);
+      expect(find.byType(ChatScreen), findsNothing);
+      await close(t);
+    });
+
+    testWidgets('with room the tabs are on the left, the chat stays open beside any list', (t) async {
+      await chats(t, size: const Size(1200, 760));
+      expect(find.byType(NavigationBar), findsNothing);
+      await t.tap(find.text('Ana'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Alerts').last);
+      await t.pumpAndSettle();
+      expect(find.text('PodCrashLooping'), findsOneWidget);
+      expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, friend);
+      await close(t);
+    });
+  });
+
   testWidgets('Android back closes a chat on a phone', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -1113,6 +1240,10 @@ void main() {
     ('settings', const Size(390, 844), true, 4),
     ('emoji', const Size(390, 844), true, 5),
     ('emoji-typed', const Size(1200, 760), true, 6),
+    ('people', const Size(390, 844), true, 7),
+    ('people-chat', const Size(390, 844), false, 8),
+    ('people-mac', const Size(1200, 760), true, 8),
+    ('tablet-small', const Size(744, 1133), true, 0),
   ]) {
     testWidgets('pictures: $name', (t) async {
       await t.runAsync(() async {
@@ -1181,7 +1312,7 @@ void main() {
           await t.tap(find.byTooltip('Reply').at(1));
           await t.runAsync(() => precacheImage(ResizeImage(MemoryImage(icon), height: 192), t.element(find.byType(ChatScreen))));
         } else if (name == 'chat-wide') {
-          await t.dragFrom(const Offset(385, 400), const Offset(365, 0), kind: PointerDeviceKind.mouse);
+          await t.dragFrom(const Offset(466, 400), const Offset(365, 0), kind: PointerDeviceKind.mouse);
         } else {
           await t.tap(find.byTooltip('React').first);
         }
@@ -1189,7 +1320,29 @@ void main() {
       }
       if (tab == 3) await t.tap(find.text('3 busy'));
       if (tab == 4) await t.tap(find.byTooltip('Settings'));
-      if (tab >= 5) {
+      if (tab >= 7) {
+        for (final (address, name) in [('ana@example.net', 'Ana'), ('max@example.net', 'Max'), ('lee@example.org', '')]) {
+          link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': address, 'name': name, 'subscription': name.isEmpty ? 'none' : 'both'}));
+        }
+        void say(String who, String id, String text) =>
+            link.receive("<message from='$who/x' to='me@example.org' type='chat' id='$id'><body>$text</body></message>");
+        say('max@example.net', 'm1', 'The tickets are in your mailbox');
+        say('ana@example.net', 'a1', 'Dinner on Friday?');
+        await t.tap(find.text('Chats').last);
+        await t.pumpAndSettle();
+        if (tab == 7) {
+          link.listener.onAsked('sam@example.net', 'subscribe');
+        } else {
+          await t.tap(find.text('Ana'));
+          await t.pumpAndSettle();
+          await t.enterText(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message, not encrypted'), 'Yes! Around eight?');
+          await t.tap(find.byTooltip('Send'));
+          await t.pump();
+          link.listener.onConfirmed(link.sent.last.id!);
+          say('ana@example.net', 'a2', 'Perfect, see you there 🎉');
+        }
+      }
+      if (tab == 5 || tab == 6) {
         await t.tap(find.text('Home'));
         await t.pumpAndSettle();
         await t.enterText(messageField, 'Looks great :thu');

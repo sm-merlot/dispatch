@@ -3,13 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
+import '../chat/peer.dart';
 import '../chat/state.dart';
+import '../chat/store.dart';
 import '../share/share.dart';
 import '../state.dart';
+import 'people_view.dart';
 import 'session_icon.dart';
 import 'words.dart';
 
-/// Who to send what was shared. Pops with the chosen one.
+/// Who to send what was shared. Pops with the chosen [Peer].
 class ShareScreen extends ConsumerStatefulWidget {
   const ShareScreen({super.key});
 
@@ -27,10 +30,25 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     final now = ref.watch(serverNowProvider);
     final shared = ref.watch(sharedProvider);
     final all = board?.sessions ?? const <Session>[];
-    final found = [
+    bool matches(String text) => text.toLowerCase().contains(_search.trim().toLowerCase());
+    final people = [...?client?.people.where((p) => matches('${p.title} ${p.address}'))]
+      ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    final agents = [
       ...all.where((s) => s.isGeneral),
       for (final state in SessionState.values) ...all.where((s) => !s.isGeneral && s.state == state),
-    ].where((s) => '${s.title} ${s.name}'.toLowerCase().contains(_search.trim().toLowerCase())).toList();
+    ].where((s) => matches('${s.title} ${s.name}'));
+    Widget agent(Session s) => ListTile(
+          leading: SessionIcon(session: s, client: client),
+          title: Text(s.title),
+          subtitle: Text(stateWords(s, now)),
+          onTap: () => Navigator.of(context).pop<Peer>(AgentPeer(s)),
+        );
+    Widget person(Contact p) => ListTile(
+          leading: PersonIcon(p, client: client!),
+          title: Text(p.title),
+          subtitle: Text(personWords(p)),
+          onTap: () => Navigator.of(context).pop<Peer>(PersonPeer(p)),
+        );
     final what = [
       for (final f in shared?.files ?? const <XFile>[]) f.name,
       if (shared?.text case final text? when text.isNotEmpty) text,
@@ -58,15 +76,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                 Expanded(
                   child: board == null || board.chatDomain.isEmpty
                       ? const Center(child: CircularProgressIndicator(semanticsLabel: 'Connecting'))
-                      : ListView.builder(
-                          itemCount: found.length,
-                          itemBuilder: (context, i) => ListTile(
-                            leading: SessionIcon(session: found[i], client: client),
-                            title: Text(found[i].title),
-                            subtitle: Text(stateWords(found[i], now)),
-                            onTap: () => Navigator.of(context).pop(found[i]),
-                          ),
-                        ),
+                      : ListView(children: [...people.map(person), ...agents.map(agent)]),
                 ),
               ],
             ),

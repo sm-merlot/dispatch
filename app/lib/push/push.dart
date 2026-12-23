@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../api/board_client.dart';
+import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../state.dart';
 
@@ -143,7 +144,7 @@ class PushNotifier extends Notifier<PushSettings> {
         unawaited(taps.cancel());
       })
       ..listen(configProvider, (_, _) => unawaited(_start()))
-      ..listen(openSessionProvider, (_, open) => unawaited(device.showing(open?.name)))
+      ..listen(openChatProvider, (_, open) => unawaited(device.showing(open is AgentPeer ? open.key : null)))
       ..listen(boardProvider, (_, _) => _open());
     unawaited(_load());
     return const PushSettings();
@@ -209,8 +210,8 @@ class PushNotifier extends Notifier<PushSettings> {
 
   void _tapped(PushTap tap) {
     if (tap.kind == 'alert') {
-      ref.read(openSessionProvider.notifier).close();
-      ref.read(tabProvider.notifier).show(1);
+      ref.read(openChatProvider.notifier).close();
+      ref.read(tabProvider.notifier).show(HomeTab.alerts);
       return;
     }
     _toOpen = tap.session;
@@ -226,18 +227,20 @@ class PushNotifier extends Notifier<PushSettings> {
     _toOpen = null;
     // Without an account there is no chat to show.
     unawaited(ref.read(accountProvider.future).then((account) {
-      if (account != null && ref.mounted) ref.read(openSessionProvider.notifier).open(session);
+      if (account != null && ref.mounted) ref.read(openChatProvider.notifier).open(AgentPeer(session));
     }));
   }
 }
 
 final pushProvider = NotifierProvider<PushNotifier, PushSettings>(PushNotifier.new);
 
-/// The tab in front on a small screen: 0 for the sessions, 1 for the alerts.
-class TabNotifier extends Notifier<int> {
+enum HomeTab { agents, chats, alerts }
+
+/// The list in front.
+class TabNotifier extends Notifier<HomeTab> {
   @override
-  int build() => 0;
-  void show(int tab) => state = tab;
+  HomeTab build() => HomeTab.agents;
+  void show(HomeTab tab) => state = tab;
 }
 
-final tabProvider = NotifierProvider<TabNotifier, int>(TabNotifier.new);
+final tabProvider = NotifierProvider<TabNotifier, HomeTab>(TabNotifier.new);

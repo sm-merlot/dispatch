@@ -200,6 +200,10 @@ class ChatClient extends ChangeNotifier implements LinkListener {
           ..addEntries([for (final c in list) MapEntry(c.address, c)]);
         _checkAsking();
         _changed();
+        // On a new device the list shows the last messages at once.
+        for (final c in list) {
+          if (store.count(c.address) == 0) await loadOlder(c.address);
+        }
         return;
       } on LinkError {
         await Future<void>.delayed(wait);

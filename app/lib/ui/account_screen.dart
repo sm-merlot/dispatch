@@ -74,7 +74,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     OutlinedButton(onPressed: _signOut, child: const Text('Sign out')),
                   ]
                 : [
-                    const Text('The agents\' chats come over XMPP. Sign in with your account there.'),
+                    const Text('Chats with agents and people come over XMPP. Sign in with your account there.'),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _address,

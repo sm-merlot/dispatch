@@ -1,0 +1,412 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../chat/client.dart';
+import '../chat/peer.dart';
+import '../chat/state.dart';
+import '../chat/store.dart';
+import '../xmpp/link.dart';
+import 'account_screen.dart';
+import 'chat_screen.dart';
+import 'session_icon.dart';
+import 'unread.dart';
+
+/// The chats with people, newest first, and who asks to be added.
+class PeopleView extends ConsumerWidget {
+  const PeopleView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final account = ref.watch(accountProvider);
+    if (account.hasValue && account.value == null) {
+      return _Empty(
+        text: 'Sign in to chat with people.',
+        label: 'Sign in',
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
+      );
+    }
+    final client = ref.watch(chatProvider);
+    if (client == null) return const Center(child: CircularProgressIndicator(semanticsLabel: 'Connecting'));
+    return ListenableBuilder(listenable: client, builder: (context, _) => _list(context, ref, client));
+  }
+
+  Widget _list(BuildContext context, WidgetRef ref, ChatClient client) {
+    final open = ref.watch(openChatProvider)?.key;
+    final unread = client.unread();
+    final last = {for (final p in client.people) p.address: client.store.messages(p.address, limit: 1).firstOrNull};
+    // Those without a message last, by name.
+    final people = [...client.people]..sort((a, b) {
+        final (x, y) = (last[a.address]?.at, last[b.address]?.at);
+        if (x != null && y != null) return y.compareTo(x);
+        if (x != null || y != null) return x != null ? -1 : 1;
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      });
+    final asking = client.asking;
+    if (people.isEmpty && asking.isEmpty) {
+      return Column(children: [
+        LinkNotice(client),
+        Expanded(
+          child: _Empty(
+            text: 'No chats with people yet. Add someone by their address, or give them yours: ${client.account}',
+            label: 'Add a person',
+            onPressed: () => addPerson(context, ref),
+          ),
+        ),
+      ]);
+    }
+    return Column(
+      children: [
+        LinkNotice(client),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              for (final address in asking)
+                _Request(address, client: client, onAccept: () => _accept(context, ref, client, address)),
+              for (final p in people)
+                _PersonRow(
+                  p,
+                  client: client,
+                  last: last[p.address],
+                  unread: unread[p.address] ?? 0,
+                  selected: p.address == open,
+                  onTap: () => ref.read(openChatProvider.notifier).open(PersonPeer(p)),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _accept(BuildContext context, WidgetRef ref, ChatClient client, String address) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await client.addPerson(address);
+      if (client.person(address) case final person? when context.mounted) {
+        ref.read(openChatProvider.notifier).open(PersonPeer(person));
+      }
+    } on LinkError {
+      messenger.showSnackBar(const SnackBar(content: Text('Can\'t reach the chat server. Try again in a moment.')));
+    }
+  }
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty({required this.text, required this.label, required this.onPressed});
+  final String text;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            spacing: 16,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: Text(text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
+              ),
+              FilledButton(onPressed: onPressed, child: Text(label)),
+            ],
+          ),
+        ),
+      );
+}
+
+class _Request extends StatelessWidget {
+  const _Request(this.address, {required this.client, required this.onAccept});
+  final String address;
+  final ChatClient client;
+  final VoidCallback onAccept;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      color: theme.colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(address, style: theme.textTheme.titleMedium),
+            const Text('Wants to chat with you'),
+            const SizedBox(height: 4),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: client.state == LinkState.online ? () => client.refuse(address) : null,
+                    child: const Text('Refuse'),
+                  ),
+                  FilledButton(onPressed: onAccept, child: const Text('Accept')),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PersonRow extends StatelessWidget {
+  const _PersonRow(this.person,
+      {required this.client, required this.last, required this.unread, required this.selected, required this.onTap});
+  final Contact person;
+  final ChatClient client;
+  final ChatMessage? last;
+  final int unread;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final last = this.last;
+    return ListTile(
+      selected: selected,
+      selectedColor: theme.colorScheme.onSecondaryContainer,
+      selectedTileColor: theme.colorScheme.secondaryContainer,
+      leading: PersonIcon(person, client: client),
+      title: Text(person.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        last == null ? personWords(person) : '${last.mine ? 'You: ' : ''}${preview(last)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: last == null
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 4,
+              children: [Text(_when(context, last.at), style: muted), if (unread > 0) Unread(unread)],
+            ),
+      onTap: onTap,
+    );
+  }
+}
+
+/// Under someone's name: their address, unless they have yet to accept.
+String personWords(Contact person) => person.accepted ? person.address : 'Hasn\'t accepted yet';
+
+/// One line of a message.
+String preview(ChatMessage m) {
+  if (m.retracted) return 'Message deleted';
+  final text = textWithoutFiles(m).replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.isNotEmpty) return text;
+  return m.urls.length == 1 ? 'A file' : '${m.urls.length} files';
+}
+
+/// The time, for older ones the day.
+String _when(BuildContext context, DateTime at) {
+  final words = MaterialLocalizations.of(context);
+  final day = at.toLocal(), now = DateTime.now();
+  if (DateUtils.isSameDay(day, now)) {
+    return words.formatTimeOfDay(TimeOfDay.fromDateTime(day),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
+  }
+  if (DateUtils.isSameDay(day, DateUtils.addDaysToDate(now, -1))) return 'Yesterday';
+  return day.year == now.year ? words.formatShortMonthDay(day) : words.formatCompactDate(day);
+}
+
+/// Asks for someone's address, adds them and opens the chat.
+Future<void> addPerson(BuildContext context, WidgetRef ref) async {
+  final client = ref.read(chatProvider);
+  if (client == null) return;
+  final address = await showDialog<String>(context: context, builder: (_) => _AddDialog(client));
+  final person = address == null ? null : client.person(address);
+  if (person != null && context.mounted) ref.read(openChatProvider.notifier).open(PersonPeer(person));
+}
+
+class _AddDialog extends StatefulWidget {
+  const _AddDialog(this.client);
+  final ChatClient client;
+
+  @override
+  State<_AddDialog> createState() => _AddDialogState();
+}
+
+class _AddDialogState extends State<_AddDialog> {
+  final _address = TextEditingController();
+  final _name = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _add() async {
+    if (_busy) return;
+    final client = widget.client;
+    final address = ChatAccount.parseAddress(_address.text)?.toLowerCase();
+    if (address == null) return setState(() => _error = 'Enter the address as name@example.org.');
+    if (address == client.account) return setState(() => _error = 'That is your own address.');
+    if (client.isAgent(address)) return setState(() => _error = 'That is an agent. They are on the Agents tab.');
+    if (client.person(address) == null) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      try {
+        await client.addPerson(address, name: _name.text);
+      } on LinkError {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = 'Can\'t reach the chat server. Try again in a moment.';
+          });
+        }
+        return;
+      }
+    }
+    if (mounted) Navigator.of(context).pop(address);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Add a person'),
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 16,
+              children: [
+                TextField(
+                  controller: _address,
+                  autofocus: true,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: 'Address',
+                    hintText: 'name@example.org',
+                    errorText: _error,
+                    errorMaxLines: 3,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                TextField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
+                  onSubmitted: (_) => _add(),
+                  decoration: const InputDecoration(labelText: 'Name (optional)', border: OutlineInputBorder()),
+                ),
+                Row(
+                  children: [
+                    Expanded(child: Text('Your address: ${widget.client.account}')),
+                    IconButton(
+                      onPressed: () => Clipboard.setData(ClipboardData(text: widget.client.account)),
+                      tooltip: 'Copy your address',
+                      icon: const Icon(Icons.copy_outlined, size: 20),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          FilledButton(onPressed: _busy ? null : _add, child: Text(_busy ? 'Adding…' : 'Add')),
+        ],
+      );
+}
+
+/// Rename and remove, for the top of a person's chat.
+class PersonMenu extends ConsumerWidget {
+  const PersonMenu(this.person, {super.key, required this.client});
+  final Contact person;
+  final ChatClient client;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PopupMenuButton<Future<void> Function()>(
+        tooltip: 'More',
+        onSelected: (act) async {
+          final messenger = ScaffoldMessenger.of(context);
+          try {
+            await act();
+          } on LinkError {
+            messenger.showSnackBar(
+                const SnackBar(content: Text('Can\'t reach the chat server. Try again in a moment.')));
+          }
+        },
+        itemBuilder: (_) => [
+          PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
+          PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
+        ],
+      );
+
+  Future<void> _rename(BuildContext context) async {
+    final name = await showDialog<String>(context: context, builder: (_) => _NameDialog(person));
+    if (name != null) await client.renamePerson(person.address, name);
+  }
+
+  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Remove ${person.title}?'),
+        content: Text('${person.address} can no longer write to you, and you can no longer write to them. '
+            'The messages come back if you add them again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    final open = ref.read(openChatProvider.notifier);
+    await client.removePerson(person.address);
+    open.close();
+  }
+}
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog(this.person);
+  final Contact person;
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final _name = TextEditingController(text: widget.person.title);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Name'),
+        content: TextField(
+          controller: _name,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (name) => Navigator.of(context).pop(name),
+          decoration: InputDecoration(helperText: widget.person.address, border: const OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(_name.text), child: const Text('Save')),
+        ],
+      );
+}

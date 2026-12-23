@@ -5,12 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqlite3/sqlite3.dart' hide Session;
+import 'package:sqlite3/sqlite3.dart';
 
-import '../api/models.dart' show Session;
 import '../state.dart';
 import '../xmpp/link.dart';
 import 'client.dart';
+import 'peer.dart';
 import 'store.dart';
 
 /// Where the XMPP account is kept.
@@ -71,10 +71,10 @@ final databaseProvider = Provider<Future<Database> Function(ChatAccount)>((_) =>
 
 final chatDomainProvider = Provider<String>((ref) => ref.watch(boardProvider.select((v) => v.board?.chatDomain ?? '')));
 
-/// The session whose chat is open, as it was when it was opened.
-class OpenSession extends Notifier<Session?> {
+/// Who the open chat is with.
+class OpenChat extends Notifier<Peer?> {
   @override
-  Session? build() {
+  Peer? build() {
     // Signing out closes it.
     ref.listen(accountProvider, (_, account) {
       if (account.hasValue && account.value == null) state = null;
@@ -82,13 +82,13 @@ class OpenSession extends Notifier<Session?> {
     return null;
   }
 
-  void open(Session session) => state = session;
+  void open(Peer peer) => state = peer;
   void close() => state = null;
 }
 
-final openSessionProvider = NotifierProvider<OpenSession, Session?>(OpenSession.new);
+final openChatProvider = NotifierProvider<OpenChat, Peer?>(OpenChat.new);
 
-/// The chats with the sessions. Null without an account, or before the board
+/// The chats. Null without an account, or before the board
 /// has said where the sessions are.
 class ChatNotifier extends AsyncNotifier<ChatClient?> {
   @override
