@@ -17,6 +17,7 @@ import 'package:client/ui/code.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -918,6 +919,42 @@ void main() {
     await close(t);
   });
 
+  for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+    testWidgets('the list beside a chat can be made wider, up to two columns, by ${kind.name}', (t) async {
+      final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: FakeLink());
+      await send(t, feed, board());
+      await t.pumpAndSettle();
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      Finder agent(String s) => find.widgetWithText(SessionCard, s);
+      double chat() => t.getTopLeft(find.byType(ChatScreen)).dx;
+      expect(chat(), 381);
+      expect(find.text('Active'), findsNothing);
+
+      Future<void> drag(double from, double by) async {
+        await t.dragFrom(Offset(from, 400), Offset(by, 0), kind: kind);
+        await t.pumpAndSettle();
+      }
+
+      await drag(385, 370);
+      expect(chat(), closeTo(756, 1));
+      expect(find.text('Active'), findsOneWidget);
+      expect(t.getTopLeft(agent('Get Chops')).dx, greaterThan(t.getTopLeft(agent('Home')).dx));
+      expect((await SharedPreferences.getInstance()).getDouble('list_width'), closeTo(755, 1));
+      // Not so far that one of them has no room.
+      await drag(758, 400);
+      expect(chat(), 841);
+      await drag(845, -800);
+      expect(chat(), 301);
+      expect(t.takeException(), isNull);
+      // Closing the chat is still possible beside the line.
+      await t.tap(find.byTooltip('Close chat'));
+      await t.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsNothing);
+      await close(t);
+    });
+  }
+
   testWidgets('Android back closes a chat on a phone', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -978,6 +1015,7 @@ void main() {
     ('chat-light', const Size(390, 844), false, 2),
     ('chat-mac', const Size(1200, 760), true, 2),
     ('chat-tablet', const Size(834, 1194), false, 2),
+    ('chat-wide', const Size(1440, 860), true, 2),
     ('settings', const Size(390, 844), true, 4),
     ('emoji', const Size(390, 844), true, 5),
     ('emoji-typed', const Size(1200, 760), true, 6),
@@ -1048,6 +1086,8 @@ void main() {
           await t.enterText(messageField, 'This is how it should look');
           await t.tap(find.byTooltip('Reply').at(1));
           await t.runAsync(() => precacheImage(ResizeImage(MemoryImage(icon), height: 192), t.element(find.byType(ChatScreen))));
+        } else if (name == 'chat-wide') {
+          await t.dragFrom(const Offset(385, 400), const Offset(365, 0), kind: PointerDeviceKind.mouse);
         } else {
           await t.tap(find.byTooltip('React').first);
         }

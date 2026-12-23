@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/models.dart';
 import '../chat/state.dart';
@@ -59,6 +62,65 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
+/// How wide the list beside a chat was made; null until then. Kept on this
+/// device.
+class ListWidth extends Notifier<double?> {
+  static const _key = 'list_width';
+
+  @override
+  double? build() {
+    _load();
+    return null;
+  }
+
+  Future<void> _load() async {
+    final saved = (await SharedPreferences.getInstance()).getDouble(_key);
+    if (ref.mounted && state == null) state = saved;
+  }
+
+  void set(double width) => state = width;
+
+  Future<void> save() async {
+    if (state case final width?) await (await SharedPreferences.getInstance()).setDouble(_key, width);
+  }
+}
+
+final listWidthProvider = NotifierProvider<ListWidth, double?>(ListWidth.new);
+
+/// Lies over the line between the list and the chat: drag it to move the line.
+class _Divider extends ConsumerWidget {
+  const _Divider({required this.at, required this.min, required this.max});
+  final double at, min, max;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final width = ref.read(listWidthProvider.notifier);
+    void move(double by) {
+      width.set((at + by).clamp(min, max));
+      width.save();
+    }
+
+    return Semantics(
+      label: 'Width of the list',
+      value: '${at.round()}',
+      increasedValue: '${(at + 40).clamp(min, max).round()}',
+      decreasedValue: '${(at - 40).clamp(min, max).round()}',
+      onIncrease: () => move(40),
+      onDecrease: () => move(-40),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.resizeLeftRight,
+        opaque: false,
+        child: GestureDetector(
+          // Taps go to what is below.
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragUpdate: (d) => width.set(d.globalPosition.dx.clamp(min, max)),
+          onHorizontalDragEnd: (_) => width.save(),
+        ),
+      ),
+    );
+  }
+}
+
 class _ListPage extends ConsumerWidget {
   const _ListPage();
 
@@ -67,38 +129,53 @@ class _ListPage extends ConsumerWidget {
     final open = _roomy(context) ? ref.watch(openSessionProvider) : null;
     final width = MediaQuery.sizeOf(context).width;
     final close = ref.read(openSessionProvider.notifier).close;
+    // Both keep the room they need, also when the window gets smaller.
+    const least = 300.0;
+    final most = math.max(least, width - 360);
+    final list = (ref.watch(listWidthProvider) ?? (width * 0.4).clamp(least, 380.0)).clamp(least, most);
     return PopScope(
       canPop: open == null,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) close();
       },
       child: Material(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: open == null ? width : (width * 0.4).clamp(300, 380),
-              child: MediaQuery.removePadding(
-                context: context,
-                removeRight: open != null,
-                child: _Lists(besideChat: open != null),
-              ),
-            ),
-            if (open != null) ...[
-              const VerticalDivider(width: 1),
-              Expanded(
+        child: Stack(children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: open == null ? width : list,
                 child: MediaQuery.removePadding(
                   context: context,
-                  removeLeft: true,
-                  // Its own messages at the bottom, not on the list too.
-                  child: ScaffoldMessenger(
-                    child: ChatScreen(key: ValueKey(open.name), session: open, onClose: close),
-                  ),
+                  removeRight: open != null,
+                  child: _Lists(besideChat: open != null),
                 ),
               ),
+              if (open != null) ...[
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeLeft: true,
+                    // Its own messages at the bottom, not on the list too.
+                    child: ScaffoldMessenger(
+                      child: ChatScreen(key: ValueKey(open.name), session: open, onClose: close),
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
+          // Mostly on the side of the chat, clear of the list's scroll bar.
+          if (open != null)
+            Positioned(
+              left: list - 4,
+              width: 20,
+              top: 0,
+              bottom: 0,
+              child: _Divider(at: list, min: least, max: most),
+            ),
+        ]),
       ),
     );
   }
