@@ -20,6 +20,7 @@ import '../state.dart';
 import '../xmpp/link.dart';
 import 'account_screen.dart';
 import 'board_view.dart';
+import 'code.dart';
 import 'session_icon.dart';
 import 'theme.dart';
 import 'words.dart';
@@ -388,7 +389,11 @@ class _Bubble extends StatelessWidget {
                     Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
                   else ...[
                     for (final url in m.urls) _File(url),
-                    if (text.isNotEmpty) _Linked(text, TextStyle(color: ink, fontSize: 15, height: 1.35)),
+                    if (text.isNotEmpty)
+                      for (final piece in pieces(text))
+                        piece.isCode
+                            ? CodeBlock(piece.text, piece.language!)
+                            : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35)),
                   ],
                   const SizedBox(height: 2),
                   Wrap(
@@ -482,7 +487,8 @@ class _Tick extends StatelessWidget {
   }
 }
 
-/// Text that can be selected, with its web addresses as links.
+/// Text that can be selected, with its web addresses as links and `code` in
+/// a fixed-width font.
 class _Linked extends StatefulWidget {
   const _Linked(this.text, this.style);
   final String text;
@@ -493,7 +499,7 @@ class _Linked extends StatefulWidget {
 }
 
 class _LinkedState extends State<_Linked> {
-  static final _address = RegExp(r'https?://[^\s<>"]*[^\s<>".,;:!?)\]}\x27]');
+  static final _special = RegExp(r'`([^`\n]+)`|https?://[^\s<>"]*[^\s<>".,;:!?)\]}\x27]');
   final _taps = <TapGestureRecognizer>[];
   late List<InlineSpan> _spans = _parse();
 
@@ -504,17 +510,26 @@ class _LinkedState extends State<_Linked> {
     _taps.clear();
     final spans = <InlineSpan>[];
     var at = 0;
-    for (final match in _address.allMatches(widget.text)) {
+    for (final match in _special.allMatches(widget.text)) {
+      spans.add(TextSpan(text: widget.text.substring(at, match.start)));
+      at = match.end;
+      if (match[1] case final code?) {
+        spans.add(TextSpan(
+          text: code,
+          style: codeStyle.copyWith(
+            fontSize: (widget.style.fontSize ?? 15) - 1.5,
+            backgroundColor: widget.style.color?.withValues(alpha: 0.12),
+          ),
+        ));
+        continue;
+      }
       final tap = TapGestureRecognizer()..onTap = () => _open(match[0]!);
       _taps.add(tap);
-      spans
-        ..add(TextSpan(text: widget.text.substring(at, match.start)))
-        ..add(TextSpan(
-          text: match[0],
-          recognizer: tap,
-          style: const TextStyle(decoration: TextDecoration.underline),
-        ));
-      at = match.end;
+      spans.add(TextSpan(
+        text: match[0],
+        recognizer: tap,
+        style: const TextStyle(decoration: TextDecoration.underline),
+      ));
     }
     return spans..add(TextSpan(text: widget.text.substring(at)));
   }
@@ -522,7 +537,7 @@ class _LinkedState extends State<_Linked> {
   @override
   void didUpdateWidget(_Linked old) {
     super.didUpdateWidget(old);
-    if (old.text != widget.text) _spans = _parse();
+    if (old.text != widget.text || old.style != widget.style) _spans = _parse();
   }
 
   @override

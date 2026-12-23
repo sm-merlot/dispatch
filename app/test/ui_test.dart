@@ -11,6 +11,7 @@ import 'package:client/main.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
+import 'package:client/ui/code.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:flutter/material.dart';
@@ -327,6 +328,54 @@ void main() {
     await close(t);
   });
 
+  test('finds the code blocks in a message', () {
+    List<(String, String?)> split(String s) => [for (final p in pieces(s)) (p.text, p.language)];
+    expect(split('Just text\n  with `code`'), [('Just text\n  with `code`', null)]);
+    expect(split('Run:\n```shell\nP=x\n  ls\n```\nthen\n\n```\nplain\n```'),
+        [('Run:', null), ('P=x\n  ls', 'shell'), ('then', null), ('plain', '')]);
+    expect(split('Cut off:\n```Go\nx := 1\ny'), [('Cut off:', null), ('x := 1\ny', 'go')]);
+    expect(split('empty\n```\n```'), [('empty\n```\n```', null)]);
+    expect(split('a ``` b'), [('a ``` b', null)]);
+  });
+
+  testWidgets('code has a box, colours and a copy button', (t) async {
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    const code = 'P=project\nif [ -n "\$P" ]; then echo "a very long line that does not fit on a phone at all"; fi # done';
+    link.receive(from('home', 'c', 'Run `this` now:\n```shell\n${code.replaceAll('"', '&quot;')}\n```\nand tell me'));
+    await t.pumpAndSettle();
+    expect(find.text('Run this now:', findRichText: true), findsOneWidget);
+    expect(find.textContaining('```', findRichText: true), findsNothing);
+    final box = t.widget<SelectableText>(
+        find.descendant(of: find.byType(CodeBlock), matching: find.byType(SelectableText)));
+    expect(box.textSpan!.toPlainText(), code);
+    final colours = <Color?>{};
+    box.textSpan!.visitChildren((s) {
+      colours.add(s.style?.color);
+      return true;
+    });
+    expect(colours.length, greaterThan(2));
+    await t.tap(find.text('Copy'));
+    await t.pump();
+    expect(copied, code);
+    expect(find.text('Copied'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    expect(find.text('Copy'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('unread messages show on the card until the chat is opened', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -548,6 +597,10 @@ void main() {
           roboto.addFont(File('$fonts/Roboto-$w.ttf').readAsBytes().then(ByteData.sublistView));
         }
         await roboto.load();
+        // MONO=<a fixed-width .ttf>, or code shows as bars.
+        if (Platform.environment['MONO'] case final mono?) {
+          await (FontLoader('Menlo')..addFont(File(mono).readAsBytes().then(ByteData.sublistView))).load();
+        }
         await (FontLoader('MaterialIcons')
               ..addFont(File('$fonts/MaterialIcons-Regular.otf').readAsBytes().then(ByteData.sublistView)))
             .load();
@@ -580,6 +633,7 @@ void main() {
           ..receive("<message from='getchops@agents.example.org' to='me@example.org' type='chat'>"
               "<displayed xmlns='urn:xmpp:chat-markers:0' id='$id'/></message>")
           ..receive(from('getchops', 'b', 'On it. The tests pass, so I am starting the build.'))
+          ..receive(from('getchops', 'k', 'Then run `sync.sh` on the Mac:\n```shell\nP=example\n# Newest build only\nfor f in build/*.ipa; do\n  echo &quot;Uploading \$f&quot;\n  ./upload.sh --project \$P &quot;\$f&quot;\ndone\n```'))
           ..receive(from('getchops', 'c', prompt));
         await t.pumpAndSettle();
         if (name == 'chat-mac') {
