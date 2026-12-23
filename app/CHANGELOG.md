@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.12.0
+
+### Minor Changes
+
+- 45abc9a: The app works without a board server: sign in with a chat address and password, for encrypted chats with people. Notifications then come through the chat server
+- a779e9a: Pictures sent together show as one block. Tapping one opens it large, to swipe through them, look closer, and save or share
+- b9361b1: On Android a chat can offer the photo you just took: "Send photo?". Off until you switch it on in Settings, as it needs access to your photos
+
 ## 0.11.0
 
 ### Minor Changes
