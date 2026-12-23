@@ -1,0 +1,319 @@
+name: App build
+
+# Builds the app and ships it to testers, started by hand:
+#   iOS + iPadOS + macOS → TestFlight (one App Store Connect app, com.scme0.dispatch)
+#   Android → Firebase App Distribution, "internal" group
+# The version is the one in app/pubspec.yaml. With publish off it only checks
+# that the builds sign. Ported from Get Chops' app-build.yml.
+#
+# Build numbers are minutes since 2026-01-01 UTC, shared by every platform of
+# one run, so they always increase.
+#
+# Secrets that come from 1Password through github-secrets-sync (sm-merlot/home
+# apps/github-secrets-sync):
+#   APPLE_DIST_CERT_P12, APPLE_DIST_CERT_PASSWORD,
+#   APPLE_MAC_INSTALLER_CERT_P12, APPLE_MAC_INSTALLER_CERT_PASSWORD,
+#   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID
+# Set by hand:
+#   APPLE_IOS_DIST_PROFILE ("Dispatch iOS App Store", base64),
+#   APPLE_MACOS_DIST_PROFILE ("Dispatch macOS App Store", base64),
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Variables (Firebase, keyless through Workload Identity Federation):
+#   FIREBASE_PROJECT, FIREBASE_ANDROID_APP_ID, GCP_WIF_PROVIDER, GCP_SERVICE_ACCOUNT
+#
+# The profile names are also in app/ios/Runner.xcodeproj,
+# app/macos/Runner.xcodeproj and app/ios/ExportOptions.plist; keep them in step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Upload to TestFlight and Firebase (off = build and sign only)
+        type: boolean
+        default: true
+      platform:
+        description: Which platforms
+        type: choice
+        options: [all, apple, android]
+        default: all
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.47.2"
+  TEAM_ID: S5X6FCGJT8
+
+jobs:
+  number:
+    runs-on: homelab-1gb
+    container: ghcr.io/sm-merlot/flutter:3.47.2
+    # Container jobs default to sh; these steps are written for bash.
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      build: ${{ steps.n.outputs.build }}
+      version: ${{ steps.n.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: n
+        run: |
+          n=$(( ( $(date -u +%s) - $(date -u -d 2026-01-01 +%s) ) / 60 ))
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' app/pubspec.yaml)
+          [ -n "$version" ] || { echo "::error::No version in app/pubspec.yaml"; exit 1; }
+          echo "build=$n" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "$version ($n)"
+
+  apple:
+    needs: number
+    if: ${{ inputs.platform != 'android' }}
+    runs-on: homelab-m1
+    env:
+      VERSION: ${{ needs.number.outputs.version }}
+      BUILD_NUMBER: ${{ needs.number.outputs.build }}
+      PUBLISH: ${{ inputs.publish }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      # A build keychain of its own, set as default for the run and undone in
+      # "Restore keychains" (the Mac runner is
+      # shared, and a keychain left as default breaks the next job).
+      - name: Set up signing
+        env:
+          APPLE_DIST_CERT_P12: ${{ secrets.APPLE_DIST_CERT_P12 }}
+          APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+          APPLE_MAC_INSTALLER_CERT_P12: ${{ secrets.APPLE_MAC_INSTALLER_CERT_P12 }}
+          APPLE_MAC_INSTALLER_CERT_PASSWORD: ${{ secrets.APPLE_MAC_INSTALLER_CERT_PASSWORD }}
+          APPLE_IOS_DIST_PROFILE: ${{ secrets.APPLE_IOS_DIST_PROFILE }}
+          APPLE_MACOS_DIST_PROFILE: ${{ secrets.APPLE_MACOS_DIST_PROFILE }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          for v in APPLE_DIST_CERT_P12 APPLE_MAC_INSTALLER_CERT_P12 APPLE_IOS_DIST_PROFILE APPLE_MACOS_DIST_PROFILE APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            if [ -z "${!v}" ]; then echo "::error::Secret $v is not set (see the header of app-build.yml)"; exit 1; fi
+          done
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain"
+          LOGIN_KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
+          keep_keychain() {
+            [ -e "$1" ] && [ "$(basename "$1")" != build.keychain ] \
+              && [ "$(basename "$1")" != build.keychain-db ]
+          }
+          ORIGINAL_DEFAULT=$(security default-keychain -d user | sed -e 's/^ *"//' -e 's/"$//')
+          keep_keychain "$ORIGINAL_DEFAULT" || ORIGINAL_DEFAULT="$LOGIN_KEYCHAIN"
+          printf '%s\n' "$ORIGINAL_DEFAULT" > "$RUNNER_TEMP/original-default-keychain"
+          : > "$RUNNER_TEMP/original-keychain-list"
+          security list-keychains -d user | sed -e 's/^ *"//' -e 's/"$//' |
+            while IFS= read -r kc; do
+              if keep_keychain "$kc"; then printf '%s\n' "$kc" >> "$RUNNER_TEMP/original-keychain-list"; fi
+            done
+          [ -s "$RUNNER_TEMP/original-keychain-list" ] \
+            || printf '%s\n' "$LOGIN_KEYCHAIN" > "$RUNNER_TEMP/original-keychain-list"
+
+          KEYCHAIN_PASSWORD=$(uuidgen)
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          printf '%s' "$APPLE_DIST_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dist-cert.p12"
+          security import "$RUNNER_TEMP/dist-cert.p12" -k "$KEYCHAIN_PATH" -P "$APPLE_DIST_CERT_PASSWORD" -A
+          printf '%s' "$APPLE_MAC_INSTALLER_CERT_P12" | base64 --decode > "$RUNNER_TEMP/mac-installer-cert.p12"
+          security import "$RUNNER_TEMP/mac-installer-cert.p12" -k "$KEYCHAIN_PATH" -P "$APPLE_MAC_INSTALLER_CERT_PASSWORD" -A
+          rm -f "$RUNNER_TEMP/dist-cert.p12" "$RUNNER_TEMP/mac-installer-cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+          security default-keychain -s "$KEYCHAIN_PATH"
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          printf '%s' "$APPLE_IOS_DIST_PROFILE" | base64 --decode \
+            > "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-ios.mobileprovision"
+          printf '%s' "$APPLE_MACOS_DIST_PROFILE" | base64 --decode \
+            > "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-macos.provisionprofile"
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s' "$APPLE_API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY_ID}.p8"
+
+      - run: flutter pub get --enforce-lockfile
+
+      - name: Archive and upload
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          KEY="$HOME/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY_ID}.p8"
+
+          echo "::group::Archive iOS"
+          flutter build ios --config-only --no-codesign --no-pub --build-name="$VERSION" --build-number="$BUILD_NUMBER"
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'generic/platform=iOS' archive \
+            -archivePath "$RUNNER_TEMP/dispatch-ios.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+          echo "::endgroup::"
+
+          EXPORT_PLIST="ios/ExportOptions.plist"
+          if [ "$PUBLISH" != "true" ]; then
+            EXPORT_PLIST="$RUNNER_TEMP/ExportOptions-export-only.plist"
+            cp ios/ExportOptions.plist "$EXPORT_PLIST"
+            /usr/libexec/PlistBuddy -c "Set :destination export" "$EXPORT_PLIST"
+          fi
+          # The iOS export/upload is network bound and the macOS archive CPU
+          # bound, so they overlap.
+          ( xcodebuild -exportArchive \
+              -archivePath "$RUNNER_TEMP/dispatch-ios.xcarchive" \
+              -exportPath "$RUNNER_TEMP/ios-export" \
+              -exportOptionsPlist "$EXPORT_PLIST" \
+              -authenticationKeyPath "$KEY" \
+              -authenticationKeyID "$APPLE_API_KEY_ID" \
+              -authenticationKeyIssuerID "$APPLE_API_ISSUER_ID" \
+              > "$RUNNER_TEMP/ios-upload.log" 2>&1 ) &
+          IOS_UPLOAD=$!
+
+          echo "::group::Archive macOS"
+          flutter build macos --config-only --no-pub --build-name="$VERSION" --build-number="$BUILD_NUMBER"
+          xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'generic/platform=macOS' archive \
+            -archivePath "$RUNNER_TEMP/dispatch-macos.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+          APP_PATH=$(find "$RUNNER_TEMP/dispatch-macos.xcarchive/Products" -maxdepth 2 -name "*.app" | head -1)
+          mkdir -p "$RUNNER_TEMP/export"
+          productbuild --component "$APP_PATH" /Applications \
+            --sign "3rd Party Mac Developer Installer: Scott Merchant ($TEAM_ID)" \
+            "$RUNNER_TEMP/export/Dispatch.pkg"
+          echo "::endgroup::"
+
+          IOS_RC=0
+          wait "$IOS_UPLOAD" || IOS_RC=$?
+          echo "::group::iOS export/upload"
+          cat "$RUNNER_TEMP/ios-upload.log"
+          echo "::endgroup::"
+          [ "$IOS_RC" -eq 0 ] || { echo "::error::iOS upload failed (exit $IOS_RC)"; exit "$IOS_RC"; }
+
+          if [ "$PUBLISH" = "true" ]; then
+            echo "::group::macOS upload"
+            xcrun altool --upload-package "$RUNNER_TEMP/export/Dispatch.pkg" --type macos \
+              --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER_ID" --asc-provider "$TEAM_ID"
+            echo "::endgroup::"
+          else
+            echo "Not publishing: macOS package built and signed, not uploaded."
+          fi
+          echo "### Apple: v$VERSION ($BUILD_NUMBER) $([ "$PUBLISH" = true ] && echo '→ TestFlight' || echo 'built and signed')" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Restore keychains
+        if: always()
+        working-directory: .
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+        run: |
+          if [ ! -s "$RUNNER_TEMP/original-default-keychain" ]; then
+            echo "Signing setup did not record the keychain state; nothing to restore."
+            exit 0
+          fi
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain"
+          if [ -e "$KEYCHAIN_PATH-db" ] || [ -e "$KEYCHAIN_PATH" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
+          KEYCHAINS=()
+          while IFS= read -r kc; do KEYCHAINS+=("$kc"); done < "$RUNNER_TEMP/original-keychain-list"
+          security list-keychains -d user -s "${KEYCHAINS[@]}"
+          security default-keychain -d user -s "$(cat "$RUNNER_TEMP/original-default-keychain")"
+          # Only this job's key and profiles: others on the self-hosted runner are not ours to delete.
+          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY_ID:?}.p8" \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-ios.mobileprovision" \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-macos.provisionprofile"
+
+  android:
+    needs: number
+    if: ${{ inputs.platform != 'apple' }}
+    # The M1's second macOS runner: native Android tools (the Linux Flutter
+    # image has no Android SDK), and beside the Apple job rather than after it.
+    runs-on: homelab-m1-android
+    permissions:
+      contents: read
+      # Workload Identity Federation for Firebase: no stored Google key.
+      id-token: write
+    env:
+      VERSION: ${{ needs.number.outputs.version }}
+      BUILD_NUMBER: ${{ needs.number.outputs.build }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      # Kept on the M1 between runs.
+      - uses: ./.github/actions/android-sdk
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get --enforce-lockfile
+      - name: Write Android signing config
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not set: a debug-signed APK can't be updated by the release one later."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          cat > android/key.properties <<EOF
+          storeFile=$RUNNER_TEMP/release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+      # No --no-pub: the release build's own pub get leaves dev-only plugins
+      # out of GeneratedPluginRegistrant.
+      - run: flutter build apk --release --build-name="$VERSION" --build-number="$BUILD_NUMBER"
+      - run: mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/dispatch-$VERSION-android.apk"
+      - name: Check Firebase settings
+        id: firebase
+        env:
+          FIREBASE_PROJECT: ${{ vars.FIREBASE_PROJECT }}
+          FIREBASE_ANDROID_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$FIREBASE_PROJECT" ] && [ -n "$FIREBASE_ANDROID_APP_ID" ] \
+             && [ -n "$GCP_WIF_PROVIDER" ] && [ -n "$GCP_SERVICE_ACCOUNT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Firebase variables not set: the APK was built but not distributed (see app-build.yml)."
+          fi
+      - uses: google-github-actions/auth@v3.0.0
+        if: inputs.publish && steps.firebase.outputs.ready == 'true'
+        with:
+          project_id: ${{ vars.FIREBASE_PROJECT }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Distribute to testers
+        if: inputs.publish && steps.firebase.outputs.ready == 'true'
+        env:
+          FIREBASE_PROJECT: ${{ vars.FIREBASE_PROJECT }}
+          FIREBASE_ANDROID_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
+        run: |
+          # npx, not npm -g: the M1 is shared, its global packages aren't ours.
+          npx -y firebase-tools@14 appdistribution:distribute \
+            "build/app/outputs/flutter-apk/dispatch-$VERSION-android.apk" \
+            --app "$FIREBASE_ANDROID_APP_ID" \
+            --project "$FIREBASE_PROJECT" \
+            --release-notes "Dispatch $VERSION ($BUILD_NUMBER)" \
+            --groups internal
+          echo "### Android: v$VERSION ($BUILD_NUMBER) → Firebase App Distribution" >> "$GITHUB_STEP_SUMMARY"
+      # The M1 keeps the workspace between runs: the signing key goes with the job.
+      - name: Remove the signing config
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/release.jks"
