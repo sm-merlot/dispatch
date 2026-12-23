@@ -971,6 +971,84 @@ void main() {
     });
   }
 
+  group('shared from another app', () {
+    const channel = MethodChannel('dispatch/share');
+    late Directory folder;
+    Map<String, Object?>? waiting;
+    setUp(() {
+      folder = Directory.systemTemp.createTempSync();
+      waiting = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        final given = waiting;
+        waiting = null;
+        return given;
+      });
+    });
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      folder.deleteSync(recursive: true);
+    });
+    Map<String, Object?> plan() {
+      final file = File('${folder.path}/plan.txt')..writeAsStringSync('A plan');
+      return {'text': 'Look at this', 'files': [{'path': file.path, 'mime': 'text/plain'}]};
+    }
+
+    // Reading files takes real time.
+    Future<void> settle(WidgetTester t) async {
+      for (var i = 0; i < 5; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pumpAndSettle();
+      }
+    }
+
+    testWidgets('goes to the chosen agent, with room for a message', (t) async {
+      waiting = plan(); // started the app
+      final link = FakeLink();
+      final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('Send to'), findsOneWidget);
+      await send(t, feed, board());
+      link.online();
+      await t.pumpAndSettle();
+      expect(find.text('plan.txt, Look at this'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Search'), 'chops');
+      await t.pump();
+      expect(find.text('Home'), findsNothing);
+      await t.tap(find.text('Get Chops'));
+      await settle(t);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(find.text('plan.txt'), findsOneWidget);
+      TextField field() => t.widget<TextField>(messageField);
+      expect(field().controller!.text, 'Look at this');
+      expect(folder.listSync(), isEmpty); // the copy is gone
+
+      // Once more, to the chat that is open, after what is written there.
+      waiting = {'text': 'https://example.org', 'files': const <Object>[]};
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+          channel.name, channel.codec.encodeMethodCall(const MethodCall('shared')), (_) {});
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(ListTile, 'Get Chops'));
+      await settle(t);
+      expect(field().controller!.text, 'Look at this\nhttps://example.org');
+      expect(find.text('plan.txt'), findsOneWidget);
+      await close(t);
+    });
+
+    testWidgets('goes nowhere when closed', (t) async {
+      waiting = plan();
+      final link = FakeLink();
+      final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+      await send(t, feed, board());
+      await t.pumpAndSettle();
+      await t.tap(find.byType(CloseButton));
+      await settle(t);
+      expect(find.byType(ChatScreen), findsNothing);
+      expect(folder.listSync(), isEmpty);
+      await close(t);
+    });
+  });
+
   testWidgets('Android back closes a chat on a phone', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);

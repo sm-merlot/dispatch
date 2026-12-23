@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,14 +7,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/models.dart';
+import '../chat/client.dart';
 import '../chat/state.dart';
 import '../push/push.dart';
+import '../share/share.dart';
 import '../state.dart';
 import 'alerts_view.dart';
 import 'board_view.dart';
 import 'chat_screen.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
+import 'share_screen.dart';
 import 'words.dart';
 
 /// Room for a chat beside the list: a tablet or a Mac, not a phone on its side.
@@ -36,6 +40,53 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _navigator = GlobalKey<NavigatorState>();
+  bool _choosing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(sharedProvider, fireImmediately: true, (_, shared) {
+      if (shared == null || _choosing) return;
+      _choosing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_share()));
+    });
+  }
+
+  /// Asks who gets what was shared, and puts it in the message to them.
+  Future<void> _share() async {
+    if (!mounted) return;
+    final session = await Navigator.of(context)
+        .push<Session>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const ShareScreen()));
+    _choosing = false;
+    if (!mounted) return;
+    final shared = ref.read(sharedProvider.notifier).take();
+    if (shared == null) return;
+    try {
+      if (session == null) return;
+      await openChat(context, ref, session);
+      if (!mounted || ref.read(openSessionProvider)?.name != session.name) return;
+      final client = await _client();
+      if (client == null || !mounted) return;
+      final chat = client.address(session.name);
+      if (shared.text.isNotEmpty) client.write(chat, shared.text);
+      await addFiles(ScaffoldMessenger.of(context), client, chat, shared.files);
+    } finally {
+      await shared.delete();
+    }
+  }
+
+  /// The chats, which may still be opening: sharing may have started the app.
+  Future<ChatClient?> _client() async {
+    final ready = Completer<ChatClient?>();
+    final wait = ref.listenManual(chatProvider, fireImmediately: true, (_, client) {
+      if (client != null && !ready.isCompleted) ready.complete(client);
+    });
+    try {
+      return await ready.future.timeout(const Duration(seconds: 20), onTimeout: () => null);
+    } finally {
+      wait.close();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
