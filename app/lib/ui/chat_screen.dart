@@ -35,6 +35,7 @@ import 'emoji_picker.dart';
 import 'encryption_screen.dart';
 import 'people_view.dart';
 import 'forward_screen.dart';
+import 'group_screen.dart';
 import 'location_view.dart';
 import 'patience.dart';
 import 'pictures.dart';
@@ -234,6 +235,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                       AgentPeer() when client.isTyping(chat) => 'Working on your message…',
                       AgentPeer(:final session) => stateWords(session, ref.watch(serverNowProvider)),
                       PersonPeer() when client.isTyping(chat) => 'Typing…',
+                      PersonPeer(contact: final Group group) => groupWords(client, group),
                       PersonPeer(:final contact) => personWords(contact),
                     },
                     maxLines: 1,
@@ -285,10 +287,11 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   message: merged(rows[i]),
                                   session: peer.title,
                                   agent: agent,
+                                  nameOf: (address) => nameOf(client, address),
                                   onQuote: _goTo,
                                   // Not a prompt: it has its own answers.
                                   onReply: m.retracted || agent && promptText(m.body) != null ? null : () => client.answerTo(chat, m),
-                                  close: before != null && before.mine == m.mine && first.at.difference(before.at).inMinutes < 3,
+                                  close: before != null && before.mine == m.mine && before.sender == m.sender && first.at.difference(before.at).inMinutes < 3,
                                   onRetry: () => client.retry(chat, m.id),
                                   onEdit: rows[i].length == 1 && client.canEdit(chat, m) ? () => client.startEdit(chat, m) : null,
                                   onDelete: agent ? null : () => _delete(context, client, chat, peer.title, rows[i], gone),
@@ -508,7 +511,11 @@ class _Bubble extends StatefulWidget {
     this.onForward,
     this.onStar,
     this.starred = false,
+    required this.nameOf,
   });
+
+  /// What to call who wrote something in a group.
+  final String Function(String address) nameOf;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final VoidCallback? onForward;
@@ -654,12 +661,18 @@ class _BubbleState extends State<_Bubble> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (m.sender case final sender? when !close)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(widget.nameOf(sender),
+                          style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600)),
+                    ),
                   if (m.quote case final quote? when !m.retracted)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: InkWell(
                         onTap: () => widget.onQuote(quote),
-                        child: _QuoteView(quote, session: widget.session, color: ink),
+                        child: _QuoteView(quote, session: quote.sender == null ? widget.session : widget.nameOf(quote.sender!), color: ink),
                       ),
                     ),
                   if (m.retracted)
@@ -1345,7 +1358,9 @@ class _ComposerState extends ConsumerState<_Composer> {
               child: Row(
                 children: [
                   Expanded(
-                    child: _QuoteView(quote, session: widget.session, color: Theme.of(context).colorScheme.onSurface),
+                    child: _QuoteView(quote,
+                        session: quote.sender == null ? widget.session : nameOf(widget.client, quote.sender!),
+                        color: Theme.of(context).colorScheme.onSurface),
                   ),
                   IconButton(
                     onPressed: sending ? null : () => widget.client.answerTo(widget.chat, null),

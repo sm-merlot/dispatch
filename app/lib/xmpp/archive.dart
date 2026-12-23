@@ -36,7 +36,8 @@ class ArchiveError implements Exception {
 class ArchiveManager extends XmppManagerBase {
   ArchiveManager() : super('client.archive');
 
-  final _pages = <String, List<ArchivedMessage>>{};
+  /// What came for each query, and whose archive was asked.
+  final _pages = <String, ({String? of, List<ArchivedMessage> got})>{};
   int _next = 0;
 
   @override
@@ -63,37 +64,42 @@ class ArchiveManager extends XmppManagerBase {
     state
       ..done = true
       ..skip = true;
-    // Only our own server speaks for our archive: anyone else could make up
-    // history with a message like this.
-    final from = stanza.from;
-    if (from != null && from != getAttributes().getFullJID().toBare().toString()) return state;
     final result = stanza.firstTag('result', xmlns: _mam)!;
+    final page = _pages[result.attributes['queryid']];
+    // Only our own server speaks for our archive, and a room for its own:
+    // anyone else could make up history with a message like this.
+    final from = stanza.from, own = getAttributes().getFullJID().toBare().toString();
+    if (page == null || (page.of == null ? from != null && from != own : from != page.of)) return state;
     final forwarded = result.firstTag('forwarded', xmlns: 'urn:xmpp:forward:0');
     final message = forwarded?.firstTag('message');
     final at = DateTime.tryParse('${forwarded?.firstTag('delay', xmlns: 'urn:xmpp:delay')?.attributes['stamp']}');
     final id = result.attributes['id'];
     if (message == null || at == null || id is! String) return state;
-    _pages[result.attributes['queryid']]?.add(ArchivedMessage(id: id, at: at.toUtc(), message: message));
+    page.got.add(ArchivedMessage(id: id, at: at.toUtc(), message: message));
     return state;
   }
 
   /// One page of messages with [jid], or with everyone: those right [after]
-  /// an archive id, or those right [before] one. With neither, the newest.
-  Future<ArchivePage> page({String? jid, String? after, String? before, int max = 50}) async {
+  /// an archive id, or those right [before] one. With neither, the newest, or
+  /// the first from [start] on. From the archive of [room] if given, else the
+  /// account's.
+  Future<ArchivePage> page({String? jid, String? room, String? after, String? before, DateTime? start, int max = 50}) async {
     assert(after == null || before == null, 'One direction at a time');
     final query = 'q${_next++}';
-    final got = _pages[query] = [];
+    final got = <ArchivedMessage>[];
+    _pages[query] = (of: room, got: got);
     try {
-      final reply = await getAttributes().sendStanza(StanzaDetails(Stanza.iq(type: 'set', children: [
+      final reply = await getAttributes().sendStanza(StanzaDetails(Stanza.iq(to: room, type: 'set', children: [
         XMLNode.xmlns(tag: 'query', xmlns: _mam, attributes: {'queryid': query}, children: [
-          if (jid != null)
+          if (jid != null || start != null)
             XMLNode.xmlns(tag: 'x', xmlns: 'jabber:x:data', attributes: {'type': 'submit'}, children: [
               _field('FORM_TYPE', _mam),
-              _field('with', jid),
+              if (jid != null) _field('with', jid),
+              if (start != null) _field('start', start.toUtc().toIso8601String()),
             ]),
           XMLNode.xmlns(tag: 'set', xmlns: _rsm, children: [
             XMLNode(tag: 'max', text: '$max'),
-            if (after != null) XMLNode(tag: 'after', text: after) else XMLNode(tag: 'before', text: before ?? ''),
+            if (after != null) XMLNode(tag: 'after', text: after) else if (start == null) XMLNode(tag: 'before', text: before ?? ''),
           ]),
         ]),
       ])));

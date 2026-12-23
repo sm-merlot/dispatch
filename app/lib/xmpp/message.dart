@@ -11,6 +11,8 @@ const correctNs = 'urn:xmpp:message-correct:0';
 const retractNs = 'urn:xmpp:message-retract:1';
 const stanzaIdNs = 'urn:xmpp:sid:0';
 const oobNs = 'jabber:x:oob';
+const mucUserNs = 'http://jabber.org/protocol/muc#user';
+const inviteNs = 'jabber:x:conference';
 const hintsNs = 'urn:xmpp:hints';
 const replyNs = 'urn:xmpp:reply:0';
 const fallbackNs = 'urn:xmpp:fallback:0';
@@ -35,8 +37,11 @@ enum Secrecy {
 
 /// The message another one answers.
 class Quote {
-  const Quote({required this.id, required this.mine, this.text = ''});
+  const Quote({required this.id, required this.mine, this.text = '', this.sender});
   final String id;
+
+  /// Who wrote it, in a group.
+  final String? sender;
 
   /// Written by this account.
   final bool mine;
@@ -69,7 +74,15 @@ class Incoming {
     this.wantsReceipt = false,
     this.secrecy = Secrecy.plain,
     this.sealed,
+    this.sender,
+    this.invite,
   });
+
+  /// In a group, who wrote it, unless it was this account.
+  final String? sender;
+
+  /// The group the sender added this account to.
+  final String? invite;
 
   final Secrecy secrecy;
 
@@ -112,8 +125,9 @@ class Incoming {
   /// Reads a live message, or an archived one when [archiveId] and
   /// [archivedAt] are given. Null when it isn't part of a chat. An encrypted
   /// one has [sealed]; parsed again with what was in it, it is like any other.
+  /// One from the archive of a group is given with the [room].
   static Incoming? parse(XMLNode message,
-      {required String account, String? archiveId, DateTime? archivedAt, ({String text, Secrecy secrecy})? opened}) {
+      {required String account, String? archiveId, DateTime? archivedAt, ({String text, Secrecy secrecy})? opened, String? room}) {
     var m = message;
     var sender = m.attributes['from'] as String?;
     for (final direction in ['sent', 'received']) {
@@ -130,9 +144,17 @@ class Incoming {
     }
     final to = m.attributes['to'] as String?;
     final type = m.attributes['type'];
-    if (sender == null || type == 'groupchat' || type == 'headline') return null;
+    if (room != null) {
+      // The server adds who it was, after all that the sender put there.
+      final who = m.findTags('x', xmlns: mucUserNs).lastOrNull?.firstTag('item')?.attributes['jid'] as String?;
+      if (type != 'groupchat' || who == null) return null;
+      sender = bare(who).toLowerCase();
+    } else if (type == 'groupchat') {
+      return null;
+    }
+    if (sender == null || type == 'headline') return null;
     final mine = bare(sender) == account;
-    final chat = mine ? bare(to ?? account) : bare(sender);
+    final chat = room ?? (mine ? bare(to ?? account) : bare(sender));
     final at = archivedAt ?? _delay(m, account) ?? DateTime.now().toUtc();
     final id = m.attributes['id'] as String?;
     if (type == 'error') {
@@ -154,6 +176,7 @@ class Incoming {
     final state = m.children.where((c) => c.xmlns == statesNs).firstOrNull?.tag;
     // The body of a reaction or a retraction is for apps that know neither.
     final aside = retracts != null || reactions != null;
+    final invite = room != null ? null : m.firstTag('x', xmlns: inviteNs)?.attributes['jid'] as String?;
     return Incoming(
       chat: chat,
       mine: mine,
@@ -174,7 +197,10 @@ class Incoming {
       reactsTo: reactions?.attributes['id'] as String?,
       reactions: [for (final r in reactions?.findTags('reaction') ?? const <XMLNode>[]) r.innerText().trim()],
       received: about('received', receiptsNs),
-      displayed: about('displayed', markersNs),
+      // Who read what in a group isn't shown.
+      displayed: room != null && !mine ? null : about('displayed', markersNs),
+      sender: room == null || mine ? null : sender,
+      invite: invite?.toLowerCase(),
       wantsReceipt: !mine && !aside && body.isNotEmpty && m.firstTag('request', xmlns: receiptsNs) != null,
       secrecy: sealed == null || aside ? Secrecy.plain : opened?.secrecy ?? Secrecy.unreadable,
       sealed: opened == null ? sealed : null,
@@ -196,7 +222,8 @@ class Incoming {
       text = String.fromCharCodes(letters.sublist(start, end)).replaceAll(RegExp('^> ?', multiLine: true), '').trim();
       rest = String.fromCharCodes([...letters.take(start), ...letters.skip(end)]);
     }
-    return (body: rest, quote: Quote(id: id, mine: bare(reply!.attributes['to'] as String? ?? '') == account, text: text));
+    final author = bare(reply!.attributes['to'] as String? ?? '');
+    return (body: rest, quote: Quote(id: id, mine: author == account, text: text, sender: author.isEmpty ? null : author));
   }
 
   /// When the server held the message back, the time it got it.
@@ -233,7 +260,7 @@ Stanza textMessage(String to, String id, String body,
         XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
       ],
       if (quote != null)
-        XMLNode.xmlns(tag: 'reply', xmlns: replyNs, attributes: {'to': quote.mine ? account : to, 'id': quote.id}),
+        XMLNode.xmlns(tag: 'reply', xmlns: replyNs, attributes: {'to': quote.mine ? account : quote.sender ?? to, 'id': quote.id}),
       if (quoted.isNotEmpty)
         XMLNode.xmlns(tag: 'fallback', xmlns: fallbackNs, attributes: {'for': replyNs}, children: [
           XMLNode(tag: 'body', attributes: {'start': '0', 'end': '${quoted.runes.length}'}),
@@ -254,6 +281,12 @@ Stanza retractMessage(String to, String id, String target) => _message(to, id, [
       XMLNode.xmlns(tag: 'retract', xmlns: retractNs, attributes: {'id': target}),
       XMLNode.xmlns(tag: 'fallback', xmlns: fallbackNs, attributes: {'for': retractNs}),
       XMLNode(tag: 'body', text: 'I deleted a message, but your app can\'t do that.'),
+      XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
+    ]);
+
+/// Tells someone that they are in a group now (XEP-0249).
+Stanza inviteMessage(String to, String id, String room) => _message(to, id, [
+      XMLNode.xmlns(tag: 'x', xmlns: inviteNs, attributes: {'jid': room}),
       XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
     ]);
 

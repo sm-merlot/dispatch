@@ -103,7 +103,8 @@ class HubLink implements ChatLink {
         ]),
       ]);
     }
-    final pubsub = iq.firstTag('pubsub')!;
+    final pubsub = iq.firstTag('pubsub');
+    if (pubsub == null) throw const LinkError('service-unavailable');
     if (pubsub.firstTag('publish') case final p?) {
       hub.publish(address, p.attributes['node']! as String, p.firstTag('item')!.children.first);
       return XMLNode(tag: 'iq');
@@ -118,7 +119,7 @@ class HubLink implements ChatLink {
   }
 
   @override
-  Future<ArchivePage> archive({String? jid, String? after, String? before, int max = 50}) async {
+  Future<ArchivePage> archive({String? jid, String? room, String? after, String? before, DateTime? start, int max = 50}) async {
     var all = [
       for (final (who, m) in hub.archive)
         if (who == address && (jid == null || bare('${m.attributes['from']}') == jid || bare('${m.attributes['to']}') == jid)) m,
@@ -371,6 +372,26 @@ void main() {
     await a.client.setOwnPicture(null);
     await until(() => b.client.picture(alice) == null, 'gone');
     expect(a.client.picture(alice), isNull);
+  });
+
+  test('in a group nobody can change what someone else wrote', () {
+    final store = ChatStore(sqlite3.openInMemory());
+    const room = 'r@groups.example.org';
+    Incoming by(String who, {String? id, String body = '', String? replaces, String? retracts, String? reactsTo}) => Incoming(
+        chat: room, mine: false, sender: who, at: DateTime.utc(2026), id: id, body: body,
+        replaces: replaces, retracts: retracts, reactsTo: reactsTo, reactions: [if (reactsTo != null) '👍']);
+    store.addAll([
+      by(bob, id: '1', body: 'mine'),
+      by(alice, id: '2', retracts: '1'),
+      by(alice, id: '3', body: 'forged', replaces: '1'),
+      by(alice, id: '4', reactsTo: '1'),
+      by(bob, id: '5', reactsTo: '1'),
+    ]);
+    final m = store.messages(room).singleWhere((m) => m.id == '1');
+    expect((m.body, m.edited, m.retracted, m.reactions.length), ('mine', false, false, 2));
+    store.addAll([by(bob, id: '6', body: 'mine, better', replaces: '1')]);
+    expect(store.messages(room).singleWhere((m) => m.id == '1').body, 'mine, better');
+    store.close();
   });
 
   test('messages are found by what they say, newest first', () {

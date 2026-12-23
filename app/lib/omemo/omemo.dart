@@ -357,15 +357,22 @@ class Omemo {
   /// Encrypts [text] for the trusted devices of [chat] and for the account's
   /// own others. Null when [chat] has none and never had: they use no
   /// encryption. Throws [SealError], and [LinkError] without a connection.
-  Future<XMLNode?> seal(String chat, String text) async {
-    final theirs = await _ids(chat);
+  /// For a group, [members] are the others in it. Of [strangers] among them
+  /// the server doesn't tell when they get another device, so it is asked.
+  Future<XMLNode?> seal(String chat, String text, {List<String>? members, Iterable<String> strangers = const []}) async {
+    _known.removeAll(strangers);
+    final theirs = [
+      for (final (address, ids) in await Future.wait([for (final a in members ?? [chat]) _ids(a).then((ids) => (a, ids))]))
+        for (final id in ids) (address, id),
+    ];
     if (theirs.isEmpty) {
+      if (members != null) throw const SealError('Nobody else here can get encrypted messages yet');
       if (!encryptsTo(chat)) return null;
       throw const SealError('None of their devices can get encrypted messages any more');
     }
     await _haveKeys();
     final mine = [for (final id in await _ids(account)) if (id != keys.id) id];
-    final all = [for (final id in theirs) (chat, id), for (final id in mine) (account, id)];
+    final all = [...theirs, for (final id in mine) (account, id)];
     await _bundlesFor(all);
     return inTurn(() async {
       final key = await _gcm.newSecretKey();
@@ -376,7 +383,7 @@ class Omemo {
       for (final (address, id) in all) {
         final node = await _sealKey(address, id, secret);
         if (node != null) sealed.add(node);
-        if (address != chat) continue;
+        if (address == account) continue;
         if (node != null) reached++;
         if (!keys.trusts(address, id)) untrusted++;
       }

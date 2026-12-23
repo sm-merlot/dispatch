@@ -16,6 +16,7 @@ import '../voice/voice.dart' show isSound, isVideo;
 import '../xmpp/archive.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
+import 'groups.dart';
 import 'store.dart';
 
 /// A file to go with a message.
@@ -50,6 +51,24 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final ChatStore store;
   late final omemo = Omemo(account: account, keys: store.keys, link: _link, changed: _changed);
   final ChatLink _link;
+  late final groups = Groups(account: account, store: store, link: _link, read: _readGroup, changed: _changed);
+
+  Future<void> _readGroup(String room, ArchivePage page) async {
+    await _read(
+        page,
+        (read, and) => store.addAll(read, and: () {
+              and?.call();
+              store.setGroupUpTo(room, page.messages.last.id, page.messages.last.at);
+            }),
+        room: room);
+    if (_closed) return;
+    _changed();
+    unawaited(omemo.settle(_answers));
+  }
+
+  /// To a person, or to all in a group.
+  Future<bool> _post(Stanza message) =>
+      _link.send(groups.has(message.to ?? '') ? message.copyWith(type: 'groupchat') : message);
 
   LinkState _state = LinkState.connecting;
   LinkState get state => _state;
@@ -80,6 +99,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   Future<void> _close() async {
     _closed = true;
     omemo.close();
+    groups.close();
     await _link.stop();
     for (final t in _typing.values) {
       t.cancel();
@@ -101,6 +121,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (state != LinkState.online) {
       _caughtUp = false;
       _run++;
+      groups.offline();
       _askedBefore.addAll(_asking);
     }
     _changed();
@@ -146,12 +167,14 @@ class ChatClient extends ChangeNotifier implements LinkListener {
             final read = await _read(page, (read, and) => store.addAll(read, caughtUpTo: upTo, and: and));
             if (!current()) return;
             read.forEach(_confirmReceipt);
+            read.forEach(_checkInvite);
             complete = page.complete;
             _changed();
           }
         }
         _caughtUp = true;
         _changed();
+        unawaited(groups.online());
         unawaited(omemo.settle(_answers));
         _flush();
         unawaited(_fetchPictures());
@@ -176,9 +199,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Reads a page and has [save] keep it, together with the keys that changed
   /// on the way.
   Future<List<Incoming>> _read(ArchivePage page, void Function(List<Incoming> read, void Function()? and) save,
-      {bool old = false}) async {
+      {bool old = false, String? room}) async {
     Incoming? parse(ArchivedMessage m, {({String text, Secrecy secrecy})? opened}) =>
-        Incoming.parse(m.message, account: account, archiveId: m.id, archivedAt: m.at, opened: opened);
+        Incoming.parse(m.message, account: account, archiveId: m.id, archivedAt: m.at, opened: opened, room: room);
     final all = [
       for (final m in page.messages)
         if (parse(m) case final i?) (m, i),
@@ -205,12 +228,13 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (isAgent(m.chat)) return m; // they don't
     // It can be decrypted only once.
     if (_isChat(m.chat) && store.has(m)) return null;
-    final opened = await omemo.open(m.sealed!, m.mine ? account : m.chat, old: old);
+    final opened = await omemo.open(m.sealed!, m.mine ? account : m.sender ?? m.chat, old: old);
     return opened == null ? null : again(opened);
   }
 
   /// Who may learn that this device is there.
-  bool _answers(String address) => address == account || _contacts.containsKey(address);
+  bool _answers(String address) =>
+      address == account || _contacts.containsKey(address) || groups.all.any((g) => g.members.containsKey(address));
 
   bool isAgent(String chat) => domain.isNotEmpty && chat.endsWith('@$domain');
 
@@ -223,18 +247,22 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     unawaited(_link.send(receivedMessage(m.chat, _newId(), m.id!)));
   }
 
+  void _checkInvite(Incoming m) {
+    if (m.invite case final room? when !m.mine && _contacts.containsKey(m.chat)) unawaited(groups.invited(room, m.at));
+  }
+
   final _contacts = <String, Contact>{};
   final _asking = <String>{};
 
   /// Those from before the connection was lost.
   final _askedBefore = <String>{};
 
-  /// The people on the contact list, in no particular order.
-  Iterable<Contact> get people => _contacts.values;
-  Contact? person(String address) => _contacts[address];
+  /// The people on the contact list and the groups, in no particular order.
+  Iterable<Contact> get people => _contacts.values.followedBy(groups.all);
+  Contact? person(String address) => _contacts[address] ?? groups[address];
 
   /// Unread messages per chat with an agent or a contact.
-  Map<String, int> unread() => store.unread()..removeWhere((chat, _) => !isAgent(chat) && !_contacts.containsKey(chat));
+  Map<String, int> unread() => store.unread()..removeWhere((chat, _) => !isAgent(chat) && !_contacts.containsKey(chat) && !groups.has(chat));
 
   /// Who asks to be a contact.
   List<String> get asking => _asking.toList()..sort();
@@ -312,6 +340,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
   }
 
+  @override
+  void onPresence(XMLNode presence) {
+    if (!_closed) groups.heardPresence(presence);
+  }
+
   /// Our own agents, and those the user added first, need no question.
   void _checkAsking() {
     if (_state != LinkState.online) return;
@@ -361,7 +394,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void onMessage(XMLNode message) {
     if (_closed) return;
     _heardPicture(message);
-    if (omemo.heard(message)) return;
+    if (groups.heard(message) || omemo.heard(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
     if (m.sealed == null && _opening == 0) return _take(m, caughtUp: _caughtUp);
@@ -394,6 +427,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
     store.addAll([m], caughtUpTo: upTo, and: and);
     _confirmReceipt(m);
+    _checkInvite(m);
     if (!m.mine && m.typing != null) _setTyping(m.chat, m.typing!);
     _changed();
   }
@@ -433,6 +467,16 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
   }
 
+  /// The others in a group as it is now: whoever was taken out must not get
+  /// the keys any more. Null for a chat with one person.
+  Future<List<String>?> _others(String chat) async {
+    if (!groups.has(chat)) return null;
+    await groups.refresh(chat);
+    final group = groups[chat];
+    if (group == null || !group.accepted) throw const SealError('You are no longer in this group');
+    return [for (final m in group.members.keys) if (m != account) m];
+  }
+
   /// Counts the streams, not those that were resumed.
   int _stream = 0;
 
@@ -444,7 +488,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     bool current() => !_closed && stream == _stream;
     if (!current()) return;
     try {
-      final sealed = await omemo.seal(m.chat, quotedText(m.body, m.quote));
+      final others = await _others(m.chat);
+      final sealed = await omemo.seal(m.chat, quotedText(m.body, m.quote), members: others, strangers: others?.where((o) => !_contacts.containsKey(o)) ?? const []);
       if (!current()) return;
       if (sealed == null && m.urls.any(isSealedFile)) throw const SealError('They can\'t open encrypted files');
       store.setEncrypted(m.chat, m.id, encrypted: sealed != null);
@@ -466,7 +511,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     final body = c.body;
     if (body == null) return _sendWaiting(c.id, retractMessage(c.chat, c.id, c.target));
     try {
-      final sealed = await omemo.seal(c.chat, quotedText(body, c.quote));
+      final others = await _others(c.chat);
+      final sealed = await omemo.seal(c.chat, quotedText(body, c.quote), members: others, strangers: others?.where((o) => !_contacts.containsKey(o)) ?? const []);
       if (!current()) return;
       store.setEncrypted(c.chat, c.target, encrypted: sealed != null);
       _changed();
@@ -565,11 +611,14 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// True when what is written in [chat] gets encrypted.
-  bool encryptsTo(String chat) => !isAgent(chat) && omemo.encryptsTo(chat);
+  bool encryptsTo(String chat) => !isAgent(chat) && (groups.has(chat) || omemo.encryptsTo(chat));
 
   /// A person's chat is opened: finds out whether it will be encrypted.
   void look(String chat) {
-    if (!isAgent(chat) && _state == LinkState.online) unawaited(omemo.look(chat));
+    if (isAgent(chat) || _state != LinkState.online) return;
+    for (final address in groups[chat]?.members.keys ?? [chat]) {
+      unawaited(omemo.look(address));
+    }
   }
 
   /// Adds the messages of a backup. Throws [BackupError].
@@ -587,7 +636,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   Future<void> _sendWaiting(String id, Stanza message) async {
     // Dropped: the link won't send it again on a resumed stream, so the next
     // flush has to.
-    if (!await _link.send(message)) _underway.remove(id);
+    if (!await _post(message)) _underway.remove(id);
   }
 
   static String _newId() => const Uuid().v4();
@@ -603,7 +652,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Sends messages from another chat on to this one. False, and nothing sent,
   /// when that would take something encrypted to a chat that is not.
   Future<bool> forward(String chat, List<ChatMessage> messages) async {
-    if (_state == LinkState.online && !isAgent(chat)) await omemo.look(chat);
+    if (_state == LinkState.online && !isAgent(chat) && !groups.has(chat)) await omemo.look(chat);
     if (_closed) return false;
     final sealing = encryptsTo(chat);
     if (!sealing && messages.any((m) => m.secrecy != Secrecy.plain || m.urls.any(isSealedFile))) return false;
@@ -637,7 +686,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (message == null) {
       _answering.remove(chat);
     } else {
-      _answering[chat] = Quote(id: message.id, mine: message.mine, text: quotable(message));
+      _answering[chat] = Quote(id: message.id, mine: message.mine, text: quotable(message), sender: message.sender);
     }
     _changed();
   }
@@ -703,7 +752,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (files.isEmpty || !_sending.add(chat)) return;
     _changed();
     try {
-      if (!isAgent(chat)) await omemo.look(chat);
+      if (!isAgent(chat) && !groups.has(chat)) await omemo.look(chat);
       if (_closed) return;
       final sealing = encryptsTo(chat);
       for (final f in files) {
@@ -771,7 +820,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   bool react(String chat, String id, String? emoji) {
     if (_state != LinkState.online) return false;
     store.react(chat, id, emoji);
-    unawaited(_link.send(reactionMessage(chat, _newId(), id, [?emoji])));
+    unawaited(_post(reactionMessage(chat, _newId(), id, [?emoji])));
     _changed();
     return true;
   }
@@ -779,7 +828,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void markRead(String chat) {
     final id = store.markRead(chat);
     if (id == null) return;
-    unawaited(_link.send(displayedMessage(chat, _newId(), id)));
+    unawaited(_post(displayedMessage(chat, _newId(), id)));
     _changed();
   }
 
@@ -788,7 +837,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Fetches older messages from the archive, until there is something new to
   /// show or nothing more.
   Future<void> loadOlder(String chat) async {
-    if (_state != LinkState.online || !_loading.add(chat)) return;
+    if (_state != LinkState.online || groups.has(chat) || !_loading.add(chat)) return;
     try {
       final had = store.count(chat);
       for (var i = 0; i < 10; i++) {

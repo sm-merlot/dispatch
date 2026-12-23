@@ -23,8 +23,9 @@ class PersonIcon extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) =>
-      _Picture(client: client, address: person.address, title: person.title, size: size, radius: size / 2);
+  Widget build(BuildContext context) => person.isGroup
+      ? ExcludeSemantics(child: CircleAvatar(radius: size / 2, child: Icon(Icons.group, size: size * 0.55)))
+      : _Picture(client: client, address: person.address, title: person.title, size: size, radius: size / 2);
 }
 
 /// Someone's picture on a background from the theme: the pictures are

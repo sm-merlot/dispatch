@@ -43,6 +43,7 @@ bool _only(ChatMessage m) =>
 bool _together(ChatMessage newer, ChatMessage older) {
   final (a, b) = (newer.at.toLocal(), older.at.toLocal());
   return newer.mine == older.mine &&
+      newer.sender == older.sender &&
       newer.secrecy == older.secrecy &&
       newer.quote == null && // an answer starts anew
       _only(newer) &&
@@ -68,6 +69,7 @@ ChatMessage merged(List<ChatMessage> row) {
     myReaction: m.myReaction,
     quote: row.last.quote,
     secrecy: m.secrecy,
+    sender: m.sender,
   );
 }
 

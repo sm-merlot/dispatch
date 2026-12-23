@@ -73,6 +73,8 @@ class Bob implements LinkListener {
   @override
   void onContact(XMLNode item) {}
   @override
+  void onPresence(XMLNode presence) {}
+  @override
   void onAsked(String address, String type) {}
   @override
   void onMessage(XMLNode m) => got.add(Incoming.parse(m, account: 'dave@localhost')!);

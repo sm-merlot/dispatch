@@ -298,6 +298,8 @@ void addSealed(ChatClient client, String who, List<String> what) {
 
 ChatClient clientOf(WidgetTester t) => ProviderScope.containerOf(t.element(find.byType(HomeScreen))).read(chatProvider)!;
 
+final shots = Platform.environment['SHOTS'];
+
 void main() {
   setUp(() => keptFiles = KeptFiles(() => throw MissingPluginException()));
   testWidgets('the counts, general, then busy, idle and offline, each with one line', (t) async {
@@ -1531,6 +1533,81 @@ void main() {
     await close(t);
   });
 
+  for (final name in ['groups', if (shots != null) 'pictures: groups']) {
+    testWidgets(name, (t) async {
+      final shoot = name == 'groups' ? null : (String what) async {
+        final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+        await t.runAsync(() async {
+          final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+          await File('$shots/group-$what.png').writeAsBytes(png!.buffer.asUint8List());
+        });
+      };
+      if (shoot != null) {
+        await t.runAsync(() async {
+          final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+          for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+            await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+          }
+        });
+        t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+        addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+      }
+      const room = 'r1@groups.example.org';
+      final me = signedIn.address;
+      final link = FakeLink()
+        ..rooms = {room: (name: 'Family', members: {me: 'owner', 'ana@example.net': 'member', 'bo@example.net': 'member'})}
+        ..roster.addAll({for (final (n, a) in [('Ana', 'ana'), ('Cleo', 'cleo')]) '$a@example.net': {'name': n, 'subscription': 'both'}});
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+      link.online();
+      await t.pumpAndSettle();
+      final client = clientOf(t);
+      Incoming m(int n, String? from, String body, {Quote? quote}) => Incoming(
+          chat: room, mine: from == null, sender: from, at: DateTime.now().toUtc().subtract(Duration(minutes: 9 - n)),
+          id: 'g$n', body: body, quote: quote, secrecy: Secrecy.encrypted);
+      client.store.addAll([
+        m(1, null, 'Who brings the cake?'),
+        m(2, 'ana@example.net', 'Me!', quote: const Quote(id: 'g1', mine: true, text: 'Who brings the cake?')),
+        m(3, 'ana@example.net', 'Chocolate or lemon?'),
+        m(4, 'bo@example.net', 'Lemon', quote: const Quote(id: 'g3', mine: false, text: 'Chocolate or lemon?', sender: 'ana@example.net')),
+      ]);
+      client.write(room, '');
+      await t.pumpAndSettle();
+      expect(find.text('Family'), findsOneWidget);
+      expect(find.text('bo: Lemon'), findsOneWidget);
+      await shoot?.call('list');
+      await t.tap(find.text('Family'));
+      await t.pumpAndSettle();
+      expect(find.text('Ana, bo, you'), findsOneWidget);
+      expect(find.text('Ana'), findsNWidgets(2)); // her two messages have one name; and a quote
+      expect(find.text('bo'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Message, encrypted'), findsOneWidget);
+      await shoot?.call('chat');
+
+      await t.tap(find.byTooltip('More'));
+      await t.pumpAndSettle();
+      expect(find.text('Encryption'), findsNothing);
+      await t.tap(find.text('People in the group'));
+      await t.pumpAndSettle();
+      await shoot?.call('people');
+      await t.tap(find.text('Add people'));
+      await t.pumpAndSettle();
+      expect(find.byType(CheckboxListTile), findsOneWidget); // Ana is in it
+      await t.tap(find.text('Cleo'));
+      await t.pump();
+      await t.tap(find.widgetWithText(FilledButton, 'Add'));
+      await t.pumpAndSettle();
+      expect(link.rooms![room]!.members['cleo@example.net'], 'member');
+      expect(link.sent.where((s) => s.to == 'cleo@example.net' && s.firstTag('x', xmlns: inviteNs)?.attributes['jid'] == room), hasLength(1));
+      await t.tap(find.byTooltip('Remove bo'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(FilledButton, 'Remove'));
+      await t.pumpAndSettle();
+      expect(link.rooms![room]!.members.keys, isNot(contains('bo@example.net')));
+      expect(find.byTooltip('Remove bo'), findsNothing);
+      await close(t);
+    });
+  }
+
   testWidgets('a chat can be pinned, muted and archived', (t) async {
     final link = FakeLink();
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
@@ -2422,7 +2499,6 @@ void main() {
   });
 
   // Pictures to look at: SHOTS=<folder> flutter test --name pictures
-  final shots = Platform.environment['SHOTS'];
   for (final (name, size, dark, tab) in [
     ('phone', const Size(390, 844), true, 0),
     ('phone-alerts', const Size(390, 844), true, 1),

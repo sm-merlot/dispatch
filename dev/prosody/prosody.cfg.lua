@@ -15,3 +15,10 @@ VirtualHost "localhost"
 Component "upload.localhost" "http_file_share"
   http_host = "localhost"
   http_external_url = "http://localhost:5280/"
+Component "groups.localhost" "muc"
+  modules_enabled = { "muc_mam" }
+  restrict_room_creation = "local"
+  muc_room_default_members_only = true
+  muc_room_default_public = false
+  muc_room_default_persistent = true
+  muc_room_default_whois = "anyone"
