@@ -1,9 +1,9 @@
+<!-- Made by scripts/draw_icon.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.8" android:strokeLineCap="round"
-        android:pathData="M6,5.5 C17,5.5 17,18.5 6,18.5" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M6,2.7a2.8,2.8 0,1 1,0 5.6a2.8,2.8 0,1 1,0 -5.6z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M6,15.7a2.8,2.8 0,1 1,0 5.6a2.8,2.8 0,1 1,0 -5.6z" />
-    <path android:fillColor="#99FFFFFF" android:pathData="M19,3.3a2.2,2.2 0,1 1,0 4.4a2.2,2.2 0,1 1,0 -4.4z" />
-    <path android:fillColor="#99FFFFFF" android:pathData="M19,16.3a2.2,2.2 0,1 1,0 4.4a2.2,2.2 0,1 1,0 -4.4z" />
+    <group android:pivotX="12.3" android:pivotY="11" android:scaleX="1.2" android:scaleY="1.2">
+        <path android:fillColor="#99FFFFFF" android:pathData="M13.12,11.02 C13.83,7.734 15.23,4.922 17.81,3.047 C18.52,5.859 18.05,8.672 16.41,11.02 Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M3.094,15.66 C5.859,14.3 7.734,13.12 9.375,11.72 C11.25,9.844 14.3,9.375 16.12,8.25 C16.78,6.281 19.92,5.953 20.44,8.531 L21.89,9.141 L20.44,9.75 C20.44,14.77 15.7,18.05 10.31,16.78 C8.203,17.06 6.094,17.39 3.891,18.09 L5.812,16.27 Z M17.616,8.203a0.900,0.900 0,1 0 1.800,0a0.900,0.900 0,1 0 -1.800,0z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M9.328,13.27 C7.031,10.31 6.141,6.797 7.031,3.516 C11.25,4.922 15.84,7.734 16.17,12.19 C15,14.81 11.48,15.47 9.328,13.27 Z" />
+    </group>
 </vector>
