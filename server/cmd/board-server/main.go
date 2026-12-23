@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sm-merlot/switchboard/server/internal/board"
+	"github.com/sm-merlot/dispatch/server/internal/board"
 )
 
 func main() {

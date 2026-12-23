@@ -8,7 +8,7 @@ One app for macOS, iOS and Android: a live board of Claude sessions, the alerts 
 
 ## The name
 
-`scripts/rename.py "Name" com.example.id` sets the name and the bundle id everywhere the app holds them. The repo and the Go module are still called switchboard, the first working name. `com.scme0.dispatch` is not registered with Apple or Firebase yet: once it is, it can't change.
+`scripts/rename.py "Name" com.example.id` sets the name and the bundle id everywhere the app holds them. `com.scme0.dispatch` is not registered with Apple or Firebase yet: once it is, it can't change.
 
 ## Work on it
 

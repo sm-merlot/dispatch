@@ -1,0 +1,11 @@
+# Our copy of moxxmpp
+
+From <https://codeberg.org/moxxy/moxxmpp>, `packages/moxxmpp` at `c61ddeb338cd554e878eeb31911237f2809c9db7` (2024-11-17, MIT). It has had no commit since, so we maintain this copy.
+
+Changed:
+
+- **OMEMO removed** (`xep_0384`): it only speaks OMEMO 2, which Conversations and Yapnest don't, and its library pins an old protobuf.
+- **moxlib replaced** by `lib/src/util/result.dart`, written from how moxxmpp uses it: moxlib is GPL-3 and only hosted on its author's server.
+- Build-only dependencies dropped.
+
+The socket and the archive (XEP-0313), which moxxmpp lacks or does badly, are in the app: `lib/xmpp/`.
