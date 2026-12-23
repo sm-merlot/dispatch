@@ -1,0 +1,44 @@
+name: Android SDK (M1)
+description: >-
+  The Android SDK for builds on the M1's Android runner (homelab-m1-android, HOM-42),
+  kept in ~/android-sdk between runs: the first run installs it, later runs
+  only check it. Google ships native Apple silicon tools for macOS (not for
+  arm64 Linux, hence not the M1's cluster VM). Sets ANDROID_HOME and
+  ANDROID_NDK_HOME and writes app/android/local.properties.
+runs:
+  using: composite
+  steps:
+    - name: Android SDK
+      shell: bash
+      env:
+        # Command-line tools build, Flutter 3.47.2's ndkVersion, and the CMake
+        # the jni plugin builds its native code with.
+        TOOLS: "12266719"
+        NDK: 28.2.13676358
+        CMAKE: 3.22.1
+      run: |
+        SDK="$HOME/android-sdk"
+        if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+          tmp="$(mktemp -d)"
+          curl -fsSL "https://dl.google.com/android/repository/commandlinetools-mac-${TOOLS}_latest.zip" -o "$tmp/tools.zip"
+          mkdir -p "$SDK/cmdline-tools"
+          unzip -q "$tmp/tools.zip" -d "$tmp"
+          rm -rf "$SDK/cmdline-tools/latest"
+          mv "$tmp/cmdline-tools" "$SDK/cmdline-tools/latest"
+          rm -rf "$tmp"
+        fi
+        sdkmanager="$SDK/cmdline-tools/latest/bin/sdkmanager"
+        # (yes || true): sdkmanager stops reading, and under pipefail the
+        # broken pipe would fail the step.
+        (yes || true) | "$sdkmanager" --licenses > /dev/null
+        # A no-op when they're there already.
+        "$sdkmanager" --install "platform-tools" "build-tools;35.0.0" "build-tools;36.0.0" \
+          "platforms;android-35" "platforms;android-36" "platforms;android-37.0" \
+          "ndk;$NDK" "cmake;$CMAKE" > /dev/null
+        {
+          echo "ANDROID_HOME=$SDK"
+          echo "ANDROID_SDK_ROOT=$SDK"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/$NDK"
+        } >> "$GITHUB_ENV"
+        echo "sdk.dir=$SDK" > app/android/local.properties
+        du -sh "$SDK" | cut -f1

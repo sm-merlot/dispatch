@@ -1,0 +1,53 @@
+name: Compile
+
+# Compiles the app for each platform, unsigned, and keeps nothing: it only
+# shows that the platform projects still build.
+
+on:
+  pull_request:
+    paths: [app/ios/**, app/macos/**, app/android/**, app/pubspec.*, .github/workflows/compile.yml]
+  push:
+    branches: [main]
+    paths: [app/ios/**, app/macos/**, app/android/**, app/pubspec.*, .github/workflows/compile.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  apple:
+    runs-on: homelab-m1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.2"
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build macos --debug --config-only
+      - name: Compile macOS
+        working-directory: app/macos
+        run: |
+          xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -40
+          test "${PIPESTATUS[0]}" -eq 0
+      - run: flutter build ios --debug --no-codesign
+
+  android:
+    runs-on: homelab-m1-android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ./.github/actions/android-sdk
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.2"
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --debug
