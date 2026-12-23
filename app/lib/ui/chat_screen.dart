@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 import 'dart:math';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -22,7 +23,7 @@ import '../emoji/emoji.dart';
 import '../omemo/files.dart';
 import '../location/location.dart';
 import '../photos/photos.dart';
-import '../voice/voice.dart' show isSound, playingProvider;
+import '../voice/voice.dart' show isSound, isVideo, playingProvider;
 import '../state.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Quote, Secrecy;
@@ -35,6 +36,7 @@ import 'people_view.dart';
 import 'location_view.dart';
 import 'patience.dart';
 import 'pictures.dart';
+import 'video_view.dart';
 import 'voice_view.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
@@ -630,6 +632,8 @@ class _BubbleState extends State<_Bubble> {
                     for (final url in m.urls)
                       if (isSound(url))
                         VoiceView(url, color: ink)
+                      else if (isVideo(url))
+                        VideoTile(url)
                       else if (pictures.length < 2 || !isPicture(url))
                         _File(url),
                     if (m.secrecy == Secrecy.unreadable)
@@ -1209,6 +1213,13 @@ class _ComposerState extends ConsumerState<_Composer> {
     await _send();
   }
 
+  Future<void> _shoot(Future<XFile?> Function() camera) async {
+    XFile? shot;
+    await _attach(() async => [?shot = await camera()]);
+    // The camera's copy: what is sent was read already.
+    if (shot case final file?) File(file.path).delete().ignore();
+  }
+
   Future<void> _attach(Future<List<XFile>> Function() pick) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -1327,9 +1338,21 @@ class _ComposerState extends ConsumerState<_Composer> {
                 menuChildren: [
                   MenuItemButton(
                     leadingIcon: const Icon(Icons.photo_outlined),
-                    onPressed: () => _attach(() => ImagePicker().pickMultiImage()),
-                    child: const Text('Photos'),
+                    onPressed: () => _attach(() => ImagePicker().pickMultipleMedia()),
+                    child: const Text('Photos and videos'),
                   ),
+                  if (defaultTargetPlatform != TargetPlatform.macOS) ...[
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.photo_camera_outlined),
+                      onPressed: () => _shoot(() => ImagePicker().pickImage(source: ImageSource.camera)),
+                      child: const Text('Take a photo'),
+                    ),
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.videocam_outlined),
+                      onPressed: () => _shoot(() => ImagePicker().pickVideo(source: ImageSource.camera)),
+                      child: const Text('Record a video'),
+                    ),
+                  ],
                   MenuItemButton(
                     leadingIcon: const Icon(Icons.insert_drive_file_outlined),
                     onPressed: () => _attach(openFiles),
