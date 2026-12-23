@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.17.0
+
+### Minor Changes
+
+- aaeec4d: Take your messages to a new phone: Settings, Backup and storage makes a file locked with a password, and adds one on the new phone
+- 311ab87: Pin, archive and (on Android) mute chats: press one for a while. Forward and star messages with the button beside them; starred ones show under Search
+- aaeec4d: Pictures, videos and voice messages from encrypted chats stay on the device once seen. Before, they were gone when the server deleted them after 30 days
+
 ## 0.16.0
 
 ### Minor Changes
