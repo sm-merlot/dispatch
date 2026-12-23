@@ -266,7 +266,6 @@ class SessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final packUp = packUpWords(session, now);
     return Card(
       color: session.isGeneral ? scheme.primaryContainer : scheme.surfaceContainer,
       shape: RoundedRectangleBorder(
@@ -286,7 +285,12 @@ class SessionCard extends StatelessWidget {
                   icon,
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(session.title, style: theme.textTheme.titleMedium),
+                    child: Text(
+                      session.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
                   if (unread > 0) _Unread(unread),
                 ],
@@ -298,22 +302,23 @@ class SessionCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      [stateWords(session, now), ?packUp?.toLowerCase()].join(', '),
+                      cardWords(session, now),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium,
                     ),
                   ),
                 ],
               ),
-              if (session.status.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  session.status,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: session.isGeneral ? scheme.onPrimaryContainer : scheme.onSurfaceVariant),
-                ),
-              ],
+              const SizedBox(height: 8),
+              // Also when empty: all cards are the same height.
+              Text(
+                session.status.isEmpty ? ' ' : session.status,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: session.isGeneral ? scheme.onPrimaryContainer : scheme.onSurfaceVariant),
+              ),
             ],
           ),
         ),

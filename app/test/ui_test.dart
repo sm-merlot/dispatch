@@ -149,11 +149,11 @@ void main() {
     expect(top('General'), lessThan(top('Home')));
     expect(top('Home'), lessThan(top('Stitches')));
     double height(String s) => t.getSize(find.ancestor(of: find.text(s), matching: find.byType(SessionCard))).height;
-    expect(height('Home'), lessThan(height('General'))); // no pack-up time
+    expect(height('Home'), height('General')); // also without a closing time
     expect(t.widget<Text>(find.textContaining('Started the new project')).maxLines, 1);
-    expect(find.text('Idle for 3 min, packs up in 41 min'), findsOneWidget);
-    expect(find.text('Busy for 12 min'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('Background work for 2 min'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Idle for 3m, closes in 41m'), findsOneWidget);
+    expect(find.text('Busy for 12m'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Background work for 2m'), 200, scrollable: find.byType(Scrollable).first);
     await t.scrollUntilVisible(find.text('Get Chops'), 100, scrollable: find.byType(Scrollable).first);
     expect(top('Workshop'), lessThan(top('Get Chops')));
     await t.scrollUntilVisible(find.text('Cooking'), 200, scrollable: find.byType(Scrollable).first);
@@ -522,6 +522,8 @@ void main() {
     expect(t.getTopLeft(agent('Get Chops')).dx, t.getTopLeft(agent('General')).dx);
     expect(t.getTopLeft(agent('Get Chops')).dy, t.getTopLeft(agent('Home')).dy);
     expect(t.getSize(agent('Home')).width, t.getSize(agent('General')).width);
+    // The same height, also without a last message. General's is that of what is beside it.
+    expect({for (final s in ['Home', 'Stitches', 'Workshop', 'Get Chops']) t.getSize(agent(s)).height}, hasLength(1));
 
     await t.tap(find.text('Home'));
     await t.pumpAndSettle();
