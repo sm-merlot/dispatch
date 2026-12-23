@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/state.dart';
@@ -250,8 +251,15 @@ class _ListPage extends ConsumerWidget {
 /// The three lists to choose from, with how much is new in each.
 List<({HomeTab tab, IconData icon, String label, int count})> _tabs(WidgetRef ref, ChatClient? client) {
   var agents = 0, people = client?.asking.length ?? 0;
+  final board = ref.watch(boardProvider.select((v) => v.board?.sessions));
+  // Only agents with a card: the number must lead to something to open.
+  final cards = {if (client != null) for (final s in board ?? const <Session>[]) client.address(s.name)};
   for (final MapEntry(:key, :value) in client?.unread().entries ?? const <MapEntry<String, int>>[]) {
-    client!.isAgent(key) ? agents += value : people += value;
+    if (!client!.isAgent(key)) {
+      people += value;
+    } else if (cards.contains(key)) {
+      agents += value;
+    }
   }
   final alerts = ref.watch(boardProvider.select((v) => v.board?.alerts.length ?? 0));
   return [
