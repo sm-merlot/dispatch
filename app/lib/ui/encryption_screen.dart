@@ -140,7 +140,7 @@ class _Key extends StatelessWidget {
         title: Text(title),
         subtitle: SelectableText(
           fingerprint.isEmpty ? 'Its key can\'t be fetched' : fingerprint,
-          style: fingerprint.isEmpty ? null : const TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Menlo', 'Courier']),
+          style: fingerprint.isEmpty ? null : const TextStyle(fontFamily: 'Menlo', fontFamilyFallback: ['monospace', 'Courier']),
         ),
         trailing: action,
       );
