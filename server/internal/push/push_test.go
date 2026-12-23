@@ -124,6 +124,34 @@ func TestDevices(t *testing.T) {
 	same(t, f.take())
 }
 
+func TestPeople(t *testing.T) {
+	f := &fake{}
+	s := service(t, filepath.Join(t.TempDir(), "push.json"), f)
+	for _, d := range []Device{
+		{ID: "all", Platform: Apple, Token: "aa", Sessions: true, People: true},
+		{ID: "old", Platform: Apple, Token: "bb", Sessions: true, Alerts: true},
+		{ID: "people", Platform: Apple, Token: "cc", People: true},
+	} {
+		if err := s.Register(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		n    Note
+		want int
+	}{
+		{Note{Kind: Person, Session: "ana@example.net"}, 2},
+		{Note{Kind: Clear, Session: "ana@example.net"}, 2},
+		{Note{Kind: Clear, Session: "home"}, 2},
+		{Note{Kind: Message, Session: "home"}, 2},
+	} {
+		s.Send(t.Context(), c.n)
+		if got := f.take(); len(got) != c.want {
+			t.Errorf("%v: sent %v, want %d", c.n, got, c.want)
+		}
+	}
+}
+
 func TestFirstReadWithNoAlerts(t *testing.T) {
 	f := &fake{}
 	s := service(t, filepath.Join(t.TempDir(), "push.json"), f)

@@ -696,7 +696,7 @@ void main() {
     await t.pump();
     await t.pump();
     expect(asked, hasLength(1));
-    expect(asked.last.$2, {'platform': 'android', 'token': 'T1', 'sessions': true, 'alerts': true});
+    expect(asked.last.$2, {'platform': 'android', 'token': 'T1', 'sessions': true, 'alerts': true, 'people': true});
     status = 204;
     await t.pump(const Duration(seconds: 31));
     expect(asked, hasLength(2));
@@ -714,6 +714,9 @@ void main() {
     expect(asked.last.$2, containsPair('alerts', false));
     expect(asked.last.$2, containsPair('sessions', true));
     await t.tap(find.widgetWithText(SwitchListTile, 'Agents'));
+    await t.pumpAndSettle();
+    expect(asked.last.$2, containsPair('people', true));
+    await t.tap(find.widgetWithText(SwitchListTile, 'People'));
     await t.pumpAndSettle();
     expect(asked.last.$2, isNull);
     expect({for (final a in asked) a.$1}, hasLength(1));
@@ -740,6 +743,27 @@ void main() {
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
     expect(find.textContaining('turned off for'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a tapped notification opens the chat with a person', (t) async {
+    final push = FakePush();
+    final link = FakeLink()..roster['ana@example.net'] = {'subscription': 'both', 'name': 'Ana'};
+    final feed = await open(t, account: MemoryAccount(signedIn), push: push, link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    push.tap.add((kind: 'person', session: 'ana@example.net'));
+    await t.pumpAndSettle();
+    expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'ana@example.net');
+    expect(push.shown.last, 'ana@example.net');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('Ana'), findsOneWidget); // on the Chats tab
+    push.tap.add((kind: 'person', session: 'gone@example.net'));
+    await t.pumpAndSettle();
+    expect(find.byType(ChatScreen), findsNothing);
     await close(t);
   });
 

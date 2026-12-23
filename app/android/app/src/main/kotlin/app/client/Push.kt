@@ -30,6 +30,7 @@ import kotlin.concurrent.thread
 object Push {
     const val PERMISSION = 71
     private const val SESSIONS = "sessions"
+    private const val PEOPLE = "people"
     private const val ALERTS = "alerts"
     const val REPLY = "reply"
 
@@ -125,11 +126,12 @@ object Push {
     fun show(context: Context, kind: String, session: String, id: String, title: String, body: String) {
         if (inFront && session.isNotEmpty() && session == showing) return
         val manager = manager(context)
-        val into = if (kind == "alert") ALERTS else SESSIONS
+        val into = if (kind == "alert") ALERTS else if (session.contains("@")) PEOPLE else SESSIONS
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannels(
                 listOf(
                     NotificationChannel(SESSIONS, "Agents", NotificationManager.IMPORTANCE_HIGH),
+                    NotificationChannel(PEOPLE, "People", NotificationManager.IMPORTANCE_HIGH),
                     NotificationChannel(ALERTS, "Alerts", NotificationManager.IMPORTANCE_HIGH),
                 ),
             )
@@ -139,7 +141,7 @@ object Push {
             Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
         }
         // A session's messages share one notification. A prompt has its own.
-        val chat = kind == "message"
+        val chat = kind == "message" || kind == "person"
         val tag = if (chat) "$session|" else "$session|$id"
         // The data keeps the intents of different notifications apart.
         val data = Uri.fromParts("dispatch", tag, null)
@@ -156,6 +158,9 @@ object Push {
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
         if (chat) {
             stack(manager, tag, title, body, builder)
+        }
+        // Not to people: a reply goes through the board server, which must not read those.
+        if (kind == "message") {
             val reply = Intent(context, AnswerReceiver::class.java).setAction(REPLY).setData(data).putExtra("session", session)
             // Mutable: Android puts the text in.
             val mutable = PendingIntent.FLAG_UPDATE_CURRENT or

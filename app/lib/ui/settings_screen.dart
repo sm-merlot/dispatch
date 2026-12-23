@@ -60,6 +60,12 @@ class SettingsScreen extends ConsumerWidget {
                   onChanged: (on) => want(sessions: on),
                 ),
                 SwitchListTile(
+                  title: const Text('People'),
+                  subtitle: const Text('Messages from people you chat with'),
+                  value: push.people,
+                  onChanged: (on) => want(people: on),
+                ),
+                SwitchListTile(
                   title: const Text('Alerts'),
                   subtitle: const Text('When a new one starts firing'),
                   value: push.alerts,
