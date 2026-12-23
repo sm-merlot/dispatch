@@ -21,6 +21,9 @@ bool _roomy(BuildContext context) {
   return size.width >= 720 && size.height >= 500;
 }
 
+/// Of the alerts beside the sessions.
+const _alertsWidth = 380.0;
+
 /// The list, and the open chat: beside it when there is room, else on a page
 /// over it. Resizing the window moves the chat from one to the other.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -163,28 +166,29 @@ class _ListsState extends ConsumerState<_Lists> {
   /// In place of a title: how the sessions are doing, and the settings.
   Widget _top(Board? board, bool wide) => AnnotatedRegion(
         value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
-          child: Row(
-            spacing: 4,
-            children: [
-              Expanded(
-                child: board == null || board.sessions.isEmpty
-                    ? const SizedBox()
-                    : Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        // As wide as its text when there is room, else as the cards.
-                        child: SizedBox(
-                          width: wide ? null : double.infinity,
-                          child: StatusSummary(
-                            board: board,
-                            onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
+        child: LayoutBuilder(
+          builder: (context, box) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
+            child: Row(
+              spacing: 4,
+              children: [
+                Expanded(
+                  child: board == null || board.sessions.isEmpty
+                      ? const SizedBox()
+                      : Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: SizedBox(
+                            width: cardWidth(wide ? box.maxWidth - _alertsWidth - 1 : box.maxWidth),
+                            child: StatusSummary(
+                              board: board,
+                              onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, s),
+                            ),
                           ),
                         ),
-                      ),
-              ),
-              _settings(board),
-            ],
+                ),
+                _settings(board),
+              ],
+            ),
           ),
         ),
       );
@@ -223,7 +227,7 @@ class _ListsState extends ConsumerState<_Lists> {
           Expanded(child: SessionsView(board: board)),
           const VerticalDivider(width: 1),
           SizedBox(
-            width: 380,
+            width: _alertsWidth,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

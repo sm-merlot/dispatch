@@ -504,7 +504,7 @@ void main() {
     link.online();
     await t.pumpAndSettle();
     expect(find.text('Alerts (2)'), findsOneWidget);
-    expect(t.getSize(find.byType(StatusSummary)).width, lessThan(800));
+    expect(t.getSize(find.byType(StatusSummary)).width, t.getSize(find.byType(SessionCard).first).width);
 
     await t.tap(find.text('Home'));
     await t.pumpAndSettle();

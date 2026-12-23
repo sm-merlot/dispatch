@@ -10,6 +10,17 @@ import 'session_icon.dart';
 import 'status_sheet.dart' show StateIcon;
 import 'words.dart';
 
+const _gap = 12.0;
+
+int _columns(double width) => (width / 340).floor().clamp(1, 4);
+
+/// How wide a session's card is in a list this wide.
+double cardWidth(double list) {
+  final width = list - 2 * 16;
+  final columns = _columns(width);
+  return (width - (columns - 1) * _gap) / columns;
+}
+
 /// General first, then the busy sessions, then the idle ones, then the offline
 /// ones as a plain list.
 class SessionsView extends ConsumerWidget {
@@ -51,7 +62,7 @@ class SessionsView extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverLayoutBuilder(builder: (context, box) {
             // Cards of a row share a height, and grow with the text size.
-            final columns = (box.crossAxisExtent / 340).floor().clamp(1, 4);
+            final columns = _columns(box.crossAxisExtent);
             final rows = (cards.length / columns).ceil();
             return SliverList.separated(
               itemCount: rows,
@@ -59,7 +70,7 @@ class SessionsView extends ConsumerWidget {
               itemBuilder: (_, row) => IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
+                  spacing: _gap,
                   children: [
                     for (var c = 0; c < columns; c++)
                       Expanded(
