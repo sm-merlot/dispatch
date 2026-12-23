@@ -64,7 +64,10 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
           const _Text('Messages with people are encrypted for each of these devices. Remove one you no longer use: '
               'it then can\'t read what is written from now on.'),
           if (own != null) _Key(title: 'This device', fingerprint: fingerprintOf(own)),
-        ] else if (devices.isEmpty)
+        ] else if (devices.isEmpty && client.encryptsTo(person))
+          _Text('This chat is encrypted, but ${widget.name} has no device at the moment that can decrypt messages. '
+              'You can write again as soon as one of theirs is back.')
+        else if (devices.isEmpty)
           _Text('${widget.name} has no device that can decrypt messages, so this chat is not encrypted. '
               'It is as soon as they use an app with OMEMO encryption, such as $appName or Conversations.')
         else ...[

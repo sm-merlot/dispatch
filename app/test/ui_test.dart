@@ -8,15 +8,18 @@ import 'package:client/api/models.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
+import 'package:client/omemo/keys.dart';
 import 'package:client/push/push.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/code.dart';
+import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/ui/unread.dart';
 import 'package:client/xmpp/link.dart';
+import 'package:client/xmpp/message.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
@@ -24,6 +27,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show IdentityKey, SignalProtocolAddress;
 import 'package:moxxmpp/moxxmpp.dart' show XMLNode;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -141,6 +145,34 @@ Future<void> send(WidgetTester t, StreamController<Board> feed, Board b) async {
 Future<void> close(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
   await t.pump(const Duration(seconds: 40));
+}
+
+/// Fills in what an encrypted chat leaves behind: two devices of theirs, and
+/// messages of each kind.
+void encryptedChat(ChatClient client, FakeLink link, String who) {
+  link.devices[who] = [10, 171];
+  final keys = client.store.keys..create(NewKeys.make());
+  void devices(String address, List<int> ids) {
+    keys.setListed(address, ids);
+    for (final id in ids) {
+      keys.saveIdentity(SignalProtocolAddress(address, id), IdentityKey.fromBytes(Uint8List.fromList([5, ...List.filled(32, id)]), 0));
+    }
+    keys.commit();
+  }
+
+  devices(who, [10, 171]);
+  devices(client.account, [94, 200]);
+  final at = DateTime.now().toUtc().subtract(const Duration(minutes: 9));
+  Incoming m(int n, String body, Secrecy secrecy, {bool mine = false}) =>
+      Incoming(chat: who, mine: mine, at: at.add(Duration(minutes: n)), id: 'e$n', body: body, secrecy: secrecy);
+  client.store.addAll([
+    m(0, '', Secrecy.unreadable),
+    m(1, 'Hello from my old app', Secrecy.plain),
+    m(2, 'Dinner on Friday?', Secrecy.encrypted),
+    m(3, 'Yes! Around eight?', Secrecy.encrypted, mine: true),
+    m(4, 'Perfect, see you there 🎉', Secrecy.encrypted),
+  ]);
+  client.write(who, ''); // shows it
 }
 
 void main() {
@@ -1182,6 +1214,34 @@ void main() {
       await close(t);
     });
 
+    testWidgets('an encrypted chat marks only what is out of the ordinary, and keys can be compared', (t) async {
+      final (link, _) = await chats(t);
+      final client = ProviderScope.containerOf(t.element(find.byType(HomeScreen))).read(chatProvider)!;
+      encryptedChat(client, link, friend);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ana'));
+      await t.pumpAndSettle();
+      expect(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message, encrypted'), findsOneWidget);
+      expect(find.text('Dinner on Friday?'), findsOneWidget);
+      expect(find.text('Not encrypted'), findsOneWidget);
+      expect(find.text('This message can\'t be read on this device.'), findsOneWidget);
+      expect(find.text('Device not verified'), findsNothing);
+
+      await t.tap(find.byTooltip('More'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Encryption'));
+      await t.pumpAndSettle();
+      expect(find.text('Not verified'), findsNWidgets(2));
+      expect(find.textContaining('0a0a0a0a 0a0a0a0a'), findsOneWidget);
+      await t.tap(find.byType(Switch).first);
+      await t.pumpAndSettle();
+      expect(find.text('Verified'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.textContaining('uses a device you haven\'t verified'), findsOneWidget);
+      await close(t);
+    });
+
     testWidgets('requests: accept opens the chat, refuse takes it away', (t) async {
       final (link, _) = await chats(t, known: false);
       link.listener
@@ -1320,6 +1380,9 @@ void main() {
     ('people', const Size(390, 844), true, 7),
     ('people-chat', const Size(390, 844), false, 8),
     ('people-mac', const Size(1200, 760), true, 8),
+    ('people-encrypted', const Size(390, 844), true, 9),
+    ('people-keys', const Size(390, 844), false, 10),
+    ('people-devices', const Size(390, 844), true, 11),
     ('tablet-small', const Size(744, 1133), true, 0),
   ]) {
     testWidgets('pictures: $name', (t) async {
@@ -1407,7 +1470,24 @@ void main() {
         say('ana@example.net', 'a1', 'Dinner on Friday?');
         await t.tap(find.text('Chats').last);
         await t.pumpAndSettle();
-        if (tab == 7) {
+        if (tab >= 9) {
+          final client = ProviderScope.containerOf(t.element(find.byType(HomeScreen))).read(chatProvider)!;
+          encryptedChat(client, link, 'ana@example.net');
+          await t.pumpAndSettle();
+        }
+        if (tab == 11) {
+          await t.tap(find.byTooltip('Settings'));
+          await t.pumpAndSettle();
+          await t.tap(find.text('Your devices'));
+        } else if (tab >= 9) {
+          await t.tap(find.text('Ana'));
+          await t.pumpAndSettle();
+          if (tab == 10) {
+            await t.tap(find.byTooltip('More'));
+            await t.pumpAndSettle();
+            await t.tap(find.text('Encryption'));
+          }
+        } else if (tab == 7) {
           link.listener.onAsked('sam@example.net', 'subscribe');
         } else {
           await t.tap(find.text('Ana'));

@@ -1,6 +1,6 @@
 # Dispatch
 
-One app for macOS, iOS and Android: a live board of Claude sessions, the alerts firing now, and chat with the sessions over XMPP. Chat with people comes later.
+One app for macOS, iOS and Android: a live board of Claude sessions, the alerts firing now, and chat with the sessions over XMPP. Chats with people are encrypted end to end (OMEMO, `app/lib/omemo`).
 
 - `app/`: the Flutter app (Dart package `client`).
 - `server/`: `board-server`, a Go service that reads the sessions (`session.sh board-json`, dotfiles) and Alertmanager, and streams both to the app as Server-Sent Events.

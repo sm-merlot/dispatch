@@ -1,5 +1,6 @@
 import 'package:client/xmpp/archive.dart';
 import 'package:client/xmpp/link.dart';
+import 'package:client/xmpp/message.dart' show devicesNode, omemoNs;
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 
 typedef Pages = Future<ArchivePage> Function({String? jid, String? after, String? before});
@@ -11,6 +12,9 @@ class FakeLink implements ChatLink {
 
   /// The connection is gone, but the client hasn't been told.
   bool down = false;
+
+  /// The devices contacts say they use, for encryption.
+  final devices = <String, List<int>>{};
 
   /// Each contact's picture, in base64.
   final pictures = <String, String>{};
@@ -60,6 +64,11 @@ class FakeLink implements ChatLink {
     if (iq.firstTag('query', xmlns: 'jabber:iq:roster') case final query?) return _changed(query);
     // The account's own devices: this server doesn't answer.
     if (iq.to == null) throw const LinkError('No answer from the server.');
+    final wants = iq.firstTag('pubsub')?.firstTag('items')?.attributes['node'];
+    if (devices[iq.to] case final ids? when wants == devicesNode) {
+      return XMLNode.fromString("<iq type='result'><pubsub><items><item><list xmlns='$omemoNs'>"
+          "${[for (final id in ids) "<device id='$id'/>"].join()}</list></item></items></pubsub></iq>");
+    }
     final png = pictures[iq.to];
     if (png == null) throw const LinkError('item-not-found');
     final node = iq.firstTag('pubsub')!.firstTag('items')!.attributes['node'];
