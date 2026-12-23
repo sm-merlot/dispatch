@@ -24,6 +24,7 @@ class ChatMessage {
     this.error,
     this.reactions = const [],
     this.myReaction,
+    this.quote,
   });
 
   final String id;
@@ -41,6 +42,9 @@ class ChatMessage {
   /// The other side's.
   final List<String> reactions;
   final String? myReaction;
+
+  /// The message this one answers.
+  final Quote? quote;
 }
 
 /// The chats of one account, kept on this device.
@@ -86,6 +90,16 @@ class ChatStore {
         CREATE TABLE pictures(address TEXT PRIMARY KEY, hash TEXT NOT NULL, png BLOB NOT NULL);
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         PRAGMA user_version = 1;
+        COMMIT;
+      ''');
+    }
+    if (version < 2) {
+      _db.execute('''
+        BEGIN;
+        ALTER TABLE messages ADD COLUMN quote_id TEXT;
+        ALTER TABLE messages ADD COLUMN quote_mine INTEGER;
+        ALTER TABLE messages ADD COLUMN quote_text TEXT;
+        PRAGMA user_version = 2;
         COMMIT;
       ''');
     }
@@ -217,26 +231,40 @@ class ChatStore {
       return;
     }
     _db.execute(
-      'INSERT INTO messages(chat, mine, id, archive_id, at, body, url, delivery, edited) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      'INSERT INTO messages(chat, mine, id, archive_id, at, body, url, delivery, edited, quote_id, quote_mine, quote_text) '
+      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
       'ON CONFLICT(chat, mine, id) DO UPDATE SET archive_id = coalesce(archive_id, excluded.archive_id), '
       'at = CASE WHEN excluded.archive_id IS NULL THEN at ELSE excluded.at END, '
       'delivery = CASE WHEN delivery = ${Delivery.waiting.index} THEN excluded.delivery ELSE delivery END',
       [
         m.chat, m.mine ? 1 : 0, id, edited ? null : m.archiveId, at, m.body, _lines(m.urls),
-        (early ? Delivery.delivered : Delivery.sent).index, edited ? 1 : 0, //
+        (early ? Delivery.delivered : Delivery.sent).index, edited ? 1 : 0,
+        ..._quoted(m.quote),
       ],
     );
   }
 
   /// A message written here.
-  void addWaiting(String chat, String id, String body, DateTime at, {List<String> urls = const []}) => _db.execute(
-        'INSERT INTO messages(chat, mine, id, at, body, url, delivery) VALUES(?, 1, ?, ?, ?, ?, ?)',
-        [chat, id, at.millisecondsSinceEpoch, body, _lines(urls), Delivery.waiting.index],
+  void addWaiting(String chat, String id, String body, DateTime at, {List<String> urls = const [], Quote? quote}) => _db.execute(
+        'INSERT INTO messages(chat, mine, id, at, body, url, delivery, quote_id, quote_mine, quote_text) '
+        'VALUES(?, 1, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [chat, id, at.millisecondsSinceEpoch, body, _lines(urls), Delivery.waiting.index, ..._quoted(quote)],
       );
 
-  List<({String chat, String id, String body, List<String> urls})> waiting() => [
-        for (final r in _db.select('SELECT chat, id, body, url FROM messages WHERE delivery = ? ORDER BY seq', [Delivery.waiting.index]))
-          (chat: r['chat'] as String, id: r['id'] as String, body: r['body'] as String, urls: _split(r['url'])),
+  static List<Object?> _quoted(Quote? q) => q == null ? const [null, null, null] : [q.id, q.mine ? 1 : 0, q.text];
+  static Quote? _quote(Row r) => r['quote_id'] == null
+      ? null
+      : Quote(id: r['quote_id'] as String, mine: r['quote_mine'] == 1, text: r['quote_text'] as String? ?? '');
+
+  /// How many messages are newer than this one. Null when it isn't here.
+  int? newerThan(String chat, String id, {required bool mine}) => _db.select(
+      'SELECT (SELECT count(*) FROM messages n WHERE n.chat = m.chat AND (n.at, n.seq) > (m.at, m.seq)) AS n '
+      'FROM messages m WHERE m.chat = ? AND m.id = ? AND m.mine = ?',
+      [chat, id, mine ? 1 : 0]).firstOrNull?['n'] as int?;
+
+  List<({String chat, String id, String body, List<String> urls, Quote? quote})> waiting() => [
+        for (final r in _db.select('SELECT * FROM messages WHERE delivery = ? ORDER BY seq', [Delivery.waiting.index]))
+          (chat: r['chat'] as String, id: r['id'] as String, body: r['body'] as String, urls: _split(r['url']), quote: _quote(r)),
       ];
 
   /// True when that changed anything.
@@ -288,6 +316,7 @@ class ChatStore {
       error: r['error'] as String?,
       reactions: _split(r['theirs']),
       myReaction: _split(r['ours']).lastOrNull,
+      quote: _quote(r),
     );
   }
 

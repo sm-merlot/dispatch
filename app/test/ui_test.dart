@@ -15,6 +15,7 @@ import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/xmpp/link.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -312,6 +313,58 @@ void main() {
     expect(find.text('Not connected, so the answer was not sent.'), findsOneWidget);
     expect(find.textContaining('What you write is sent later'), findsOneWidget);
     expect(link.sent, hasLength(before));
+    await close(t);
+  });
+
+  testWidgets('replies to a message with a swipe, and a quote leads back to it', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    link.receive(from('home', 'q', 'Shall I merge the old one?'));
+    for (var i = 0; i < 90; i++) {
+      link.receive(from('home', 'n$i', 'Line $i of the news\nand more of it'));
+    }
+    link.receive(from('home', 'z', 'Anything else?'));
+    await t.pumpAndSettle();
+    final last = find.text('Anything else?', findRichText: true);
+    // Not far enough, then up instead of sideways: nothing.
+    await t.drag(last, const Offset(50, 0));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Don\'t reply to this'), findsNothing);
+    await t.drag(last, const Offset(120, 0));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Don\'t reply to this'), findsOneWidget);
+    await t.tap(find.byTooltip('Don\'t reply to this'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Don\'t reply to this'), findsNothing);
+    await t.drag(last, const Offset(120, 0));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'No');
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Don\'t reply to this'), findsNothing);
+    final sent = link.sent.lastWhere((s) => s.firstTag('body') != null);
+    expect(sent.firstTag('body')!.innerText(), '> Anything else?\nNo');
+    expect(sent.firstTag('reply')!.attributes, containsPair('id', 'z'));
+    expect(sent.firstTag('reply')!.attributes['to'], 'home@agents.example.org');
+
+    // The session answers the first message, far up.
+    link.receive("<message from='home@agents.example.org/s' to='me@example.org' type='chat' id='a'>"
+        "<body>&gt; Shall I merge the old one?\nI did</body><reply xmlns='urn:xmpp:reply:0' id='q'/>"
+        "<fallback xmlns='urn:xmpp:fallback:0' for='urn:xmpp:reply:0'><body start='0' end='29'/></fallback></message>");
+    await t.pumpAndSettle();
+    expect(find.text('I did', findRichText: true), findsOneWidget);
+    expect(find.text('Shall I merge the old one?', findRichText: true), findsOneWidget); // the quote
+    await t.tap(find.text('Shall I merge the old one?'));
+    await t.pumpAndSettle();
+    expect(find.text('I did', findRichText: true), findsNothing);
+    expect(find.text('Shall I merge the old one?', findRichText: true), findsOneWidget); // itself
+    await t.pump(const Duration(seconds: 3));
     await close(t);
   });
 
@@ -693,11 +746,14 @@ void main() {
     testWidgets('pictures: $name', (t) async {
       await t.runAsync(() async {
         final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
-        final roboto = FontLoader('Roboto');
-        for (final w in ['Regular', 'Medium']) {
-          roboto.addFont(File('$fonts/Roboto-$w.ttf').readAsBytes().then(ByteData.sublistView));
+        // A Mac's own font has other names, and is not here.
+        for (final family in ['Roboto', 'CupertinoSystemText', 'CupertinoSystemDisplay', '.AppleSystemUIFont']) {
+          final font = FontLoader(family);
+          for (final w in ['Regular', 'Medium']) {
+            font.addFont(File('$fonts/Roboto-$w.ttf').readAsBytes().then(ByteData.sublistView));
+          }
+          await font.load();
         }
-        await roboto.load();
         // MONO=<a fixed-width .ttf>, or code shows as bars.
         if (Platform.environment['MONO'] case final mono?) {
           await (FontLoader('Menlo')..addFont(File(mono).readAsBytes().then(ByteData.sublistView))).load();
@@ -709,6 +765,7 @@ void main() {
       t.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
       addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
       debugDisableShadows = false;
+      if (name == 'chat-mac') debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       final link = FakeLink();
       final feed = await open(t, size: size, link: link, account: MemoryAccount(signedIn));
       final icon = File('../design/icon/icon-192.png').readAsBytesSync();
@@ -733,7 +790,10 @@ void main() {
         link
           ..receive("<message from='getchops@agents.example.org' to='me@example.org' type='chat'>"
               "<displayed xmlns='urn:xmpp:chat-markers:0' id='$id'/></message>")
-          ..receive(from('getchops', 'b', 'On it. The tests pass, so I am starting the build.'))
+          ..receive("<message from='getchops@agents.example.org/s' to='me@example.org' type='chat' id='b'>"
+              '<body>&gt; Great. Can you build the next one with the new tuner?\nOn it. The tests pass, so I am starting the build.</body>'
+              "<reply xmlns='urn:xmpp:reply:0' id='$id' to='me@example.org'/><fallback xmlns='urn:xmpp:fallback:0' for='urn:xmpp:reply:0'>"
+              "<body start='0' end='56'/></fallback></message>")
           ..receive(from('getchops', 'k', 'Then run `sync.sh` on the Mac:\n```shell\nP=example\n# Newest build only\nfor f in build/*.ipa; do\n  echo &quot;Uploading \$f&quot;\n  ./upload.sh --project \$P &quot;\$f&quot;\ndone\n```'))
           ..receive(from('getchops', 'c', prompt));
         await t.pumpAndSettle();
@@ -745,6 +805,7 @@ void main() {
             ..attach('getchops@agents.example.org', Attachment(name: 'tuner.png', bytes: icon, mime: 'image/png'))
             ..attach('getchops@agents.example.org', Attachment(name: 'Notes for the tuner.pdf', bytes: icon, mime: 'application/pdf'));
           await t.enterText(find.byType(TextField), 'This is how it should look');
+          await t.tap(find.byTooltip('Reply').at(1));
           await t.runAsync(() => precacheImage(ResizeImage(MemoryImage(icon), height: 192), t.element(find.byType(ChatScreen))));
         } else {
           await t.tap(find.byTooltip('React').first);
@@ -764,6 +825,7 @@ void main() {
         await File('$shots/$name.png').writeAsBytes(png!.buffer.asUint8List());
       });
       debugDisableShadows = true;
+      debugDefaultTargetPlatformOverride = null;
       await close(t);
     }, skip: shots == null);
   }
