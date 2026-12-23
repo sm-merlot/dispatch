@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../chat/state.dart';
+import '../push/push.dart';
 import '../state.dart';
 import 'account_screen.dart';
 import 'alerts_view.dart';
 import 'board_view.dart';
 import 'chat_screen.dart';
+import 'notifications_screen.dart';
 import 'setup_screen.dart';
 import 'words.dart';
 
@@ -31,6 +33,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(pushProvider, (_, _) {}); // keeps it going
     final open = ref.watch(openSessionProvider);
     final roomy = _roomy(context);
     return NavigatorPopHandler(
@@ -108,8 +111,6 @@ class _Lists extends ConsumerStatefulWidget {
 }
 
 class _ListsState extends ConsumerState<_Lists> {
-  int _tab = 0;
-
   void _openSetup() => Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => SetupScreen(current: ref.read(configProvider).value)),
       );
@@ -117,12 +118,13 @@ class _ListsState extends ConsumerState<_Lists> {
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(boardProvider);
+    final tab = ref.watch(tabProvider);
     final board = view.board;
     final wide = !widget.besideChat && MediaQuery.sizeOf(context).width >= 900;
     final count = board?.alerts.length ?? 0;
     return Scaffold(
       appBar: AppBar(
-        title: Text(wide || _tab == 0 ? 'Sessions' : 'Alerts'),
+        title: Text(wide || tab == 0 ? 'Sessions' : 'Alerts'),
         actions: [
           MenuAnchor(
             menuChildren: [
@@ -133,6 +135,12 @@ class _ListsState extends ConsumerState<_Lists> {
                       .push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
                   child: const Text('Chat account'),
                 ),
+              MenuItemButton(
+                leadingIcon: const Icon(Icons.notifications_outlined),
+                onPressed: () => Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen())),
+                child: const Text('Notifications'),
+              ),
               MenuItemButton(
                 leadingIcon: const Icon(Icons.dns_outlined),
                 onPressed: _openSetup,
@@ -156,7 +164,7 @@ class _ListsState extends ConsumerState<_Lists> {
                   ? Center(child: view.link == Link.connecting || board != null ? const _Waiting() : const SizedBox())
                   : wide
                       ? _sideBySide(board)
-                      : _tab == 0
+                      : tab == 0
                           ? SessionsView(board: board)
                           : AlertsView(board: board),
             ),
@@ -166,8 +174,8 @@ class _ListsState extends ConsumerState<_Lists> {
       bottomNavigationBar: wide
           ? null
           : NavigationBar(
-              selectedIndex: _tab,
-              onDestinationSelected: (i) => setState(() => _tab = i),
+              selectedIndex: tab,
+              onDestinationSelected: ref.read(tabProvider.notifier).show,
               destinations: [
                 const NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Sessions'),
                 NavigationDestination(

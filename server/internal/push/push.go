@@ -1,0 +1,282 @@
+// Package push sends notifications to the apps through Apple and Google.
+package push
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+)
+
+// Kind says what a note is about, and how an app shows it.
+type Kind string
+
+const (
+	Message Kind = "message"
+	// Prompt is a permission prompt: it can be answered from the notification.
+	Prompt Kind = "prompt"
+	Alert  Kind = "alert"
+	// Clear takes away a session's notifications: it was read elsewhere.
+	Clear Kind = "clear"
+)
+
+// Note is one notification.
+type Note struct {
+	Kind Kind `json:"kind"`
+	// Session is the chat it belongs to; empty for an alert.
+	Session string `json:"session,omitempty"`
+	// ID is the message's, or the alert's.
+	ID    string `json:"id,omitempty"`
+	Title string `json:"title,omitempty"`
+	Body  string `json:"body,omitempty"`
+}
+
+// Platform decides who delivers.
+type Platform string
+
+const (
+	Apple   Platform = "apple"
+	Android Platform = "android"
+)
+
+// Device is one installed app that wants notifications.
+type Device struct {
+	ID       string   `json:"id"`
+	Platform Platform `json:"platform"`
+	Token    string   `json:"token"`
+	// Sandbox is set by a build run from Xcode: Apple keeps those apart.
+	Sandbox  bool  `json:"sandbox,omitempty"`
+	Sessions bool  `json:"sessions"`
+	Alerts   bool  `json:"alerts"`
+	Seen     int64 `json:"seen"`
+}
+
+func (d Device) wants(k Kind) bool {
+	if k == Alert {
+		return d.Alerts
+	}
+	return d.Sessions
+}
+
+// ErrGone means the app was removed from the device, or its token replaced.
+var ErrGone = errors.New("the device's token is no longer valid")
+
+// Sender hands one note to a delivery service.
+type Sender interface {
+	Send(ctx context.Context, d Device, n Note) error
+}
+
+// maxBody keeps a note under the 4 KB both services allow, whatever the
+// characters.
+const maxBody = 1200
+
+func shorten(s string) string {
+	if len(s) <= maxBody {
+		return s
+	}
+	s = s[:maxBody]
+	for !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s + "…"
+}
+
+// state is what is kept across restarts.
+type state struct {
+	Devices []Device `json:"devices"`
+	// Alerts are the ones already told. Nil before the first read, whose
+	// alerts are old news.
+	Alerts []string `json:"alerts"`
+}
+
+// Service knows the devices and sends them notes.
+type Service struct {
+	senders map[Platform]Sender
+	log     *slog.Logger
+	file    string
+
+	mu    sync.Mutex
+	state state
+
+	sent, failed atomic.Int64
+}
+
+// New reads the state kept in file. A platform without a sender gets nothing.
+func New(file string, senders map[Platform]Sender, log *slog.Logger) (*Service, error) {
+	s := &Service{senders: senders, log: log, file: file}
+	raw, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &s.state); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return s, nil
+}
+
+// save writes the state; the caller holds mu.
+func (s *Service) save() error {
+	raw, err := json.Marshal(s.state)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(s.file), ".push-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(raw)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), s.file)
+}
+
+// Register adds a device or updates it.
+func (s *Service) Register(d Device) error {
+	if err := d.check(); err != nil {
+		return err
+	}
+	d.Seen = time.Now().Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// A reinstalled app has a new id, and may have kept its token.
+	s.state.Devices = slices.DeleteFunc(s.state.Devices, func(o Device) bool { return o.ID == d.ID || o.Token == d.Token })
+	s.state.Devices = append(s.state.Devices, d)
+	return s.save()
+}
+
+func (d Device) check() error {
+	if d.ID == "" || len(d.ID) > 100 || d.Token == "" || len(d.Token) > 4096 {
+		return errors.New("a device needs an id and a token")
+	}
+	if d.Platform != Apple && d.Platform != Android {
+		return errors.New("unknown platform")
+	}
+	if d.Platform == Apple && strings.Trim(d.Token, "0123456789abcdefABCDEF") != "" {
+		return errors.New("an Apple token is hexadecimal") // it becomes part of a URL
+	}
+	return nil
+}
+
+// Forget removes a device.
+func (s *Service) Forget(id string) error {
+	return s.drop(func(d Device) bool { return d.ID == id })
+}
+
+func (s *Service) drop(match func(Device) bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.state.Devices)
+	s.state.Devices = slices.DeleteFunc(s.state.Devices, match)
+	if len(s.state.Devices) == n {
+		return nil
+	}
+	return s.save()
+}
+
+// Send gives the note to every device that wants it, and waits for all.
+func (s *Service) Send(ctx context.Context, n Note) {
+	n.Body = shorten(n.Body)
+	n.Title = shorten(n.Title)
+	s.mu.Lock()
+	devices := slices.Clone(s.state.Devices)
+	s.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, d := range devices {
+		sender := s.senders[d.Platform]
+		if sender == nil || !d.wants(n.Kind) {
+			continue
+		}
+		wg.Go(func() { s.sendOne(ctx, sender, d, n) })
+	}
+	wg.Wait()
+}
+
+func (s *Service) sendOne(ctx context.Context, sender Sender, d Device, n Note) {
+	var err error
+	for try := range 3 {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(time.Duration(try) * retryAfter):
+			}
+		}
+		c, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err = sender.Send(c, d, n)
+		cancel()
+		if err == nil {
+			s.sent.Add(1)
+			return
+		}
+		if errors.Is(err, ErrGone) {
+			s.log.Info("device gone", "device", d.ID, "platform", d.Platform)
+			// Only this token: the app may have sent a new one meanwhile.
+			if err := s.drop(func(o Device) bool { return o.ID == d.ID && o.Token == d.Token }); err != nil {
+				s.log.Error("push state", "err", err)
+			}
+			return
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	s.failed.Add(1)
+	s.log.Error("push failed", "device", d.ID, "platform", d.Platform, "err", err)
+}
+
+var retryAfter = 2 * time.Second
+
+// Firing is an alert as the board has it.
+type Firing struct{ ID, Name, Severity, Summary string }
+
+// Alerts tells the devices about the alerts that were not firing at the last
+// call. What fires when it is first called is old news.
+func (s *Service) Alerts(ctx context.Context, firing []Firing) {
+	ids := make([]string, 0, len(firing))
+	for _, a := range firing {
+		ids = append(ids, a.ID)
+	}
+	slices.Sort(ids)
+	s.mu.Lock()
+	known, first := s.state.Alerts, s.state.Alerts == nil
+	if !first && slices.Equal(known, ids) {
+		s.mu.Unlock()
+		return
+	}
+	s.state.Alerts = ids
+	err := s.save()
+	s.mu.Unlock()
+	if err != nil {
+		s.log.Error("push state", "err", err)
+	}
+	if first {
+		return
+	}
+	for _, a := range firing {
+		if slices.Contains(known, a.ID) || (a.Severity != "critical" && a.Severity != "warning") {
+			continue
+		}
+		s.Send(ctx, Note{Kind: Alert, ID: a.ID, Title: a.Name, Body: a.Summary})
+	}
+}
+
+// Counts are the notes delivered and given up on since the start, and the
+// number of devices.
+func (s *Service) Counts() (sent, failed int64, devices int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sent.Load(), s.failed.Load(), len(s.state.Devices)
+}

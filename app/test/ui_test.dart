@@ -8,6 +8,7 @@ import 'package:client/api/models.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
+import 'package:client/push/push.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
@@ -19,6 +20,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 import 'fake_link.dart';
@@ -39,6 +41,21 @@ class MemoryAccount implements AccountStore {
   Future<ChatAccount?> load() async => account;
   @override
   Future<void> save(ChatAccount? a) async => account = a;
+}
+
+class FakePush implements PushDevice {
+  final token = StreamController<String>.broadcast(sync: true);
+  final tap = StreamController<PushTap>.broadcast(sync: true);
+  final shown = <String?>[];
+  bool? allowed = true;
+  @override
+  Stream<String> get tokens => token.stream;
+  @override
+  Stream<PushTap> get taps => tap.stream;
+  @override
+  Future<bool?> start(ServerConfig server) async => allowed;
+  @override
+  Future<void> showing(String? session) async => shown.add(session);
 }
 
 const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
@@ -74,7 +91,8 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar}) async {
+  SharedPreferences.setMockInitialValues({});
   t.view
     ..physicalSize = size * 2
     ..devicePixelRatio = 2;
@@ -86,6 +104,8 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       boardConnectorProvider.overrideWithValue((_) => feed.stream),
       accountStoreProvider.overrideWithValue(account ?? MemoryAccount()),
       accountCheckProvider.overrideWithValue((a) async => a.password == 'pw' ? null : 'Refused.'),
+      pushDeviceProvider.overrideWithValue(push ?? FakePush()),
+      pushRegistrarProvider.overrideWithValue(registrar ?? (_, _, _) async => 204),
       linkProvider.overrideWithValue((_) => link ?? FakeLink()),
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
     ],
@@ -292,6 +312,27 @@ void main() {
     expect(find.text('Not connected, so the answer was not sent.'), findsOneWidget);
     expect(find.textContaining('What you write is sent later'), findsOneWidget);
     expect(link.sent, hasLength(before));
+    await close(t);
+  });
+
+  testWidgets('offers "always" only where the prompt has it', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    link.receive(from('home', 'p1', prompt));
+    await t.pumpAndSettle();
+    expect(find.text('Always'), findsOneWidget);
+    link.receive(from('home', 'p2', 'Bash: a && b\n\nAnswer yes / no, or react 👍 / 👎.'));
+    await t.pumpAndSettle();
+    expect(find.text('Always'), findsNothing);
+    expect(find.text('Yes'), findsOneWidget);
+    expect(find.text('No'), findsOneWidget);
+    expect(find.text('Bash: a && b', findRichText: true), findsOneWidget);
     await close(t);
   });
 
@@ -534,6 +575,66 @@ void main() {
     expect(find.text('Look at these'), findsOneWidget);
     expect(find.text('notes.pdf'), findsOneWidget);
     expect(find.textContaining('files.example.org'), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('notifications: registers, tries again, and mutes per kind', (t) async {
+    final push = FakePush();
+    final asked = <(String, Map<String, Object>?)>[];
+    var status = 503;
+    final feed = await open(t, push: push, registrar: (_, id, wants) async {
+      asked.add((id, wants));
+      return status;
+    });
+    await send(t, feed, board());
+    push.token.add('T1');
+    await t.pump();
+    await t.pump();
+    expect(asked, hasLength(1));
+    expect(asked.last.$2, {'platform': 'android', 'token': 'T1', 'sessions': true, 'alerts': true});
+    status = 204;
+    await t.pump(const Duration(seconds: 31));
+    expect(asked, hasLength(2));
+    await t.pump(const Duration(minutes: 10));
+    expect(asked, hasLength(2));
+
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Notifications'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(SwitchListTile, 'Alerts'));
+    await t.pumpAndSettle();
+    expect(asked.last.$2, containsPair('alerts', false));
+    expect(asked.last.$2, containsPair('sessions', true));
+    await t.tap(find.widgetWithText(SwitchListTile, 'Sessions'));
+    await t.pumpAndSettle();
+    expect(asked.last.$2, isNull);
+    expect({for (final a in asked) a.$1}, hasLength(1));
+    await close(t);
+  });
+
+  testWidgets('a tapped notification opens its chat, or the alerts', (t) async {
+    final push = FakePush()..allowed = false;
+    final feed = await open(t, account: MemoryAccount(signedIn), push: push);
+    // Before the board is there: the tap started the app.
+    push.tap.add((kind: 'prompt', session: 'home'));
+    await t.pump();
+    expect(find.byType(ChatScreen), findsNothing);
+    await send(t, feed, board());
+    await t.pumpAndSettle();
+    expect(t.widget<ChatScreen>(find.byType(ChatScreen)).session.name, 'home');
+    expect(push.shown.last, 'home');
+    push.tap.add((kind: 'alert', session: ''));
+    await t.pumpAndSettle();
+    expect(find.byType(ChatScreen), findsNothing);
+    expect(find.text('PodCrashLooping'), findsOneWidget);
+    expect(push.shown.last, isNull);
+    // The device does not let the app show any.
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Notifications'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('turned off for'), findsOneWidget);
     await close(t);
   });
 

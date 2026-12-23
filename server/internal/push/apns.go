@@ -1,0 +1,139 @@
+package push
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/ecdsa"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"sync"
+	"time"
+)
+
+// APNs sends through Apple, for iOS and macOS.
+type APNs struct {
+	// Topic is the app's bundle id.
+	Topic, KeyID, TeamID string
+	Client               *http.Client
+
+	key           *ecdsa.PrivateKey
+	host, sandbox string
+
+	mu    sync.Mutex
+	token string
+	made  time.Time
+}
+
+// NewAPNs takes the .p8 key as Apple gives it.
+func NewAPNs(p8 []byte, keyID, teamID, topic string) (*APNs, error) {
+	block, _ := pem.Decode(p8)
+	if block == nil {
+		return nil, errors.New("the Apple key is not a .p8 file")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("the Apple key: %w", err)
+	}
+	key, ok := k.(*ecdsa.PrivateKey)
+	if !ok || key.Curve.Params().BitSize != 256 {
+		return nil, errors.New("the Apple key is not a P-256 key")
+	}
+	if keyID == "" || teamID == "" || topic == "" {
+		return nil, errors.New("the Apple key needs its key id, the team id and the app's id")
+	}
+	return &APNs{Topic: topic, KeyID: keyID, TeamID: teamID, Client: &http.Client{}, key: key,
+		host: "https://api.push.apple.com", sandbox: "https://api.sandbox.push.apple.com"}, nil
+}
+
+func part(v any) string {
+	raw, _ := json.Marshal(v) // maps of strings and numbers
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// bearer signs a new token when the last is getting old: Apple wants one at
+// most an hour old, and no more than one every 20 minutes.
+func (a *APNs) bearer() (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if time.Since(a.made) < 45*time.Minute {
+		return a.token, nil
+	}
+	now := time.Now()
+	text := part(map[string]any{"alg": "ES256", "kid": a.KeyID}) + "." + part(map[string]any{"iss": a.TeamID, "iat": now.Unix()})
+	sum := sha256.Sum256([]byte(text))
+	r, s, err := ecdsa.Sign(rand.Reader, a.key, sum[:])
+	if err != nil {
+		return "", err
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	a.token, a.made = text+"."+base64.RawURLEncoding.EncodeToString(sig), now
+	return a.token, nil
+}
+
+func applePayload(n Note) ([]byte, string) {
+	aps := map[string]any{}
+	kind := "alert"
+	if n.Kind == Clear {
+		kind = "background"
+		aps["content-available"] = 1
+	} else {
+		aps["alert"] = map[string]string{"title": n.Title, "body": n.Body}
+		aps["sound"] = "default"
+		aps["thread-id"] = cmp.Or(n.Session, "alerts")
+		aps["category"] = string(n.Kind)
+	}
+	raw, _ := json.Marshal(map[string]any{"aps": aps, "kind": n.Kind, "session": n.Session, "id": n.ID})
+	return raw, kind
+}
+
+func (a *APNs) Send(ctx context.Context, d Device, n Note) error {
+	token, err := a.bearer()
+	if err != nil {
+		return err
+	}
+	body, kind := applePayload(n)
+	host := a.host
+	if d.Sandbox {
+		host = a.sandbox
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/3/device/"+d.Token, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "bearer "+token)
+	req.Header.Set("apns-topic", a.Topic)
+	req.Header.Set("apns-push-type", kind)
+	req.Header.Set("apns-expiration", fmt.Sprint(time.Now().Add(24*time.Hour).Unix()))
+	if kind == "background" {
+		req.Header.Set("apns-priority", "5") // the only one allowed
+	} else {
+		req.Header.Set("apns-priority", "10")
+	}
+	resp, err := a.Client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		return nil
+	}
+	var why struct {
+		Reason string `json:"reason"`
+	}
+	json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&why)
+	if resp.StatusCode == http.StatusGone || why.Reason == "BadDeviceToken" || why.Reason == "DeviceTokenNotForTopic" {
+		return ErrGone
+	}
+	return fmt.Errorf("apple: %s %s", resp.Status, why.Reason)
+}
