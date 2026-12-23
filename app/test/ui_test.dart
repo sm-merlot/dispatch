@@ -12,6 +12,7 @@ import 'package:client/push/push.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
+import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/xmpp/link.dart';
@@ -744,6 +745,146 @@ void main() {
     await close(t);
   });
 
+  testWidgets('emojis: by name while typing, and from the picker', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    String typed() => t.widget<TextField>(messageField).controller!.text;
+
+    await t.enterText(messageField, 'Nice :tad');
+    await t.pumpAndSettle();
+    await t.tap(find.text(':tada:'));
+    await t.pumpAndSettle();
+    expect(typed(), 'Nice 🎉');
+    expect(find.byType(EmojiSuggestions), findsNothing);
+    await t.enterText(messageField, 'Nice 🎉 :rocket');
+    await t.enterText(messageField, 'Nice 🎉 :rocket:');
+    await t.pumpAndSettle();
+    expect(typed(), 'Nice 🎉 🚀');
+
+    // Goes where the cursor is.
+    t.widget<TextField>(messageField).controller!.selection = const TextSelection.collapsed(offset: 4);
+    await t.tap(find.byTooltip('Emoji'));
+    await t.pumpAndSettle();
+    expect(find.text('Recent'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Search emojis'), 'thumbs');
+    await t.pumpAndSettle();
+    await t.tap(find.text('👍'));
+    await t.pumpAndSettle();
+    expect(typed(), 'Nice👍 🎉 🚀');
+    await close(t);
+  });
+
+  testWidgets('emojis: the keys choose, and Escape closes, on a Mac', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final link = FakeLink();
+    final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    String typed() => t.widget<TextField>(messageField).controller!.text;
+    final sent = link.sent.length;
+
+    await t.enterText(messageField, ':smil');
+    await t.pumpAndSettle();
+    final second = t.widget<EmojiSuggestions>(find.byType(EmojiSuggestions)).emojis[1].text;
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(typed(), second);
+    expect(link.sent, hasLength(sent)); // not sent
+    await t.enterText(messageField, ':smil');
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(EmojiSuggestions), findsNothing);
+    await t.enterText(messageField, ':smile');
+    await t.pumpAndSettle();
+    expect(find.byType(EmojiSuggestions), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(link.sent.last.firstTag('body')?.innerText(), ':smile');
+    debugDefaultTargetPlatformOverride = null;
+    await close(t);
+  });
+
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('the keys for words, on ${platform.name}', (t) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final feed = await open(t, size: const Size(1200, 760));
+      await send(t, feed, board());
+      final field = find.widgetWithText(TextField, 'Search agents');
+      Future<void> press(LogicalKeyboardKey key, {bool shift = false}) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        if (shift) await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await t.sendKeyEvent(key);
+        if (shift) await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await t.pump();
+      }
+
+      await t.tap(field);
+      await t.enterText(field, 'one two three');
+      await t.pump(); // the keys go by the words as drawn
+      final text = t.widget<TextField>(field).controller!;
+      await press(LogicalKeyboardKey.keyW);
+      expect(text.text, 'one two ');
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(text.selection, const TextSelection.collapsed(offset: 4));
+      await press(LogicalKeyboardKey.arrowRight, shift: true);
+      expect(text.selection.textInside(text.text), 'two');
+      await press(LogicalKeyboardKey.arrowLeft);
+      await press(LogicalKeyboardKey.keyK);
+      expect(text.text, 'one ');
+      await press(LogicalKeyboardKey.keyU);
+      expect(text.text, isEmpty);
+      debugDefaultTargetPlatformOverride = null;
+      await close(t);
+    });
+  }
+
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+    testWidgets('Option moves and deletes by words in a message, on ${platform.name}', (t) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final link = FakeLink();
+      final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
+      await send(t, feed, board());
+      await t.pump();
+      link.online();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      await t.enterText(messageField, 'one two three');
+      await t.pump();
+      final text = t.widget<TextField>(messageField).controller!;
+      Future<void> press(LogicalKeyboardKey key) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        await t.sendKeyEvent(key);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        await t.pump();
+      }
+
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(text.selection.baseOffset, 8);
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(text.selection.baseOffset, 4);
+      await press(LogicalKeyboardKey.arrowRight);
+      expect(text.selection.baseOffset, 7);
+      await press(LogicalKeyboardKey.backspace);
+      expect(text.text, 'one  three');
+      debugDefaultTargetPlatformOverride = null;
+      await close(t);
+    });
+  }
+
   testWidgets('Android back closes a chat on a phone', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -801,6 +942,8 @@ void main() {
     ('chat-mac', const Size(1200, 760), true, 2),
     ('chat-tablet', const Size(834, 1194), false, 2),
     ('settings', const Size(390, 844), true, 4),
+    ('emoji', const Size(390, 844), true, 5),
+    ('emoji-typed', const Size(1200, 760), true, 6),
   ]) {
     testWidgets('pictures: $name', (t) async {
       await t.runAsync(() async {
@@ -875,6 +1018,13 @@ void main() {
       }
       if (tab == 3) await t.tap(find.text('3 busy'));
       if (tab == 4) await t.tap(find.byTooltip('Settings'));
+      if (tab >= 5) {
+        await t.tap(find.text('Home'));
+        await t.pumpAndSettle();
+        await t.enterText(messageField, 'Looks great :thu');
+        await t.pumpAndSettle();
+        if (tab == 5) await t.tap(find.byTooltip('Emoji'));
+      }
       if (tab == 1) {
         await t.tap(find.text('Alerts'));
         await t.pumpAndSettle();

@@ -72,6 +72,10 @@ class SettingsScreen extends ConsumerWidget {
                   final b when b.serverVersion.isEmpty => 'Unknown',
                   final b => b.serverVersion,
                 }),
+                ListTile(
+                  title: const Text('Licenses'),
+                  onTap: () => showLicensePage(context: context, applicationName: appName),
+                ),
                 const SizedBox(height: 16),
               ],
             ),

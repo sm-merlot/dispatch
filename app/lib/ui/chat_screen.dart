@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
@@ -17,12 +17,14 @@ import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
+import '../emoji/emoji.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Quote;
 import 'account_screen.dart';
 import 'board_view.dart';
 import 'code.dart';
+import 'emoji_picker.dart';
 import 'session_icon.dart';
 import 'theme.dart';
 import 'words.dart';
@@ -262,21 +264,23 @@ Future<void> _addFiles(ScaffoldMessengerState messenger, ChatClient client, Stri
   final max = files.isEmpty ? null : await client.maxFileSize();
   final refused = <String>[];
   for (final f in files) {
+    // What comes from the keyboard has no name.
+    final name = f.name.isEmpty ? 'image.${extensionFromMime(f.mimeType ?? '') ?? 'png'}' : f.name;
     try {
       final size = await f.length();
       if (max != null && size > max) {
-        refused.add('${f.name} is too big (${_mb(size)}). The server takes files up to ${_mb(max)}.');
+        refused.add('$name is too big (${_mb(size)}). The server takes files up to ${_mb(max)}.');
         continue;
       }
       final bytes = await f.readAsBytes();
       client.attach(chat, Attachment(
-        name: f.name,
+        name: name,
         bytes: bytes,
-        mime: f.mimeType ?? lookupMimeType(f.name, headerBytes: bytes.take(16).toList()) ?? 'application/octet-stream',
+        mime: f.mimeType ?? lookupMimeType(name, headerBytes: bytes.take(16).toList()) ?? 'application/octet-stream',
       ));
     } on Exception {
       // A folder, for one.
-      refused.add('Can\'t read ${f.name}.');
+      refused.add('Can\'t read $name.');
     }
   }
   if (refused.isNotEmpty && messenger.mounted) {
@@ -813,17 +817,17 @@ class _Answers extends StatelessWidget {
   }
 }
 
-class _Composer extends StatefulWidget {
+class _Composer extends ConsumerStatefulWidget {
   const _Composer({required this.client, required this.chat, required this.session});
   final String session;
   final ChatClient client;
   final String chat;
 
   @override
-  State<_Composer> createState() => _ComposerState();
+  ConsumerState<_Composer> createState() => _ComposerState();
 }
 
-class _ComposerState extends State<_Composer> {
+class _ComposerState extends ConsumerState<_Composer> {
   late final _text = TextEditingController(text: widget.client.drafts[widget.chat]);
   final _focus = FocusNode();
   late Quote? _quote = widget.client.answering(widget.chat);
@@ -840,7 +844,7 @@ class _ComposerState extends State<_Composer> {
   @override
   void initState() {
     super.initState();
-    _text.addListener(() => widget.client.drafts[widget.chat] = _text.text);
+    _text.addListener(_changed);
   }
 
   @override
@@ -848,6 +852,68 @@ class _ComposerState extends State<_Composer> {
     _text.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  /// For the `:letters` before the cursor.
+  List<Emoji> _emojis = const [];
+  int _chosen = 0;
+
+  /// Where the letters start that the user closed the suggestions for.
+  int? _unwanted;
+  String _before = '';
+
+  void _changed() {
+    final TextEditingValue(:text, :selection) = _text.value;
+    widget.client.drafts[widget.chat] = text;
+    final cursor = selection.isCollapsed ? selection.baseOffset : -1;
+    final longer = text.length == _before.length + 1;
+    _before = text;
+    // Only as its last colon is typed: not when the cursor passes by.
+    if (longer) {
+      if (emojiFinished(text, cursor) case final done?) return _put(done.start, done.emoji.text);
+    }
+    final typed = emojiTyped(text, cursor);
+    if (typed == null || typed.start != _unwanted) _unwanted = null;
+    final emojis = typed == null || _unwanted != null
+        ? const <Emoji>[]
+        : findEmojis(typed.letters, recent: ref.read(recentEmojisProvider), limit: EmojiSuggestions.most);
+    if (emojis.isEmpty && _emojis.isEmpty) return;
+    setState(() {
+      if (!listEquals(emojis, _emojis)) _chosen = 0;
+      _emojis = emojis;
+    });
+  }
+
+  /// Puts an emoji where the cursor is, in place of what comes after [start].
+  void _put(int? start, String emoji) {
+    final all = _text.text;
+    final at = _text.selection.isValid ? _text.selection : TextSelection.collapsed(offset: all.length);
+    final from = start ?? at.start;
+    _text.value = TextEditingValue(
+      text: all.replaceRange(from, at.end, emoji),
+      selection: TextSelection.collapsed(offset: from + emoji.length),
+    );
+    unawaited(ref.read(recentEmojisProvider.notifier).used(emoji));
+  }
+
+  void _suggested(Emoji emoji) {
+    final typed = emojiTyped(_text.text, _text.selection.baseOffset);
+    if (typed != null) _put(typed.start, emoji.text);
+  }
+
+  Future<void> _pick() async {
+    final emoji = await pickEmoji(context);
+    if (!mounted) return;
+    if (emoji != null) _put(null, emoji);
+    _focus.requestFocus();
+  }
+
+  /// A picture or GIF from the keyboard itself (Android).
+  Future<void> _inserted(KeyboardInsertedContent content) async {
+    final bytes = content.data;
+    if (bytes == null) return;
+    await _addFiles(ScaffoldMessenger.of(context), widget.client, widget.chat,
+        [XFile.fromData(bytes, mimeType: content.mimeType)]);
   }
 
   Future<void> _send() async {
@@ -876,6 +942,23 @@ class _ComposerState extends State<_Composer> {
   /// Enter sends on a Mac, shift+Enter starts a line. A phone's Enter always
   /// starts a line: it has the button.
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (_emojis.isNotEmpty && e is! KeyUpEvent && !_text.value.isComposingRangeValid) {
+      switch (e.logicalKey) {
+        case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
+          final step = e.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
+          setState(() => _chosen = (_chosen + step) % _emojis.length);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.enter || LogicalKeyboardKey.tab:
+          _suggested(_emojis[_chosen]);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.escape:
+          setState(() {
+            _unwanted = emojiTyped(_text.text, _text.selection.baseOffset)?.start;
+            _emojis = const [];
+          });
+          return KeyEventResult.handled;
+      }
+    }
     if (defaultTargetPlatform != TargetPlatform.macOS ||
         e is! KeyDownEvent ||
         e.logicalKey != LogicalKeyboardKey.enter ||
@@ -938,6 +1021,13 @@ class _ComposerState extends State<_Composer> {
                 ),
               ),
             ),
+          if (_emojis.isNotEmpty && !sending)
+            EmojiSuggestions(
+              emojis: _emojis,
+              typed: emojiTyped(_text.text, _text.selection.baseOffset)?.letters ?? '',
+              chosen: _chosen,
+              onPick: _suggested,
+            ),
           if (sending)
             const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(semanticsLabel: 'Sending')),
           Row(
@@ -973,9 +1063,18 @@ class _ComposerState extends State<_Composer> {
                     maxLines: 6,
                     textCapitalization: TextCapitalization.sentences,
                     keyboardType: TextInputType.multiline,
+                    contentInsertionConfiguration: ContentInsertionConfiguration(
+                      allowedMimeTypes: const ['image/gif', 'image/png', 'image/webp', 'image/jpeg'],
+                      onContentInserted: _inserted,
+                    ),
                     decoration: InputDecoration(
                       hintText: 'Message',
                       isDense: true,
+                      suffixIcon: IconButton(
+                        onPressed: sending ? null : _pick,
+                        tooltip: 'Emoji',
+                        icon: const Icon(Icons.emoji_emotions_outlined),
+                      ),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
                     ),
                   ),
