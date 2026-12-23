@@ -9,6 +9,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         Push.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Share.attach(flutterEngine.dartExecutor.binaryMessenger)
+        Photos.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         // Not when Android brings back an activity whose tap was handled.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Push.tapped(intent)
     }
@@ -37,5 +38,6 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == Push.PERMISSION) Push.asked(this)
+        if (code == Photos.PERMISSION) Photos.asked(this)
     }
 }
