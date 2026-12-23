@@ -1,5 +1,16 @@
 # dispatch-app
 
+## 0.10.0
+
+### Minor Changes
+
+- 637f825: On a Mac the window opens at the size and place it had when it was closed.
+- d52ad44: Settings says whether the app and the server are up to date.
+
+### Patch Changes
+
+- e8f0cf8: The number on the Agents tab no longer counts old chats that are not on the board.
+
 ## 0.9.0
 
 ### Minor Changes
