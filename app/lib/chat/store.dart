@@ -181,6 +181,15 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 7) {
+      // Deleted on this device only: the archive still has them.
+      _db.execute('''
+        BEGIN;
+        CREATE TABLE forgotten(chat TEXT NOT NULL, mine INTEGER NOT NULL, id TEXT NOT NULL, PRIMARY KEY(chat, mine, id));
+        PRAGMA user_version = 7;
+        COMMIT;
+      ''');
+    }
   }
 
   final Database _db;
@@ -243,7 +252,7 @@ class ChatStore {
   /// Leaves nothing behind on the device.
   void wipe() {
     _together(() {
-      for (final table in ['messages', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'meta', ...KeyStore.tables]) {
+      for (final table in ['messages', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'meta', ...KeyStore.tables]) {
         _db.execute('DELETE FROM $table');
       }
     });
@@ -310,6 +319,7 @@ class ChatStore {
   }
 
   void _insert(Incoming m, String id, int at, {bool edited = false}) {
+    if (_forgotten(m.chat, m.mine, id)) return;
     final early = m.mine && _db.select('SELECT 1 FROM early_receipts WHERE chat = ? AND id = ?', [m.chat, id]).isNotEmpty;
     // The same message again: a copy from the archive has the server's time,
     // and shows that a message still waiting here did arrive.
@@ -404,6 +414,7 @@ class ChatStore {
       return _together(() {
         final before = _db.select('SELECT count(*) AS n FROM messages WHERE secrecy <> ?', [Secrecy.unreadable.index]).first['n'] as int;
         for (final m in messages) {
+          if (_forgotten(m[0]! as String, m[1] == 1, m[2]! as String)) continue;
           // This device may have it, but not be able to read it.
           _db
             ..execute('DELETE FROM messages WHERE secrecy = ? AND (archive_id = ? OR chat = ? AND mine = ? AND id = ?)',
@@ -451,6 +462,23 @@ class ChatStore {
               chat,
             ]);
       });
+
+  void forget(String chat, ChatMessage m) => _together(() {
+        final which = [chat, m.mine ? 1 : 0, m.id];
+        _db
+          ..execute('INSERT OR IGNORE INTO forgotten VALUES(?, ?, ?)', which)
+          ..execute('DELETE FROM messages WHERE chat = ? AND mine = ? AND id = ?', which);
+      });
+
+  bool _forgotten(String chat, bool mine, String id) =>
+      _db.select('SELECT 1 FROM forgotten WHERE chat = ? AND mine = ? AND id = ?', [chat, mine ? 1 : 0, id]).isNotEmpty;
+
+  /// Those with files, newest first.
+  List<ChatMessage> withFiles(String chat) => [
+        for (final r in _db.select('SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m '
+            'WHERE chat = ? AND url IS NOT NULL AND retracted = 0 ORDER BY at DESC, seq DESC', [chat]))
+          _read(r, 0),
+      ];
 
   void star(String chat, ChatMessage m, bool on) => _db.execute(
       'UPDATE messages SET starred = ? WHERE chat = ? AND mine = ? AND id = ?', [on ? 1 : 0, chat, m.mine ? 1 : 0, m.id]);
