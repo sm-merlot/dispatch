@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.11.0
+
+### Minor Changes
+
+- dbba11b: Away from the board server the app shows the agents and alerts it last knew, and the chats work.
+- 0d05589: Chats with people are encrypted from device to device, text and files, in the way Conversations does it (OMEMO). Only messages that are not encrypted are marked. Compare keys under "Encryption" in a chat's menu; Settings lists your own devices, where old ones can be removed.
+
 ## 0.10.0
 
 ### Minor Changes
