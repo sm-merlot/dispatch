@@ -57,4 +57,6 @@ type Snapshot struct {
 	AlertsSource   Source    `json:"alerts_source"`
 	// ChatDomain is where the sessions' chats are: <name>@<ChatDomain>.
 	ChatDomain string `json:"chat_domain,omitempty"`
+	// ServerVersion is shown in the apps' settings.
+	ServerVersion string `json:"server_version,omitempty"`
 }

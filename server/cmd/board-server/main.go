@@ -30,6 +30,9 @@ import (
 	"github.com/sm-merlot/dispatch/server/internal/push"
 )
 
+// version is set by the build (.github/workflows/server-image.yml).
+var version = "dev"
+
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if err := run(log); err != nil {
@@ -62,6 +65,7 @@ func run(log *slog.Logger) error {
 		Slow:       time.Minute,
 		Timeout:    20 * time.Second,
 		ChatDomain: os.Getenv("CHAT_DOMAIN"),
+		Version:    version,
 	}
 	mux := board.Handler(hub, token, 20*time.Second)
 	if err := addPush(ctx, hub, mux, token, log); err != nil {
@@ -76,7 +80,7 @@ func run(log *slog.Logger) error {
 	}
 	// Open streams never go idle, so Shutdown would wait for them: close.
 	context.AfterFunc(ctx, func() { srv.Close() })
-	log.Info("listening", "addr", srv.Addr)
+	log.Info("listening", "addr", srv.Addr, "version", version)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

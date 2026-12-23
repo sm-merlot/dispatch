@@ -20,8 +20,9 @@ type Hub struct {
 	Timeout    time.Duration
 	// OnAlerts gets the alerts after each good read. Optional.
 	OnAlerts func(context.Context, []Alert)
-	// ChatDomain is passed on to the apps.
+	// ChatDomain and Version are passed on to the apps.
 	ChatDomain string
+	Version    string
 
 	mu    sync.Mutex
 	snap  Snapshot
@@ -76,7 +77,7 @@ func (h *Hub) readSessions(ctx context.Context) {
 			s.Sessions, s.Usage = sessions, usage
 		}
 		return &s.SessionsSource
-	}, "Can't read the sessions")
+	}, "Can't read the agents")
 }
 
 func (h *Hub) readAlerts(ctx context.Context) {
@@ -130,6 +131,7 @@ func (h *Hub) Snapshot() Snapshot {
 	s := h.snap
 	s.Now = time.Now().Unix()
 	s.ChatDomain = h.ChatDomain
+	s.ServerVersion = h.Version
 	if s.Sessions == nil {
 		s.Sessions = []Session{}
 	}

@@ -129,7 +129,7 @@ object Push {
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannels(
                 listOf(
-                    NotificationChannel(SESSIONS, "Sessions", NotificationManager.IMPORTANCE_HIGH),
+                    NotificationChannel(SESSIONS, "Agents", NotificationManager.IMPORTANCE_HIGH),
                     NotificationChannel(ALERTS, "Alerts", NotificationManager.IMPORTANCE_HIGH),
                 ),
             )
