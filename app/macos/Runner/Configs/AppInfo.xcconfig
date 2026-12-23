@@ -7,6 +7,10 @@
 // The application's name. By default this is also the title of the Flutter window.
 PRODUCT_NAME = Dispatch
 
+// The Swift module would otherwise take the app's name, and Apple already has a
+// module called Dispatch.
+PRODUCT_MODULE_NAME = Runner
+
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = com.scme0.dispatch
 
