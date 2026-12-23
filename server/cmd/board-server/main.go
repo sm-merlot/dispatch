@@ -10,6 +10,7 @@
 //	ANSWER_URL        where the chat bot takes answers to permission prompts
 //	APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC   Apple's push key (.p8 text) and what it belongs to
 //	FCM_KEY           Google's service account key (JSON text)
+//	IMAGE_TAGS_URL    lists the image's tags, for the newest versions (default: Docker Hub)
 //	LISTEN            address to listen on (default :8080)
 package main
 
@@ -32,6 +33,8 @@ import (
 
 // version is set by the build (.github/workflows/server-image.yml).
 var version = "dev"
+
+const imageTags = "https://hub.docker.com/v2/repositories/scottyjoe9/board-server/tags?page_size=100&ordering=last_updated"
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -66,6 +69,7 @@ func run(log *slog.Logger) error {
 		Timeout:    20 * time.Second,
 		ChatDomain: os.Getenv("CHAT_DOMAIN"),
 		Version:    version,
+		Releases:   board.ImageTags(cmp.Or(os.Getenv("IMAGE_TAGS_URL"), imageTags), http.DefaultClient),
 	}
 	mux := board.Handler(hub, token, 20*time.Second)
 	if err := addPush(ctx, hub, mux, token, log); err != nil {

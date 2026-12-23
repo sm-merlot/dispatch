@@ -72,12 +72,12 @@ class SettingsScreen extends ConsumerWidget {
                   onChanged: (on) => want(alerts: on),
                 ),
                 const _Header('Versions'),
-                _Version('App', ref.watch(appVersionProvider).value ?? ''),
+                _Version('App', ref.watch(appVersionProvider).value ?? '', latest: board?.appLatest),
                 _Version('Server', switch (board) {
                   null => 'Not connected',
                   final b when b.serverVersion.isEmpty => 'Unknown',
                   final b => b.serverVersion,
-                }),
+                }, latest: board?.serverLatest),
                 ListTile(
                   title: const Text('Licenses'),
                   onTap: () => showLicensePage(context: context, applicationName: appName),
@@ -109,13 +109,30 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// Whether [latest] is newer than [version], in words. Null when either isn't
+/// known.
+String? newsOf(String version, String latest) {
+  List<int>? parse(String s) {
+    final m = RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(s);
+    return m == null ? null : [for (var i = 1; i <= 3; i++) int.parse(m[i]!)];
+  }
+
+  final (mine, newest) = (parse(version), parse(latest));
+  if (mine == null || newest == null) return null;
+  for (var i = 0; i < 3; i++) {
+    if (newest[i] != mine[i]) return newest[i] > mine[i] ? '$latest is out' : 'up to date';
+  }
+  return 'up to date';
+}
+
 class _Version extends StatelessWidget {
-  const _Version(this.what, this.version);
+  const _Version(this.what, this.version, {this.latest});
+  final String? latest;
   final String what;
   final String version;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-        child: ListTile(title: Text(what), trailing: Text(version, style: Theme.of(context).textTheme.bodyMedium)),
+        child: ListTile(title: Text(what), subtitle: Text([version, ?newsOf(version, latest ?? '')].join(' · '))),
       );
 }
