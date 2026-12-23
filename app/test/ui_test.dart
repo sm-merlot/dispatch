@@ -10,6 +10,7 @@ import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/omemo/keys.dart';
 import 'package:client/chat/store.dart';
+import 'package:client/location/live.dart';
 import 'package:client/location/location.dart';
 import 'package:client/omemo/files.dart';
 import 'package:client/push/push.dart';
@@ -123,7 +124,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -146,6 +147,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       if (player != null) voicePlayerProvider.overrideWithValue(player),
       if (plain != null) plainFileProvider.overrideWithValue(plain),
       if (sounds != null) soundFetcherProvider.overrideWithValue(sounds),
+      if (places != null) placesProvider.overrideWithValue(places),
       if (locator != null) locatorProvider.overrideWithValue(locator),
       if (locationSettings != null) locationSettingsProvider.overrideWithValue(locationSettings),
       if (files != null) sealedFileProvider.overrideWith((_, url) => files(url)),
@@ -1245,6 +1247,73 @@ void main() {
     await t.pump();
     expect(find.text('The server no longer has this file.'), findsOneWidget);
     await close(t);
+  });
+
+  testWidgets('a live location: goes along, can be stopped, and shows how far', (t) async {
+    final link = FakeLink();
+    final places = StreamController<Place>.broadcast();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        places: () => places.stream, locator: () async => const Place(48.1, 7.1, within: 15));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Attach'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Location'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Share live'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('For 15 minutes'));
+    await t.pumpAndSettle();
+    expect(find.text('Live location'), findsOneWidget);
+    expect(find.textContaining('You share your live location until'), findsOneWidget);
+    final store = clientOf(t).store;
+    final container = ProviderScope.containerOf(t.element(find.byType(HomeScreen)));
+    Place now() => Place.parse(store.messages('ana@example.net', limit: 50).firstWhere((m) => Place.parse(m.body) != null).body)!;
+    expect(now().until!.difference(DateTime.now()).inMinutes, inInclusiveRange(14, 15));
+    // Too soon after the last one.
+    places.add(const Place(48.2, 7.2));
+    await t.pump();
+    expect(now().latitude, 48.1);
+    final often = LiveNotifier.often;
+    LiveNotifier.often = Duration.zero;
+    addTearDown(() => LiveNotifier.often = often);
+    places.add(const Place(48.10001, 7.10001)); // hardly moved
+    await t.pump();
+    expect(now().latitude, 48.1);
+    places.add(const Place(48.2, 7.2));
+    await t.pump();
+    expect(now().latitude, 48.2);
+    expect(find.text('Live location'), findsOneWidget);
+    expect(find.textContaining('edited'), findsNothing);
+    expect((await SharedPreferences.getInstance()).getString('live_shares'), contains('ana@example.net'));
+    await t.tap(find.text('Stop'));
+    await t.pumpAndSettle();
+    expect(find.text('Live location ended'), findsOneWidget);
+    expect(find.textContaining('You share'), findsNothing);
+    expect(places.hasListener, isFalse);
+    expect(container.read(liveProvider), isEmpty);
+
+    // One of theirs.
+    final soon = DateTime.now().add(const Duration(minutes: 10));
+    addSealed(clientOf(t), 'ana@example.net', [const Place(48.109, 7.1).live(until: soon, seen: DateTime.now()).message]);
+    await t.pumpAndSettle();
+    await t.tap(find.text('How far away?'));
+    await t.pumpAndSettle();
+    expect(find.text('1.0 km from you'), findsOneWidget);
+    await close(t);
+  });
+
+  test('a live location is a place to other apps, and is sent again as it moves', () async {
+    final p = const Place(48.1, 7.1, within: 5).live(until: DateTime.fromMillisecondsSinceEpoch(1766500000000), seen: DateTime.fromMillisecondsSinceEpoch(1766499000000));
+    expect(p.message, 'geo:48.100000,7.100000;u=5;until=1766500000;seen=1766499000');
+    final back = Place.parse(p.message)!;
+    expect((back.until, back.seen, back.within), (p.until, p.seen, 5));
+    expect([distance(4), distance(123), distance(1540), distance(23456)], ['0 m', '120 m', '1.5 km', '23 km']);
   });
 
   testWidgets('a notification gets the text of a message, once it is here', (t) async {
@@ -2507,6 +2576,53 @@ void main() {
     await t.pump();
     await t.pump();
     await shoot('record');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: live', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        locator: () async => const Place(48.10713, 7.123456, within: 15));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/live-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Attach'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Location'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Share live'));
+    await shoot('ask');
+    await t.tapAt(const Offset(200, 100));
+    await t.pumpAndSettle();
+    if (find.text('Cancel').evaluate().isNotEmpty) await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    final until = DateTime.now().add(const Duration(minutes: 50));
+    addSealed(clientOf(t), 'ana@example.net', ['On my way home, bags are heavy!',
+        const Place(48.1123, 7.1254, within: 8).live(until: until, seen: DateTime.now()).message]);
+    await t.pumpAndSettle();
+    await t.tap(find.text('How far away?'));
+    await shoot('theirs');
     await close(t);
   }, skip: shots == null);
 

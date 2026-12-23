@@ -10,6 +10,7 @@ import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/state.dart';
+import '../location/live.dart';
 import '../push/push.dart';
 import '../share/share.dart';
 import '../state.dart';
@@ -99,6 +100,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(pushProvider, (_, _) {}); // keeps it going
+    ref.listen(liveProvider, (_, _) {});
     final open = ref.watch(openChatProvider);
     final roomy = _roomy(context);
     return NavigatorPopHandler(
