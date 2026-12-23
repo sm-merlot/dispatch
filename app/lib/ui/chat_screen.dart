@@ -20,6 +20,7 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/emoji.dart';
 import '../omemo/files.dart';
+import '../photos/photos.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Quote, Secrecy;
@@ -972,10 +973,20 @@ class _ComposerState extends ConsumerState<_Composer> {
   void initState() {
     super.initState();
     _text.addListener(_changed);
+    _life = AppLifecycleListener(onResume: _look);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _look());
+  }
+
+  late final AppLifecycleListener _life;
+
+  /// For a photo that was just taken.
+  void _look() {
+    if (mounted) unawaited(ref.read(photoOfferProvider.notifier).look());
   }
 
   @override
   void dispose() {
+    _life.dispose();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -1098,6 +1109,11 @@ class _ComposerState extends ConsumerState<_Composer> {
     return KeyEventResult.handled;
   }
 
+  Future<void> _offered(PhotoOffer offer) {
+    final (messenger, client, chat) = (ScaffoldMessenger.of(context), widget.client, widget.chat);
+    return offer.take((files) => addFiles(messenger, client, chat, files));
+  }
+
   Future<void> _attach(Future<List<XFile>> Function() pick) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -1111,6 +1127,7 @@ class _ComposerState extends ConsumerState<_Composer> {
   Widget build(BuildContext context) {
     final files = widget.client.attached(widget.chat);
     final sending = widget.client.isSending(widget.chat);
+    final photo = ref.watch(photoOfferProvider);
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
       child: Column(
@@ -1131,6 +1148,22 @@ class _ComposerState extends ConsumerState<_Composer> {
                     icon: const Icon(Icons.close, size: 20),
                   ),
                 ],
+              ),
+            ),
+          if (photo != null && !sending)
+            Align(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: InputChip(
+                  avatar: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: Image.memory(photo.thumbnail, width: 24, height: 24, fit: BoxFit.cover, excludeFromSemantics: true),
+                  ),
+                  label: const Text('Send photo?'),
+                  onPressed: () => _offered(ref.read(photoOfferProvider.notifier)),
+                  onDeleted: ref.read(photoOfferProvider.notifier).dismiss,
+                  deleteButtonTooltipMessage: 'Not this photo',
+                ),
               ),
             ),
           if (files.isNotEmpty)

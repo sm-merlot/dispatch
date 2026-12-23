@@ -884,6 +884,80 @@ void main() {
     await close(t);
   });
 
+  testWidgets('offers the photo just taken, once switched on', (t) async {
+    final png = File('../design/icon/icon-192.png').readAsBytesSync();
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.existsSync() ? folder.deleteSync(recursive: true) : null);
+    var (allowed, grants, newest) = (false, false, 7);
+    final asked = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dispatch/photos'), (call) async {
+      asked.add(call.method);
+      return switch (call.method) {
+        'allowed' => allowed,
+        'ask' => allowed = grants,
+        'latest' => {'id': newest, 'thumbnail': png},
+        'copy' => {'path': (File('${folder.path}/${call.arguments}/photo.jpg')..createSync(recursive: true)..writeAsBytesSync(png)).path, 'mime': 'image/jpeg'},
+        _ => null,
+      };
+    });
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dispatch/photos'), null));
+    final link = FakeLink();
+    final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    expect(find.text('Send photo?'), findsNothing);
+    expect(asked, isNot(contains('latest')));
+
+    final offers = find.widgetWithText(SwitchListTile, 'Offer new photos');
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(offers);
+    await t.tap(offers);
+    await t.pumpAndSettle();
+    expect(find.textContaining('let Dispatch see all photos'), findsOneWidget);
+    expect(t.widget<SwitchListTile>(offers).value, isFalse);
+    grants = true;
+    await t.tap(offers);
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(offers).value, isTrue);
+    await t.pageBack();
+    await t.pumpAndSettle();
+
+    Future<void> comeBack() async {
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
+          AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(s);
+      }
+      await t.pump();
+      await send(t, feed, board());
+      await t.pumpAndSettle();
+    }
+
+    await comeBack();
+    expect(find.text('Send photo?'), findsOneWidget);
+    await t.tap(find.byTooltip('Not this photo'));
+    await t.pumpAndSettle();
+    await comeBack();
+    expect(find.text('Send photo?'), findsNothing);
+
+    newest = 8;
+    await comeBack();
+    await t.runAsync(() async {
+      await t.tap(find.text('Send photo?'));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await t.pumpAndSettle();
+    expect(find.text('Send photo?'), findsNothing);
+    expect(find.byTooltip('Remove photo.jpg'), findsOneWidget);
+    expect(Directory('${folder.path}/8').existsSync(), isFalse);
+    expect(link.uploaded, isEmpty); // not before Send
+    await close(t);
+  });
+
   testWidgets('a GIF from the keyboard is added as a file, and moves', (t) async {
     final link = FakeLink();
     final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
@@ -1905,6 +1979,47 @@ void main() {
     await t.pumpAndSettle();
     await t.runAsync(() => precacheImage(t.widget<Image>(find.byType(Image).last).image, t.element(find.byType(PictureScreen))));
     await shoot('large');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: offer', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final small = File('$shots/sample/5.png').readAsBytesSync();
+    const channel = MethodChannel('dispatch/photos');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async => call.method == 'latest' ? {'id': 1, 'thumbnail': small} : true);
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, kept: {'offer_photos': true});
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.runAsync(() => precacheImage(MemoryImage(small), t.element(find.byType(ChatScreen))));
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/offer-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await shoot('chat');
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Settings'));
+    await shoot('settings');
     await close(t);
   }, skip: shots == null);
 }

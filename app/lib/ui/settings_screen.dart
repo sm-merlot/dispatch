@@ -4,6 +4,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app_name.dart';
 import '../chat/state.dart';
+import '../photos/photos.dart';
 import '../push/push.dart';
 import '../state.dart';
 import 'account_screen.dart';
@@ -81,6 +82,21 @@ class SettingsScreen extends ConsumerWidget {
                   value: push.alerts,
                   onChanged: (on) => want(alerts: on),
                 ),
+                if (ref.watch(offerPhotosProvider).value case final offer?) ...[
+                  const _Header('Chats on this device'),
+                  SwitchListTile(
+                    title: const Text('Offer new photos'),
+                    subtitle: const Text('Asks "Send photo?" when you come back to a chat after taking one. '
+                        'Needs access to all your photos.'),
+                    value: offer,
+                    onChanged: (on) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      if (await ref.read(offerPhotosProvider.notifier).set(on)) return;
+                      messenger.showSnackBar(const SnackBar(
+                          content: Text('To use this, let $appName see all photos, in this device\'s settings.')));
+                    },
+                  ),
+                ],
                 const _Header('Versions'),
                 _Version('App', ref.watch(appVersionProvider).value ?? '', latest: board?.appLatest),
                 if (!alone) _Version('Board server', switch (board) {
