@@ -20,6 +20,7 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/emoji.dart';
 import '../omemo/files.dart';
+import '../location/location.dart';
 import '../photos/photos.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
@@ -30,6 +31,7 @@ import 'code.dart';
 import 'emoji_picker.dart';
 import 'encryption_screen.dart';
 import 'people_view.dart';
+import 'location_view.dart';
 import 'patience.dart';
 import 'pictures.dart';
 import 'sealed_file.dart';
@@ -618,7 +620,9 @@ class _BubbleState extends State<_Bubble> {
                       if (pictures.length < 2 || !isPicture(url)) _File(url),
                     if (m.secrecy == Secrecy.unreadable)
                       Text(unreadableText, style: TextStyle(color: ink, fontStyle: FontStyle.italic)),
-                    if (text.isNotEmpty)
+                    if (Place.parse(text) case final place?)
+                      PlaceCard(place, color: ink)
+                    else if (text.isNotEmpty)
                       for (final piece in pieces(text))
                         piece.isCode
                             // It scrolls sideways itself.
@@ -1119,6 +1123,13 @@ class _ComposerState extends ConsumerState<_Composer> {
     return offer.take((files) => addFiles(messenger, client, chat, files));
   }
 
+  /// Goes out at once, as a message of its own: what is typed stays.
+  Future<void> _locate() async {
+    final (client, chat) = (widget.client, widget.chat);
+    final place = await pickLocation(context, to: widget.session);
+    if (place != null) client.send(chat, place.message);
+  }
+
   Future<void> _attach(Future<List<XFile>> Function() pick) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -1225,6 +1236,11 @@ class _ComposerState extends ConsumerState<_Composer> {
                     leadingIcon: const Icon(Icons.insert_drive_file_outlined),
                     onPressed: () => _attach(openFiles),
                     child: const Text('Files'),
+                  ),
+                  MenuItemButton(
+                    leadingIcon: const Icon(Icons.location_on_outlined),
+                    onPressed: _locate,
+                    child: const Text('Location'),
                   ),
                 ],
                 builder: (_, menu, _) => IconButton(

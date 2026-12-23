@@ -10,11 +10,13 @@ import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/omemo/keys.dart';
 import 'package:client/chat/store.dart';
+import 'package:client/location/location.dart';
 import 'package:client/push/push.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
+import 'package:client/ui/location_view.dart';
 import 'package:client/ui/pictures.dart';
 import 'package:client/ui/sealed_file.dart';
 import 'package:client/ui/settings_screen.dart';
@@ -114,7 +116,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Future<bool> Function()? locationSettings}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -133,6 +135,8 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       pushRegistrarProvider.overrideWithValue(registrar ?? (_, _, _) async => 204),
       linkProvider.overrideWithValue((_) => link ?? FakeLink()),
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
+      if (locator != null) locatorProvider.overrideWithValue(locator),
+      if (locationSettings != null) locationSettingsProvider.overrideWithValue(locationSettings),
       if (files != null) sealedFileProvider.overrideWith((_, url) => files(url)),
     ],
     child: const RepaintBoundary(child: ClientApp()),
@@ -974,6 +978,67 @@ void main() {
     expect(find.byTooltip('Remove photo.jpg'), findsOneWidget);
     expect(Directory('${folder.path}/8').existsSync(), isFalse);
     expect(link.uploaded, isEmpty); // not before Send
+    await close(t);
+  });
+
+  test('places are read as other apps write them', () {
+    final p = Place.parse('geo:48.107130,7.123456;u=15')!;
+    expect((p.latitude, p.longitude, p.within), (48.10713, 7.123456, 15));
+    expect(Place.parse(p.message)!.message, 'geo:48.107130,7.123456;u=15');
+    expect(p.exactness, 'Within 15 m');
+    expect(const Place(0, 0, within: 2400).exactness, 'Within 2.4 km');
+    expect(Place.parse('geo:-33.8568,151.2153')!.longitude, 151.2153);
+    expect(Place.parse('geo:48.2,16.3,183;crs=wgs84;u=10.5?z=15')!.within, 10);
+    for (final no in ['geo:91,0', 'geo:0,181', 'geo:here', 'see geo:1,2', 'geo:1,2 and more', 'https://example.org']) {
+      expect(Place.parse(no), isNull, reason: no);
+    }
+  });
+
+  testWidgets('sends where the device is, once confirmed, and shows places', (t) async {
+    final link = FakeLink();
+    LocationError? error = const LocationError('Dispatch may not see where you are.', settings: true);
+    var settings = 0;
+    final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link,
+        locator: () async => error == null ? const Place(48.10713, 7.123456, within: 15) : throw error, locationSettings: () async => ++settings > 0);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    await t.enterText(messageField, 'half a sentence');
+    int count() => link.sent.where((m) => m.firstTag('body') != null).length;
+    Future<void> ask() async {
+      await t.tap(find.byTooltip('Attach'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Location'));
+      await t.pumpAndSettle();
+    }
+
+    await ask();
+    expect(find.text('Dispatch may not see where you are.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Send'), findsNothing);
+    await t.tap(find.widgetWithText(TextButton, 'Settings'));
+    expect(settings, 1);
+    error = null;
+    await t.tap(find.text('Try again'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Within 15 m'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(count(), 0);
+
+    await ask();
+    await t.tap(find.widgetWithText(FilledButton, 'Send'));
+    await t.pumpAndSettle();
+    expect(count(), 1);
+    expect(link.sent.last.firstTag('body')!.innerText(), 'geo:48.107130,7.123456;u=15');
+    expect(find.byType(PlaceCard), findsOneWidget);
+    expect(t.widget<TextField>(messageField).controller!.text, 'half a sentence');
+    link.receive("<message from='home@agents.example.org/s' to='me@example.org' type='chat' id='g'><body>geo:1.5,2.5</body></message>");
+    await t.pumpAndSettle();
+    expect(find.byType(PlaceCard), findsNWidgets(2));
+    expect(find.textContaining('geo:'), findsNothing);
     await close(t);
   });
 
@@ -2020,6 +2085,44 @@ void main() {
     await t.pumpAndSettle();
     await t.runAsync(() => precacheImage(t.widget<Image>(find.byType(Image).last).image, t.element(find.byType(PictureScreen))));
     await shoot('large');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: location', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        locator: () async => const Place(48.10713, 7.123456, within: 15));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/loc-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Attach'));
+    await shoot('menu');
+    await t.tap(find.text('Location'));
+    await shoot('ask');
+    await t.tap(find.text('Cancel'));
+    addSealed(clientOf(t), 'ana@example.net', ['Where are you?', 'I am here:', 'geo:48.107130,7.123456;u=15']);
+    await shoot('sent');
     await close(t);
   }, skip: shots == null);
 

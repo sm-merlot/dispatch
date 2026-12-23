@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
 
+import '../location/location.dart';
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
 import '../xmpp/archive.dart';
@@ -738,6 +739,7 @@ String quotable(ChatMessage m) {
     for (final l in m.body.split('\n'))
       if (!m.urls.contains(l.trim()) && !l.trimLeft().startsWith('```')) l,
   ].join('\n').trim();
+  if (Place.parse(text) != null) return '📍 Location';
   if (text.isEmpty) return m.urls.length > 1 ? '${m.urls.length} files' : 'A file';
   final letters = text.runes;
   return letters.length <= 300 ? text : '${String.fromCharCodes(letters.take(300)).trimRight()}…';
