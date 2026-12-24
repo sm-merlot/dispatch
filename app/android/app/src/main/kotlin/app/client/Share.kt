@@ -75,7 +75,7 @@ class ShareActivity : Activity() {
         } else {
             listOfNotNull(sent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
         }
-        return uris.filter(::foreign).take(MOST).map { uri ->
+        return uris.filter(::allowed).take(MOST).map { uri ->
             val type = contentResolver.getType(uri)
             val copy = File(File(folder, UUID.randomUUID().toString()), name(uri))
             try {
@@ -101,9 +101,13 @@ class ShareActivity : Activity() {
         }
     }
 
-    /** Not a path, nor our own provider: those would be this app's private files. */
-    private fun foreign(uri: Uri) =
-        uri.scheme == "content" && uri.host?.startsWith(packageName) == false
+    /**
+     * Not a path, nor a provider of our own: those would be this app's private
+     * files. Except for the one that holds only what the user last shared from
+     * here, such as a backup that is to go into a chat.
+     */
+    private fun allowed(uri: Uri) = uri.scheme == "content" &&
+        (uri.host?.startsWith(packageName) == false || uri.host == "$packageName.flutter.share_provider")
 
     /** The file's own name, safe as the last part of a path. */
     private fun name(uri: Uri): String {

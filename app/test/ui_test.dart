@@ -2245,6 +2245,46 @@ void main() {
     await close(t);
   });
 
+  testWidgets('smileys become emojis while typing, and backspace undoes it', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    String typed() => t.widget<TextField>(messageField).controller!.text;
+    Future<void> type(String s) async {
+      for (final c in s.split('')) {
+        await t.enterText(messageField, typed() + c);
+        await t.pump();
+      }
+    }
+
+    await type('Hi :D');
+    expect(typed(), 'Hi 😄');
+    await t.enterText(messageField, 'Hi '); // backspace
+    await t.pump();
+    expect(typed(), 'Hi :D');
+    await type(' and :p');
+    expect(typed(), 'Hi :D and :p');
+    await type(' ');
+    expect(typed(), 'Hi :D and 😛 ');
+    await type('<3');
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    expect(link.sent.last.firstTag('body')?.innerText(), 'Hi :D and 😛 ❤️');
+    // Given back at the very end, it stays as well.
+    await type(':)');
+    await t.enterText(messageField, '');
+    await t.pump();
+    expect(typed(), ':)');
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    expect(link.sent.last.firstTag('body')?.innerText(), ':)');
+    await close(t);
+  });
+
   for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets('the keys for words, on ${platform.name}', (t) async {
       debugDefaultTargetPlatformOverride = platform;
@@ -2423,6 +2463,27 @@ void main() {
       await t.tap(find.widgetWithText(ListTile, 'Get Chops'));
       await settle(t);
       expect(field().controller!.text, 'Look at this\nhttps://example.org');
+      expect(find.text('plan.txt'), findsOneWidget);
+      await close(t);
+    });
+
+    testWidgets('from the settings, the chat comes to the front', (t) async {
+      final link = FakeLink();
+      final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+      await send(t, feed, board());
+      link.online();
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      waiting = plan();
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+          channel.name, channel.codec.encodeMethodCall(const MethodCall('shared')), (_) {});
+      await t.pumpAndSettle();
+      await t.tap(find.text('Note to self'));
+      await settle(t);
+      expect(find.byType(ChatScreen), findsOneWidget);
+      expect(find.text('Settings'), findsNothing);
+      expect(find.text('Message, encrypted').hitTestable(), findsOneWidget);
       expect(find.text('plan.txt'), findsOneWidget);
       await close(t);
     });
