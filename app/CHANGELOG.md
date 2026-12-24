@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.29.0
+
+### Minor Changes
+
+- 3ee1082: Picture options with many LoRAs: the page shows the chosen ones, and "Add LoRAs" opens a list with a search box, in groups like Photo, Film and Style.
+
 ## 0.28.0
 
 ### Minor Changes
