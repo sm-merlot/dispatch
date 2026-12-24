@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Pane is a tmux pane.
@@ -67,30 +68,34 @@ func (t *Tmux) Panes(ctx context.Context) ([]Pane, error) {
 	return panes, nil
 }
 
-// Procs looks up processes by id; ones that are gone are left out. Another
-// container's /proc is not visible from here, so tmux reads it. The answer
-// goes through a file: anything run-shell prints, or a failing command, would
-// put the pane Scott looks at into view mode.
-func (t *Tmux) Procs(ctx context.Context, pids []int) (map[int]Proc, error) {
-	if len(pids) == 0 {
-		return nil, nil
+const tempPrefix = ".agent-server-"
+
+// CleanUp removes what a server that was killed while reading left behind.
+func (t *Tmux) CleanUp() {
+	dirs, _ := filepath.Glob(filepath.Join(t.Shared, tempPrefix+"*"))
+	for _, d := range dirs {
+		if i, err := os.Stat(d); err == nil && time.Since(i.ModTime()) > time.Minute {
+			os.RemoveAll(d)
+		}
 	}
+}
+
+// Procs lists every process there. Another container's /proc is not visible
+// from here, so tmux reads it. The answer goes through a file: anything
+// run-shell prints, or a failing command, would put the pane Scott looks at
+// into view mode.
+func (t *Tmux) Procs(ctx context.Context) (map[int]Proc, error) {
 	if strings.ContainsAny(t.Shared, "'#") { // ends the quotes, or is a tmux format
 		return nil, fmt.Errorf("unusable directory %q", t.Shared)
 	}
-	dir, err := os.MkdirTemp(t.Shared, ".agent-server-")
+	dir, err := os.MkdirTemp(t.Shared, tempPrefix)
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
 	file := filepath.Join(dir, "procs")
-	var sh strings.Builder
-	sh.WriteString("{ cat")
-	for _, pid := range pids {
-		fmt.Fprintf(&sh, " /proc/%d/stat", pid)
-	}
-	fmt.Fprintf(&sh, "; echo end; } > '%s' 2>/dev/null; true", file)
-	if _, err := t.run(ctx, "run-shell", sh.String()); err != nil {
+	sh := fmt.Sprintf("{ cat /proc/[0-9]*/stat; echo end; } > '%s' 2>/dev/null; true", file)
+	if _, err := t.run(ctx, "run-shell", sh); err != nil {
 		return nil, err
 	}
 	b, err := os.ReadFile(file)

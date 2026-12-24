@@ -46,7 +46,7 @@ type Board struct {
 // Terminal is where the agents run.
 type Terminal interface {
 	Panes(ctx context.Context) ([]Pane, error)
-	Procs(ctx context.Context, pids []int) (map[int]Proc, error)
+	Procs(ctx context.Context) (map[int]Proc, error)
 }
 
 // Reader reads the board.
@@ -108,7 +108,7 @@ func (r *Reader) Read(ctx context.Context) (Board, error) {
 			a.State = Idle
 		case "shell":
 			a.State = Background
-		default:
+		default: // also a state that is not known (yet)
 			a.State = Working
 		}
 		if a.State != Working {
@@ -118,11 +118,7 @@ func (r *Reader) Read(ctx context.Context) (Board, error) {
 			a.WrapupSent = &at
 		}
 		if a.State == Idle && since > 0 && a.WrapupSent == nil {
-			lim, err := r.limit(account(r.config(e)))
-			if err != nil {
-				return Board{}, err
-			}
-			if !lim.on() {
+			if lim := r.limit(account(r.config(e))); !lim.on() {
 				at := since + minutes*60 + lim.overlap(since, now)
 				a.WrapupAt = &at
 			}
@@ -145,58 +141,54 @@ func closed(a Agent) int {
 
 func (r *Reader) config(e entry) string { return cmp.Or(e.Config, r.Config) }
 
-func (r *Reader) limit(account string) (*limit, error) {
+// limit is the account's latest usage limit, or nil. session.sh writes the
+// file in place, so it can be caught half-written: then there is none for one
+// read. Good enough to show, not to act on.
+func (r *Reader) limit(account string) *limit {
 	var l limit
-	ok, err := readJSON(filepath.Join(r.Dir, "claude-limit", account+".json"), &l)
-	if err != nil || !ok {
-		return nil, err
+	if ok, err := readJSON(filepath.Join(r.Dir, "claude-limit", account+".json"), &l); err != nil || !ok {
+		return nil
 	}
-	return &l, nil
+	return &l
 }
 
 // running finds the live Claude of each agent: the registered one, in the
 // registered pane, or else the one in the window with the agent's name.
 //
 // A Claude counts when it is the pane's program or a direct child of it, so
-// one that an agent starts for itself is never taken for the agent.
+// one that an agent starts for itself is never taken for the agent. It counts
+// without a state file too: it writes none before its folder is trusted, and
+// taken for closed, it would be started a second time.
 func (r *Reader) running(ctx context.Context, reg map[string]entry) (map[string]claude, error) {
 	panes, err := r.Terminal.Panes(ctx)
 	if err != nil {
 		return nil, err
 	}
-	states := map[int][]claude{} // more than one: ids are reused across restarts
-	configs := map[string]bool{r.Config: true}
-	for _, e := range reg {
-		configs[r.config(e)] = true
-	}
-	for c := range configs {
-		files, _ := filepath.Glob(filepath.Join(c, "sessions", "*.json"))
-		for _, f := range files {
-			var s claude
-			// Claude rewrites its file all the time: half a file is no
-			// reason to show nobody. It is read again in a moment.
-			if ok, err := readJSON(f, &s); err == nil && ok && s.PID > 0 {
-				states[s.PID] = append(states[s.PID], s)
-			}
-		}
-	}
-	pids := make([]int, 0, len(states))
-	for pid := range states {
-		pids = append(pids, pid)
-	}
-	slices.Sort(pids)
-	procs, err := r.Terminal.Procs(ctx, pids)
+	procs, err := r.Terminal.Procs(ctx)
 	if err != nil {
 		return nil, err
 	}
 	live := map[int]claude{}    // by process id
 	children := map[int][]int{} // parent -> live Claudes
-	for _, pid := range pids {
-		for _, s := range states[pid] {
-			if p, ok := procs[pid]; ok && p.Start == string(s.ProcStart) {
+	for pid, p := range procs {
+		if p.Name == "claude" {
+			live[pid] = claude{PID: pid}
+			children[p.Parent] = append(children[p.Parent], pid)
+		}
+	}
+	configs := map[string]bool{r.Config: true}
+	for _, e := range reg {
+		configs[r.config(e)] = true
+	}
+	for c := range configs {
+		for pid := range live {
+			var s claude
+			// The files of dead ones stay behind, and ids are used again: only
+			// the start time tells. Half a file, as Claude writes it all the
+			// time, leaves the state unknown until the next read.
+			f := filepath.Join(c, "sessions", strconv.Itoa(pid)+".json")
+			if ok, err := readJSON(f, &s); err == nil && ok && s.PID == pid && string(s.ProcStart) == procs[pid].Start {
 				live[pid] = s
-				children[p.Parent] = append(children[p.Parent], pid)
-				break
 			}
 		}
 	}
@@ -205,7 +197,7 @@ func (r *Reader) running(ctx context.Context, reg map[string]entry) (map[string]
 			return c, true
 		}
 		if kids := children[p.PID]; len(kids) > 0 {
-			return live[kids[0]], true
+			return live[slices.Min(kids)], true
 		}
 		return claude{}, false
 	}
@@ -273,11 +265,7 @@ func (r *Reader) usage(now int64) (string, error) {
 		if old := now - int64(u.At); old > 900 {
 			l += " as of " + ago(old) + " ago"
 		}
-		lim, err := r.limit(acct)
-		if err != nil {
-			return "", err
-		}
-		if lim.on() {
+		if lim := r.limit(acct); lim.on() {
 			l += " · ⏸ limit until " + clock(lim.Reset.seconds(), r.Now())
 		}
 		out = append(out, l)

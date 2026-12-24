@@ -19,16 +19,8 @@ type fakeTerminal struct {
 	err   error
 }
 
-func (f fakeTerminal) Panes(context.Context) ([]Pane, error) { return f.panes, f.err }
-func (f fakeTerminal) Procs(_ context.Context, pids []int) (map[int]Proc, error) {
-	out := map[int]Proc{}
-	for _, p := range pids {
-		if x, ok := f.procs[p]; ok {
-			out[p] = x
-		}
-	}
-	return out, f.err
-}
+func (f fakeTerminal) Panes(context.Context) ([]Pane, error)       { return f.panes, f.err }
+func (f fakeTerminal) Procs(context.Context) (map[int]Proc, error) { return f.procs, f.err }
 
 const now = 1_800_000_000
 
@@ -141,6 +133,27 @@ func TestOnlyTheRegisteredClaudeCounts(t *testing.T) {
 	}
 }
 
+func TestClaudeWithoutAStateFileRuns(t *testing.T) {
+	// On the question whether the folder is trusted, or just started; the file
+	// of 21 is from an earlier process with that id, the one of 31 half-written.
+	term := fakeTerminal{
+		panes: []Pane{{"%1", 10, "new"}, {"%2", 20, "reused"}, {"%3", 30, "half"}},
+		procs: map[int]Proc{11: {11, 10, "claude", "1"}, 21: {21, 20, "claude", "2"}, 31: {31, 30, "claude", "3"}},
+	}
+	r := setup(t, term, map[string]string{
+		"tg/sessions/new/session.json":    `{"pane":"%1"}`,
+		"tg/sessions/reused/session.json": `{"pane":"%2","claude_pid":"21"}`,
+		"tg/sessions/half/session.json":   `{"pane":"%3","claude_pid":"31"}`,
+		".claude-home/sessions/21.json":   claudeFile(21, "999", "idle", now-9000),
+		".claude-home/sessions/31.json":   `{"pid":31,"procSt`,
+	})
+	for name, a := range read(t, r) {
+		if a.State != Working || a.Since != nil || a.WrapupAt != nil {
+			t.Errorf("%s: got %+v, want working, without a time", name, a)
+		}
+	}
+}
+
 func TestNoTerminalIsAnError(t *testing.T) {
 	r := setup(t, fakeTerminal{err: errors.New("no server")}, map[string]string{"tg/sessions/a/session.json": `{}`})
 	if b, err := r.Read(context.Background()); err == nil {
@@ -179,6 +192,12 @@ func TestLimitAndUsage(t *testing.T) {
 	}
 	if b.Agents[0].WrapupAt != nil {
 		t.Error("a wrap-up is planned while the limit is on")
+	}
+	for _, l := range []string{"", `{"start":1799999900,"reset":1800003600}`} { // half-written; without an end
+		files["tg/claude-limit/home.json"] = l
+		if a := read(t, setup(t, term, files))["a"]; a.WrapupAt == nil {
+			t.Errorf("limit file %q counts as on", l)
+		}
 	}
 	if want := "🤖 Claude (home): 5h 9% (resets 2h10m) · 7d 0% · ⏸ limit until 09:00\n🤖 Claude (work): 7d 3% as of 1h ago"; b.Usage != want {
 		t.Errorf("usage\n%s\nwant\n%s", b.Usage, want)
@@ -221,7 +240,7 @@ func TestTmux(t *testing.T) {
 		t.Fatalf("panes %+v, %v", panes, err)
 	}
 	pid := panes[0].PID
-	procs, err := tm.Procs(ctx, []int{pid, 1 << 30})
+	procs, err := tm.Procs(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,13 +248,27 @@ func TestTmux(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := procs[pid]; len(procs) != 1 || p.PID != pid || strings.Fields(string(stat))[21] != p.Start {
+	if p := procs[pid]; len(procs) < 2 || p.PID != pid || strings.Fields(string(stat))[21] != p.Start {
 		t.Errorf("got %+v, want the start time of %s", procs, stat)
 	}
 	if mode, err := tm.run(ctx, "display", "-p", "-t", "=main:", "#{pane_in_mode}"); err != nil || strings.TrimSpace(mode) != "0" {
 		t.Errorf("pane in mode %q, %v", mode, err)
 	}
-	left, _ := filepath.Glob(filepath.Join(dir, ".agent-server-*"))
+	stale, fresh := filepath.Join(dir, tempPrefix+"1"), filepath.Join(dir, tempPrefix+"2")
+	for _, d := range []string{stale, fresh} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chtimes(stale, time.Time{}, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	tm.CleanUp()
+	if _, err := os.Stat(fresh); err != nil {
+		t.Error("removed the directory of a read that may still run")
+	}
+	os.Remove(fresh)
+	left, _ := filepath.Glob(filepath.Join(dir, tempPrefix+"*"))
 	if len(left) > 0 {
 		t.Errorf("left behind: %v", left)
 	}

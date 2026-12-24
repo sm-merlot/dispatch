@@ -44,10 +44,12 @@ func run(log *slog.Logger, once bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	data := cmp.Or(os.Getenv("AGENT_DATA"), "/data/workspace/.telegram")
+	tmux := &agents.Tmux{Socket: cmp.Or(os.Getenv("TMUX_SOCKET"), "/tmp/tmux-1000/default"), Shared: data}
+	tmux.CleanUp()
 	reader := &agents.Reader{
 		Dir:      data,
 		Config:   cmp.Or(os.Getenv("AGENT_CONFIG"), "/data/home/.claude-home"),
-		Terminal: &agents.Tmux{Socket: cmp.Or(os.Getenv("TMUX_SOCKET"), "/tmp/tmux-1000/default"), Shared: data},
+		Terminal: tmux,
 		Now:      time.Now,
 	}
 	if once {

@@ -73,23 +73,23 @@ func (c claude) since() int64 {
 }
 
 // limit is claude-limit/<account>.json: the account's latest usage limit. End
-// is empty while it is on.
+// is there but empty while it is on.
 type limit struct {
-	Start text `json:"start"`
-	Reset text `json:"reset"`
-	End   text `json:"end"`
+	Start text  `json:"start"`
+	Reset text  `json:"reset"`
+	End   *text `json:"end"`
 }
 
-func (l *limit) on() bool { return l != nil && l.End == "" }
+func (l *limit) on() bool { return l != nil && l.End != nil && *l.End == "" }
 
 // overlap is how many seconds of [from, now] the limit covered: they do not
 // count as idle.
 func (l *limit) overlap(from, now int64) int64 {
-	if l == nil {
+	if l == nil || l.End == nil {
 		return 0
 	}
 	end := now
-	if l.End != "" {
+	if *l.End != "" {
 		end = min(l.End.seconds(), now)
 	}
 	return max(0, end-max(l.Start.seconds(), from))

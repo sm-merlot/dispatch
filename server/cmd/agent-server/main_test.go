@@ -14,8 +14,8 @@ import (
 
 type empty struct{}
 
-func (empty) Panes(context.Context) ([]agents.Pane, error)              { return nil, nil }
-func (empty) Procs(context.Context, []int) (map[int]agents.Proc, error) { return nil, nil }
+func (empty) Panes(context.Context) ([]agents.Pane, error)       { return nil, nil }
+func (empty) Procs(context.Context) (map[int]agents.Proc, error) { return nil, nil }
 
 func TestHandler(t *testing.T) {
 	token := strings.Repeat("x", 32)
