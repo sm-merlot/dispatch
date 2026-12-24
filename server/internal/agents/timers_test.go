@@ -662,3 +662,112 @@ func TestUnreadableLimitFile(t *testing.T) {
 		t.Errorf("error %v, typed %q", err, pod.written)
 	}
 }
+
+func request(t *testing.T, tm *Timers, name string, want error) {
+	t.Helper()
+	if err := tm.Ask(context.Background(), name); !errors.Is(err, want) {
+		t.Errorf("ask %s: %v, want %v", name, err, want)
+	}
+}
+
+func TestScottAsksForAWrapUp(t *testing.T) {
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens(), used: time.Unix(now-1, 0)} // he looks at it
+	tm, told := timers(r, pod)
+	request(t, tm, "nobody", ErrUnknown)
+	request(t, tm, "late", ErrAsked)
+	request(t, tm, "cleared", ErrNoWork)
+	request(t, tm, "fresh", nil) // idle for a minute only
+	request(t, tm, "fresh", ErrAsked)
+	if a := read(t, r)["fresh"]; value(a.WrapupSent) != now || len(pod.written) != 0 {
+		t.Errorf("shows as %+v, typed %q", a, pod.written)
+	}
+	tick(t, tm)
+	tick(t, tm)
+	p := pod.written["%5"]
+	if len(pod.written) != 1 || strings.Count(p, wrapupMark) != 1 || !strings.Contains(p, "Scott asked for it") || strings.Contains(p, "is idle") ||
+		!strings.Contains(p, `"fresh stays open"`) || strings.Contains(p, "%!") {
+		t.Errorf("typed %q", pod.written)
+	}
+	if field(t, r, "fresh", "wrapup_wanted") != "" || field(t, r, "fresh", "wrapup_sent") != fmt.Sprint(now) {
+		t.Error("not recorded as asked")
+	}
+	if len(*told) != 1 { // late's
+		t.Errorf("told %q", *told)
+	}
+}
+
+func TestAskedInTheMiddleOfATurn(t *testing.T) {
+	at := int64(now)
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens(), used: time.Unix(now, 0)}
+	r.Now = func() time.Time { return time.Unix(at, 0).UTC() }
+	tm, told := timers(r, pod)
+	request(t, tm, "busy", nil)
+	at += 3600 // longer than an answer may take
+	tick(t, tm)
+	if pod.written["%1"] != "" || strings.Contains(strings.Join(*told, ""), "Agent busy") {
+		t.Errorf("typed %q, told %q", pod.written, *told)
+	}
+	// Over, but something runs in the background.
+	status := func(s string) {
+		if err := os.WriteFile(filepath.Join(r.Config, "sessions/10.json"),
+			[]byte(strings.Replace(claudeFile(10, "1", s, at-5), "{", `{"sessionId":"s-busy",`, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status("shell")
+	tick(t, tm)
+	if !strings.Contains(pod.written["%1"], "wrapped busy busy") || field(t, r, "busy", "wrapup_sent") != fmt.Sprint(at) {
+		t.Errorf("typed %q", pod.written)
+	}
+	// The answer to the first request ends it.
+	if err := r.set(context.Background(), "busy", map[string]string{"wrapup_sent": ""}); err != nil {
+		t.Fatal(err)
+	}
+	delete(pod.written, "%1")
+	tick(t, tm)
+	if pod.written["%1"] != "" {
+		t.Errorf("asked again: %q", pod.written)
+	}
+}
+
+func TestAskedButOnADialog(t *testing.T) {
+	at := int64(now)
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens(), used: time.Unix(now, 0)}
+	r.Now = func() time.Time { return time.Unix(at, 0).UTC() }
+	tm, told := timers(r, pod)
+	request(t, tm, "dialog", nil)
+	pod.screens["%3"] = typed
+	request(t, tm, "demo", nil)
+	tick(t, tm)
+	pod.screens["%3"] = box // sent or taken away
+	at += 60
+	tick(t, tm)
+	if pod.written["%3"] == "" || pod.written["%4"] != "" || strings.Contains(strings.Join(*told, ""), "dialog") {
+		t.Errorf("typed %q, told %q", pod.written, *told)
+	}
+	at += answerTime
+	tick(t, tm)
+	tick(t, tm)
+	if n := strings.Count(strings.Join(*told, "\n"), "Agent dialog could not be asked"); n != 1 || field(t, r, "dialog", "wrapup_sent") != "" || pod.written["%4"] != "" {
+		t.Errorf("told %q", *told)
+	}
+}
+
+// A new Claude in its place knows nothing of the request.
+func TestAskedAndRestarted(t *testing.T) {
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens()}
+	tm, _ := timers(r, pod)
+	request(t, tm, "busy", nil)
+	if err := r.set(context.Background(), "busy", map[string]string{"wrapup_sent": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.Config, "sessions/10.json"), []byte(claudeFile(10, "1", "idle", now-5)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tick(t, tm)
+	if pod.written["%1"] != "" {
+		t.Errorf("typed %q", pod.written["%1"])
+	}
+	tm.Dry = true
+	request(t, tm, "busy", ErrOff)
+}

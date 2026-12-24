@@ -102,6 +102,9 @@ abstract final class KeptBoard {
 
 typedef BoardConnector = Stream<Board> Function(ServerConfig config);
 
+/// To replace in tests.
+final wrapUpProvider = Provider<Future<String?> Function(ServerConfig, String agent)>((_) => askToWrapUp);
+
 final boardConnectorProvider = Provider<BoardConnector>((_) => boardStream);
 
 /// Keeps one connection open while the app is in front, and opens it again

@@ -117,6 +117,27 @@ void main() {
       await expectLater(boardStream(config()).toList(), throwsA(isA<ServerFailure>()));
     });
 
+    test('asks for a wrap-up, and says why not', () async {
+      var (status, body) = (202, '');
+      answer = (r) {
+        expect((r.method, r.uri.path, r.headers.value('authorization')), ('POST', '/v1/agents/get-chops/wrapup', 'Bearer good'));
+        r.response
+          ..statusCode = status
+          ..write(body)
+          ..close();
+      };
+      final here = config();
+      Future<String?> asked() => askToWrapUp(here, 'get-chops');
+      expect(await asked(), isNull);
+      (status, body) = (409, 'it is already closed\n');
+      expect(await asked(), 'it is already closed');
+      // An older server has no such path.
+      (status, body) = (502, '<html>');
+      expect(await asked(), 'the server answered 502');
+      await server.close(force: true);
+      expect(await asked(), 'the server can\'t be reached');
+    });
+
     test('silence ends the connection', () {
       answer = (r) {
         events(r);

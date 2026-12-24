@@ -28,7 +28,10 @@ func (f fixed) Versions(context.Context) (string, string, error) { return f.clie
 func TestHandler(t *testing.T) {
 	token := strings.Repeat("x", 32)
 	watch := &watch{log: slog.New(slog.DiscardHandler)}
-	h := handler(&agents.Reader{Dir: t.TempDir(), Config: t.TempDir(), Terminal: empty{}, Now: time.Now}, watch, token, slog.New(slog.DiscardHandler))
+	var asked string
+	var refusal error
+	ask := func(_ context.Context, name string) error { asked = name; return refusal }
+	h := handler(&agents.Reader{Dir: t.TempDir(), Config: t.TempDir(), Terminal: empty{}, Now: time.Now}, watch, ask, token, slog.New(slog.DiscardHandler))
 	get := func(path, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -66,6 +69,19 @@ func TestHandler(t *testing.T) {
 	} {
 		if got := get("/metrics", "").Body.String(); !strings.Contains(got, want) {
 			t.Errorf("metrics lack %q: %s", want, got)
+		}
+	}
+	for err, want := range map[error]int{nil: 202, agents.ErrUnknown: 404, agents.ErrClosed: 409, agents.ErrOff: 503, errors.New("a detail"): 502} {
+		refusal = err
+		for tok, want := range map[string]int{token: want, "wrong": 401} {
+			asked = ""
+			r := httptest.NewRequest(http.MethodPost, "/v1/agents/demo/wrapup", nil)
+			r.Header.Set("Authorization", "Bearer "+tok)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != want || (asked == "demo") != (tok == token) || strings.Contains(w.Body.String(), "detail") {
+				t.Errorf("%v, token %q: %d %s, asked %q", err, tok, w.Code, w.Body, asked)
+			}
 		}
 	}
 	if w := get("/healthz", ""); w.Code != http.StatusOK {

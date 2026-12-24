@@ -117,6 +117,7 @@ class Board {
     this.serverVersion = '',
     this.serverLatest = '',
     this.appLatest = '',
+    this.canWrapUp = false,
     this.json,
   });
 
@@ -131,8 +132,12 @@ class Board {
         serverVersion: j['server_version'] as String? ?? '',
         serverLatest: j['server_latest'] as String? ?? '',
         appLatest: j['app_latest'] as String? ?? '',
+        canWrapUp: j['can_wrap_up'] == true,
         json: j,
       );
+
+  /// The server can ask an agent to wrap up.
+  final bool canWrapUp;
 
   /// What it was read from, to keep it on the device.
   final Json? json;

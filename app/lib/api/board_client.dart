@@ -79,3 +79,24 @@ Stream<Board> boardStream(
     client.close();
   }
 }
+
+/// Asks an agent to wrap up. Null when it will be asked, else why not.
+Future<String?> askToWrapUp(ServerConfig config, String agent, {http.Client Function() newClient = http.Client.new}) async {
+  final client = newClient();
+  try {
+    final req = http.Request('POST', config.endpoint('/v1/agents/${Uri.encodeComponent(agent)}/wrapup'))
+      ..followRedirects = false // a redirect would take the token elsewhere
+      ..headers['Authorization'] = 'Bearer ${config.token}';
+    final res = await http.Response.fromStream(await client.send(req)).timeout(const Duration(seconds: 20));
+    final said = res.body.trim();
+    return switch (res.statusCode) {
+      202 => null,
+      404 || 409 || 503 when said.isNotEmpty && said.length < 300 => said,
+      _ => 'the server answered ${res.statusCode}',
+    };
+  } on Exception {
+    return 'the server can\'t be reached';
+  } finally {
+    client.close();
+  }
+}

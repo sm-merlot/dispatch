@@ -100,7 +100,8 @@ const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
 DateTime ago(int minutes) => DateTime.now().toUtc().subtract(Duration(minutes: minutes));
 
-Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing}) => Board(
+Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false}) => Board(
+      canWrapUp: canWrapUp,
       now: DateTime.now().toUtc(),
       sessionsSource: sessions.pending ? Source(at: ago(0)) : sessions,
       alertsSource: alerts.pending ? Source(at: ago(0)) : alerts,
@@ -132,7 +133,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -151,6 +152,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       pushRegistrarProvider.overrideWithValue(registrar ?? (_, _, _) async => 204),
       linkProvider.overrideWithValue((_) => link ?? FakeLink()),
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
+      if (wrapUp != null) wrapUpProvider.overrideWithValue(wrapUp),
       if (recorder != null) voiceRecorderProvider.overrideWithValue(recorder),
       if (player != null) voicePlayerProvider.overrideWithValue(player),
       if (plain != null) plainFileProvider.overrideWithValue(plain),
@@ -812,6 +814,60 @@ void main() {
     expect(copied, 'this');
     expect(find.text('Copied: this'), findsOneWidget);
     await t.pumpAndSettle(const Duration(seconds: 3));
+    await close(t);
+  });
+
+  testWidgets('asks an agent to wrap up, where the server can', (t) async {
+    final link = FakeLink();
+    final asked = <String>[];
+    String? refusal;
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, wrapUp: (_, agent) async {
+      asked.add(agent);
+      return refusal;
+    });
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    Future<void> menu(String agent) async {
+      await t.tap(find.text(agent));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('More'));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> back() async {
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    }
+
+    await menu('Home');
+    expect(find.text('Wrap up'), findsNothing);
+    await back();
+    await send(t, feed, board(canWrapUp: true));
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Wrap up'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(asked, ['home']);
+    expect(find.text('Home finishes what it does, then it wraps up.'), findsOneWidget);
+    await t.pumpAndSettle(const Duration(seconds: 5));
+    refusal = 'it was already asked';
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Wrap up'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Can\'t wrap up Home: it was already asked.'), findsOneWidget);
+    await t.pumpAndSettle(const Duration(seconds: 5));
+    await back();
+    // Asked already.
+    await t.scrollUntilVisible(find.text('Workshop'), 100, scrollable: find.byType(Scrollable).first);
+    await menu('Workshop');
+    await t.tap(find.text('Wrap up'), warnIfMissed: false);
+    await t.pumpAndSettle();
+    expect(asked, ['home', 'home']);
     await close(t);
   });
 

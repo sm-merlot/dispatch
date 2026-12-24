@@ -46,6 +46,7 @@ type entry struct {
 	Title      string `json:"title"`
 	WrapupSent text   `json:"wrapup_sent"`
 	Notified   text   `json:"wrapup_notified"` // Scott knows that it did not answer
+	Wanted     text   `json:"wrapup_wanted"`   // Scott asked for it, and it is still to be typed
 	Role       string `json:"role"`
 }
 
