@@ -41,6 +41,7 @@ type Timers struct {
 
 	scanners map[string]*scanner // by config dir
 	said     map[string]string   // what Dry logged last, by subject
+	blocked  map[string]int64    // since when a request that Scott wants cannot be typed, by agent
 }
 
 // answerTime is how long an agent has to finish its wrap-up before Scott is
@@ -195,22 +196,18 @@ func (t *Timers) wrapUp(ctx context.Context, name string, c claude, idle, minute
 	if e, same, err := t.again(ctx, name, c); err != nil || !same || e.WrapupSent != "" {
 		return err
 	}
-	if err := t.typeWrapUp(ctx, name, c, false); err != nil {
+	if err := t.typeWrapUp(ctx, name, c, ""); err != nil {
 		return err
 	}
 	t.Log.Info("wrap-up requested", "agent", name, "idle_minutes", idle)
 	return nil
 }
 
-// typeWrapUp types the request. wanted: Scott asked for it.
-func (t *Timers) typeWrapUp(ctx context.Context, name string, c claude, wanted bool) error {
+// typeWrapUp types the request. wanted is when Scott asked for it, if he did.
+func (t *Timers) typeWrapUp(ctx context.Context, name string, c claude, wanted text) error {
 	// Not to be cut off half-typed.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
-	back := map[string]string{"wrapup_sent": ""}
-	if wanted {
-		back = map[string]string{"wrapup_wanted": "1"}
-	}
 	// Recorded first: whoever writes to it from now on keeps it open, and it is
 	// never asked twice, whatever goes wrong.
 	if err := t.Reader.set(ctx, name, map[string]string{
@@ -218,9 +215,9 @@ func (t *Timers) typeWrapUp(ctx context.Context, name string, c claude, wanted b
 	}); err != nil {
 		return err
 	}
-	err := (typist{t.Pod, t.Sleep}).send(ctx, c.pane, t.wrapupPrompt(name, wanted))
+	err := (typist{t.Pod, t.Sleep}).send(ctx, c.pane, t.wrapupPrompt(name, wanted != ""))
 	if errors.Is(err, ErrNotReady) {
-		return errors.Join(err, t.Reader.set(ctx, name, back))
+		return errors.Join(err, t.Reader.set(ctx, name, map[string]string{"wrapup_sent": string(wanted), "wrapup_wanted": string(wanted)}))
 	}
 	return err
 }
@@ -237,9 +234,10 @@ var (
 	ErrOff     = errors.New("the agent server's timers are off")
 )
 
-// wanted: Scott asked for it, and nobody took that back. A new Claude, or an
-// answer to the last request, empties wrapup_sent only.
-func (e entry) wanted() bool { return e.Wanted == "1" && e.WrapupSent != "" }
+// wanted: Scott asked for it, and it was not typed yet. session.sh changes
+// wrapup_sent only, which ends it: for a new Claude, an answer, or a request of
+// its own.
+func (e entry) wanted() bool { return e.Wanted != "" && e.Wanted == e.WrapupSent }
 
 // Ask has an agent wrap up as soon as its turn is over. It only takes that
 // down: the next Tick types it. Until then the agent counts as asked.
@@ -272,8 +270,9 @@ func (t *Timers) Ask(ctx context.Context, name string) error {
 	if c.Status == "idle" && !r.hasWork(name, e, c) {
 		return ErrNoWork
 	}
+	now := strconv.FormatInt(r.Now().Unix(), 10)
 	err = r.setIf(ctx, name, map[string]string{
-		"wrapup_sent": strconv.FormatInt(r.Now().Unix(), 10), "wrapup_notified": "", "wrapup_wanted": "1",
+		"wrapup_sent": now, "wrapup_notified": "", "wrapup_wanted": now,
 	}, func(e entry) error {
 		if e.WrapupSent != "" {
 			return ErrAsked
@@ -291,10 +290,17 @@ func (t *Timers) Ask(ctx context.Context, name string) error {
 // it stays.
 func (t *Timers) wantedWrapUps(ctx context.Context, reg map[string]entry, running map[string]claude, limited map[string]bool) error {
 	r := t.Reader
+	if t.blocked == nil {
+		t.blocked = map[string]int64{}
+	}
 	var errs []error
 	for _, n := range slices.Sorted(maps.Keys(reg)) {
 		e, c := reg[n], running[n]
-		if t.Dry || !e.wanted() || c.pane == "" || c.since() == 0 || limited[r.config(e)] || c.Status != "idle" && c.Status != "shell" {
+		if t.Dry || !e.wanted() || c.pane == "" {
+			delete(t.blocked, n)
+			continue
+		}
+		if c.since() == 0 || limited[r.config(e)] {
 			continue
 		}
 		s, err := t.Pod.Screen(ctx, c.pane)
@@ -302,30 +308,57 @@ func (t *Timers) wantedWrapUps(ctx context.Context, reg map[string]entry, runnin
 			errs = append(errs, err)
 			continue
 		}
-		if _, empty := inputBox(s); empty {
-			e, same, err := t.again(ctx, n, c)
-			if err == nil && same && e.wanted() {
-				if err = t.typeWrapUp(ctx, n, c, true); err == nil {
-					t.Log.Info("wrap-up requested", "agent", n, "by", "Scott")
-				}
-			}
-			if err != nil {
-				errs = append(errs, fmt.Errorf("wrap-up of %s: %w", n, err))
-			}
+		ready, empty := inputBox(s)
+		over := c.Status == "idle" || c.Status == "shell"
+		if ready && !over { // the box stays while Claude works
+			delete(t.blocked, n)
 			continue
 		}
-		// A dialog, or something half-typed: whoever left it there may go on.
-		if r.Now().Unix()-max(e.WrapupSent.seconds(), c.since()) < answerTime {
+		if empty && over {
+			if err = t.typeWanted(ctx, n, c); err != nil {
+				errs = append(errs, fmt.Errorf("wrap-up of %s: %w", n, err))
+			}
+			if !errors.Is(err, ErrNotReady) {
+				delete(t.blocked, n)
+				continue
+			}
+		}
+		// A dialog, also in the middle of a turn, or something half-typed:
+		// whoever left it there may go on.
+		now := r.Now().Unix()
+		if t.blocked[n] == 0 {
+			t.blocked[n] = now
+		}
+		if now-t.blocked[n] < answerTime {
 			continue
 		}
 		if err := r.set(ctx, n, map[string]string{"wrapup_sent": "", "wrapup_wanted": ""}); err != nil {
 			errs = append(errs, err)
 			continue
 		}
+		delete(t.blocked, n)
 		t.Log.Info("wrap-up given up: not at an empty input box", "agent", n)
 		t.tell(ctx, fmt.Sprintf("Agent %s could not be asked to wrap up: its window shows a question, or has something half-typed in the box. Left open: tmux window %[1]s.", n))
 	}
 	return errors.Join(errs...)
+}
+
+// typeWanted types a request of Scott's, if the agent is still as it was.
+func (t *Timers) typeWanted(ctx context.Context, name string, c claude) error {
+	e, same, err := t.again(ctx, name, c)
+	if err != nil || !same || !e.wanted() {
+		return err
+	}
+	// general was cleared since: it would write notes about nothing over the
+	// real ones.
+	if !t.Reader.hasWork(name, e, c) {
+		return t.Reader.set(ctx, name, map[string]string{"wrapup_sent": "", "wrapup_wanted": ""})
+	}
+	if err := t.typeWrapUp(ctx, name, c, e.Wanted); err != nil {
+		return err
+	}
+	t.Log.Info("wrap-up requested", "agent", name, "by", "Scott")
+	return nil
 }
 
 func (t *Timers) wrapupPrompt(name string, wanted bool) string {

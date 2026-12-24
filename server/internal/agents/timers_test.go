@@ -25,6 +25,7 @@ const (
 	inSub   = rule + "❯ Message @Explore…\n" + rule + "  5h: 64%\n  ◯ main\n  ● Explore  look around\n"
 	onMainC = rule + "❯ \n" + rule + "❯ ● main\n  ◯ Explore  look around\n"
 	onSub   = rule + "❯ \n" + rule + "  ● main\n❯ └ ◯ Explore  look around\n"
+	inBox   = rule + "❯ \n" + rule + "❯ └ ◯ Explore  look around\n" // the keys stay in the list
 	toMain  = rule + "❯ Message @Explore…\n" + rule + "❯ ◯ main\n  ● Explore  look around\n"
 )
 
@@ -727,6 +728,82 @@ func TestAskedInTheMiddleOfATurn(t *testing.T) {
 	tick(t, tm)
 	if pod.written["%1"] != "" {
 		t.Errorf("asked again: %q", pod.written)
+	}
+	// Answered before it was typed; then session.sh asks by itself.
+	request(t, tm, "busy", nil)
+	for _, sent := range []string{"", fmt.Sprint(at + 7)} {
+		if err := r.set(context.Background(), "busy", map[string]string{"wrapup_sent": sent}); err != nil {
+			t.Fatal(err)
+		}
+		tick(t, tm)
+		if pod.written["%1"] != "" {
+			t.Errorf("sent %q: asked again: %q", sent, pod.written)
+		}
+	}
+}
+
+// general, asked between its answer to a wrap-up and the /clear that follows.
+func TestAskedAndCleared(t *testing.T) {
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens()}
+	tm, _ := timers(r, pod)
+	state := func(session, status string) {
+		if err := os.WriteFile(filepath.Join(r.Config, "sessions/20.json"),
+			[]byte(strings.Replace(claudeFile(20, "1", status, now-5), "{", `{"sessionId":"`+session+`",`, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state("s-before", "busy")
+	request(t, tm, "cleared", nil)
+	state("s-cleared", "idle")
+	tick(t, tm)
+	if pod.written["%2"] != "" || field(t, r, "cleared", "wrapup_sent") != "" || field(t, r, "cleared", "wrapup_wanted") != "" {
+		t.Errorf("typed %q", pod.written["%2"])
+	}
+}
+
+// A permission prompt in the middle of a turn, whatever Claude calls its state.
+func TestAskedOnAPermissionPrompt(t *testing.T) {
+	at := int64(now)
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens()}
+	r.Now = func() time.Time { return time.Unix(at, 0).UTC() }
+	tm, told := timers(r, pod)
+	request(t, tm, "busy", nil)
+	at += 7200 // hours of work
+	tick(t, tm)
+	pod.screens["%1"] = ask
+	tick(t, tm)
+	at += answerTime - 1
+	tick(t, tm)
+	if strings.Contains(strings.Join(*told, ""), "Agent busy") {
+		t.Errorf("too early: %q", *told)
+	}
+	at++
+	tick(t, tm)
+	tick(t, tm)
+	if n := strings.Count(strings.Join(*told, "\n"), "Agent busy could not be asked"); n != 1 || field(t, r, "busy", "wrapup_sent") != "" || pod.written["%1"] != "" {
+		t.Errorf("told %q, typed %q", *told, pod.written["%1"])
+	}
+}
+
+// The box is gone by the time it is typed, each time.
+func TestAskedAndNeverReady(t *testing.T) {
+	at := int64(now)
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens()}
+	r.Now = func() time.Time { return time.Unix(at, 0).UTC() }
+	tm, told := timers(r, pod)
+	request(t, tm, "fresh", nil)
+	pod.screens["%5"] = inBox
+	for range 17 {
+		if err := tm.Tick(context.Background()); err != nil && !errors.Is(err, ErrNotReady) {
+			t.Fatal(err)
+		}
+		if at < now+answerTime && field(t, r, "fresh", "wrapup_sent") != fmt.Sprint(now) {
+			t.Fatal("the time of the request is lost")
+		}
+		at += 60
+	}
+	if n := strings.Count(strings.Join(*told, "\n"), "Agent fresh could not be asked"); n != 1 || pod.written["%5"] != "" {
+		t.Errorf("told %q, typed %q", *told, pod.written["%5"])
 	}
 }
 
