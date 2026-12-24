@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.20.0
+
+### Minor Changes
+
+- a7403ca: Lock the app with your device's fingerprint, face or code: a switch in the settings
+- df16ed9: Android: answer a message, or mark it as read, right on its notification
+- 796d75a: Play voice messages at one and a half or twice the speed
+
 ## 0.19.0
 
 ### Minor Changes
