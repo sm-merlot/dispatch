@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.23.0
+
+### Minor Changes
+
+- 7786dff: Searching the chats filters the list as you type. In a chat, found words are highlighted, with arrows to go through them. Reactions are small bubbles below the message; a tap shows who reacted.
+
 ## 0.22.0
 
 ### Minor Changes
