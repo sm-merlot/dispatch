@@ -227,6 +227,12 @@ func (t *Tmux) Write(ctx context.Context, pane, text string) error {
 	return err
 }
 
+// Close closes the window a pane is in, with everything that runs there.
+func (t *Tmux) Close(ctx context.Context, pane string) error {
+	_, err := t.run(ctx, "kill-window", "-t", pane)
+	return err
+}
+
 // LastUsed is when someone attached to tmux last did something while looking
 // at the pane's window; zero when nobody is there.
 func (t *Tmux) LastUsed(ctx context.Context, pane string) (time.Time, error) {

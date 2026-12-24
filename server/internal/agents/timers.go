@@ -25,6 +25,7 @@ type Pod interface {
 	Screen
 	LastUsed(ctx context.Context, pane string) (time.Time, error)
 	Shell(ctx context.Context, command, input string) (string, error)
+	Close(ctx context.Context, pane string) error
 }
 
 // Timers does what has to happen by itself: it asks agents that are idle for
@@ -44,6 +45,12 @@ type Timers struct {
 	// Brake is how many messages two agents may send each other within an hour
 	// without one from Scott; 0 is 10.
 	Brake int
+	// Scratch holds a folder of temporary files per agent, which goes when it
+	// closes; "" is none.
+	Scratch string
+
+	ending  sync.Map       // agents that are being closed
+	endings sync.WaitGroup // of those
 
 	asked    sync.Map            // agents whose resume dialog Scott was sent
 	typing   byName              // held while something is typed into an agent
@@ -77,7 +84,7 @@ func (t *Timers) Tick(ctx context.Context) error {
 	if limited == nil {
 		return fmt.Errorf("usage limits: %w", err)
 	}
-	return errors.Join(err, t.tellAgain(ctx), t.flush(ctx, limited), t.letters(ctx), t.wrapUps(ctx, limited))
+	return errors.Join(err, t.finishes(ctx), t.tellAgain(ctx), t.flush(ctx, limited), t.letters(ctx), t.wrapUps(ctx, limited))
 }
 
 // tell goes on when ctx ends: what it says is not said again.
@@ -133,8 +140,8 @@ func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
 			errs = append(errs, err) // unknown how long it was idle
 			continue
 		}
-		if e.wanted() {
-			continue // below
+		if e.wanted() || e.closing() {
+			continue // done elsewhere
 		}
 		if sent := e.WrapupSent.seconds(); sent > 0 {
 			if e.Notified != "1" && now-sent-lim.overlap(sent, now) >= answerTime {

@@ -61,6 +61,8 @@ type fakePod struct {
 	looked  func() // runs when somebody asks who used a pane
 	keys    []string
 	written map[string]string
+	closed  []string
+	onClose func(pane string)
 	shell   func(command, input string) (string, error)
 }
 
@@ -82,6 +84,13 @@ func (p *fakePod) LastUsed(context.Context, string) (time.Time, error) {
 		p.looked()
 	}
 	return p.used, nil
+}
+func (p *fakePod) Close(_ context.Context, pane string) error {
+	p.closed = append(p.closed, pane)
+	if p.onClose != nil {
+		p.onClose(pane)
+	}
+	return nil
 }
 func (p *fakePod) Shell(_ context.Context, command, input string) (string, error) {
 	return p.shell(command, input)

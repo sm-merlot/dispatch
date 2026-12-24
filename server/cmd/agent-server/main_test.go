@@ -135,6 +135,9 @@ func (d fakeDoer) Press(_ context.Context, _, answer string) (string, error) {
 func (d fakeDoer) Send(_ context.Context, l agents.Letter) (string, error) {
 	return "sent to " + l.To, *d.refusal
 }
+func (d fakeDoer) Wrapped(_ context.Context, l agents.Leaving) (string, error) {
+	return l.Outcome, *d.refusal
+}
 
 // Agents reach the server without a token: only for messages.
 func TestSocket(t *testing.T) {
@@ -166,7 +169,7 @@ func TestSocket(t *testing.T) {
 		defer r.Body.Close()
 		return r.StatusCode
 	}
-	for path, want := range map[string]int{"/v1/send": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/wrapup": 404} {
+	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/wrapup": 404} {
 		if got := post(path); got != want {
 			t.Errorf("%s: %d", path, got)
 		}

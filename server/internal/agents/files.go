@@ -50,6 +50,8 @@ type entry struct {
 	Cleared    text   `json:"pending_state"`   // "1": wrapped up and cleared, its notes go in front of the next message
 	ScottAt    text   `json:"scott_at"`        // when Scott last wrote to it
 	Role       string `json:"role"`
+	Closing    string `json:"closing"`     // how its wrap-up ended: it is closed once its turn is over
+	ClosingPID text   `json:"closing_pid"` // which Claude said so
 }
 
 // line is what topic-map.json keeps per agent, also for ones that left the

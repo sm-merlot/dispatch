@@ -116,7 +116,7 @@ func (r *Reader) Read(ctx context.Context) (Board, error) {
 		if at := e.WrapupSent.seconds(); at > 0 {
 			a.WrapupSent = &at
 		}
-		if a.State == Idle && since > 0 && a.WrapupSent == nil && r.hasWork(n, e, c) {
+		if a.State == Idle && since > 0 && a.WrapupSent == nil && !e.closing() && r.hasWork(n, e, c) {
 			if lim := r.limit(account(r.config(e))); !lim.on() {
 				at := since + minutes*60 + lim.overlap(since, now)
 				a.WrapupAt = &at
