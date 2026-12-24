@@ -255,6 +255,15 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 10) {
+      _db.execute('''
+        BEGIN;
+        ALTER TABLE omemo_prekeys ADD COLUMN used_at INTEGER;
+        PRAGMA user_version = 10;
+        COMMIT;
+      ''');
+    }
+    keys.forgetUsed(DateTime.now());
     _findNext();
   }
 
