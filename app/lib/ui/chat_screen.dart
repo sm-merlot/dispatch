@@ -1241,7 +1241,7 @@ class _Tick extends StatelessWidget {
 }
 
 /// Text that can be selected, with its web addresses as links and `code` in
-/// a fixed-width font.
+/// a fixed-width font: a tap copies it.
 class _Linked extends StatefulWidget {
   const _Linked(this.text, this.style, {this.marks = false, this.find});
   final Find? find;
@@ -1279,6 +1279,14 @@ class _LinkedState extends State<_Linked> {
     return _spansOf(widget.text);
   }
 
+  Future<void> _copy(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(_notice(Text('Copied: $code', maxLines: 1, overflow: TextOverflow.ellipsis), seconds: 2));
+  }
+
   List<InlineSpan> _spansOf(String text) {
     final spans = <InlineSpan>[];
     var at = 0;
@@ -1297,8 +1305,11 @@ class _LinkedState extends State<_Linked> {
         continue;
       }
       if (match[1] case final code?) {
+        final tap = TapGestureRecognizer()..onTap = () => unawaited(_copy(code));
+        _taps.add(tap);
         spans.add(TextSpan(
           text: code,
+          recognizer: tap,
           style: codeStyle.copyWith(
             fontSize: (widget.style.fontSize ?? 15) - 1.5,
             backgroundColor: widget.style.color?.withValues(alpha: 0.12),

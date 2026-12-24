@@ -803,6 +803,13 @@ void main() {
     expect(find.text('Copied'), findsOneWidget);
     await t.pump(const Duration(seconds: 3));
     expect(find.text('Copy'), findsOneWidget);
+    // In a line of text, a tap on it does.
+    final line = t.allRenderObjects.whereType<RenderEditable>().firstWhere((r) => r.text!.toPlainText() == 'Run this now:');
+    await t.tapAt(line.localToGlobal(line.getRectForComposingRange(const TextRange(start: 4, end: 8))!.center));
+    await t.pumpAndSettle();
+    expect(copied, 'this');
+    expect(find.text('Copied: this'), findsOneWidget);
+    await t.pumpAndSettle(const Duration(seconds: 3));
     await close(t);
   });
 
