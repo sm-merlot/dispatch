@@ -96,6 +96,13 @@ void main() {
       final got = Incoming.parse(XMLNode.fromString(xml), account: 'me@x')!;
       expect(got.body, 'Merge');
       expect((got.quote!.id, got.quote!.mine, got.quote!.text), ('q1', false, quote.text));
+      // The address of a picture is for the bot, not to look at.
+      const photo = Quote(id: 'q1', mine: false, text: '📷 Photo', picture: 'aesgcm://x/a.png#k');
+      expect(quotedText('Hat', photo), '> 📷 Photo\n> aesgcm://x/a.png#k\nHat');
+      final shown = Incoming.parse(
+          XMLNode.fromString(textMessage('b@x', 'r2', 'Hat', quote: photo, account: 'me@x').toXml().replaceFirst('<message ', "<message from='me@x/a' ")),
+          account: 'me@x')!;
+      expect((shown.body, shown.quote!.text), ('Hat', '📷 Photo'));
       // A range that can't be right leaves the text alone.
       final odd = Incoming.parse(XMLNode.fromString("<message from='home@agents' to='me@x' id='1'><body>Hi</body>"
           "<reply xmlns='urn:xmpp:reply:0' to='me@x/a' id='q2'/><fallback xmlns='urn:xmpp:fallback:0' for='urn:xmpp:reply:0'>"

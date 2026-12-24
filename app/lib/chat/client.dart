@@ -12,7 +12,7 @@ import '../files/backup.dart';
 import '../files/kept.dart';
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
-import '../voice/voice.dart' show isSound, isVideo;
+import '../voice/voice.dart' show isPicture, isSound, isVideo;
 import '../xmpp/archive.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
@@ -612,7 +612,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!current()) return;
     try {
       final others = await _others(m.chat);
-      final sealed = await omemo.seal(m.chat, quotedText(m.body, m.quote), members: others, strangers: others?.where((o) => !_contacts.containsKey(o)) ?? const []);
+      final quote = _withPicture(m.chat, m.quote);
+      final sealed = await omemo.seal(m.chat, quotedText(m.body, quote), members: others, strangers: others?.where((o) => !_contacts.containsKey(o)) ?? const []);
       if (!current()) return;
       if (sealed == null && m.urls.any(isSealedFile)) throw const SealError('They can\'t open encrypted files');
       store.setEncrypted(m.chat, m.id, encrypted: sealed != null);
@@ -620,7 +621,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       await _sendWaiting(
           m.id,
           textMessage(m.chat, m.id, sealed == null ? m.body : omemoFallback,
-              urls: m.urls, quote: m.quote, account: account, sealed: sealed, timer: m.timer));
+              urls: m.urls, quote: sealed == null ? m.quote : quote, account: account, sealed: sealed, timer: m.timer));
     } on SealError catch (e) {
       _notSent(m, current(), e.message);
     } on LinkError {
@@ -635,14 +636,15 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (body == null) return _sendWaiting(c.id, retractMessage(c.chat, c.id, c.target));
     try {
       final others = await _others(c.chat);
-      final sealed = await omemo.seal(c.chat, quotedText(body, c.quote), members: others, strangers: others?.where((o) => !_contacts.containsKey(o)) ?? const []);
+      final quote = _withPicture(c.chat, c.quote);
+      final sealed = await omemo.seal(c.chat, quotedText(body, quote), members: others, strangers: others?.where((o) => !_contacts.containsKey(o)) ?? const []);
       if (!current()) return;
       store.setEncrypted(c.chat, c.target, encrypted: sealed != null);
       _changed();
       await _sendWaiting(
           c.id,
           textMessage(c.chat, c.id, sealed == null ? body : omemoFallback,
-              quote: c.quote, account: account, sealed: sealed, replaces: c.target, timer: c.timer));
+              quote: sealed == null ? c.quote : quote, account: account, sealed: sealed, replaces: c.target, timer: c.timer));
     } on SealError {
       _underway.remove(c.id); // it still shows as waiting
     } on LinkError {
@@ -863,6 +865,31 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     final m = store.messages(chat, limit: 500).where((m) => m.mine == quote.mine && m.id == quote.id).firstOrNull;
     // When it is done, its message about that stands for the picture.
     return m != null && (m.urls.isNotEmpty || !m.mine && m.body.startsWith('Done')) ? PictureKind.edit : PictureKind.fresh;
+  }
+
+  /// The picture bot forgets its pictures: an answer to one says where it is.
+  Quote? _withPicture(String chat, Quote? quote) {
+    if (quote == null || !takesOptions(chat)) return quote;
+    final messages = store.messages(chat, limit: 2000).reversed;
+    String? pictureOf(ChatMessage m) => m.retracted ? null : m.urls.where((u) => isSealedFile(u) && isPicture(u)).firstOrNull;
+    String? found;
+    // It draws one after the other, and says "Done" in the message above each.
+    final done = <String>[];
+    for (final m in messages) {
+      final picture = pictureOf(m);
+      if (m.id == quote.id && m.mine == quote.mine && picture != null) {
+        found = picture;
+        break;
+      }
+      if (m.mine) continue;
+      if (picture == null) {
+        if (m.body.startsWith('Done')) done.add(m.id);
+      } else if (done.isNotEmpty && done.removeAt(0) == quote.id && !quote.mine) {
+        found = picture;
+        break;
+      }
+    }
+    return found == null ? quote : Quote(id: quote.id, mine: quote.mine, text: quote.text, sender: quote.sender, picture: found);
   }
 
   /// [text] with what was chosen. A seed is for one time only: with it kept,
@@ -1257,6 +1284,7 @@ String quotable(ChatMessage m) {
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
+  if (text.isEmpty && m.urls.length == 1 && isPicture(m.urls.single)) return '📷 Photo';
   if (text.isEmpty) return m.urls.length > 1 ? '${m.urls.length} files' : 'A file';
   final letters = text.runes;
   return letters.length <= 300 ? text : '${String.fromCharCodes(letters.take(300)).trimRight()}…';

@@ -44,6 +44,7 @@ import 'people_view.dart';
 import 'forward_screen.dart';
 import 'group_screen.dart';
 import 'location_view.dart';
+import 'marks.dart';
 import 'patience.dart';
 import 'picture_options.dart';
 import 'pictures.dart';
@@ -523,7 +524,7 @@ String _textOf(ChatMessage m, bool agent) => (agent ? promptText(m.body) : null)
 int _placesIn(ChatMessage m, String words, bool agent) {
   final text = _textOf(m, agent);
   if (Place.parse(text) != null || !agent && Poll.parse(text) != null) return 0;
-  return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : _Linked.shown(p.text, marks: !agent)).length].fold(0, (a, b) => a + b);
+  return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : shownText(p.text, agent: agent)).length].fold(0, (a, b) => a + b);
 }
 
 /// In place of all messages from before this device had its keys.
@@ -885,7 +886,7 @@ class _BubbleState extends State<_Bubble> {
         parts.add((p, null));
         continue;
       }
-      final n = placesOf(find.words, p.isCode ? p.text : _Linked.shown(p.text, marks: !widget.agent)).length;
+      final n = placesOf(find.words, p.isCode ? p.text : shownText(p.text, agent: widget.agent)).length;
       final at = (find.current ?? -1) - before;
       parts.add((p, (words: find.words, current: at >= 0 && at < n ? at : null)));
       before += n;
@@ -951,7 +952,7 @@ class _BubbleState extends State<_Bubble> {
                       padding: const EdgeInsets.only(bottom: 6),
                       child: InkWell(
                         onTap: () => widget.onQuote(quote),
-                        child: _QuoteView(quote, session: quote.sender == null ? widget.session : widget.nameOf(quote.sender!), color: ink),
+                        child: _QuoteView(quote, session: quote.sender == null ? widget.session : widget.nameOf(quote.sender!), color: ink, agent: widget.agent),
                       ),
                     ),
                   if (m.retracted)
@@ -976,7 +977,7 @@ class _BubbleState extends State<_Bubble> {
                         piece.isCode
                             // It scrolls sideways itself.
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
-                            : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35), marks: !widget.agent, find: find),
+                            : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35), agent: widget.agent, find: find),
                     if (prompt != null && prompt.options.isNotEmpty) SentOptions(prompt.words, color: ink),
                   ],
                   const SizedBox(height: 2),
@@ -1173,7 +1174,8 @@ class _MoreButton extends StatelessWidget {
 
 /// A few lines of the message that is answered.
 class _QuoteView extends StatelessWidget {
-  const _QuoteView(this.quote, {required this.session, required this.color});
+  const _QuoteView(this.quote, {required this.session, required this.color, required this.agent});
+  final bool agent;
   final Quote quote;
   final String session;
   final Color color;
@@ -1188,7 +1190,7 @@ class _QuoteView extends StatelessWidget {
             Text(quote.mine ? 'You' : session,
                 style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
             Text(
-              quote.text.isEmpty ? 'An earlier message' : quote.text.replaceAll(RegExp(r'\s+'), ' '),
+              quote.text.isEmpty ? 'An earlier message' : shownText(quote.text, agent: agent).replaceAll(RegExp(r'\s+'), ' '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: color.withValues(alpha: 0.8), fontSize: 13),
@@ -1299,22 +1301,14 @@ class _Tick extends StatelessWidget {
   }
 }
 
-/// Text that can be selected, with its web addresses as links and `code` in
-/// a fixed-width font: a tap copies it.
+/// Text that can be selected, with its Markdown shown. Web addresses are links,
+/// and a tap on `code` copies it.
 class _Linked extends StatefulWidget {
-  const _Linked(this.text, this.style, {this.marks = false, this.find});
+  const _Linked(this.text, this.style, {required this.agent, this.find});
   final Find? find;
 
-  /// The text as it is on the screen, without the marks.
-  static String shown(String text, {required bool marks}) => text.replaceAllMapped(marks ? _LinkedState._marked : _LinkedState._special, (m) {
-        final match = m as RegExpMatch;
-        if (marks && match.namedGroup('mark') != null) return shown(match.namedGroup('inner')!, marks: marks);
-        return match[1] ?? match[0]!;
-      });
-
-  /// *Bold*, _italic_ and ~struck out~ (XEP-0393), as other apps have it. Not
-  /// for agents, whose words are full of stars and underscores.
-  final bool marks;
+  /// Written in an agent's chat.
+  final bool agent;
   final String text;
   final TextStyle style;
 
@@ -1323,20 +1317,8 @@ class _Linked extends StatefulWidget {
 }
 
 class _LinkedState extends State<_Linked> {
-  static final _special = RegExp(r'`([^`\n]+)`|https?://[^\s<>"]*[^\s<>".,;:!?)\]}\x27]');
-  static final _marked = RegExp(
-      _special.pattern + r'|(?<![\p{L}\p{N}*_~])(?<mark>[*_~])(?=\S)(?<inner>[^\n]*?\S)\k<mark>(?![\p{L}\p{N}])',
-      unicode: true);
   final _taps = <TapGestureRecognizer>[];
   late List<InlineSpan> _spans = _parse();
-
-  List<InlineSpan> _parse() {
-    for (final t in _taps) {
-      t.dispose();
-    }
-    _taps.clear();
-    return _spansOf(widget.text);
-  }
 
   Future<void> _copy(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
@@ -1346,51 +1328,37 @@ class _LinkedState extends State<_Linked> {
       ..showSnackBar(_notice(Text('Copied: $code', maxLines: 1, overflow: TextOverflow.ellipsis), seconds: 2));
   }
 
-  List<InlineSpan> _spansOf(String text) {
-    final spans = <InlineSpan>[];
-    var at = 0;
-    for (final match in (widget.marks ? _marked : _special).allMatches(text)) {
-      spans.add(TextSpan(text: text.substring(at, match.start)));
-      at = match.end;
-      if (widget.marks && match.namedGroup('mark') != null) {
-        spans.add(TextSpan(
-          style: switch (match.namedGroup('mark')) {
-            '*' => const TextStyle(fontWeight: FontWeight.w700),
-            '_' => const TextStyle(fontStyle: FontStyle.italic),
-            _ => const TextStyle(decoration: TextDecoration.lineThrough),
-          },
-          children: _spansOf(match.namedGroup('inner')!),
-        ));
-        continue;
-      }
-      if (match[1] case final code?) {
-        final tap = TapGestureRecognizer()..onTap = () => unawaited(_copy(code));
-        _taps.add(tap);
-        spans.add(TextSpan(
-          text: code,
-          recognizer: tap,
-          style: codeStyle.copyWith(
-            fontSize: (widget.style.fontSize ?? 15) - 1.5,
-            backgroundColor: widget.style.color?.withValues(alpha: 0.12),
-          ),
-        ));
-        continue;
-      }
-      final tap = TapGestureRecognizer()..onTap = () => openLink(match[0]!);
-      _taps.add(tap);
-      spans.add(TextSpan(
-        text: match[0],
-        recognizer: tap,
-        style: const TextStyle(decoration: TextDecoration.underline),
-      ));
+  List<InlineSpan> _parse() {
+    for (final t in _taps) {
+      t.dispose();
     }
-    return spans..add(TextSpan(text: text.substring(at)));
+    _taps.clear();
+    return [for (final b in bitsOf(widget.text, agent: widget.agent)) _span(b)];
+  }
+
+  TextSpan _span(Bit b) {
+    TapGestureRecognizer? tap;
+    if (b.url != null || b.code) {
+      tap = TapGestureRecognizer()..onTap = b.url == null ? () => unawaited(_copy(b.text)) : () => openLink(b.url!);
+      _taps.add(tap);
+    }
+    final size = (widget.style.fontSize ?? 15) + switch (b.heading) { 0 => 0, 1 => 4, 2 => 2.5, _ => 1 };
+    final line = [if (b.url != null) TextDecoration.underline, if (b.struck) TextDecoration.lineThrough];
+    final style = (b.code ? codeStyle : const TextStyle()).copyWith(
+      fontSize: b.code ? size - 1.5 : (b.heading > 0 ? size : null),
+      backgroundColor: b.code ? widget.style.color?.withValues(alpha: 0.12) : null,
+      color: b.quiet ? widget.style.color?.withValues(alpha: 0.75) : null,
+      fontWeight: b.bold ? FontWeight.w700 : null,
+      fontStyle: b.italic ? FontStyle.italic : null,
+      decoration: line.isEmpty ? null : TextDecoration.combine(line),
+    );
+    return TextSpan(text: b.text, recognizer: tap, style: style);
   }
 
   @override
   void didUpdateWidget(_Linked old) {
     super.didUpdateWidget(old);
-    if (old.text != widget.text || old.style != widget.style) _spans = _parse();
+    if (old.text != widget.text || old.style != widget.style || old.agent != widget.agent) _spans = _parse();
   }
 
   @override
@@ -1802,7 +1770,8 @@ class _ComposerState extends ConsumerState<_Composer> {
                   Expanded(
                     child: _QuoteView(quote,
                         session: quote.sender == null ? widget.session : nameOf(widget.client, quote.sender!),
-                        color: Theme.of(context).colorScheme.onSurface),
+                        color: Theme.of(context).colorScheme.onSurface,
+                        agent: widget.agent),
                   ),
                   IconButton(
                     onPressed: sending ? null : () => widget.client.answerTo(widget.chat, null),

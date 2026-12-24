@@ -604,6 +604,51 @@ void main() {
     expect((m.body, m.quote?.text, m.quote?.mine), ('Yes!', 'Lunch at noon?', true));
     expect(hub.log.join(), isNot(contains('Lunch')));
   });
+
+  test('an answer to the picture bot says where the picture is, only inside the encrypted text', () async {
+    const images = 'images@chat.merlot.family';
+    final a = User(hub, alice, images), b = User(hub, images, alice);
+    for (final u in [a, b]) {
+      all.add(u);
+      u.link.online();
+      await until(() => u.client.store.keys.id != null && u.client.store.keys.published && listed(hub, u.client.account, u), 'published');
+    }
+    String at(String name) => 'aesgcm://f.example.org/$name.png#${name}key';
+    final t = DateTime.utc(2026, 12, 1);
+    a.client.store.addAll([
+      for (final (i, (id, body, mine)) in [
+        ('p1', 'a cat', true),
+        ('s1', 'Done with krea in 9 s, seed 1', false),
+        ('b1', at('cat'), false),
+        ('p2', 'a dog', true),
+        ('s2', 'Failed: no', false),
+        ('s3', 'Done with krea in 8 s, seed 2', false),
+        ('b3', at('dog'), false),
+      ].indexed)
+        Incoming(chat: images, mine: mine, at: t.add(Duration(minutes: i)), id: id, body: body,
+            urls: [if (body.startsWith('aesgcm')) body], secrecy: Secrecy.encrypted),
+    ]);
+    Future<String> answer(String id) async {
+      final before = b.said(alice).length;
+      a.client.answerTo(images, a.said(images).firstWhere((m) => m.id == id));
+      a.client.send(images, 'with a hat');
+      await until(() => b.said(alice).length > before, 'answer to $id');
+      final m = b.said(alice).last;
+      expect(m.body, 'with a hat');
+      expect(m.quote!.id, id);
+      expect(m.quote!.text, isNot(contains('aesgcm')));
+      final sent = XMLNode.fromString(hub.log.lastWhere((x) => x.contains('urn:xmpp:reply:0')));
+      return sent.firstTag('fallback')!.firstTag('body')!.attributes['end'] as String;
+    }
+
+    int length(String quoted) => quoted.runes.length;
+    expect(await answer('b1'), '${length('> 📷 Photo\n> ${at('cat')}\n')}');
+    expect(await answer('s1'), '${length('> Done with krea in 9 s, seed 1\n> ${at('cat')}\n')}');
+    expect(await answer('s3'), '${length('> Done with krea in 8 s, seed 2\n> ${at('dog')}\n')}');
+    expect(await answer('s2'), '${length('> Failed: no\n')}');
+    expect(hub.log.join(), isNot(contains('catkey')));
+    expect(hub.log.join(), isNot(contains('aesgcm')));
+  });
 }
 
 bool listed(Hub hub, String address, User u) =>
