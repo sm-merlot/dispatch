@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.32.0
+
+### Minor Changes
+
+- f0c9486: Settings shows the agent server's version, and when a newer one is out.
+
 ## 0.31.0
 
 ### Minor Changes
