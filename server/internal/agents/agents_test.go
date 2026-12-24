@@ -239,6 +239,9 @@ func TestTmux(t *testing.T) {
 	if err != nil || len(panes) != 1 || panes[0].Window != "two words" {
 		t.Fatalf("panes %+v, %v", panes, err)
 	}
+	if client, server, err := tm.Versions(ctx); err != nil || client == "" || client != server {
+		t.Errorf("versions %q and %q, %v", client, server, err)
+	}
 	pid := panes[0].PID
 	procs, err := tm.Procs(ctx)
 	if err != nil {

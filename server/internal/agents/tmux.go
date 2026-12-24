@@ -48,6 +48,18 @@ func (t *Tmux) run(ctx context.Context, args ...string) (string, error) {
 	return string(out), nil
 }
 
+// Versions are those of the tmux here and of the server it talks to. They
+// come with two images: when they part, answers may go wrong or stop.
+func (t *Tmux) Versions(ctx context.Context) (client, server string, err error) {
+	out, err := t.run(ctx, "-V")
+	if err != nil {
+		return "", "", err
+	}
+	client = strings.TrimPrefix(strings.TrimSpace(out), "tmux ")
+	out, err = t.run(ctx, "display-message", "-p", "#{version}")
+	return client, strings.TrimSpace(out), err
+}
+
 // Panes lists the panes of the session "main".
 func (t *Tmux) Panes(ctx context.Context) ([]Pane, error) {
 	out, err := t.run(ctx, "list-panes", "-s", "-t", "=main:", "-F", "#{pane_id} #{pane_pid} #{window_name}")

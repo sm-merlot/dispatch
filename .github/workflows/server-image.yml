@@ -12,7 +12,12 @@ name: Server image
 on:
   push:
     branches: [main]
-    paths: [server/**, .github/workflows/server-image.yml]
+    paths:
+      - server/**
+      # The agent server has an image of its own (agent-image.yml).
+      - '!server/cmd/agent-server/**'
+      - '!server/internal/agents/**'
+      - .github/workflows/server-image.yml
   workflow_dispatch:
   # From release.yml, for the build that carries a new version.
   workflow_call:
