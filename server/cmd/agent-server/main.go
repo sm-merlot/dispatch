@@ -5,7 +5,9 @@
 // to wrap up and keeps track of Claude's usage limits, in the place of
 // `session.sh idle-check`, and POST /v1/agents/<name>/wrapup has one do so now.
 // POST .../messages gives an agent a message from Scott (`session.sh deliver`),
-// and .../answer his answer to a question it shows (`session.sh press`).
+// .../open does so for one that need not be registered yet, and .../answer gives
+// his answer to a question it shows (`session.sh press`). GET .../seen?since=
+// lists what it has taken in since that second (`session.sh seen`).
 // Settings come from the environment:
 //
 //	AGENT_TOKEN    the token callers send (at least 32 characters)
@@ -248,6 +250,9 @@ type doer interface {
 	Shut(ctx context.Context, name string) (string, error)
 	Claim(ctx context.Context, c agents.Claim) (string, error)
 	Remove(ctx context.Context, l agents.Removal) (string, error)
+	Begin(ctx context.Context, name, text string) (string, error)
+	Seen(ctx context.Context, name string, since int64) ([]string, error)
+	Settle(ctx context.Context) error
 }
 
 // off: this server only reads.
@@ -266,6 +271,10 @@ func (off) Open(context.Context, agents.Opening) (string, error)   { return "", 
 func (off) Shut(context.Context, string) (string, error)           { return "", agents.ErrOff }
 func (off) Claim(context.Context, agents.Claim) (string, error)    { return "", agents.ErrOff }
 func (off) Remove(context.Context, agents.Removal) (string, error) { return "", agents.ErrOff }
+
+func (off) Begin(context.Context, string, string) (string, error) { return "", agents.ErrOff }
+func (off) Seen(context.Context, string, int64) ([]string, error) { return nil, agents.ErrOff }
+func (off) Settle(context.Context) error                          { return nil }
 
 // waker has the timers look at once at what they were left.
 type waker struct {
@@ -303,6 +312,13 @@ func handler(reader *agents.Reader, watch *watch, does doer, token string, log *
 	mux.Handle("GET /v1/board", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
+		// The board does not wait for long for it.
+		few, done := context.WithTimeout(ctx, 3*time.Second)
+		err := does.Settle(few)
+		done()
+		if err != nil {
+			log.Warn("lines of questions", "err", err)
+		}
 		b, err := reader.Read(ctx)
 		if err != nil {
 			log.Error("board", "err", err)
@@ -323,21 +339,39 @@ func handler(reader *agents.Reader, watch *watch, does doer, token string, log *
 		}
 		w.WriteHeader(http.StatusAccepted)
 	})))
-	// Both are for what Scott says, and never for one agent to another.
-	mux.Handle("POST /v1/agents/{name}/messages", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Text string `json:"text"`
-		}
-		if !body(w, r, &in) {
+	// These are for what Scott says, and never for one agent to another.
+	for what, do := range map[string]func(context.Context, string, string) (string, error){"messages": does.Deliver, "open": does.Begin} {
+		mux.Handle("POST /v1/agents/{name}/"+what, board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var in struct {
+				Text string `json:"text"`
+			}
+			if !body(w, r, &in) {
+				return
+			}
+			if strings.TrimSpace(in.Text) == "" {
+				http.Error(w, "no text", http.StatusBadRequest)
+				return
+			}
+			name := r.PathValue("name")
+			line, err := do(r.Context(), name, in.Text)
+			answer(w, log, what, name, line, err)
+		})))
+	}
+	mux.Handle("GET /v1/agents/{name}/seen", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		since, err := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+		if err != nil {
+			http.Error(w, "since must be a number", http.StatusBadRequest)
 			return
 		}
-		if strings.TrimSpace(in.Text) == "" {
-			http.Error(w, "no text", http.StatusBadRequest)
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		texts, err := does.Seen(ctx, r.PathValue("name"), since)
+		if err != nil {
+			refuse(w, log, "seen", r.PathValue("name"), err)
 			return
 		}
-		name := r.PathValue("name")
-		line, err := does.Deliver(r.Context(), name, in.Text)
-		answer(w, log, "message", name, line, err)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string][]string{"prompts": texts})
 	})))
 	mux.Handle("POST /v1/agents/{name}/answer", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

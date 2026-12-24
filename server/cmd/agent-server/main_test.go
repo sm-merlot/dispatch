@@ -150,6 +150,14 @@ func (d fakeDoer) Remove(_ context.Context, l agents.Removal) (string, error) {
 	return l.Name, *d.refusal
 }
 
+func (d fakeDoer) Begin(_ context.Context, name, text string) (string, error) {
+	return "→ " + name + " (new): " + text, *d.refusal
+}
+func (d fakeDoer) Seen(_ context.Context, name string, since int64) ([]string, error) {
+	return []string{fmt.Sprint(name, " ", since)}, *d.refusal
+}
+func (fakeDoer) Settle(context.Context) error { return nil }
+
 // Agents reach the server without a token: only for messages.
 func TestSocket(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.sock")
@@ -180,7 +188,7 @@ func TestSocket(t *testing.T) {
 		defer r.Body.Close()
 		return r.StatusCode
 	}
-	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/open": 200, "/v1/close": 200, "/v1/claim": 200, "/v1/remove": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/wrapup": 404} {
+	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/open": 200, "/v1/close": 200, "/v1/claim": 200, "/v1/remove": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/open": 404, "/v1/agents/demo/seen": 404, "/v1/agents/demo/wrapup": 404} {
 		if got := post(path); got != want {
 			t.Errorf("%s: %d", path, got)
 		}
