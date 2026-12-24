@@ -205,7 +205,8 @@ class _ListPage extends ConsumerWidget {
     return PopScope(
       canPop: open == null,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) close();
+        // A search in the chat ends first (chat_screen).
+        if (!popped && ref.read(findingProvider) == null) close();
       },
       child: Material(
         child: Stack(children: [

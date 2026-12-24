@@ -19,8 +19,12 @@ import 'encryption_screen.dart';
 import 'session_icon.dart';
 import 'group_screen.dart';
 import 'media_screen.dart';
+import 'search_field.dart';
 import 'search_screen.dart';
 import 'unread.dart';
+
+/// What is typed above the chats. Stays while they are not on the screen.
+final peopleSearchProvider = NotifierProvider<SearchNotifier, String>(SearchNotifier.new);
 
 /// The chats with people, newest first, and who asks to be added.
 class PeopleView extends ConsumerWidget {
@@ -68,6 +72,15 @@ class PeopleView extends ConsumerWidget {
           selected: p.address == open,
           onTap: () => ref.read(openChatProvider.notifier).open(PersonPeer(p)),
         );
+    final typed = ref.watch(peopleSearchProvider).trim(), words = typed.toLowerCase();
+    // The note to oneself can be found before there is one.
+    final by = {for (final p in [...client.people, client.me]) p.address: p};
+    final named = [
+      if (words.isNotEmpty)
+        for (final p in [...people, if (!people.any((p) => p.isMe)) client.me])
+          if ('${p.title} ${p.address}'.toLowerCase().contains(words)) p,
+    ];
+    final found = words.length < 2 ? const <FoundMessage>[] : client.store.search(words, by.keys.toSet());
     if (people.isEmpty && asking.isEmpty) {
       return Column(children: [
         LinkNotice(client),
@@ -91,14 +104,33 @@ class PeopleView extends ConsumerWidget {
             children: [
               if (people.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, minimumSize: const Size.fromHeight(48)),
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SearchScreen(client: client))),
-                    icon: const Icon(Icons.search),
-                    label: const Text('Search people and messages'),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                  child: Row(
+                    spacing: 4,
+                    children: [
+                      Expanded(child: SearchField(peopleSearchProvider, 'Search people and messages')),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StarredScreen(client: client))),
+                        tooltip: 'Starred messages',
+                        icon: const Icon(Icons.star_border),
+                      ),
+                    ],
                   ),
                 ),
+              if (words.isNotEmpty) ...[
+                for (final p in named) row(p),
+                if (found.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Semantics(header: true, child: Text('Messages', style: Theme.of(context).textTheme.titleSmall)),
+                  ),
+                for (final f in found) FoundTile(f, person: by[f.chat]!, words: words),
+                if (named.isEmpty && found.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Text('Nothing matches “$typed” on this device.', textAlign: TextAlign.center),
+                  ),
+              ] else ...[
               for (final address in asking)
                 _Request(address, client: client, onAccept: () => _accept(context, ref, client, address)),
               for (final p in shown) if (of(p).pinned) row(p),
@@ -115,6 +147,7 @@ class PeopleView extends ConsumerWidget {
                   shape: const Border(),
                   children: [for (final p in archived) row(p)],
                 ),
+              ],
             ],
           ),
         ),
@@ -403,7 +436,8 @@ class _AddDialogState extends State<_AddDialog> {
 
 /// Rename and remove, for the top of a person's chat.
 class PersonMenu extends ConsumerWidget {
-  const PersonMenu(this.person, {super.key, required this.client});
+  const PersonMenu(this.person, {super.key, required this.client, required this.onSearch});
+  final VoidCallback onSearch;
   final Contact person;
   final ChatClient client;
 
@@ -421,9 +455,13 @@ class PersonMenu extends ConsumerWidget {
         },
         itemBuilder: (_) => [
           PopupMenuItem(
-            value: () => Navigator.of(context)
-                .push(MaterialPageRoute<void>(builder: (_) => SearchScreen(client: client, person: person))),
+            value: () async => onSearch(),
             child: const Text('Search'),
+          ),
+          PopupMenuItem(
+            value: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => StarredScreen(client: client, person: person))),
+            child: const Text('Starred messages'),
           ),
           PopupMenuItem(
             value: () => Navigator.of(context)

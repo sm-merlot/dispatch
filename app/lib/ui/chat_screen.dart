@@ -49,6 +49,7 @@ import 'voice_view.dart';
 import 'poll_view.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
+import 'found.dart';
 import 'search_screen.dart' show jumpProvider;
 import 'theme.dart';
 import 'words.dart';
@@ -104,6 +105,15 @@ class ChatScreen extends ConsumerWidget {
 Widget? _close(VoidCallback? onClose) =>
     onClose == null ? null : IconButton(onPressed: onClose, tooltip: 'Close chat', icon: const Icon(Icons.close));
 
+/// The chat in which something is looked for: going back ends that first.
+final findingProvider = NotifierProvider<Finding, String?>(Finding.new);
+
+class Finding extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void set(String? chat) => state = chat;
+}
+
 class _Chat extends ConsumerStatefulWidget {
   const _Chat({super.key, required this.peer, required this.client, this.onClose});
   final VoidCallback? onClose;
@@ -125,6 +135,65 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
   (bool, String)? _goal;
   Timer? _dim;
 
+  /// Where the goal is in the list, and a row that is on the screen.
+  int _goalRow = 0, _someRow = 0;
+  int _trips = 0;
+
+  bool _finding = false;
+  final _find = TextEditingController();
+  Timer? _findSoon;
+
+  /// Each place found, newest first. Without [nth] it is not in the text
+  /// itself, but in a poll, say.
+  List<({ChatMessage message, int? nth})> _hits = const [];
+  int _hit = 0;
+
+  void _startFind() {
+    setState(() => _finding = true);
+    ref.read(findingProvider.notifier).set(chat);
+  }
+
+  void _endFind() {
+    _findSoon?.cancel();
+    setState(() {
+      _finding = false;
+      _hits = const [];
+      _goal = null;
+      _find.clear();
+    });
+    // Not now: who else hears of the same step back must still see it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(findingProvider.notifier).set(null);
+    });
+  }
+
+  String get _words => _finding && _find.text.trim().length > 1 ? _find.text.trim().toLowerCase() : '';
+
+  void _onFind() {
+    final words = _words, agent = widget.peer is AgentPeer;
+    setState(() {
+      _hit = 0;
+      _hits = [
+        if (words.isNotEmpty)
+          for (final f in client.store.search(words, {chat}, most: 1000))
+            ...switch (_placesIn(f.message, words, agent)) {
+              0 => [(message: f.message, nth: null)],
+              final n => [for (var i = n - 1; i >= 0; i--) (message: f.message, nth: i)],
+            },
+      ];
+    });
+    // Once the typing stops.
+    _findSoon?.cancel();
+    if (_hits.isNotEmpty) _findSoon = Timer(const Duration(milliseconds: 250), () => _toHit(0));
+  }
+
+  void _toHit(int i) {
+    _findSoon?.cancel();
+    setState(() => _hit = i);
+    final m = _hits[i].message;
+    unawaited(_goTo(Quote(id: m.id, mine: m.mine), word: _hits[i].nth != null));
+  }
+
   ChatClient get client => widget.client;
   late final String chat = widget.peer.address(client);
 
@@ -140,6 +209,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
       if (found == null || found.chat != chat) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        if (_finding) _endFind();
         ref.read(jumpProvider.notifier).to(null);
         unawaited(_goTo(Quote(id: found.message.id, mine: found.message.mine)));
       });
@@ -149,6 +219,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
   @override
   void dispose() {
     _dim?.cancel();
+    _findSoon?.cancel();
+    _find.dispose();
     client.removeListener(_onChange);
     WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
@@ -170,13 +242,15 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     }
   }
 
-  /// Scrolls to a message that was quoted, fetching older ones if need be.
-  Future<void> _goTo(Quote quote) async {
+  /// Scrolls to a message that was quoted or found, fetching older ones if
+  /// need be. A [word] in it comes into view by itself (FoundText).
+  Future<void> _goTo(Quote quote, {bool word = false}) async {
+    final trip = ++_trips;
     int? place() => client.store.newerThan(chat, quote.id, mine: quote.mine);
     for (var i = 0; i < 10 && place() == null; i++) {
       final had = client.store.count(chat);
       await client.loadOlder(chat);
-      if (!mounted) return;
+      if (!mounted || trip != _trips) return;
       if (client.store.count(chat) == had) break;
     }
     final at = place();
@@ -184,21 +258,24 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(_notice(const Text('Can\'t find that message.')));
       return;
     }
+    _dim?.cancel();
     setState(() {
       _limit = max(_limit, at + _step);
       _goal = (quote.mine, quote.id);
     });
     await WidgetsBinding.instance.endOfFrame;
     // The list only knows how tall its rows are once it has shown them.
-    while (mounted && _target.currentContext == null && _scroll.position.extentAfter > 0) {
+    while (mounted && trip == _trips && _target.currentContext == null) {
       final p = _scroll.position;
-      _scroll.jumpTo(min(p.maxScrollExtent, p.pixels + p.viewportDimension * 0.8));
+      final older = _goalRow > _someRow;
+      if ((older ? p.extentAfter : p.extentBefore) <= 0) break;
+      _scroll.jumpTo((p.pixels + p.viewportDimension * (older ? 0.8 : -0.8)).clamp(p.minScrollExtent, p.maxScrollExtent));
       await WidgetsBinding.instance.endOfFrame;
     }
     final row = _target.currentContext;
-    if (row == null || !row.mounted) return;
+    if (trip != _trips || word || row == null || !row.mounted) return;
     await Scrollable.ensureVisible(row, alignment: 0.5, duration: const Duration(milliseconds: 250));
-    _dim?.cancel();
+    if (!mounted || trip != _trips) return;
     _dim = Timer(const Duration(seconds: 2), () => setState(() => _goal = null));
   }
 
@@ -227,8 +304,26 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
         if (mounted && _scroll.hasClients) _onScroll();
       });
     }
-    return Scaffold(
-      appBar: AppBar(
+    if (_goal case final goal?) {
+      _goalRow = rows.indexWhere((row) => row.any((m) => goal == (m.mine, m.id)));
+    }
+    final words = _words;
+    final hit = _hit < _hits.length ? _hits[_hit] : null;
+    return PopScope(
+      canPop: !_finding,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _finding) _endFind();
+      },
+      child: Scaffold(
+      appBar: _finding ? FindBar(
+        text: _find,
+        at: _hit + 1,
+        of: _hits.length,
+        onChanged: _onFind,
+        onOlder: _hit + 1 < _hits.length ? () => _toHit(_hit + 1) : null,
+        onNewer: _hit > 0 ? () => _toHit(_hit - 1) : null,
+        onClose: _endFind,
+      ) : AppBar(
         leading: _close(widget.onClose),
         titleSpacing: 0,
         title: Row(
@@ -263,7 +358,9 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
         ),
         actions: [
           if (peer case PersonPeer(:final contact) when client.person(contact.address) != null)
-            PersonMenu(contact, client: client),
+            PersonMenu(contact, client: client, onSearch: _startFind)
+          else
+            IconButton(onPressed: _startFind, tooltip: 'Search', icon: const Icon(Icons.search)),
         ],
       ),
       body: _DropZone(
@@ -284,12 +381,20 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                           itemCount: rows.length,
                           itemBuilder: (context, i) {
+                            _someRow = i;
                             final m = rows[i].first;
                             final first = rows[i].last;
                             if (isFromBefore(m, since)) return _FromBefore(key: ValueKey((first.mine, first.id)), client: client);
                             final gone = [for (final p in rows[i]) if (client.canDelete(chat, p)) p];
                             final before = i + 1 < rows.length ? rows[i + 1].first : null;
-                            final lit = _goal != null && rows[i].any((m) => _goal == (m.mine, m.id));
+                            final goal = _goal != null && rows[i].any((m) => _goal == (m.mine, m.id));
+                            final here = goal && hit != null && rows[i].any((m) => m.mine == hit.message.mine && m.id == hit.message.id);
+                            final canReact = !(m.mine || m.retracted || !agent && Poll.parse(m.body) != null || agent && promptText(m.body) != null);
+                            void react(String? emoji) {
+                              if (client.react(chat, m.id, emoji) || !context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(_notice(const Text('Not connected, so the reaction was not sent.')));
+                            }
+
                             return Column(
                               // Keeps its place when another picture joins it.
                               key: ValueKey((first.mine, first.id)),
@@ -297,8 +402,10 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                               children: [
                                 if (before == null || !_sameDay(before.at, first.at)) _Day(first.at),
                                 _Bubble(
-                                  key: lit ? _target : null,
-                                  lit: lit,
+                                  key: goal ? _target : null,
+                                  // A word that was found stands out itself.
+                                  lit: goal && !(here && hit.nth != null),
+                                  find: words.isEmpty ? null : (words: words, current: here ? hit.nth : null),
                                   message: merged(rows[i]),
                                   session: peer.title,
                                   agent: agent,
@@ -323,13 +430,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   },
                                   // A prompt is answered with its buttons, a
                                   // poll with its answers.
-                                  onReact: m.mine || m.retracted || !agent && Poll.parse(m.body) != null || agent && promptText(m.body) != null
-                                      ? null
-                                      : (emoji) {
-                                          if (client.react(chat, m.id, emoji) || !context.mounted) return;
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                              _notice(const Text('Not connected, so the reaction was not sent.')));
-                                        },
+                                  onReact: canReact ? react : null,
+                                  onReactions: () => _whoReacted(context, client, chat, peer.title, [for (final m in rows[i]) m.id], canReact ? () => react(null) : null),
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
                               ],
@@ -362,8 +464,19 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
         ),
       ),
       ),
+      ),
     );
   }
+}
+
+/// What a message shows as text.
+String _textOf(ChatMessage m, bool agent) => (agent ? promptText(m.body) : null) ?? textWithoutFiles(m);
+
+/// How often [words] are in what a message shows.
+int _placesIn(ChatMessage m, String words, bool agent) {
+  final text = _textOf(m, agent);
+  if (Place.parse(text) != null || !agent && Poll.parse(text) != null) return 0;
+  return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : _Linked.shown(p.text, marks: !agent)).length].fold(0, (a, b) => a + b);
 }
 
 /// In place of all messages from before this device had its keys.
@@ -572,9 +685,11 @@ class _Bubble extends StatefulWidget {
     required this.agent,
     required this.close,
     required this.lit,
+    this.find,
     required this.onRetry,
     required this.onQuote,
     required this.onVote,
+    required this.onReactions,
     this.onReact,
     this.onReply,
     this.onEdit,
@@ -598,6 +713,7 @@ class _Bubble extends StatefulWidget {
   /// that is not encrypted says so.
   final bool agent;
   final bool lit;
+  final Find? find;
   final void Function(Quote) onQuote;
   final VoidCallback? onReply;
   final ChatMessage message;
@@ -609,6 +725,7 @@ class _Bubble extends StatefulWidget {
   /// Sets the reaction, or takes it away with null.
   final void Function(String? emoji) onVote;
   final void Function(String? emoji)? onReact;
+  final VoidCallback onReactions;
 
   @override
   State<_Bubble> createState() => _BubbleState();
@@ -687,7 +804,21 @@ class _BubbleState extends State<_Bubble> {
     );
     // It changes all the time, which is not worth a word.
     final live = Place.parse(m.body)?.until != null;
-    final text = (widget.agent ? promptText(m.body) : null) ?? textWithoutFiles(m);
+    final text = _textOf(m, widget.agent);
+    // What is looked for in each piece: the place is counted over all of them.
+    final parts = <(Piece, Find?)>[];
+    var before = 0;
+    for (final p in pieces(text)) {
+      final find = widget.find;
+      if (find == null) {
+        parts.add((p, null));
+        continue;
+      }
+      final n = placesOf(find.words, p.isCode ? p.text : _Linked.shown(p.text, marks: !widget.agent)).length;
+      final at = (find.current ?? -1) - before;
+      parts.add((p, (words: find.words, current: at >= 0 && at < n ? at : null)));
+      before += n;
+    }
     final pictures = m.urls.where(isPicture).toList();
     final poll = widget.agent || m.retracted ? null : Poll.parse(text);
     final reactions = [for (final r in [...m.reactions, ?m.myReaction]) if (poll?.voted(r) == null) r];
@@ -720,6 +851,10 @@ class _BubbleState extends State<_Bubble> {
           children: [
             if (m.mine) ?more,
             if (m.mine) ?replyButton,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              children: [
             Container(
               margin: EdgeInsets.only(top: close ? 3 : 10),
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
@@ -766,18 +901,17 @@ class _BubbleState extends State<_Bubble> {
                     else if (poll != null)
                       PollCard(poll, votes: m.reactions, mine: m.myReaction, color: ink, onVote: widget.onVote)
                     else if (text.isNotEmpty)
-                      for (final piece in pieces(text))
+                      for (final (piece, find) in parts)
                         piece.isCode
                             // It scrolls sideways itself.
-                            ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!))
-                            : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35), marks: !widget.agent),
+                            ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
+                            : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35), marks: !widget.agent, find: find),
                   ],
                   const SizedBox(height: 2),
                   Wrap(
                     spacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (reactions.isNotEmpty) Text(reactions.join(' '), style: const TextStyle(fontSize: 13)),
                       if (widget.starred) Icon(Icons.star, size: 11, color: small?.color, semanticLabel: 'Starred'),
                       Text(m.edited && !m.retracted && !live ? '$time, edited' : time, style: small),
                       if (!widget.agent && (m.secrecy == Secrecy.plain || m.secrecy == Secrecy.unverified))
@@ -796,6 +930,15 @@ class _BubbleState extends State<_Bubble> {
                     TextButton(onPressed: onRetry, child: Text('${m.error ?? 'Not sent'}. Send again')),
                 ],
               ),
+            ),
+            if (reactions.isNotEmpty)
+              _Reactions(
+                reactions,
+                mine: m.myReaction,
+                onTap: widget.onReactions,
+                width: min(box.maxWidth * 0.86, box.maxWidth - beside),
+              ),
+              ],
             ),
             // Beside the bubble, so that it adds no height.
             if (react != null) _ReactButton(current: m.myReaction, onReact: react, color: scheme.outline),
@@ -830,6 +973,98 @@ Future<void> _delete(BuildContext context, ChatClient client, String chat, Strin
   if (!all) return client.deleteHere(chat, row);
   for (final m in gone) {
     client.delete(chat, m);
+  }
+}
+
+/// Who reacted with what. [onTake] takes back one's own.
+void _whoReacted(BuildContext context, ChatClient client, String chat, String other, List<String> ids, VoidCallback? onTake) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 480),
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final r in client.store.whoReacted(chat, ids))
+              ListTile(
+                title: Text(r.mine ? 'You' : r.sender == null ? other : nameOf(client, r.sender!)),
+                subtitle: r.mine && onTake != null ? const Text('Tap to take it away') : null,
+                trailing: Text(r.emoji, style: const TextStyle(fontSize: 24)),
+                onTap: !r.mine || onTake == null
+                    ? null
+                    : () {
+                        Navigator.of(context).pop();
+                        onTake();
+                      },
+              ),
+          ],
+        ),
+      ),
+    );
+
+/// Below a message, half over its edge: a small bubble for each emoji.
+class _Reactions extends StatelessWidget {
+  const _Reactions(this.emojis, {required this.mine, required this.onTap, required this.width});
+  final List<String> emojis;
+
+  /// The one given here.
+  final String? mine;
+
+  /// Shows who gave them.
+  final VoidCallback onTap;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final count = <String, int>{};
+    for (final e in emojis) {
+      count[e] = (count[e] ?? 0) + 1;
+    }
+    return Transform.translate(
+      offset: const Offset(0, -5),
+      child: Container(
+        constraints: BoxConstraints(maxWidth: width),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final MapEntry(key: emoji, value: n) in count.entries)
+              Semantics(
+                button: true,
+                hint: 'Who reacted',
+                child: Material(
+                  color: emoji == mine ? scheme.secondaryContainer : scheme.surfaceContainerHighest,
+                  // In the colour behind it, which cuts it out of the message.
+                  shape: StadiumBorder(side: BorderSide(color: scheme.surface, width: 2)),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: onTap,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 4,
+                        children: [
+                          Text(emoji, style: const TextStyle(fontSize: 14, height: 1.2)),
+                          if (n > 1)
+                            Text('$n',
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: emoji == mine ? scheme.onSecondaryContainer : scheme.onSurfaceVariant)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -995,7 +1230,15 @@ class _Tick extends StatelessWidget {
 /// Text that can be selected, with its web addresses as links and `code` in
 /// a fixed-width font.
 class _Linked extends StatefulWidget {
-  const _Linked(this.text, this.style, {this.marks = false});
+  const _Linked(this.text, this.style, {this.marks = false, this.find});
+  final Find? find;
+
+  /// The text as it is on the screen, without the marks.
+  static String shown(String text, {required bool marks}) => text.replaceAllMapped(marks ? _LinkedState._marked : _LinkedState._special, (m) {
+        final match = m as RegExpMatch;
+        if (marks && match.namedGroup('mark') != null) return shown(match.namedGroup('inner')!, marks: marks);
+        return match[1] ?? match[0]!;
+      });
 
   /// *Bold*, _italic_ and ~struck out~ (XEP-0393), as other apps have it. Not
   /// for agents, whose words are full of stars and underscores.
@@ -1076,7 +1319,7 @@ class _LinkedState extends State<_Linked> {
   }
 
   @override
-  Widget build(BuildContext context) => SelectableText.rich(TextSpan(children: _spans), style: widget.style);
+  Widget build(BuildContext context) => FoundText(TextSpan(children: _spans), style: widget.style, find: widget.find);
 }
 
 void openLink(String url) {
