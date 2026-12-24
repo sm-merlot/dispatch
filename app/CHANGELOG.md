@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.22.0
+
+### Minor Changes
+
+- 29c2331: Smileys such as :) and :D become emojis as you type them. Backspace right after brings the characters back
+
+### Patch Changes
+
+- 29c2331: Android: a backup or file shared from Dispatch to Dispatch arrives, for example in "Note to self". On a Mac, a file from an encrypted chat can be saved
+
 ## 0.21.0
 
 ### Minor Changes
