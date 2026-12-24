@@ -1,5 +1,11 @@
 # agent-server
 
+## 0.6.0
+
+### Minor Changes
+
+- 5bf8e54: Closes agents after their wrap-up (POST /v1/wrapped on agents.sock, in the place of `session.sh wrapped`), also after a restart. One that is gone by itself counts as closed.
+
 ## 0.5.0
 
 ### Minor Changes
