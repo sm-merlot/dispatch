@@ -32,6 +32,7 @@ import '../state.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Quote, Secrecy;
 import 'account_screen.dart';
+import 'bots.dart';
 import 'backup_screen.dart';
 import 'board_view.dart';
 import 'chat_options.dart';
@@ -294,6 +295,10 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     final theme = Theme.of(context);
     final peer = widget.peer;
     final agent = peer is AgentPeer;
+    final state = switch (peer) {
+      AgentPeer(:final session) => session,
+      PersonPeer(:final contact) => client.isBot(chat) ? botSession(client, contact) : null,
+    };
     final messages = client.store.messages(chat, limit: _limit);
     final prompt = agent ? openPrompt(messages) : null;
     final since = agent ? null : client.store.keys.since;
@@ -340,8 +345,9 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                   Text(peer.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
                   Text(
                     switch (peer) {
-                      AgentPeer() when client.isTyping(chat) => 'Working on your message…',
-                      AgentPeer(:final session) => stateWords(session, ref.watch(serverNowProvider)),
+                      _ when state != null && client.isTyping(chat) => 'Working on your message…',
+                      _ when state != null => stateWords(state, ref.watch(serverNowProvider)),
+                      AgentPeer(:final session) => session.title,
                       PersonPeer() when client.isTyping(chat) => 'Typing…',
                       PersonPeer(contact: final Group group) => groupWords(client, group),
                       PersonPeer() when client.isOnline(chat) => 'Online',
@@ -349,7 +355,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                     },
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: peer is AgentPeer ? stateColor(context, peer.session.state) : null),
+                    style: theme.textTheme.bodySmall?.copyWith(color: state == null ? null : stateColor(context, state.state)),
                   ),
                 ],
               ),

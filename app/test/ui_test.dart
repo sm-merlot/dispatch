@@ -332,6 +332,22 @@ void main() {
     await close(t);
   });
 
+  test('offline agents: the last to close first, no known time at the end', () {
+    Session off(String name, [int? minutes]) =>
+        Session(name: name, title: name, state: SessionState.offline, since: minutes == null ? null : ago(minutes));
+    final all = [
+      off('unknown'),
+      off('old', 5000),
+      Session(name: 'busy', title: 'busy', state: SessionState.busy, since: ago(1)),
+      off('new', 10),
+      off('middle', 300),
+      off('also unknown'),
+    ];
+    expect([for (final s in inState(all, SessionState.offline)) s.name],
+        ['new', 'middle', 'old', 'also unknown', 'unknown']);
+    expect([for (final s in inState(all, SessionState.busy)) s.name], ['busy']);
+  });
+
   testWidgets('all sessions at a glance, and to a chat from there', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -2748,23 +2764,34 @@ void main() {
         link.receive("<message from='$bot/x' to='me@example.org' type='chat' id='1'><body>Your picture</body></message>");
         await t.pumpAndSettle();
         expect(inBar('1'), findsOneWidget);
-        final row = find.byType(PersonRow);
-        expect(find.descendant(of: row, matching: find.text('Your picture')), findsOneWidget);
-        expect(find.descendant(of: row, matching: find.byType(Unread)), findsOneWidget);
-        expect(t.getTopLeft(find.text('General')).dy, lessThan(t.getTopLeft(row).dy));
-        expect(t.getTopLeft(row).dy, lessThan(t.getTopLeft(find.text('Home')).dy));
-        await t.longPress(row);
+        // A plain row among the offline ones.
+        expect(find.widgetWithText(SessionCard, 'images'), findsNothing);
+        await t.scrollUntilVisible(find.text('images'), 200, scrollable: find.byType(Scrollable).first);
+        expect(find.byType(Unread), findsOneWidget);
+        expect(find.text(bot), findsNothing);
+
+        // While it works it says that it is writing, also with its messages.
+        link.receive("<message from='$bot/x' to='me@example.org' type='chat'><composing xmlns='http://jabber.org/protocol/chatstates'/></message>");
         await t.pumpAndSettle();
-        expect(find.text('Disappearing messages'), findsNothing); // not accepted by them yet
-        expect(find.text('Archive'), findsNothing);
-        if (find.byType(BottomSheet).evaluate().isNotEmpty) await t.tapAt(const Offset(5, 5));
+        await t.enterText(find.widgetWithText(TextField, 'Search agents', skipOffstage: false), 'images');
         await t.pumpAndSettle();
-        await t.enterText(find.widgetWithText(TextField, 'Search agents'), 'images');
+        final card = find.widgetWithText(SessionCard, 'images');
+        expect(card, findsOneWidget);
+        expect(find.descendant(of: card, matching: find.text('Busy for <1m')), findsOneWidget);
+        expect(find.descendant(of: card, matching: find.text('Your picture')), findsOneWidget);
+        expect(find.text('4 busy'), findsOneWidget);
+        await t.tap(card);
         await t.pumpAndSettle();
-        expect(row, findsOneWidget);
-        await t.enterText(find.widgetWithText(TextField, 'Search agents'), 'cooking');
+        expect(find.text('Working on your message…'), findsOneWidget);
+        link.receive("<message from='$bot/x' to='me@example.org' type='chat' id='2'><body>Another</body></message>");
         await t.pumpAndSettle();
-        expect(row, findsNothing);
+        expect(find.text('Working on your message…'), findsNothing);
+        expect(find.textContaining('Offline for'), findsOneWidget);
+        expect(find.text(bot), findsNothing);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(card, findsNothing);
+        expect(find.text('3 busy'), findsOneWidget);
 
         await tab('Chats');
         expect(find.text('Ana'), findsOneWidget);
@@ -2780,7 +2807,7 @@ void main() {
       link.online();
       await t.pumpAndSettle();
       expect(find.byType(PeopleView), findsOneWidget);
-      expect(find.widgetWithText(PersonRow, 'Images'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Images'), findsOneWidget);
       await close(t);
     });
 

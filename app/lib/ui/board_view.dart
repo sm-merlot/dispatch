@@ -3,12 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../chat/client.dart';
-import '../chat/peer.dart';
 import '../chat/state.dart';
-import '../chat/store.dart';
 import '../state.dart';
+import 'bots.dart';
 import 'chat_screen.dart';
-import 'people_view.dart' show ContactRequest, PersonRow;
+import 'people_view.dart' show ContactRequest;
 import 'search_field.dart';
 import 'session_icon.dart';
 import 'status_sheet.dart' show StateIcon, StatusSummary;
@@ -22,17 +21,14 @@ final searchProvider = NotifierProvider<SearchNotifier, String>(SearchNotifier.n
 
 /// Every word is in the name or the last message.
 bool _matches(Session s, String search) {
-  return _found('${s.title} ${s.name} ${s.status}', search);
-}
-
-bool _found(String where, String search) {
-  final text = where.toLowerCase();
+  final text = '${s.title} ${s.name} ${s.status}'.toLowerCase();
   return search.toLowerCase().split(RegExp(r'\s+')).every(text.contains);
 }
 
-/// General first, then the bots, the busy sessions, then the idle ones, then the offline
-/// ones as a plain list. With room for two columns the busy ones are on the
-/// left and the idle ones on the right, with General above them.
+/// General first, then the busy sessions, then the idle ones, then the offline
+/// ones as a plain list, the last to close on top. The bots are among them.
+/// With room for two columns the busy ones are on the left and the idle ones on
+/// the right, with General above them.
 class SessionsView extends ConsumerWidget {
   const SessionsView({super.key, required this.board, this.settings});
   final Board board;
@@ -61,7 +57,7 @@ class SessionsView extends ConsumerWidget {
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 36),
           unread: unread[client?.address(s.name)] ?? 0,
-          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, AgentPeer(s)),
+          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, peerOf(s, client)),
         );
     // In two columns the icons are in line with the cards above, and the times
     // stay clear of the next agent.
@@ -72,43 +68,19 @@ class SessionsView extends ConsumerWidget {
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 28),
           unread: unread[client?.address(s.name)] ?? 0,
-          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, AgentPeer(s)),
+          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, peerOf(s, client)),
         );
     final search = ref.watch(searchProvider).trim();
     final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
-    final others = board.sessions.where((s) => !s.isGeneral && _matches(s, search));
-    List<Session> those(SessionState state) => [...others.where((s) => s.state == state)];
+    final all = withBots(board.sessions, client);
+    final others = all.where((s) => !s.isGeneral && _matches(s, search));
+    List<Session> those(SessionState state) => inState(others, state);
     final (busy, idle, offline) = (those(SessionState.busy), those(SessionState.idle), those(SessionState.offline));
-    // Not on the board, so with a row of their own.
-    final arranged = client?.store.settings() ?? const {};
-    final bots = [
-      for (final p in client?.people ?? const <Contact>[])
-        if (client!.isBot(p.address) && _found('${p.title} ${p.address}', search)) p,
-    ];
-    final rows = <Widget>[
-      if (client != null) ...[
-        for (final address in client.asking)
-          if (client.isBot(address)) ContactRequest(address, client: client, margin: EdgeInsets.zero),
-        for (final p in bots)
-          Card(
-            color: Theme.of(context).colorScheme.surfaceContainer,
-            clipBehavior: Clip.antiAlias,
-            child: PersonRow(
-              p,
-              client: client,
-              settings: arranged[p.address] ?? const ChatSettings(),
-              last: client.store.messages(p.address, limit: 1).firstOrNull,
-              unread: unread[p.address] ?? 0,
-              selected: p.address == open,
-              onTap: () => ref.read(openChatProvider.notifier).open(PersonPeer(p)),
-            ),
-          ),
-      ],
-    ];
     final generalFound = general != null && _matches(general, search);
     final status = StatusSummary(
       board: board,
-      onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, AgentPeer(s)),
+      sessions: all,
+      onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, peerOf(s, client)),
     );
     Widget above(Widget row) => SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, _gap),
@@ -157,15 +129,16 @@ class SessionsView extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, _gap),
                   sliver: SliverToBoxAdapter(child: SearchField(searchProvider, 'Search agents')),
                 ),
-              if (search.isNotEmpty && others.isEmpty && bots.isEmpty && !generalFound)
+              if (search.isNotEmpty && others.isEmpty && !generalFound)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text('No agents match “$search”.', textAlign: TextAlign.center),
                   ),
                 ),
-              if (!two && generalFound) above(card(general)),
-              for (final row in rows) above(row),
+              if (client != null)
+                for (final address in client.asking)
+                  if (client.isBot(address)) above(ContactRequest(address, client: client, margin: EdgeInsets.zero)),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: two
@@ -177,7 +150,7 @@ class SessionsView extends ConsumerWidget {
                           SliverCrossAxisExpanded(flex: 1, sliver: _column('Idle', idle, card)),
                         ],
                       )
-                    : _cards([...busy, ...idle], card),
+                    : _cards([if (generalFound) general, ...busy, ...idle], card),
               ),
               if (offline.isNotEmpty) ...[
                 const SliverPadding(

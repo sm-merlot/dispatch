@@ -64,7 +64,7 @@ class PeopleView extends ConsumerWidget {
     ChatSettings of(Contact p) => settings[p.address] ?? const ChatSettings();
     final archived = [for (final p in people) if (of(p).archived) p];
     final shown = [for (final p in people) if (!of(p).archived) p];
-    Widget row(Contact p) => PersonRow(
+    Widget row(Contact p) => _PersonRow(
           p,
           client: client,
           settings: of(p),
@@ -233,9 +233,9 @@ class _Empty extends StatelessWidget {
       );
 }
 
-class PersonRow extends StatelessWidget {
-  const PersonRow(this.person,
-      {super.key, required this.client, required this.settings, required this.last, required this.unread, required this.selected, required this.onTap});
+class _PersonRow extends StatelessWidget {
+  const _PersonRow(this.person,
+      {required this.client, required this.settings, required this.last, required this.unread, required this.selected, required this.onTap});
   final Contact person;
   final ChatClient client;
   final ChatSettings settings;
@@ -286,11 +286,13 @@ class PersonRow extends StatelessWidget {
   }
 }
 
-/// Under someone's name: their address, unless they have yet to accept.
+/// Under someone's name: their address, unless they are a bot or have yet to
+/// accept.
 String personWords(Contact person) => switch (person) {
       Group(accepted: false) => 'You are no longer in this group',
       Group(:final members) => members.length == 1 ? 'Only you' : '${members.length} people',
       Me() => 'Only you, on all your devices',
+      _ when ChatClient.bots.contains(person.address) => 'Bot',
       _ => person.accepted ? person.address : 'Hasn\'t accepted yet',
     };
 
