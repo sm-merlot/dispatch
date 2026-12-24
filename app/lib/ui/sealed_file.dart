@@ -32,10 +32,15 @@ class SealedFileView extends ConsumerStatefulWidget {
 class _SealedFileViewState extends ConsumerState<SealedFileView> {
   bool _fetching = false;
 
+  /// The one before, until the next is there: a picture that is being made
+  /// changes in place.
+  Uint8List? _shown;
+
   @override
   Widget build(BuildContext context) {
     final picture = widget.picture ? ref.watch(sealedFileProvider(widget.url)) : null;
-    if (picture?.value case final bytes?) {
+    if (picture?.value ?? (picture != null && !picture.hasError ? _shown : null) case final bytes?) {
+      _shown = bytes;
       return Semantics(
         button: true,
         label: 'Picture',
@@ -47,7 +52,7 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
               borderRadius: BorderRadius.circular(10),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 320, minHeight: 48, minWidth: 48),
-                child: Image.memory(bytes, cacheWidth: 1200, errorBuilder: (_, _, _) => _row(null)),
+                child: Image.memory(bytes, cacheWidth: 1200, gaplessPlayback: true, errorBuilder: (_, _, _) => _row(null)),
               ),
             ),
           ),

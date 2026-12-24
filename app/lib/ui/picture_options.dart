@@ -20,6 +20,9 @@ Future<void> pickPictureOptions(BuildContext context, ChatClient client, String 
 
 const _sizes = [('Square', (1024, 1024)), ('Portrait', (832, 1216)), ('Landscape', (1216, 832))];
 
+/// After how many steps.
+const _previews = [1, 2, 5, 10];
+
 class PictureOptionsSheet extends StatefulWidget {
   const PictureOptionsSheet({super.key, required this.client, required this.chat});
   final ChatClient client;
@@ -155,6 +158,15 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
               ('Usual', now.size == null, () => _set(_now.withSize(null))),
               for (final (name, size) in _sizes) (name, now.size == size, () => _set(_now.withSize(size))),
             ]),
+            if (menu != null && menu.previews) ...[
+              title('Show it while it is made'),
+              choices([
+                ('Off', now.preview == null, () => _set(_now.withPreview(null))),
+                for (final n in _previews)
+                  (n == 1 ? 'Every step' : 'Every $n steps', now.preview == n, () => _set(_now.withPreview(n))),
+              ]),
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text('This takes longer, the more so the more often.', style: theme.textTheme.bodySmall)),
+            ],
             const SizedBox(height: 16),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -369,6 +381,7 @@ class ChosenOptions extends StatelessWidget {
             if (o.size case (final w, final h) && final size)
               chip(_sizes.where((s) => s.$2 == size).firstOrNull?.$1 ?? '$w×$h', o.withSize(null)),
             if (o.steps case final steps?) chip('$steps steps', o.withSteps(null)),
+            if (o.preview case final n?) chip('P${previewWords(n).substring(1)}', o.withPreview(null)),
             if (o.seed case final seed?) chip('Seed $seed', o.withSeed(null)),
           ],
         ),

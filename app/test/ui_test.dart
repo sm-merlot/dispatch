@@ -3045,6 +3045,49 @@ void main() {
       });
     }
 
+    testWidgets('a picture that is being made changes in place', (t) async {
+      const bot = 'images@chat.merlot.family';
+      String address(String n) => 'aesgcm://files.example.org/$n.png#${'ab' * 44}';
+      final next = Completer<Uint8List>();
+      final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+          files: (url) => url.contains('/one') ? Future.value(png) : next.future);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
+      Incoming says(String id, String body, {List<String> urls = const [], String? replaces}) => Incoming(
+          chat: bot, mine: false, at: ago(0), id: id, body: body, urls: urls, replaces: replaces, secrecy: Secrecy.encrypted);
+      client.store.addAll([says('s', 'Step 2/8\n${address('one')}', urls: [address('one')])]);
+      await t.tap(find.text('Images'));
+      await t.pumpAndSettle();
+      final shown = find.descendant(of: find.byType(SealedFileView), matching: find.byType(Image));
+      expect(find.textContaining('Step 2/8'), findsOneWidget);
+      expect(shown, findsOneWidget);
+      // An answer to it is not about a picture yet.
+      client.answerTo(bot, client.store.messages(bot).single);
+      expect(client.nextPicture(bot), PictureKind.fresh);
+
+      client.store.addAll([says('t', 'Step 4/8\n${address('two')}', urls: [address('two')], replaces: 's')]);
+      expect(client.store.takeDropped(), [address('one')]);
+      client.answerTo(bot, null);
+      await t.pump();
+      expect(find.textContaining('Step 4/8'), findsOneWidget);
+      expect(shown, findsOneWidget); // the one before, while this one loads
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      next.complete(png);
+      await t.pumpAndSettle();
+      expect(shown, findsOneWidget);
+
+      client.store.addAll([says('u', 'Done with krea in 20 s, seed 7', replaces: 's')]);
+      client.answerTo(bot, null);
+      await t.pumpAndSettle();
+      expect(shown, findsNothing);
+      expect(find.textContaining('Done with krea'), findsWidgets);
+      await close(t);
+    });
+
     testWidgets('options for the picture bot are chosen, shown and sent', (t) async {
       const bot = 'images@chat.merlot.family';
       final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
@@ -3053,7 +3096,7 @@ void main() {
       link.online();
       await t.pumpAndSettle();
       final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
-      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":['
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["previews"],"models":['
           '{"name":"krea","title":"Krea 2","makes":["new"],"usual":["new"],"steps":8,"loras":[{"name":"film","strength":0.8}]},'
           '{"name":"zimage","makes":["new"],"usual":[],"loras":[]},'
           '{"name":"qwen","makes":["edit"],"usual":["edit"],"loras":[]}]}');
@@ -3073,7 +3116,7 @@ void main() {
       await t.enterText(find.widgetWithText(TextField, 'Seed, for the next one'), '7');
       await t.pumpAndSettle();
       expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'loras': {'film': 0.8}, 'seed': 7});
-      await t.tapAt(const Offset(20, 20));
+      await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(find.widgetWithText(InputChip, 'film 0.8'), findsOneWidget);
       expect(find.widgetWithText(InputChip, 'Seed 7'), findsOneWidget);
@@ -3098,8 +3141,19 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('LoRAs'), findsNothing);
       expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'model': 'zimage'});
-      await t.tapAt(const Offset(20, 20));
+      await t.binding.handlePopRoute();
       await t.pumpAndSettle();
+
+      // It can show a picture while it makes it.
+      await t.tap(find.byTooltip('Picture options'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Every 2 steps'));
+      await t.tap(find.text('Every 2 steps'));
+      await t.pumpAndSettle();
+      expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'model': 'zimage', 'preview': 2});
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, 'Preview every 2 steps'), findsOneWidget);
 
       // With a picture other models count.
       client.attach(bot, Attachment(name: 'a.png', bytes: Uint8List(0), mime: 'image/png'));
@@ -3138,6 +3192,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Picture options'));
       await t.pumpAndSettle();
+      expect(find.text('Show it while it is made'), findsNothing); // this bot can't
       expect(find.byType(CheckboxListTile), findsNothing);
       await t.tap(find.text('Add LoRAs (311)'));
       await t.pumpAndSettle();

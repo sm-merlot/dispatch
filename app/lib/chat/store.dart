@@ -460,6 +460,9 @@ class ChatStore {
     if (m.timer case final timer? when m.replaces == null) setVanishAfter(m.chat, timer, m.at);
     if (m.replaces case final target?) {
       if (m.secrecy == Secrecy.unreadable) return; // rather the text it had
+      final had = _db.select('SELECT url FROM messages WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0 AND sender IS ? AND url IS NOT NULL',
+          [m.chat, m.mine ? 1 : 0, target, m.sender]).firstOrNull;
+      if (had != null) _dropped.addAll(_split(had['url']).where((u) => !m.urls.contains(u)));
       _db.execute(
           'UPDATE messages SET body = ?, url = ?, secrecy = ?, edited = 1 WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0 AND sender IS ?',
           [m.body, _lines(m.urls), m.secrecy.index, m.chat, m.mine ? 1 : 0, target, m.sender]);
@@ -500,7 +503,7 @@ class ChatStore {
 
   int? _clearedAt(String chat) => int.tryParse(_meta('cleared $chat') ?? '');
 
-  /// The files of messages that were cleared, once.
+  /// The files of messages that were cleared or have others now, once.
   List<String> takeDropped() {
     final urls = [..._dropped];
     _dropped.clear();

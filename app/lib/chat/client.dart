@@ -865,19 +865,25 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (quote == null) return PictureKind.fresh;
     final m = store.messages(chat, limit: 500).where((m) => m.mine == quote.mine && m.id == quote.id).firstOrNull;
     // When it is done, its message about that stands for the picture.
-    return m != null && (m.urls.isNotEmpty || !m.mine && m.body.startsWith('Done')) ? PictureKind.edit : PictureKind.fresh;
+    return m != null && (_pictureOf(m) != null || !m.mine && m.body.startsWith('Done')) ? PictureKind.edit : PictureKind.fresh;
+  }
+
+  /// Null for what it shows of a picture that it is still making: that has the
+  /// step above it.
+  static String? _pictureOf(ChatMessage m) {
+    final url = m.retracted ? null : m.urls.where((u) => isSealedFile(u) && isPicture(u)).firstOrNull;
+    return url != null && !m.mine && !m.body.trimLeft().startsWith(url) ? null : url;
   }
 
   /// The picture bot forgets its pictures: an answer to one says where it is.
   Quote? _withPicture(String chat, Quote? quote) {
     if (quote == null || !takesOptions(chat)) return quote;
     final messages = store.messages(chat, limit: 2000).reversed;
-    String? pictureOf(ChatMessage m) => m.retracted ? null : m.urls.where((u) => isSealedFile(u) && isPicture(u)).firstOrNull;
     String? found;
     // It draws one after the other, and says "Done" in the message above each.
     final done = <String>[];
     for (final m in messages) {
-      final picture = pictureOf(m);
+      final picture = _pictureOf(m);
       if (m.id == quote.id && m.mine == quote.mine && picture != null) {
         found = picture;
         break;
