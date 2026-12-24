@@ -267,12 +267,12 @@ func TestPlain(t *testing.T) {
 	for in, want := range map[string]string{
 		// Claude 2.1.357, with a message queued.
 		"\x1b[38;5;248m❯\u00a0\x1b[2m\x1b[39mPress up to edit queued messages\x1b[0m\x1b[39m\x1b[49m\n": "❯ \n",
-		"\x1b[1mbold\x1b[0m \x1b[2mdim\x1b[22m\n":                          "bold dim\n",
-		"❯\u00a0\x1b[7mP\x1b[0m\x1b[2mress up to edit queued messages\x1b[0m\n": "❯ \n",
-		"❯ \x1b[2mTry \"fix it\"\x1b[0m\n":                                "❯ \n",
-		"❯ \x1b[38;5;2mgreen \x1b[48;2;1;2;3mtext\x1b[0m\x1b[7m \x1b[0m\n":  "❯ green text \n",
-		"❯ ab\x1b[7mc\x1b[27md\n":                                        "❯ abcd\n",
-		"\x1b[7m❯\x1b[0m 1. Yes\n":                                       "❯ 1. Yes\n",
+		"\x1b[1mbold\x1b[0m \x1b[2mdim\x1b[22m\n":                                                       "bold dim\n",
+		"❯\u00a0\x1b[7mP\x1b[0m\x1b[2mress up to edit queued messages\x1b[0m\n":                         "❯ \n",
+		"❯ \x1b[2mTry \"fix it\"\x1b[0m\n":                                                              "❯ \n",
+		"❯ \x1b[38;5;2mgreen \x1b[48;2;1;2;3mtext\x1b[0m\x1b[7m \x1b[0m\n":                              "❯ green text \n",
+		"❯ ab\x1b[7mc\x1b[27md\n":                                                                       "❯ abcd\n",
+		"\x1b[7m❯\x1b[0m 1. Yes\n":                                                                      "❯ 1. Yes\n",
 	} {
 		if got := plain(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
