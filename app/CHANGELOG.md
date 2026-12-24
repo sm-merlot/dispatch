@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.33.0
+
+### Minor Changes
+
+- de5bc1a: Images can show a picture while it is being made: choose in the picture options after how many steps. It appears once the picture bot can do it.
+
+### Patch Changes
+
+- cb3029d: Images and Quinn keep their time in the list of agents when their chat is cleared.
+
 ## 0.32.0
 
 ### Minor Changes
