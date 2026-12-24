@@ -11,6 +11,7 @@ import 'package:client/chat/poll.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/omemo/keys.dart';
+import 'package:client/chat/picture_menu.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/files/kept.dart';
 import 'package:client/location/live.dart';
@@ -33,6 +34,7 @@ import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/people_view.dart';
+import 'package:client/ui/picture_options.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/ui/unread.dart';
 import 'package:client/xmpp/link.dart';
@@ -2846,6 +2848,70 @@ void main() {
       });
     }
 
+    testWidgets('options for the picture bot are chosen, shown and sent', (t) async {
+      const bot = 'images@chat.merlot.family';
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":['
+          '{"name":"krea","title":"Krea 2","makes":["new"],"usual":["new"],"steps":8,"loras":[{"name":"film","strength":0.8}]},'
+          '{"name":"zimage","makes":["new"],"usual":[],"loras":[]},'
+          '{"name":"qwen","makes":["edit"],"usual":["edit"],"loras":[]}]}');
+      await t.tap(find.text('Images'));
+      await t.pumpAndSettle();
+      expect(find.byType(InputChip), findsNothing);
+      await t.tap(find.byTooltip('Picture options'));
+      await t.pumpAndSettle();
+      expect(find.text('For new pictures'), findsOneWidget);
+      // This server knows no keys of the bot, so it can't be asked.
+      expect(find.text('The bot doesn\'t answer. This is its last list.'), findsOneWidget);
+      expect(find.text('Usual (Krea 2)'), findsOneWidget);
+      expect(find.text('qwen'), findsNothing);
+      await t.tap(find.text('film'));
+      await t.pumpAndSettle();
+      expect(find.text('0.8'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Seed, for the next one'), '7');
+      await t.pumpAndSettle();
+      expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'loras': {'film': 0.8}, 'seed': 7});
+      await t.tapAt(const Offset(20, 20));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, 'film 0.8'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Seed 7'), findsOneWidget);
+      await t.enterText(messageOrPerson, 'a café');
+      await t.pump();
+      await t.tap(find.byTooltip('Send'));
+      await t.pumpAndSettle();
+      expect(client.store.messages(bot).single.body, 'a café --lora film:0.8 --seed 7');
+      expect(find.text('a café'), findsOneWidget);
+      expect(find.descendant(of: find.byType(SentOptions), matching: find.text('seed 7')), findsOneWidget);
+      // The seed was for one time.
+      expect(find.widgetWithText(InputChip, 'Seed 7'), findsNothing);
+      await t.tap(find.byTooltip('Without film 0.8'));
+      await t.pumpAndSettle();
+      expect(find.byType(InputChip), findsNothing);
+
+      // Another model has other LoRAs.
+      client.setPictureOptions(bot, PictureKind.fresh, const PictureOptions(loras: {'film': 1}));
+      await t.tap(find.byTooltip('Picture options'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('zimage'));
+      await t.pumpAndSettle();
+      expect(find.text('LoRAs'), findsNothing);
+      expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'model': 'zimage'});
+      await t.tapAt(const Offset(20, 20));
+      await t.pumpAndSettle();
+
+      // With a picture other models count.
+      client.attach(bot, Attachment(name: 'a.png', bytes: Uint8List(0), mime: 'image/png'));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, 'zimage'), findsNothing);
+      expect(client.nextPicture(bot), PictureKind.edit);
+      await close(t);
+    });
+
     testWidgets('without agents the picture bot is with the people', (t) async {
       final link = FakeLink()..roster['images@chat.merlot.family'] = {'subscription': 'both', 'name': 'Images'};
       await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
@@ -3253,6 +3319,45 @@ void main() {
     await shoot('chats');
     await t.tap(find.byTooltip('Settings'));
     await shoot('settings');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: options', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    const bot = 'images@chat.merlot.family';
+    final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    await t.pumpAndSettle();
+    link.online();
+    await t.pumpAndSettle();
+    final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
+    client.store
+      ..setPictureMenu(bot, '{"worker":"M4","ready":true,"models":['
+          '{"name":"krea","title":"Krea 2 Turbo","makes":["new"],"usual":["new"],"steps":8,"loras":[{"name":"film"},{"name":"grain"},{"name":"watercolor"}]},'
+          '{"name":"zimage","title":"Z-Image Turbo","makes":["new"],"usual":[],"steps":9,"loras":[]}]}')
+      ..addAll([
+        Incoming(chat: bot, mine: true, at: ago(3), id: '1', body: 'A woman in a café, morning light --model krea --lora film:0.8, grain:0.5 --steps 12', secrecy: Secrecy.encrypted),
+        Incoming(chat: bot, mine: false, at: ago(2), id: '2', body: 'Done with krea in 41 s, seed 1234', secrecy: Secrecy.encrypted),
+      ]);
+    client.setPictureOptions(bot, PictureKind.fresh, const PictureOptions(model: 'krea', loras: {'film': 0.8, 'grain': 0.5}, size: (832, 1216)));
+    await t.tap(find.text('Images'));
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/options-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await shoot('chat');
+    await t.tap(find.byTooltip('Picture options'));
+    await shoot('sheet');
     await close(t);
   }, skip: shots == null);
 

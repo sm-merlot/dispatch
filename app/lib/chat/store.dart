@@ -332,6 +332,12 @@ class ChatStore {
   bool get hidesRead => _meta('hides_read') == '1';
   set hidesRead(bool on) => _setMeta('hides_read', on ? '1' : '0');
 
+  /// What the picture bot can do, and what was chosen of it, as JSON.
+  String? pictureMenu(String chat) => _meta('menu $chat');
+  void setPictureMenu(String chat, String json) => _setMeta('menu $chat', json);
+  String? pictureOptions(String chat) => _meta('options $chat');
+  void setPictureOptions(String chat, String json) => _setMeta('options $chat', json);
+
   String? get caughtUpTo => _meta('caught_up_to');
 
   /// Starts keeping up from here. Older messages count as read.

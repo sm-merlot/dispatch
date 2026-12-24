@@ -1,0 +1,216 @@
+import 'dart:convert';
+
+/// What the picture bot can do, and what was chosen of it. The bot itself only
+/// knows text: the choice goes at the end of a prompt, as "--model krea".
+
+/// One is for pictures from nothing, or for changing some.
+enum PictureKind {
+  fresh('new'),
+  edit('edit');
+
+  const PictureKind(this.name);
+
+  /// What the bot calls it.
+  final String name;
+}
+
+class PictureLora {
+  const PictureLora(this.name, {this.title = '', this.strength = 1});
+  final String name;
+  final String title;
+
+  /// The usual one.
+  final double strength;
+  String get label => title.isEmpty ? name : title;
+}
+
+class PictureModel {
+  const PictureModel(this.name, {this.title = '', this.makes = const {}, this.usual = const {}, this.steps, this.size, this.loras = const []});
+  final String name;
+  final String title;
+  final Set<PictureKind> makes;
+
+  /// For what it is taken when none is chosen.
+  final Set<PictureKind> usual;
+  final int? steps;
+  final (int, int)? size;
+  final List<PictureLora> loras;
+  String get label => title.isEmpty ? name : title;
+}
+
+/// The models and LoRAs there are. The names can be private: not for logs.
+class PictureMenu {
+  const PictureMenu({this.worker = '', this.ready = false, this.models = const []});
+
+  /// The computer that draws.
+  final String worker;
+
+  /// It is on. If not, this is what it had the last time.
+  final bool ready;
+  final List<PictureModel> models;
+
+  List<PictureModel> of(PictureKind kind) => [for (final m in models) if (m.makes.contains(kind)) m];
+
+  /// Null when it can't be read. What is not known is left out.
+  static PictureMenu? parse(String text) {
+    final Object? json;
+    try {
+      json = jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+    if (json is! Map || json['models'] is! List) return null;
+    return PictureMenu(
+      worker: _text(json['worker']),
+      ready: json['ready'] == true,
+      models: [
+        for (final m in json['models'] as List)
+          if (m is Map && _name(m['name']))
+            PictureModel(
+              m['name'] as String,
+              title: _text(m['title']),
+              makes: _kinds(m['makes']),
+              usual: _kinds(m['usual']),
+              steps: m['steps'] is int ? m['steps'] as int : null,
+              size: switch (m['size']) { [final int w, final int h] => (w, h), _ => null },
+              loras: [
+                if (m['loras'] case final List loras)
+                  for (final l in loras)
+                    if (l is Map && _name(l['name']))
+                      PictureLora(l['name'] as String,
+                          title: _text(l['title']), strength: switch (l['strength']) { final num n when n.isFinite => n.toDouble(), _ => 1 }),
+              ],
+            ),
+      ],
+    );
+  }
+
+  static String _text(Object? value) => value is String ? value.trim() : '';
+
+  /// One that can be written behind an option.
+  static bool _name(Object? value) => value is String && RegExp(r'^[^\s,;:]+$').hasMatch(value);
+  static Set<PictureKind> _kinds(Object? value) =>
+      {if (value is List) for (final k in PictureKind.values) if (value.contains(k.name)) k};
+}
+
+/// What was chosen for the next pictures of one kind.
+class PictureOptions {
+  const PictureOptions({this.model, this.loras = const {}, this.steps, this.size, this.seed});
+
+  /// Null for the usual one, [all] for each of them.
+  final String? model;
+  static const all = 'all';
+
+  /// How strong each is.
+  final Map<String, double> loras;
+  final int? steps;
+  final (int, int)? size;
+  final int? seed;
+
+  bool get isEmpty => model == null && loras.isEmpty && steps == null && size == null && seed == null;
+
+  PictureOptions withModel(String? model) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed);
+  PictureOptions withSteps(int? steps) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed);
+  PictureOptions withSize((int, int)? size) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed);
+  PictureOptions withSeed(int? seed) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed);
+  PictureOptions withLora(String name, double? strength) => PictureOptions(
+      model: model, loras: {...loras, name: ?strength}..removeWhere((n, _) => n == name && strength == null), steps: steps, size: size, seed: seed);
+
+  /// The LoRAs to choose from: those of the model, or with all of them those
+  /// that any has.
+  List<PictureLora> lorasIn(PictureMenu menu, PictureKind kind) {
+    final models = menu.of(kind);
+    final chosen = switch (model) {
+      all => models,
+      null => [?(models.where((m) => m.usual.contains(kind)).firstOrNull ?? models.firstOrNull)],
+      final name => models.where((m) => m.name == name),
+    };
+    return {for (final m in chosen) for (final l in m.loras) l.name: l}.values.toList();
+  }
+
+  /// Without what is not there (any more).
+  PictureOptions fitting(PictureMenu menu, PictureKind kind) {
+    final there = model == all || menu.of(kind).any((m) => m.name == model);
+    final now = there ? this : withModel(null);
+    final names = {for (final l in now.lorasIn(menu, kind)) l.name};
+    return PictureOptions(
+        model: now.model, loras: {for (final l in loras.entries) if (names.contains(l.key)) l.key: l.value}, steps: steps, size: size, seed: seed);
+  }
+
+  /// [prompt] with these at its end. What is written there already counts, and
+  /// so do words that are no prompt.
+  String addTo(String prompt) {
+    final text = prompt.trimRight();
+    final said = PicturePrompt.parse(text);
+    if (isEmpty || said.prompt.isEmpty || _orders.hasMatch(said.prompt)) return prompt;
+    bool open(String name) => !said.names.contains(name);
+    return [
+      text,
+      if (model != null && open('model')) '--model $model',
+      if (loras.isNotEmpty && open('lora')) '--lora ${[for (final l in loras.entries) '${l.key}:${strengthWords(l.value)}'].join(', ')}',
+      if (steps != null && open('steps')) '--steps $steps',
+      if (size case (final w, final h) when open('size')) '--size ${w}x$h',
+      if (seed != null && open('seed')) '--seed $seed',
+    ].join(' ');
+  }
+
+  static final _orders = RegExp(r'^(again|cancel|loras)[.! ]*$', caseSensitive: false);
+
+  Map<String, Object> toJson() => {
+        'model': ?model,
+        if (loras.isNotEmpty) 'loras': loras,
+        'steps': ?steps,
+        if (size case (final w, final h)) 'size': [w, h],
+        'seed': ?seed,
+      };
+
+  static PictureOptions fromJson(Object? json) => json is! Map
+      ? const PictureOptions()
+      : PictureOptions(
+          model: json['model'] as String?,
+          loras: {if (json['loras'] case final Map loras) for (final l in loras.entries) '${l.key}': (l.value as num).toDouble()},
+          steps: json['steps'] as int?,
+          size: switch (json['size']) { [final int w, final int h] => (w, h), _ => null },
+          seed: json['seed'] as int?,
+        );
+}
+
+/// '0.8', '1'.
+String strengthWords(double strength) =>
+    strength.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+
+/// A prompt as it was sent, apart from the options at its end.
+class PicturePrompt {
+  const PicturePrompt(this.prompt, this.options);
+  final String prompt;
+
+  /// Name and value, as written.
+  final List<(String, String)> options;
+  Set<String> get names => {for (final (name, _) in options) name};
+
+  /// To show one by one: 'krea', 'film 0.8', '12 steps'.
+  List<String> get words => [
+        for (final (name, value) in options)
+          ...switch (name) {
+            'lora' => [for (final l in value.split(RegExp(r'\s*[,;]\s*'))) if (l.isNotEmpty) l.replaceFirst(':', ' ')],
+            'steps' => ['$value steps'],
+            'seed' => ['seed $value'],
+            'model' when value.toLowerCase() == PictureOptions.all => ['all models'],
+            _ => [value],
+          },
+      ];
+
+  // As the bot reads them (imagebot/options.py). Phones turn "--" into a dash.
+  static final _last =
+      RegExp(r'(?:^|\s)(?:--|[—–])\s?(model|lora|steps|size|seed)[ =]+([^\s,;]+(?:\s*[,;]\s*(?![-—–])[^\s,;]+)*)[,;]?\s*$', caseSensitive: false);
+
+  static PicturePrompt parse(String text) {
+    final options = <(String, String)>[];
+    var rest = text;
+    for (var match = _last.firstMatch(rest); match != null; match = _last.firstMatch(rest)) {
+      options.insert(0, (match[1]!.toLowerCase(), match[2]!));
+      rest = rest.substring(0, match.start);
+    }
+    return PicturePrompt(rest.trim(), options);
+  }
+}
