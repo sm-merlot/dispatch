@@ -484,6 +484,8 @@ class PersonMenu extends ConsumerWidget {
             child: const Text('Encryption'),
           ),
           for (final o in chatOptions(context, client, person)) PopupMenuItem(value: o.act, child: Text(o.label)),
+          if (client.isBot(person.address))
+            PopupMenuItem(value: () => clearChat(context, client, person.address, person.title), child: const Text('Clear chat')),
           if (!person.isGroup && !person.isMe) ...[
             PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
             PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),

@@ -124,6 +124,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Messages that are to disappear do so when their time has come.
   void _sweep() {
     _sweeping?.cancel();
+    _forgetFiles(store.takeDropped());
     final next = store.nextVanishes;
     if (next == null) return;
     final wait = next.difference(DateTime.now());
@@ -133,10 +134,14 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _sweeping = Timer(wait < day ? wait : day, _changed);
       return;
     }
-    for (final url in store.sweep(DateTime.now())) {
+    _forgetFiles(store.sweep(DateTime.now()));
+    _sweep();
+  }
+
+  void _forgetFiles(Iterable<String> urls) {
+    for (final url in urls) {
       if (isSealedFile(url)) unawaited(keptFiles.forget(url));
     }
-    _sweep();
   }
 
   Timer? _sweeping;
@@ -681,10 +686,31 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     for (final m in messages) {
       if (_editing[chat]?.message.id == m.id) endEdit(chat);
       store.forget(chat, m);
-      for (final url in m.urls) {
-        if (isSealedFile(url)) unawaited(keptFiles.forget(url));
-      }
+      _forgetFiles(m.urls);
     }
+    _changed();
+  }
+
+  /// The server may do this for agents and bots only (clear-chat.lua).
+  bool canClear(String chat) => isAgent(chat) || isBot(chat);
+
+  /// Empties a chat on the server, with its files. The server then tells all
+  /// the account's devices, also this one. Throws [LinkError].
+  Future<void> clearChat(String chat) async {
+    final files = store.filesOf(chat);
+    // An encrypted file's address holds its key, which the server must not get.
+    XMLNode file(String tag, String url) => XMLNode(tag: tag, attributes: {
+          'url': (isSealedFile(url) ? url.replaceFirst(sealedScheme, 'https') : url).split('#').first,
+        });
+    await _link.request(Stanza.iq(type: 'set', children: [
+      XMLNode.xmlns(tag: 'clear', xmlns: clearNs, attributes: {'with': chat}, children: [
+        for (final url in files.all) file('file', url),
+        for (final url in files.shared) file('keep', url),
+      ]),
+    ]));
+    if (_closed) return;
+    endEdit(chat);
+    _answering.remove(chat);
     _changed();
   }
 
@@ -966,7 +992,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         await _read(
             page,
             (read, and) => store.addOlder(chat, read,
-                from: page.messages.firstOrNull?.id, complete: page.complete || page.messages.isEmpty, and: and),
+                from: page.messages.firstOrNull?.id, complete: page.complete || page.messages.isEmpty || _emptied(chat, page), and: and),
             old: true);
         if (_closed) return;
         _changed();
@@ -978,6 +1004,10 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _loading.remove(chat);
     }
   }
+
+  /// All before a message that was cleared was cleared too.
+  bool _emptied(String chat, ArchivePage page) =>
+      canClear(chat) && page.messages.any((m) => m.message.firstTag('emptied', xmlns: clearNs) != null);
 
   final _wanted = <String>{};
   final _pictures = <String, Uint8List?>{};

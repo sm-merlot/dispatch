@@ -387,6 +387,7 @@ class ChatStore {
   void _add(Incoming m) {
     final id = m.id ?? m.archiveId;
     final at = m.at.millisecondsSinceEpoch;
+    if (m.cleared case (:final chat, at: final until, :final live)?) return _clear(chat, until, live: live);
     if (m.error != null) {
       _db.execute('UPDATE messages SET delivery = ?, error = ? WHERE chat = ? AND mine = 1 AND id = ?',
           [Delivery.failed.index, m.error, m.chat, id]);
@@ -439,6 +440,41 @@ class ChatStore {
       return;
     }
     _insert(m, id, at);
+  }
+
+  /// The chat was emptied on the server. What is still to be sent stays.
+  void _clear(String chat, DateTime until, {required bool live}) {
+    final at = until.millisecondsSinceEpoch;
+    // Live, all that is here is older, whatever this device's clock says.
+    final gone = 'FROM messages WHERE chat = ? AND delivery NOT IN (${Delivery.waiting.index}, ${Delivery.failed.index})${live ? '' : ' AND at <= $at'}';
+    _dropped.addAll([for (final r in _db.select('SELECT url $gone AND url IS NOT NULL', [chat])) ..._split(r['url'])]);
+    _db
+      ..execute('DELETE $gone', [chat])
+      ..execute('DELETE FROM early_receipts WHERE chat = ?', [chat]);
+    for (final table in ['reactions', 'changes']) {
+      _db.execute('DELETE FROM $table WHERE chat = ?1 AND target NOT IN (SELECT id FROM messages WHERE chat = ?1)', [chat]);
+    }
+    if (at > (_clearedAt(chat) ?? 0)) _setMeta('cleared $chat', '$at');
+  }
+
+  int? _clearedAt(String chat) => int.tryParse(_meta('cleared $chat') ?? '');
+
+  /// The files of messages that were cleared, once.
+  List<String> takeDropped() {
+    final urls = [..._dropped];
+    _dropped.clear();
+    return urls;
+  }
+
+  final _dropped = <String>[];
+
+  /// The files in a chat, and which of those are in another chat too.
+  ({Set<String> all, Set<String> shared}) filesOf(String chat) {
+    final here = <String>{}, elsewhere = <String>{};
+    for (final r in _db.select('SELECT chat, url FROM messages WHERE url IS NOT NULL')) {
+      (r['chat'] == chat ? here : elsewhere).addAll(_split(r['url']));
+    }
+    return (all: here, shared: here.intersection(elsewhere));
   }
 
   void _insert(Incoming m, String id, int at, {bool edited = false}) {
@@ -543,6 +579,7 @@ class ChatStore {
         final before = _db.select('SELECT count(*) AS n FROM messages WHERE secrecy <> ?', [Secrecy.unreadable.index]).first['n'] as int;
         for (final m in messages) {
           if (_forgotten(m[0]! as String, m[1] == 1, m[2]! as String)) continue;
+          if ((m[_columns.indexOf('at')]! as int) <= (_clearedAt(m[0]! as String) ?? 0)) continue;
           // This device may have it, but not be able to read it.
           _db
             ..execute('DELETE FROM messages WHERE secrecy = ? AND (archive_id = ? OR chat = ? AND mine = ? AND id = ?)',

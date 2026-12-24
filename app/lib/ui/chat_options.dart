@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../chat/client.dart';
 import '../chat/store.dart';
 import '../push/muted.dart';
+import '../xmpp/link.dart' show LinkError;
 
 /// Android's notifications are shown by the app, which can leave them out. On
 /// Apple's devices only the server could.
@@ -102,6 +103,34 @@ Future<DateTime?> _askHowLong(BuildContext context, Contact person) => showDialo
         ],
       ),
     );
+
+/// Asks, and then empties the chat on the server and on all devices.
+Future<void> clearChat(BuildContext context, ChatClient client, String chat, String title) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Clear the chat with $title?'),
+      content: Text('All messages and files in it are deleted from the server and from all your devices, starred ones too. '
+          'This can\'t be undone.\n\n$title may still know what was said.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Clear')),
+      ],
+    ),
+  );
+  if (sure != true) return;
+  try {
+    await client.clearChat(chat);
+  } on LinkError catch (e) {
+    messenger.showSnackBar(SnackBar(
+      content: Text(switch (e.message) {
+        'service-unavailable' || 'feature-not-implemented' => 'Not cleared: the chat server can\'t do this yet.',
+        _ => 'Can\'t tell whether the chat was cleared. Try again in a moment.',
+      }),
+    ));
+  }
+}
 
 /// The options from the bottom, for a long press on a chat.
 Future<void> showChatOptions(BuildContext context, ChatClient client, Contact person) async {

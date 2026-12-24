@@ -90,6 +90,14 @@ class Bob implements LinkListener {
       link.send(Stanza.message(to: 'carol@localhost', type: 'chat', children: children));
 }
 
+class _Quiet implements LinkListener {
+  final online = Completer<void>();
+  @override
+  void onOnline({required bool resumed}) => online.isCompleted ? null : online.complete();
+  @override
+  dynamic noSuchMethod(Invocation _) => null;
+}
+
 Future<void> until(bool Function() ok, [String what = '']) async {
   final deadline = DateTime.now().add(const Duration(seconds: 15));
   while (!ok()) {
@@ -101,6 +109,66 @@ Future<void> until(bool Function() ok, [String what = '']) async {
 void main() {
   const chat = 'dave@localhost';
   List<String> bodies(ChatClient c, int n) => [for (final m in c.store.messages(chat, limit: n).reversed) m.body];
+
+  // Needs our module on the server: home/apps/xmpp/clear-chat.lua.
+  test('clears a chat on the server and on all devices', skip: Platform.environment['CLEAR'] == null, () async {
+    const alice = 'alice@localhost';
+    final bob = Bob();
+    await bob.online.future;
+    final other = XmppLink(const ChatAccount(address: alice, password: 'pw-alice'), trust: trust(), connect: Wire().connect);
+    final heard = _Quiet();
+    other.start(heard);
+    await heard.online.future;
+    final wire = Wire(), away = sqlite3.openInMemory();
+    final a = carol(sqlite3.openInMemory()), b = carol(away, wire);
+    await until(() => a.state == LinkState.online && b.state == LinkState.online, 'both devices');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+
+    Future<String> put(XmppLink link, String name) => link.upload(name, utf8.encode(name), 'text/plain');
+    final (gone, shared) = (await put(bob.link, 'gone.txt'), await put(bob.link, 'shared.txt'));
+    await other.send(textMessage('carol@localhost', 'keep-1', 'From Alice, see $shared'));
+    await bob.say('One');
+    await bob.say(gone);
+    await bob.say('Also $shared');
+    a.send(chat, 'Two');
+    await until(() => bodies(a, 9).length >= 4 && bodies(b, 9).length >= 4, 'both have the chat');
+    await until(() => a.store.messages(alice).isNotEmpty && b.store.messages(alice).isNotEmpty, 'and the other one');
+    expect((await http.get(Uri.parse(gone))).statusCode, 200);
+
+    // One device is away while the other clears.
+    wire.cut();
+    await until(() => b.state != LinkState.online, 'cut off');
+    await a.clearChat(chat);
+    await until(() => bodies(a, 9).isEmpty, 'cleared here');
+    await bob.say('Three');
+    await until(() => bodies(a, 9).length == 1, 'the next one arrives');
+    final kept = b.store.messages(alice).single.id;
+    wire.open = true;
+    b.wake();
+    await until(() => bodies(b, 9).join() == 'Three', 'cleared there too: ${bodies(b, 9)}');
+    expect(b.store.messages(alice).single.id, kept);
+
+    expect((await http.get(Uri.parse(gone))).statusCode, isNot(200));
+    expect((await http.get(Uri.parse(shared))).statusCode, 200);
+
+    // A new device finds nothing of it, and one that starts again with what
+    // it had goes on from there.
+    final c = carol(sqlite3.openInMemory());
+    await until(() => c.state == LinkState.online, 'a new device');
+    await c.loadOlder(chat);
+    expect(bodies(c, 9), ['Three']);
+    expect(c.store.olderFrom(chat).complete, isTrue);
+    await c.loadOlder(alice);
+    expect(c.store.messages(alice).map((m) => m.body), contains(contains('From Alice')));
+
+    // Not any chat.
+    await expectLater(a.clearChat('someone@elsewhere.example'), throwsA(isA<LinkError>()));
+    for (final d in [a, b, c]) {
+      await d.close();
+    }
+    await other.stop();
+    await bob.link.stop();
+  });
 
   test('online, typing, away', () async {
     ChatClient user(String name) => ChatClient(

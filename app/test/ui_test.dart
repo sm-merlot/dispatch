@@ -806,6 +806,38 @@ void main() {
     await close(t);
   });
 
+  testWidgets('clears the chat with an agent, once asked', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    link.receive(from('home', '1', 'Something old'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    Future<void> clear(String answer) async {
+      await t.tap(find.byTooltip('More'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Clear chat'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(answer));
+      await t.pumpAndSettle();
+    }
+
+    await clear('Clear');
+    expect(find.textContaining('can\'t do this yet'), findsOneWidget);
+    link.clears = [];
+    await clear('Cancel');
+    expect(link.clears, isEmpty);
+    expect(find.text('Something old'), findsOneWidget);
+    await clear('Clear');
+    expect(link.clears!.single.attributes['with'], 'home@agents.example.org');
+    expect(find.text('Something old'), findsNothing);
+    await close(t);
+  });
+
   testWidgets('unread messages show on the card until the chat is opened', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
