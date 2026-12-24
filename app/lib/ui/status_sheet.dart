@@ -111,7 +111,7 @@ class StatusSheet extends ConsumerWidget {
         children: [
           SourceNote(source: board.sessionsSource, now: now),
           for (final state in SessionState.values)
-            if (board.sessions.where((s) => s.state == state).toList() case final sessions when sessions.isNotEmpty) ...[
+            if (inState(board.sessions, state) case final sessions when sessions.isNotEmpty) ...[
               Semantics(
                 header: true,
                 child: Text('${sessions.length} ${_name(state)}', style: theme.textTheme.titleSmall),

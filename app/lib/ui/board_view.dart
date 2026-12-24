@@ -25,8 +25,9 @@ bool _matches(Session s, String search) {
 }
 
 /// General first, then the busy sessions, then the idle ones, then the offline
-/// ones as a plain list. With room for two columns the busy ones are on the
-/// left and the idle ones on the right, with General above them.
+/// ones as a plain list, the last to close on top. With room for two columns
+/// the busy ones are on the left and the idle ones on the right, with General
+/// above them.
 class SessionsView extends ConsumerWidget {
   const SessionsView({super.key, required this.board, this.settings});
   final Board board;
@@ -71,7 +72,7 @@ class SessionsView extends ConsumerWidget {
     final search = ref.watch(searchProvider).trim();
     final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
     final others = board.sessions.where((s) => !s.isGeneral && _matches(s, search));
-    List<Session> those(SessionState state) => [...others.where((s) => s.state == state)];
+    List<Session> those(SessionState state) => inState(others, state);
     final (busy, idle, offline) = (those(SessionState.busy), those(SessionState.idle), those(SessionState.offline));
     final generalFound = general != null && _matches(general, search);
     final status = StatusSummary(

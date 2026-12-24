@@ -330,6 +330,22 @@ void main() {
     await close(t);
   });
 
+  test('offline agents: the last to close first, no known time at the end', () {
+    Session off(String name, [int? minutes]) =>
+        Session(name: name, title: name, state: SessionState.offline, since: minutes == null ? null : ago(minutes));
+    final all = [
+      off('unknown'),
+      off('old', 5000),
+      Session(name: 'busy', title: 'busy', state: SessionState.busy, since: ago(1)),
+      off('new', 10),
+      off('middle', 300),
+      off('also unknown'),
+    ];
+    expect([for (final s in inState(all, SessionState.offline)) s.name],
+        ['new', 'middle', 'old', 'also unknown', 'unknown']);
+    expect([for (final s in inState(all, SessionState.busy)) s.name], ['busy']);
+  });
+
   testWidgets('all sessions at a glance, and to a chat from there', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
