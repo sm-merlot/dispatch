@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.26.0
+
+### Minor Changes
+
+- 354f918: Images shows as idle for ten minutes after its work, instead of going offline at once.
+
 ## 0.25.0
 
 ### Minor Changes
