@@ -73,6 +73,10 @@ func focusKey(screen string) string {
 	return "Up"
 }
 
+// errHalf: something half-typed is in the input box. Typed behind it, a message
+// would go out as one with it, under the wrong name.
+var errHalf = errors.New("something half-typed is in its input box")
+
 // typist types into agents.
 type typist struct {
 	Screen
@@ -80,10 +84,10 @@ type typist struct {
 }
 
 // send types text into the pane's Claude, as one line, and sends it. After
-// ErrNotReady nothing was typed; after another error part of it may be in the
+// ErrNotReady and errHalf nothing was typed; after another error part of it may be in the
 // box, or all of it sent.
 func (t typist) send(ctx context.Context, pane, text string) error {
-	if err := t.prepare(ctx, pane); err != nil && !errors.Is(err, ErrNotReady) {
+	if err := t.prepare(ctx, pane); err != nil && !errors.Is(err, ErrNotReady) && err != errHalf {
 		return fmt.Errorf("%w: %w", ErrNotReady, err)
 	} else if err != nil {
 		return err
@@ -123,15 +127,16 @@ func (t typist) send(ctx context.Context, pane, text string) error {
 	return errors.New("the text never showed in the input box")
 }
 
-// prepare waits for the input box and brings the main agent into view.
+// prepare waits for the input box and brings the main agent into view. The box
+// must be empty.
 func (t typist) prepare(ctx context.Context, pane string) error {
-	ready := func() (bool, error) {
+	ready := func() (up, empty bool, err error) {
 		s, err := t.Screen.Screen(ctx, pane)
-		r, _ := inputBox(s)
-		return r, err
+		up, empty = inputBox(s)
+		return up || tallBox.MatchString(s), empty, err
 	}
 	for i := 0; ; i++ {
-		if ok, err := ready(); err != nil {
+		if ok, _, err := ready(); err != nil {
 			return err
 		} else if ok {
 			break
@@ -157,10 +162,12 @@ func (t typist) prepare(ctx context.Context, pane string) error {
 		}
 		t.sleep(500 * time.Millisecond)
 	}
-	if ok, err := ready(); err != nil {
+	if ok, empty, err := ready(); err != nil {
 		return err
 	} else if !ok {
 		return ErrNotReady
+	} else if !empty {
+		return errHalf
 	}
 	return nil
 }

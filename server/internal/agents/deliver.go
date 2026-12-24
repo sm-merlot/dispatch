@@ -74,12 +74,39 @@ func (t *Timers) Deliver(ctx context.Context, name, text string) (string, error)
 	if err := writeFile(filepath.Join(r.Dir, "last-inbound"), []byte(strconv.FormatInt(r.Now().Unix(), 10)+"\n")); err != nil {
 		t.Log.Warn("last-inbound", "err", err)
 	}
+	// It also lets go of the brake between agents.
+	if _, ok := reg[name]; ok {
+		if err := r.set(ctx, name, map[string]string{"scott_at": strconv.FormatInt(r.Now().Unix(), 10)}); err != nil {
+			t.Log.Warn("scott_at", "agent", name, "err", err)
+		}
+	}
+	line, _, err := t.pass(ctx, queued{Name: name, Text: text})
+	switch {
+	case errors.Is(err, errHalf):
+		return fmt.Sprintf("something half-typed is in %s's input box in tmux, so nothing was typed. Send or clear that there, then resend", name), nil
+	case errors.Is(err, ErrUnsent):
+		return fmt.Sprintf("%s came up with a question while your message was typed, so it was not sent; it may still be in the input box. Answer the question first, then look there", name), nil
+	case errors.Is(err, errHeld):
+		t.askHeld(ctx, name, true)
+		return fmt.Sprintf("⏸ %s is on the \"Resume this conversation?\" dialog with an earlier message waiting; nothing typed. I sent you the dialog: answer it first, then resend.", name), nil
+	}
+	return line, err
+}
+
+// pass types a message into its agent, or puts it into the queue when it has
+// to wait. The line is for Scott.
+func (t *Timers) pass(ctx context.Context, q queued) (line string, waits bool, err error) {
+	r, name := t.Reader, q.Name
+	reg, err := r.registry()
+	if err != nil {
+		return "", false, fmt.Errorf("%w: %w", ErrNotRun, err)
+	}
 	config := r.config(reg[name])
 	// Without a login, Claude drops whatever is typed.
 	if at, err := logins(ctx, t.Pod, []string{config}); err != nil {
-		return "", fmt.Errorf("%w: login: %w", ErrNotRun, err)
+		return "", false, fmt.Errorf("%w: login: %w", ErrNotRun, err)
 	} else if end, ok := at[config]; ok && end <= r.Now().Unix() {
-		return fmt.Sprintf("Claude login expired, nothing typed into %s: %s", name, loginFix), nil
+		return fmt.Sprintf("Claude login expired, nothing typed into %s: %s", name, loginFix), false, nil
 	}
 	f, err := t.limitNow(config)
 	if err != nil {
@@ -87,47 +114,52 @@ func (t *Timers) Deliver(ctx context.Context, name, text string) (string, error)
 	}
 	switch {
 	case f != nil:
-		if err := t.enqueue(ctx, name, text); err != nil {
-			return "", err
+		if err := t.enqueue(ctx, q); err != nil {
+			return "", false, err
 		}
-		return fmt.Sprintf("⏸ Claude usage limit (%s), resets at %s: your message is queued for %s and will be delivered then.", f.label, clock(f.reset, r.Now()), name), nil
-	case t.waiting(name):
-		// The limit is just over: not ahead of what he wrote before.
-		if err := t.enqueue(ctx, name, text); err != nil {
-			return "", err
+		return fmt.Sprintf("⏸ Claude usage limit (%s), resets at %s: your message is queued for %s and will be delivered then.", f.label, clock(f.reset, r.Now()), name), true, nil
+	case t.waiting(q):
+		// The dialog waits for him, not for the limit.
+		if q.ID == 0 && t.resumes(ctx, name) != "" {
+			return "", false, errHeld
 		}
-		return fmt.Sprintf("⏸ %s gets your message in a moment, after the ones that waited for Claude's usage limit.", name), nil
+		// The limit is just over: not ahead of what was written before.
+		if err := t.enqueue(ctx, q); err != nil {
+			return "", false, err
+		}
+		return fmt.Sprintf("⏸ %s gets your message in a moment, after the ones that waited for Claude's usage limit.", name), true, nil
 	}
-	line, err := t.hand(ctx, name, text)
-	if errors.Is(err, errHeld) {
-		t.askHeld(ctx, name, true)
-		return fmt.Sprintf("⏸ %s is on the \"Resume this conversation?\" dialog with an earlier message waiting; nothing typed. I sent you the dialog: answer it first, then resend.", name), nil
-	}
-	return line, err
+	line, err = t.hand(ctx, name, q.Text)
+	return line, false, err
 }
 
 func (t *Timers) queue() string {
 	return filepath.Join(t.Reader.Dir, "claude-limit", "queue.jsonl")
 }
 
-// waiting: messages for this agent are still in the queue.
-func (t *Timers) waiting(name string) bool {
+// waiting: messages that go before this one are still in the queue. Scott's
+// don't wait for those of agents.
+func (t *Timers) waiting(next queued) bool {
 	b, _ := os.ReadFile(t.queue())
 	for l := range strings.Lines(string(b)) {
 		var q queued
-		if json.Unmarshal([]byte(l), &q) == nil && q.Name == name {
+		if json.Unmarshal([]byte(l), &q) == nil && q.Name == next.Name && (next.ID != 0 || q.ID == 0) {
 			return true
 		}
 	}
 	return false
 }
 
-func (t *Timers) enqueue(ctx context.Context, name, text string) error {
+func (t *Timers) enqueue(ctx context.Context, q queued) error {
+	if q.ID != 0 {
+		t.mark(q.ID, waits) // first: from then on it can be typed at any time
+	}
 	dir := filepath.Dir(t.queue())
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
-	b, err := json.Marshal(map[string]string{"name": name, "text": text, "at": strconv.FormatInt(t.Reader.Now().Unix(), 10)})
+	q.At = text(strconv.FormatInt(t.Reader.Now().Unix(), 10))
+	b, err := json.Marshal(q)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
@@ -155,7 +187,8 @@ var (
 // typed, and nothing can be until Scott answers it.
 var errHeld = errors.New("held by the resume dialog")
 
-// hand types a message into an agent now, whatever the usage limit.
+// hand types a message into an agent now, whatever the usage limit. After
+// errHeld and errHalf nothing was typed.
 func (t *Timers) hand(ctx context.Context, name, text string) (string, error) {
 	// To its end, also when the caller is gone.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 6*time.Minute)
@@ -194,8 +227,8 @@ func (t *Timers) hand(ctx context.Context, name, text string) (string, error) {
 	if err != nil && errors.Is(err, ErrNotReady) {
 		return fmt.Sprintf("%s is on a dialog in tmux (permission, trust or other) or stuck in a subagent view; nothing typed", name), nil
 	}
-	if errors.Is(err, ErrUnsent) {
-		return fmt.Sprintf("%s came up with a question while your message was typed, so it was not sent; it may still be in the input box. Answer the question first, then look there", name), nil
+	if err == errHalf {
+		return "", errHalf
 	}
 	if err != nil {
 		return "", fmt.Errorf("typing into %s: %w", name, err) // part of it may be in the box
@@ -245,20 +278,31 @@ func (t *Timers) askHeld(ctx context.Context, name string, again bool) {
 	if _, asked := t.asked.Load(name); asked && !again {
 		return
 	}
-	reg, err := t.Reader.registry()
-	if err != nil {
-		return
-	}
-	running, _ := t.Reader.running(ctx, reg)
-	if s, err := t.Pod.Screen(ctx, running[name].pane); err == nil && running[name].pane != "" && onResume(s) {
+	if s := t.resumes(ctx, name); s != "" {
 		t.askResume(ctx, name, s)
 	}
+}
+
+// resumes gives the agent's screen when the resume dialog is on it, else "".
+func (t *Timers) resumes(ctx context.Context, name string) string {
+	reg, err := t.Reader.registry()
+	if err != nil {
+		return ""
+	}
+	running, err := t.Reader.running(ctx, reg)
+	if err != nil || running[name].pane == "" {
+		return ""
+	}
+	if s, err := t.Pod.Screen(ctx, running[name].pane); err == nil && onResume(s) {
+		return s
+	}
+	return ""
 }
 
 // askResume puts the dialog to Scott. His answer comes back through Press.
 func (t *Timers) askResume(ctx context.Context, name, screen string) {
 	t.asked.Store(name, true)
-	err := t.Question(ctx, name, fmt.Sprintf("%s has your message but asks first:\n\n%s\n\nReply yes to resume it, no to start a new conversation with your message, or the option's number.", name, dialogText(screen)))
+	err := t.Question(ctx, name, fmt.Sprintf("%s has a message waiting but asks first:\n\n%s\n\nReply yes to resume it, no to start a new conversation with that message, or the option's number.", name, dialogText(screen)))
 	if err != nil {
 		t.Log.Error("question for Scott not sent", "agent", name, "err", err)
 	}

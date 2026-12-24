@@ -48,6 +48,7 @@ type entry struct {
 	Notified   text   `json:"wrapup_notified"` // Scott knows that it did not answer
 	Wanted     text   `json:"wrapup_wanted"`   // equal to wrapup_sent: Scott asked for it, and it is still to be typed
 	Cleared    text   `json:"pending_state"`   // "1": wrapped up and cleared, its notes go in front of the next message
+	ScottAt    text   `json:"scott_at"`        // when Scott last wrote to it
 	Role       string `json:"role"`
 }
 
