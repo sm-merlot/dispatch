@@ -27,6 +27,8 @@ type Pod interface {
 	LastUsed(ctx context.Context, pane string) (time.Time, error)
 	Shell(ctx context.Context, command, input string) (string, error)
 	Close(ctx context.Context, pane string) error
+	New(ctx context.Context, window, command string) (pane string, err error)
+	Rename(ctx context.Context, pane, window string) error
 }
 
 // Timers does what has to happen by itself: it asks agents that are idle for
@@ -49,6 +51,10 @@ type Timers struct {
 	// Scratch holds a folder of temporary files per agent, which goes when it
 	// closes; "" is none.
 	Scratch string
+	// Claude is the program to start; "" is the usual one.
+	Claude string
+
+	claiming sync.Mutex
 
 	ending   sync.Map       // agents that are being closed
 	endings  sync.WaitGroup // of those

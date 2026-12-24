@@ -233,6 +233,19 @@ func (t *Tmux) Close(ctx context.Context, pane string) error {
 	return err
 }
 
+// New opens a window that runs a shell command, in the background, and gives its
+// pane.
+func (t *Tmux) New(ctx context.Context, window, command string) (string, error) {
+	out, err := t.run(ctx, "new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "=main:", "-n", window, command)
+	return strings.TrimSpace(out), err
+}
+
+// Rename names the window a pane is in.
+func (t *Tmux) Rename(ctx context.Context, pane, window string) error {
+	_, err := t.run(ctx, "rename-window", "-t", pane, window)
+	return err
+}
+
 // LastUsed is when someone attached to tmux last did something while looking
 // at the pane's window; zero when nobody is there.
 func (t *Tmux) LastUsed(ctx context.Context, pane string) (time.Time, error) {

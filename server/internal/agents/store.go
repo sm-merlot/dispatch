@@ -75,6 +75,19 @@ func (r *Reader) setLine(ctx context.Context, name string, fields map[string]any
 	})
 }
 
+// dropLine takes an agent out of topic-map.json.
+func (r *Reader) dropLine(ctx context.Context, name string) error {
+	return locked(ctx, filepath.Join(r.Dir, ".topic-map.lock"), 10*time.Second, func() error {
+		f := filepath.Join(r.Dir, "topic-map.json")
+		lines := map[string]any{}
+		if _, err := readJSON(f, &lines); err != nil {
+			return err
+		}
+		delete(lines, name)
+		return writeJSON(f, lines)
+	})
+}
+
 // set changes fields of an agent's registry entry and keeps the others.
 func (r *Reader) set(ctx context.Context, name string, fields map[string]string) error {
 	return r.setIf(ctx, name, fields, func(entry) error { return nil })

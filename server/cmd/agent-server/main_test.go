@@ -139,6 +139,17 @@ func (d fakeDoer) Wrapped(_ context.Context, l agents.Leaving) (string, error) {
 	return l.Outcome, *d.refusal
 }
 
+func (d fakeDoer) Open(_ context.Context, o agents.Opening) (string, error) {
+	return o.Name, *d.refusal
+}
+func (d fakeDoer) Shut(_ context.Context, name string) (string, error) { return name, *d.refusal }
+func (d fakeDoer) Claim(_ context.Context, c agents.Claim) (string, error) {
+	return c.Name, *d.refusal
+}
+func (d fakeDoer) Remove(_ context.Context, l agents.Removal) (string, error) {
+	return l.Name, *d.refusal
+}
+
 // Agents reach the server without a token: only for messages.
 func TestSocket(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.sock")
@@ -169,7 +180,7 @@ func TestSocket(t *testing.T) {
 		defer r.Body.Close()
 		return r.StatusCode
 	}
-	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/wrapup": 404} {
+	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/open": 200, "/v1/close": 200, "/v1/claim": 200, "/v1/remove": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/wrapup": 404} {
 		if got := post(path); got != want {
 			t.Errorf("%s: %d", path, got)
 		}
