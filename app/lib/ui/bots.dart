@@ -13,7 +13,8 @@ Session botSession(ChatClient client, Contact bot) {
   final messages = client.store.messages(bot.address, limit: 10);
   final last = messages.firstOrNull;
   final busy = client.typingSince(bot.address);
-  final said = messages.where((m) => !m.mine).firstOrNull?.at;
+  // A cleared chat still tells when it was last at work.
+  final said = messages.where((m) => !m.mine).firstOrNull?.at ?? client.store.lastCleared(bot.address);
   final typed = client.typedUntil(bot.address);
   final done = said == null || typed != null && typed.isAfter(said) ? typed : said;
   final idle = done != null && DateTime.now().difference(done) < botIdle;
@@ -21,7 +22,7 @@ Session botSession(ChatClient client, Contact bot) {
     name: bot.address,
     title: bot.title,
     state: busy != null ? SessionState.busy : idle ? SessionState.idle : SessionState.offline,
-    since: busy ?? done ?? last?.at,
+    since: busy ?? done ?? last?.at ?? client.store.clearedAt(bot.address),
     status: last == null ? '' : preview(last),
   );
 }

@@ -2943,6 +2943,28 @@ void main() {
       await close(t);
     });
 
+    testWidgets('the picture bot keeps its time when its chat is cleared', (t) async {
+      const bot = 'images@chat.merlot.family';
+      final link = FakeLink()
+        ..roster[bot] = {'subscription': 'both', 'name': 'Images'}
+        ..clears = [];
+      final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+      await send(t, feed, board());
+      link.online();
+      await t.pumpAndSettle();
+      link.receive("<message from='$bot/x' to='me@example.org' type='chat' id='1'><body>Your picture</body>"
+          "<delay xmlns='urn:xmpp:delay' from='example.org' stamp='${ago(125).toIso8601String()}'/></message>");
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.text('Images'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.textContaining('2 h '), findsOneWidget);
+      final client = ProviderScope.containerOf(t.element(find.text('Images'))).read(chatProvider)!;
+      await client.clearChat(bot);
+      await t.pumpAndSettle();
+      expect(find.text('Your picture'), findsNothing);
+      expect(find.textContaining('2 h '), findsOneWidget);
+      await close(t);
+    });
+
     for (final (where, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1200, 760))]) {
       testWidgets('the picture bot is with the agents, on a $where', (t) async {
         const bot = 'images@chat.merlot.family';
