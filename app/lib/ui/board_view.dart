@@ -232,7 +232,7 @@ class SessionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Card(
-      color: session.isGeneral ? scheme.primaryContainer : scheme.surfaceContainer,
+      color: scheme.surfaceContainer,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: selected ? BorderSide(color: scheme.primary, width: 2) : BorderSide.none,
@@ -282,7 +282,7 @@ class SessionCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: session.isGeneral ? scheme.onPrimaryContainer : scheme.onSurfaceVariant),
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),

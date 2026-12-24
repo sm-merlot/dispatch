@@ -229,7 +229,7 @@ class PictureOptions {
 }
 
 /// 'preview every 2 steps'.
-String previewWords(int? steps) => 'preview every ${steps == null || steps == 1 ? 'step' : '$steps steps'}';
+String previewWords(int? steps) => steps == 0 ? 'no preview' : 'preview every ${steps == null || steps == 1 ? 'step' : '$steps steps'}';
 
 /// '0.8', '1'.
 String strengthWords(double strength) =>
