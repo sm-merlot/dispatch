@@ -18,6 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
+import '../chat/poll.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/emoji.dart';
@@ -43,6 +44,7 @@ import 'patience.dart';
 import 'pictures.dart';
 import 'video_view.dart';
 import 'voice_view.dart';
+import 'poll_view.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
 import 'search_screen.dart' show jumpProvider;
@@ -304,8 +306,14 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                       : () => forward(context, client, [...rows[i].reversed]),
                                   onStar: agent || m.retracted || m.secrecy == Secrecy.unreadable ? null : () => client.star(chat, rows[i], !rows[i].any((m) => m.starred)),
                                   starred: rows[i].any((m) => m.starred),
-                                  // A prompt is answered with its buttons.
-                                  onReact: m.mine || m.retracted || agent && promptText(m.body) != null
+                                  onVote: (emoji) {
+                                    if (client.react(chat, m.id, emoji) || !context.mounted) return;
+                                    ScaffoldMessenger.of(context)
+                                        .showSnackBar(_notice(const Text('Not connected, so the vote was not sent.')));
+                                  },
+                                  // A prompt is answered with its buttons, a
+                                  // poll with its answers.
+                                  onReact: m.mine || m.retracted || !agent && Poll.parse(m.body) != null || agent && promptText(m.body) != null
                                       ? null
                                       : (emoji) {
                                           if (client.react(chat, m.id, emoji) || !context.mounted) return;
@@ -516,6 +524,7 @@ class _Bubble extends StatefulWidget {
     required this.lit,
     required this.onRetry,
     required this.onQuote,
+    required this.onVote,
     this.onReact,
     this.onReply,
     this.onEdit,
@@ -548,6 +557,7 @@ class _Bubble extends StatefulWidget {
   final VoidCallback onRetry;
 
   /// Sets the reaction, or takes it away with null.
+  final void Function(String? emoji) onVote;
   final void Function(String? emoji)? onReact;
 
   @override
@@ -629,7 +639,8 @@ class _BubbleState extends State<_Bubble> {
     final live = Place.parse(m.body)?.until != null;
     final text = (widget.agent ? promptText(m.body) : null) ?? textWithoutFiles(m);
     final pictures = m.urls.where(isPicture).toList();
-    final reactions = [...m.reactions, ?m.myReaction];
+    final poll = widget.agent || m.retracted ? null : Poll.parse(text);
+    final reactions = [for (final r in [...m.reactions, ?m.myReaction]) if (poll?.voted(r) == null) r];
     final react = onReact;
     final change = widget.onEdit ?? widget.onDelete ?? widget.onForward ?? widget.onStar;
     final more = change == null
@@ -702,6 +713,8 @@ class _BubbleState extends State<_Bubble> {
                       Text(unreadableText, style: TextStyle(color: ink, fontStyle: FontStyle.italic)),
                     if (Place.parse(text) case final place?)
                       PlaceCard(place, color: ink, mine: m.mine)
+                    else if (poll != null)
+                      PollCard(poll, votes: m.reactions, mine: m.myReaction, color: ink, onVote: widget.onVote)
                     else if (text.isNotEmpty)
                       for (final piece in pieces(text))
                         piece.isCode
@@ -1305,6 +1318,11 @@ class _ComposerState extends ConsumerState<_Composer> {
     }
   }
 
+  Future<void> _poll() async {
+    final (client, chat) = (widget.client, widget.chat);
+    if (await askPoll(context) case final poll?) client.send(chat, poll.message);
+  }
+
   bool _recording = false;
 
   Future<void> _record() async {
@@ -1475,6 +1493,12 @@ class _ComposerState extends ConsumerState<_Composer> {
                     onPressed: _locate,
                     child: const Text('Location'),
                   ),
+                  if (!widget.agent)
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.poll_outlined),
+                      onPressed: _poll,
+                      child: const Text('Poll'),
+                    ),
                 ],
                 builder: (_, menu, _) => IconButton(
                   onPressed: !sending ? () => menu.isOpen ? menu.close() : menu.open() : null,

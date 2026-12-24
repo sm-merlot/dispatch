@@ -17,6 +17,7 @@ import '../xmpp/archive.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
 import 'groups.dart';
+import 'poll.dart';
 import 'store.dart';
 
 /// A file to go with a message.
@@ -579,7 +580,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Text this account wrote to a person can be changed. An agent has already
   /// acted on what it got.
   bool canEdit(String chat, ChatMessage m) =>
-      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null;
+      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null;
   bool canDelete(String chat, ChatMessage m) => m.mine && !m.retracted && !isAgent(chat);
 
   /// The message whose text is being changed in the message box, and what was
@@ -1034,6 +1035,7 @@ String quotable(ChatMessage m) {
       if (!m.urls.contains(l.trim()) && !l.trimLeft().startsWith('```')) l,
   ].join('\n').trim();
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
+  if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
   if (text.isEmpty) return m.urls.length > 1 ? '${m.urls.length} files' : 'A file';
