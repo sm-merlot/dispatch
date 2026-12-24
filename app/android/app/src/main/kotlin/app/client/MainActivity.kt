@@ -14,6 +14,7 @@ class MainActivity : FlutterActivity() {
         }
         Share.attach(flutterEngine.dartExecutor.binaryMessenger)
         Photos.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+        Video.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // Not when Android brings back an activity whose tap was handled.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Push.tapped(intent)
     }
