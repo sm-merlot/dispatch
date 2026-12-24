@@ -175,12 +175,13 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
 
   void _onFind() {
     final words = _words, agent = widget.peer is AgentPeer;
+    final asks = agent || client.isBot(chat);
     setState(() {
       _hit = 0;
       _hits = [
         if (words.isNotEmpty)
           for (final f in client.store.search(words, {chat}, most: 1000))
-            ...switch (_placesIn(f.message, words, agent)) {
+            ...switch (_placesIn(f.message, words, agent: agent, asks: asks)) {
               0 => [(message: f.message, nth: null)],
               final n => [for (var i = n - 1; i >= 0; i--) (message: f.message, nth: i)],
             },
@@ -317,7 +318,10 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
       PersonPeer(:final contact) => client.isBot(chat) ? botSession(client, contact) : null,
     };
     final messages = client.store.messages(chat, limit: _limit);
-    final prompt = agent ? openPrompt(messages) : null;
+    // Quinn asks as the agents do. It takes any answer, so one closes it.
+    final asks = agent || state != null;
+    final open = asks ? openPrompt(messages) : null;
+    final prompt = agent || identical(open, messages.firstOrNull) ? open : null;
     final added = switch (peer) {
       PersonPeer(:final contact) when !contact.isMe && contact is! Group => client.store.keys.added(chat),
       _ => const <DateTime>[],
@@ -430,7 +434,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                             final before = i + 1 < rows.length ? rows[i + 1].first : null;
                             final goal = _goal != null && rows[i].any((m) => _goal == (m.mine, m.id));
                             final here = goal && hit != null && rows[i].any((m) => m.mine == hit.message.mine && m.id == hit.message.id);
-                            final canReact = !(m.mine || m.retracted || !agent && Poll.parse(m.body) != null || agent && promptText(m.body) != null);
+                            final canReact = !(m.mine || m.retracted || !agent && Poll.parse(m.body) != null || asks && promptText(m.body) != null);
                             void react(String? emoji) {
                               if (client.react(chat, m.id, emoji) || !context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(_notice(const Text('Not connected, so the reaction was not sent.')));
@@ -453,11 +457,12 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   message: merged(rows[i]),
                                   session: peer.title,
                                   agent: agent,
+                                  asks: asks,
                                   options: client.takesOptions(chat),
                                   nameOf: (address) => nameOf(client, address),
                                   onQuote: _goTo,
                                   // Not a prompt: it has its own answers.
-                                  onReply: m.retracted || agent && promptText(m.body) != null ? null : () => client.answerTo(chat, m),
+                                  onReply: m.retracted || asks && promptText(m.body) != null ? null : () => client.answerTo(chat, m),
                                   close: before != null && before.mine == m.mine && before.sender == m.sender && first.at.difference(before.at).inMinutes < 3,
                                   onRetry: () => client.retry(chat, m.id),
                                   onEdit: rows[i].length == 1 && client.canEdit(chat, m) ? () => client.startEdit(chat, m) : null,
@@ -518,11 +523,11 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
 }
 
 /// What a message shows as text.
-String _textOf(ChatMessage m, bool agent) => (agent ? promptText(m.body) : null) ?? textWithoutFiles(m);
+String _textOf(ChatMessage m, bool asks) => (asks ? promptText(m.body) : null) ?? textWithoutFiles(m);
 
 /// How often [words] are in what a message shows.
-int _placesIn(ChatMessage m, String words, bool agent) {
-  final text = _textOf(m, agent);
+int _placesIn(ChatMessage m, String words, {required bool agent, required bool asks}) {
+  final text = _textOf(m, asks && !m.mine);
   if (Place.parse(text) != null || !agent && Poll.parse(text) != null) return 0;
   return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : shownText(p.text, agent: agent)).length].fold(0, (a, b) => a + b);
 }
@@ -748,6 +753,7 @@ class _Bubble extends StatefulWidget {
     required this.message,
     required this.session,
     required this.agent,
+    required this.asks,
     required this.close,
     required this.lit,
     this.find,
@@ -778,6 +784,9 @@ class _Bubble extends StatefulWidget {
   /// Our own server and agents see everything anyway. With people, a message
   /// that is not encrypted says so.
   final bool agent;
+
+  /// Its questions have buttons, so how to answer them is left out.
+  final bool asks;
 
   /// With the picture bot: what a prompt ends with is shown one by one.
   final bool options;
@@ -873,7 +882,7 @@ class _BubbleState extends State<_Bubble> {
     );
     // It changes all the time, which is not worth a word.
     final live = Place.parse(m.body)?.until != null;
-    final written = _textOf(m, widget.agent);
+    final written = _textOf(m, widget.asks && !m.mine);
     // What is searched for could be in them.
     final prompt = widget.options && m.mine && !m.retracted && widget.find == null ? PicturePrompt.parse(written) : null;
     final text = prompt?.prompt ?? written;
@@ -1426,7 +1435,7 @@ class _Answers extends StatelessWidget {
   final ChatMessage prompt;
 
   void _answer(BuildContext context, Answer a) {
-    if (client.answer(chat, prompt.id, a)) return;
+    if (client.answer(chat, prompt, a)) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(_notice(const Text('Not connected, so the answer was not sent.')));
   }

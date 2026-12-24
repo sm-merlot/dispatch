@@ -523,6 +523,8 @@ void main() {
   test('permission prompts', () {
     const body = 'Bash: rm -r build\n\nAnswer yes / always / no, or react 👍 / ❤️ / 👎.';
     expect(promptText(body), 'Bash: rm -r build');
+    expect(promptText('Run it?\nAnswer yes / no.'), 'Run it?');
+    expect(answersTo('Run it?\nAnswer yes / no.'), [Answer.yes, Answer.no]);
     expect(promptText('Answer yes / always / no?'), isNull);
     ChatMessage m(String id, {String body = body, bool mine = false, List<String> reactions = const []}) =>
         ChatMessage(id: id, mine: mine, at: t0, body: body, reactions: reactions);

@@ -288,7 +288,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// A bot that is shown as the agents are, where there are any. This is only
   /// about looks: in all else it is a contact, with encrypted messages.
   bool isBot(String chat) => domain.isNotEmpty && bots.contains(chat);
-  static const bots = {'images@chat.merlot.family'};
+  static const bots = {..._pictureBots, 'quinn@chat.merlot.family'};
+  static const _pictureBots = {'images@chat.merlot.family'};
 
   /// Not a server. The account's own address is its chat with itself.
   static bool _isChat(String chat) => chat.contains('@');
@@ -764,7 +765,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   // ------------------------------------------------------- the picture bot
 
   /// The bot takes options with a prompt.
-  bool takesOptions(String chat) => bots.contains(chat);
+  bool takesOptions(String chat) => _pictureBots.contains(chat);
 
   /// What the bot said last that it can do.
   PictureMenu? pictureMenu(String chat) => _menus[chat] ?? switch (store.pictureMenu(chat)) {
@@ -1102,9 +1103,16 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// Answers a permission prompt, the way the agents take it: with a reaction,
   /// so that it can't land on another prompt. Returns false when offline: an
-  /// answer sent later could surprise.
-  bool answer(String chat, String prompt, Answer answer) {
-    return react(chat, prompt, answer.emoji);
+  /// answer sent later could surprise. A bot gets a reply with the word instead:
+  /// reactions are not encrypted.
+  bool answer(String chat, ChatMessage prompt, Answer answer) {
+    if (!isBot(chat)) return react(chat, prompt.id, answer.emoji);
+    if (_state != LinkState.online) return false;
+    final quote = Quote(id: prompt.id, mine: false, text: quotable(prompt), sender: prompt.sender);
+    store.addWaiting(chat, _newId(), answer.label, _after(chat), quote: quote, encrypted: encryptsTo(chat));
+    _changed();
+    _flush();
+    return true;
   }
 
   /// Sets this account's reaction to a message, or takes it away with null.
@@ -1302,8 +1310,9 @@ enum Answer {
   final String emoji;
 }
 
-/// How a session's permission prompt ends (home, `apps/xmpp/bot.py`).
-final _howToAnswer = RegExp(r'\s*Answer yes( / always)? / no, or react [^\n]*$');
+/// How a permission prompt ends, of an agent (home, `apps/xmpp/bot.py`) or of
+/// Quinn (imagebot, `quinn/agent.py`).
+final _howToAnswer = RegExp(r'\s*Answer yes( / always)? / no(?:, or react [^\n]*|\.)$');
 
 /// The question of a permission prompt, null when [body] isn't one.
 String? promptText(String body) => _howToAnswer.hasMatch(body) ? body.replaceFirst(_howToAnswer, '') : null;
