@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../chat/store.dart';
 import '../omemo/files.dart';
+import '../xmpp/message.dart' show Secrecy;
 import 'chat_screen.dart' show textWithoutFiles;
 import 'sealed_file.dart';
 
@@ -21,10 +22,10 @@ bool isPicture(String url) {
 /// The messages, newest first, with those that are nothing but pictures sent
 /// one after another as one row: an encrypted picture is always a message of
 /// its own.
-List<List<ChatMessage>> groupPictures(List<ChatMessage> messages) {
+List<List<ChatMessage>> groupPictures(List<ChatMessage> messages, {DateTime? since}) {
   final rows = <List<ChatMessage>>[];
   for (final m in messages) {
-    if (rows.lastOrNull case final row? when _together(row.last, m)) {
+    if (rows.lastOrNull case final row? when _together(row.last, m) || isFromBefore(row.last, since) && isFromBefore(m, since)) {
       row.add(m);
     } else {
       rows.add([m]);
@@ -32,6 +33,11 @@ List<List<ChatMessage>> groupPictures(List<ChatMessage> messages) {
   }
   return rows;
 }
+
+/// It can't be read here because it was written before this device had its
+/// keys, at [since].
+bool isFromBefore(ChatMessage m, DateTime? since) =>
+    since != null && m.secrecy == Secrecy.unreadable && !m.retracted && m.at.isBefore(since);
 
 bool _only(ChatMessage m) =>
     m.urls.isNotEmpty &&

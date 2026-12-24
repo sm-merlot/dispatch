@@ -32,7 +32,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final person = widget.person;
-    final people = {for (final p in widget.client.people) if (person == null || p.address == person.address) p.address: p};
+    final people = {for (final p in [...widget.client.people, widget.client.me]) if (person == null || p.address == person.address) p.address: p};
     final words = _text.trim().toLowerCase();
     final named = person != null || words.isEmpty ? const <Contact>[] : [
       for (final p in people.values) if ('${p.title} ${p.address}'.toLowerCase().contains(words)) p,
@@ -74,7 +74,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             spacing: 8,
                             children: [
                               Expanded(
-                                child: Text(f.message.mine ? 'You${person == null ? ' to ${people[f.chat]!.title}' : ''}' : people[f.chat]!.title,
+                                child: Text(f.message.mine ? 'You${person == null && !people[f.chat]!.isMe ? ' to ${people[f.chat]!.title}' : ''}' : people[f.chat]!.title,
                                     maxLines: 1, overflow: TextOverflow.ellipsis),
                               ),
                               Text(MaterialLocalizations.of(context).formatCompactDate(f.message.at.toLocal()),

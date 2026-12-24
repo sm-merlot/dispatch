@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../chat/client.dart';
 import '../chat/store.dart';
+import 'people_view.dart' show personWords;
 import 'session_icon.dart';
 
 /// Asks who to send [messages] on to, and does it.
@@ -34,7 +35,7 @@ class _ForwardScreenState extends State<_ForwardScreen> {
   Widget build(BuildContext context) {
     final words = _search.trim().toLowerCase();
     final people = [
-      for (final p in widget.client.people)
+      for (final p in [...widget.client.people, widget.client.me])
         if (p.accepted && '${p.title} ${p.address}'.toLowerCase().contains(words)) p,
     ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return Scaffold(
@@ -56,7 +57,7 @@ class _ForwardScreenState extends State<_ForwardScreen> {
                     ListTile(
                       leading: PersonIcon(p, client: widget.client),
                       title: Text(p.title),
-                      subtitle: Text(p.address),
+                      subtitle: Text(p.isMe ? personWords(p) : p.address),
                       onTap: () => Navigator.of(context).pop(p),
                     ),
                 ],
