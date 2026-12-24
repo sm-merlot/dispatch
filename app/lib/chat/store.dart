@@ -478,6 +478,8 @@ class ChatStore {
     final at = until.millisecondsSinceEpoch;
     // Live, all that is here is older, whatever this device's clock says.
     final gone = 'FROM messages WHERE chat = ? AND delivery NOT IN (${Delivery.waiting.index}, ${Delivery.failed.index})${live ? '' : ' AND at <= $at'}';
+    final last = _db.select('SELECT coalesce(max(CASE WHEN NOT mine THEN at END), max(at)) AS at $gone', [chat]).single['at'] as int?;
+    if (last != null) _setMeta('before $chat', '$last');
     _dropped.addAll([for (final r in _db.select('SELECT url $gone AND url IS NOT NULL', [chat])) ..._split(r['url'])]);
     _db
       ..execute('DELETE $gone', [chat])
@@ -487,6 +489,14 @@ class ChatStore {
     }
     if (at > (_clearedAt(chat) ?? 0)) _setMeta('cleared $chat', '$at');
   }
+
+  /// When the last of the cleared messages came, one of theirs if there was
+  /// any. Null when this device had none: then [clearedAt] is all it knows.
+  DateTime? lastCleared(String chat) => _time(int.tryParse(_meta('before $chat') ?? ''));
+
+  DateTime? clearedAt(String chat) => _time(_clearedAt(chat));
+
+  static DateTime? _time(int? at) => at == null ? null : DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
 
   int? _clearedAt(String chat) => int.tryParse(_meta('cleared $chat') ?? '');
 

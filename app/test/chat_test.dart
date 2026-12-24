@@ -203,6 +203,9 @@ void main() {
       expect(files.shared, {'https://f/1/a'});
       a.addAll([late]); // from the archive: what came after it stays
       expect([for (final m in a.messages(home)) m.id], unorderedEquals(['new', 'waits']));
+      expect(a.lastCleared(home), t0);
+      expect(a.clearedAt(home), DateTime.utc(2026, 12, 1, 12, 5, 0, 500));
+      expect(a.lastCleared('mel@example.org'), isNull);
       expect(a.takeDropped(), ['https://f/1/a']);
       expect(a.takeDropped(), isEmpty);
       final b = filled()..addAll([live]);
