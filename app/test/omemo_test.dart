@@ -232,6 +232,25 @@ void main() {
     await until(() => b2.texts(alice).last == 'thanks', 'the copy');
   });
 
+  test('two devices that start with the same key are both read', () async {
+    final a = await user(alice), a2 = await user(alice), b = await user(bob);
+    final bundle = hub.items[(bob, 'eu.siacs.conversations.axolotl.bundles:${b.client.store.keys.id}')]!;
+    final prekeys = bundle.firstTag('prekeys')!;
+    final one = prekeys.children.first;
+    prekeys.children = [one];
+    a.client.send(bob, 'first');
+    a2.client.send(bob, 'second');
+    await until(() => b.said(alice).length == 2, 'both');
+    expect({...b.texts(alice)}, {'first', 'second'});
+    // Kept for others who took it, but not offered any more.
+    final keys = b.client.store.keys;
+    final id = int.parse('${one.attributes['preKeyId']}');
+    expect(keys.preKeys().map((k) => k.id), isNot(contains(id)));
+    expect(await keys.containsPreKey(id), isTrue);
+    keys.forgetUsed(DateTime.now().add(const Duration(days: 8)));
+    expect(await keys.containsPreKey(id), isFalse);
+  });
+
   test('keys that were used are replaced', () async {
     final a = await user(alice), b = await user(bob);
     XMLNode bundle() => hub.items[(bob, 'eu.siacs.conversations.axolotl.bundles:${b.client.store.keys.id}')]!;

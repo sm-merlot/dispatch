@@ -75,7 +75,7 @@ class KeyStore implements SignalProtocolStore {
           [address, device, value]);
     }
     for (final id in _used) {
-      _db.execute('DELETE FROM omemo_prekeys WHERE id = ?', [id]);
+      _db.execute('UPDATE omemo_prekeys SET used_at = ? WHERE id = ? AND used_at IS NULL', [DateTime.now().millisecondsSinceEpoch, id]);
     }
     discard();
   }
@@ -123,13 +123,21 @@ class KeyStore implements SignalProtocolStore {
 
   void addPreKeys(List<Uint8List> records) {
     for (final record in records) {
-      _db.execute('INSERT INTO omemo_prekeys VALUES(?, ?)', [nextPreKey, record]);
+      _db.execute('INSERT INTO omemo_prekeys(id, record) VALUES(?, ?)', [nextPreKey, record]);
       _db.execute('UPDATE omemo_me SET next_prekey = next_prekey + 1, published = 0');
     }
   }
 
+  /// How long a used key can still be read with. Two devices may have taken the
+  /// same one, and what the second wrote is lost without it.
+  static const usedFor = Duration(days: 7);
+
+  void forgetUsed(DateTime now) =>
+      _db.execute('DELETE FROM omemo_prekeys WHERE used_at < ?', [now.subtract(usedFor).millisecondsSinceEpoch]);
+
+  /// Those that nobody has used, for others to take.
   List<PreKeyRecord> preKeys() =>
-      [for (final r in _db.select('SELECT record FROM omemo_prekeys ORDER BY id')) PreKeyRecord.fromBuffer(r['record'] as Uint8List)];
+      [for (final r in _db.select('SELECT record FROM omemo_prekeys WHERE used_at IS NULL ORDER BY id')) PreKeyRecord.fromBuffer(r['record'] as Uint8List)];
 
   SignedPreKeyRecord get signedPreKey => SignedPreKeyRecord.fromSerialized(_me!['signed_prekey'] as Uint8List);
 
@@ -207,9 +215,8 @@ class KeyStore implements SignalProtocolStore {
     return key == null ? null : IdentityKey.fromBytes(key, 0);
   }
 
-  Uint8List? _preKey(int id) => _used.contains(id)
-      ? null
-      : _db.select('SELECT record FROM omemo_prekeys WHERE id = ?', [id]).firstOrNull?['record'] as Uint8List?;
+  Uint8List? _preKey(int id) =>
+      _db.select('SELECT record FROM omemo_prekeys WHERE id = ?', [id]).firstOrNull?['record'] as Uint8List?;
 
   @override
   Future<PreKeyRecord> loadPreKey(int preKeyId) async => switch (_preKey(preKeyId)) {
