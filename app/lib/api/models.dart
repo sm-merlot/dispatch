@@ -48,6 +48,19 @@ class Session {
   bool get isGeneral => name == 'general';
 }
 
+/// Those in [state], in the order they came; the offline ones with the last to
+/// close first, and those with no known time at the end.
+List<Session> inState(Iterable<Session> sessions, SessionState state) {
+  final found = [...sessions.where((s) => s.state == state)];
+  if (state != SessionState.offline) return found;
+  return found
+    ..sort((a, b) {
+      final (x, y) = (a.since, b.since);
+      final order = x == null ? (y == null ? 0 : 1) : (y == null ? -1 : y.compareTo(x));
+      return order != 0 ? order : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    });
+}
+
 class Alert {
   const Alert({
     required this.id,
