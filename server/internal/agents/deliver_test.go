@@ -12,6 +12,15 @@ import (
 	"time"
 )
 
+// firstOf gives the first message that the command of a new window has for
+// Claude.
+func firstOf(command string) string {
+	_, rest, _ := strings.Cut(command, "first=$(cat '")
+	file, _, _ := strings.Cut(rest, "'")
+	b, _ := os.ReadFile(file)
+	return string(b)
+}
+
 // loginPod answers when the login ends, and records what is started.
 func loginPod(ends int64) (*fakePod, *[]string) {
 	opened := &[]string{}
@@ -20,8 +29,11 @@ func loginPod(ends int64) (*fakePod, *[]string) {
 		if strings.Contains(command, ".credentials.json") {
 			return fmt.Sprintf("%d /home/.claude-home\n", ends*1000), nil
 		}
-		*opened = append(*opened, command+" < "+input)
-		return "→ shut (new)\n", nil
+		return "dir\n", nil
+	}
+	p.onNew = func(window, command string) (string, error) {
+		*opened = append(*opened, window+" < "+firstOf(command))
+		return "%6", nil // where a Claude runs
 	}
 	return p, opened
 }
@@ -51,7 +63,7 @@ func TestDeliver(t *testing.T) {
 	if l := deliver(t, tm, "dialog", "x"); !strings.HasPrefix(l, "dialog is on a dialog") || pod.written["%4"] != "" {
 		t.Errorf("%q, typed %q", l, pod.written["%4"])
 	}
-	if l := deliver(t, tm, "shut", "it's $(x)"); l != "→ shut (new)" || len(*opened) != 1 || !strings.HasSuffix((*opened)[0], `deliver shut "$(cat)" < it's $(x)`) {
+	if l := deliver(t, tm, "shut", "it's $(x)"); l != "→ shut (new)" || len(*opened) != 1 || (*opened)[0] != "shut < it's $(x)" {
 		t.Errorf("%q, opened %q", l, *opened)
 	}
 	if _, err := tm.Deliver(context.Background(), "nobody", "x"); !errors.Is(err, ErrUnknown) {

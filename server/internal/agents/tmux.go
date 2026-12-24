@@ -228,8 +228,32 @@ func (t *Tmux) Write(ctx context.Context, pane, text string) error {
 }
 
 // Close closes the window a pane is in, with everything that runs there.
+// When it is the last one, a shell takes its place: without a window tmux ends,
+// and from here it can't be started again where the agents run.
 func (t *Tmux) Close(ctx context.Context, pane string) error {
-	_, err := t.run(ctx, "kill-window", "-t", pane)
+	out, err := t.run(ctx, "list-windows", "-t", "=main:", "-F", "#{window_id}")
+	if err != nil {
+		return err
+	}
+	if strings.Count(out, "\n") == 1 {
+		if _, err := t.New(ctx, "shell", "exec "+afterClaude); err != nil {
+			return err
+		}
+	}
+	_, err = t.run(ctx, "kill-window", "-t", pane)
+	return err
+}
+
+// New opens a window that runs a shell command, in the background, and gives its
+// pane.
+func (t *Tmux) New(ctx context.Context, window, command string) (string, error) {
+	out, err := t.run(ctx, "new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "=main:", "-n", window, command)
+	return strings.TrimSpace(out), err
+}
+
+// Rename names the window a pane is in.
+func (t *Tmux) Rename(ctx context.Context, pane, window string) error {
+	_, err := t.run(ctx, "rename-window", "-t", pane, window)
 	return err
 }
 

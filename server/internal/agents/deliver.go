@@ -199,13 +199,33 @@ func (t *Timers) hand(ctx context.Context, name, text string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
+	if _, ok := reg[name]; !ok && name != "general" { // removed since it was sent
+		return "unknown agent " + name, nil
+	}
 	running, err := r.running(ctx, reg)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
 	c, ok := running[name]
 	if !ok {
-		return t.open(ctx, name, text)
+		line, err := t.start(ctx, name, "", text)
+		var no Refusal
+		switch {
+		case errors.As(err, &no):
+			return fmt.Sprintf("could not start %s: %s", name, no), nil
+		case err != errOpen:
+			if err == nil {
+				line = "→ " + line
+			}
+			return line, err
+		}
+		// session.sh opened it meanwhile.
+		if running, err = r.running(ctx, reg); err != nil {
+			return "", fmt.Errorf("%w: %w", ErrNotRun, err)
+		}
+		if c, ok = running[name]; !ok {
+			return "", fmt.Errorf("%w: %s closed again", ErrNotRun, name)
+		}
 	}
 	before, err := t.Pod.Screen(ctx, c.pane)
 	if err != nil {
@@ -306,14 +326,4 @@ func (t *Timers) askResume(ctx context.Context, name, screen string) {
 	if err != nil {
 		t.Log.Error("question for Scott not sent", "agent", name, "err", err)
 	}
-}
-
-// open is still session.sh's: it starts a closed agent with the message.
-func (t *Timers) open(ctx context.Context, name, text string) (string, error) {
-	if !safeName.MatchString(name) {
-		return fmt.Sprintf("unusable name %q", name), nil
-	}
-	out, err := t.Pod.Shell(ctx, fmt.Sprintf(`LC_ALL=C.UTF-8 SESSION_NO_QUEUE=1 '%s' deliver %s "$(cat)"`, t.script(), name), text)
-	line, _, _ := strings.Cut(out, "\n")
-	return line, err
 }

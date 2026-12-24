@@ -244,6 +244,10 @@ type doer interface {
 	Press(ctx context.Context, name, answer string) (string, error)
 	Send(ctx context.Context, l agents.Letter) (string, error)
 	Wrapped(ctx context.Context, l agents.Leaving) (string, error)
+	Open(ctx context.Context, o agents.Opening) (string, error)
+	Shut(ctx context.Context, name string) (string, error)
+	Claim(ctx context.Context, c agents.Claim) (string, error)
+	Remove(ctx context.Context, l agents.Removal) (string, error)
 }
 
 // off: this server only reads.
@@ -258,6 +262,10 @@ func (off) Send(context.Context, agents.Letter) (string, error)   { return "", a
 func (off) Wrapped(context.Context, agents.Leaving) (string, error) {
 	return "", agents.ErrOff
 }
+func (off) Open(context.Context, agents.Opening) (string, error)   { return "", agents.ErrOff }
+func (off) Shut(context.Context, string) (string, error)           { return "", agents.ErrOff }
+func (off) Claim(context.Context, agents.Claim) (string, error)    { return "", agents.ErrOff }
+func (off) Remove(context.Context, agents.Removal) (string, error) { return "", agents.ErrOff }
 
 // waker has the timers look at once at what they were left.
 type waker struct {
@@ -372,17 +380,26 @@ func between(does doer, log *slog.Logger) http.Handler {
 		line, err := does.Send(r.Context(), l)
 		answer(w, log, "message between agents", l.To, line, err)
 	})
-	mux.HandleFunc("POST /v1/wrapped", func(w http.ResponseWriter, r *http.Request) {
-		var l agents.Leaving
-		if !body(w, r, &l) {
+	on(mux, log, "wrapped", func(ctx context.Context, l agents.Leaving) (string, error) { return does.Wrapped(ctx, l) })
+	on(mux, log, "open", func(ctx context.Context, o agents.Opening) (string, error) { return does.Open(ctx, o) })
+	on(mux, log, "close", func(ctx context.Context, l agents.Removal) (string, error) { return does.Shut(ctx, l.Name) })
+	on(mux, log, "claim", func(ctx context.Context, c agents.Claim) (string, error) { return does.Claim(ctx, c) })
+	on(mux, log, "remove", func(ctx context.Context, l agents.Removal) (string, error) { return does.Remove(ctx, l) })
+	return mux
+}
+
+// on does what a request asks for, to its end, also when the caller is gone.
+func on[T any](mux *http.ServeMux, log *slog.Logger, what string, do func(context.Context, T) (string, error)) {
+	mux.HandleFunc("POST /v1/"+what, func(w http.ResponseWriter, r *http.Request) {
+		var in T
+		if !body(w, r, &in) {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 20*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Minute)
 		defer cancel()
-		line, err := does.Wrapped(ctx, l)
-		answer(w, log, "wrapped", l.Name, line, err)
+		line, err := do(ctx, in)
+		answer(w, log, what, "", line, err)
 	})
-	return mux
 }
 
 func body(w http.ResponseWriter, r *http.Request, v any) bool {

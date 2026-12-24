@@ -63,6 +63,8 @@ type fakePod struct {
 	written map[string]string
 	closed  []string
 	onClose func(pane string)
+	onNew   func(window, command string) (string, error)
+	renamed []string
 	shell   func(command, input string) (string, error)
 }
 
@@ -90,6 +92,13 @@ func (p *fakePod) Close(_ context.Context, pane string) error {
 	if p.onClose != nil {
 		p.onClose(pane)
 	}
+	return nil
+}
+func (p *fakePod) New(_ context.Context, window, command string) (string, error) {
+	return p.onNew(window, command)
+}
+func (p *fakePod) Rename(_ context.Context, pane, window string) error {
+	p.renamed = append(p.renamed, pane+" "+window)
 	return nil
 }
 func (p *fakePod) Shell(_ context.Context, command, input string) (string, error) {
@@ -307,6 +316,7 @@ func TestLimit(t *testing.T) {
 	at := int64(now)
 	r := idleAgents(t, map[string]string{
 		".claude-home/projects/-x/sub/a.jsonl": answer(now-7200) + refused(now-60, "You've hit your 5-hour limit · resets 9:30am (UTC)"),
+		"tg/sessions/shut/session.json":        `{"name":"shut"}`,
 		"tg/claude-limit/queue.jsonl": `{"name":"shut","text":"first; $(x) 'q' ","at":"` + fmt.Sprint(now-30) + `"}` + "\n" +
 			"broken\n" + `{"name":"gone","text":"second","at":"` + fmt.Sprint(now-20) + `"}` + "\n",
 	})
@@ -314,11 +324,11 @@ func TestLimit(t *testing.T) {
 	pod := &fakePod{screens: screens()}
 	var delivered []string
 	pod.shell = func(command, input string) (string, error) {
-		delivered = append(delivered, command+" < "+input)
-		if strings.Contains(command, "deliver gone") {
-			return "could not start gone\nmore\n", nil
-		}
-		return "→ shut (new)\n", nil
+		return "dir\n", nil
+	}
+	pod.onNew = func(window, command string) (string, error) {
+		delivered = append(delivered, window+" < "+firstOf(command))
+		return "%3", nil
 	}
 	tm, told := timers(r, pod)
 	tick(t, tm)
@@ -335,11 +345,10 @@ func TestLimit(t *testing.T) {
 	*told = nil
 	at = now + 5400
 	tick(t, tm)
-	if len(delivered) != 2 || !strings.HasSuffix(delivered[0], `deliver shut "$(cat)" < first; $(x) 'q'  [Sent at 07:59, held until Claude's usage limit reset.]`) ||
-		!strings.Contains(delivered[1], "deliver gone ") {
+	if len(delivered) != 1 || !strings.HasSuffix(delivered[0], `shut < first; $(x) 'q'  [Sent at 07:59, held until Claude's usage limit reset.]`) {
 		t.Errorf("delivered %q", delivered)
 	}
-	if len(*told) != 3 || !strings.Contains((*told)[0], "could not be read") || !strings.HasSuffix((*told)[1], "was not delivered after the reset: could not start gone\n\nThe message:\nsecond") ||
+	if len(*told) != 3 || !strings.Contains((*told)[0], "could not be read") || !strings.HasSuffix((*told)[1], "was not delivered after the reset: unknown agent gone\n\nThe message:\nsecond") ||
 		!strings.HasPrefix((*told)[2], "Agent late was asked to wrap up") { // 15 minutes, without those of the limit
 		t.Errorf("told %q", *told)
 	}
@@ -539,6 +548,15 @@ func TestLogins(t *testing.T) {
 	}
 }
 
+// queuedFor gives idle agents, and closed ones for whom q has messages.
+func queuedFor(t *testing.T, names ...string) *Reader {
+	files := map[string]string{"tg/claude-limit/queue.jsonl": q(names...)}
+	for _, n := range names {
+		files["tg/sessions/"+n+"/session.json"] = fmt.Sprintf(`{"name":%q}`, n)
+	}
+	return idleAgents(t, files)
+}
+
 func q(names ...string) string {
 	s := ""
 	for i, n := range names {
@@ -554,7 +572,7 @@ func left(r *Reader) string {
 
 // code-server restarting: tmux does not answer.
 func TestTmuxDown(t *testing.T) {
-	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("one", "two", "three")})
+	r := queuedFor(t, "one", "two", "three")
 	tm, told := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) {
 		return "", fmt.Errorf("%w: error connecting to socket", ErrNotRun)
 	}})
@@ -568,10 +586,10 @@ func TestTmuxDown(t *testing.T) {
 
 // SIGTERM or the 20 minutes end during the first delivery.
 func TestCancelled(t *testing.T) {
-	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("one", "two", "three")})
+	r := queuedFor(t, "one", "two", "three")
 	ctx, cancel := context.WithCancel(context.Background())
 	calls := 0
-	tm, _ := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) {
+	tm, _ := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) { return "dir\n", nil }, onNew: func(string, string) (string, error) {
 		calls++
 		cancel()
 		return "", context.Canceled
@@ -639,7 +657,7 @@ func TestBusyMeanwhile(t *testing.T) {
 
 // Neither delivered nor told: it is kept.
 func TestUndeliveredIsKept(t *testing.T) {
-	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("one", "two")})
+	r := queuedFor(t, "one", "two")
 	tm, _ := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) { return "could not start", nil }})
 	tm.Notify = func(context.Context, string) error { return errors.New("the chat server is away") }
 	if err := tm.Tick(context.Background()); err == nil {
