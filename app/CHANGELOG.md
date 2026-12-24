@@ -1,5 +1,19 @@
 # dispatch-app
 
+## 0.19.0
+
+### Minor Changes
+
+- be40296: See when people are online, and let them see when you are typing
+- c2f809b: Polls: ask people something with answers to choose from, and see how many chose each
+- c55e267: Choose whether people see when you are online or typing, and that you have read their messages
+- 2227f67: Large videos are made smaller before they go to a person, so that longer ones fit
+- 2539f73: Disappearing messages: choose for a chat that new messages go away after a day, a week or 90 days, for everyone in it
+
+### Patch Changes
+
+- 762beef: Now and then the first message to a new device could not be read, when two devices wrote to it at the same moment
+
 ## 0.18.0
 
 ### Minor Changes
