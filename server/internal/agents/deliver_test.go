@@ -121,7 +121,7 @@ func TestDeliverMeets(t *testing.T) {
 		if l := deliver(t, tm, "demo", w.text); !strings.HasPrefix(l, w.want) || pod.written["%3"] != w.text {
 			t.Errorf("%s: %q, typed %q", name, l, pod.written["%3"])
 		}
-		if name == "cold" && (len(*told) != 1 || !strings.HasPrefix((*told)[0], "demo? demo has your message but asks first:\n\nThis conversation")) {
+		if name == "cold" && (len(*told) != 1 || !strings.HasPrefix((*told)[0], "demo? demo has a message waiting but asks first:\n\nThis conversation")) {
 			t.Errorf("told %q", *told)
 		}
 	}
@@ -299,5 +299,48 @@ func TestPressWithTextInTheBox(t *testing.T) {
 	tm, _ := timers(r, pod)
 	if _, err := tm.Press(context.Background(), "DEMO", "yes"); !errors.Is(err, ErrHalfTyped) || len(pod.keys) != 0 {
 		t.Errorf("%v, keys %q", err, pod.keys)
+	}
+}
+
+// With something half-typed in the box, both would go out as one.
+func TestHalfTyped(t *testing.T) {
+	r := idleAgents(t, nil)
+	pod, _ := loginPod(now + 9999)
+	pod.screens["%3"] = typed
+	tm, _ := timers(r, pod)
+	if l := deliver(t, tm, "demo", "x"); !strings.HasPrefix(l, "something half-typed is in demo's input box") || len(pod.written)+len(pod.keys) != 0 {
+		t.Errorf("%q, typed %q %q", l, pod.written, pod.keys)
+	}
+	// An agent's waits, and Scott's does not wait for it.
+	if l := send(t, tm, Letter{Pane: "%5", To: "demo", Text: "hi"}); !strings.HasPrefix(l, "queued") || states(t, r) != "1 queued" {
+		t.Errorf("%q, %s", l, states(t, r))
+	}
+	send(t, tm, Letter{Pane: "%3", To: "fresh", Text: "hello"}) // not held up by it
+	tick(t, tm)
+	if s := states(t, r); s != "1 queued 2 typed" || pod.written["%3"] != "" {
+		t.Errorf("%s, typed %q", s, pod.written["%3"])
+	}
+	pod.screens["%3"] = box
+	if l := deliver(t, tm, "demo", "y"); l != "→ demo (open)" || pod.written["%3"] != "y" {
+		t.Errorf("%q, typed %q", l, pod.written["%3"])
+	}
+	tick(t, tm)
+	if s := states(t, r); s != "1 typed 2 typed" || !strings.HasPrefix(pod.written["%3"], "y[From fresh] [message 1] hi [Sent at") {
+		t.Errorf("%s, typed %q", s, pod.written["%3"])
+	}
+}
+
+// An agent's message waits behind the dialog. Scott hears of the dialog, not of
+// a limit.
+func TestDeliverWhileAnAgentsMessageWaits(t *testing.T) {
+	r := idleAgents(t, nil)
+	pod, _ := loginPod(now + 9999)
+	pod.screens["%3"] = cold
+	tm, told := timers(r, pod)
+	if l := send(t, tm, Letter{Pane: "%5", To: "demo", Text: "hi"}); !strings.HasPrefix(l, "queued") || len(*told) != 1 {
+		t.Errorf("%q, told %q", l, *told)
+	}
+	if l := deliver(t, tm, "demo", "x"); !strings.Contains(l, "Resume this conversation?") || len(*told) != 2 {
+		t.Errorf("%q, told %q", l, *told)
 	}
 }

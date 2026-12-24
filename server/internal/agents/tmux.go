@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -142,9 +143,72 @@ func (t *Tmux) Shell(ctx context.Context, command, input string) (string, error)
 
 // Screen is what a pane shows.
 func (t *Tmux) Screen(ctx context.Context, pane string) (string, error) {
-	out, err := t.run(ctx, "capture-pane", "-p", "-t", pane)
-	// Claude puts a non-breaking space after its prompt sign.
-	return strings.ReplaceAll(out, "\u00a0", " "), err
+	out, err := t.run(ctx, "capture-pane", "-p", "-e", "-t", pane)
+	return plain(out), err
+}
+
+var style = regexp.MustCompile("\x1b\\[([0-9;:]*)m|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)")
+
+// plain is a screen without its colours. Claude's hints in the input box, such
+// as "Press up to edit queued messages", go too: they are dim, the first
+// letter under the cursor inverted, and nobody typed them.
+func plain(screen string) string {
+	var b strings.Builder
+	var dim, inverted bool
+	for l := range strings.Lines(screen) {
+		// Claude puts a non-breaking space after its prompt sign.
+		l = strings.ReplaceAll(l, "\u00a0", " ")
+		box := strings.HasPrefix(strings.TrimLeft(style.ReplaceAllString(l, ""), " "), "❯")
+		cursor := "" // held back until it is known what follows
+		write := func(s string) {
+			switch {
+			case s == "":
+			case box && dim:
+				cursor = ""
+				if strings.HasSuffix(s, "\n") {
+					b.WriteString("\n")
+				}
+			case box && inverted:
+				b.WriteString(cursor)
+				cursor = s
+			default:
+				b.WriteString(cursor + s)
+				cursor = ""
+			}
+		}
+		at := 0
+		for _, m := range style.FindAllStringSubmatchIndex(l, -1) {
+			write(l[at:m[0]])
+			at = m[1]
+			if m[2] < 0 {
+				continue // a link
+			}
+			codes := strings.Split(l[m[2]:m[3]], ";")
+			for i := 0; i < len(codes); i++ {
+				switch codes[i] {
+				case "", "0":
+					dim, inverted = false, false
+				case "2":
+					dim = true
+				case "22":
+					dim = false
+				case "7":
+					inverted = true
+				case "27":
+					inverted = false
+				case "38", "48", "58": // a colour: 5;n or 2;r;g;b
+					if i+1 < len(codes) && codes[i+1] == "5" {
+						i += 2
+					} else if i+1 < len(codes) && codes[i+1] == "2" {
+						i += 4
+					}
+				}
+			}
+		}
+		write(l[at:])
+		b.WriteString(cursor)
+	}
+	return b.String()
 }
 
 // Key presses a key, by tmux's name for it.

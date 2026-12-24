@@ -49,6 +49,7 @@ type Timers struct {
 	typing   byName              // held while something is typed into an agent
 	mailing  sync.Mutex          // guards agent-messages.json
 	readTo   map[string]int64    // how far transcripts were read for messages between agents
+	took     map[string]bool     // which were found there: "<to> <label>"
 	scanning sync.Mutex          // guards scanners
 	scanners map[string]*scanner // by config dir
 	said     map[string]string   // what Dry logged last, by subject
@@ -228,7 +229,7 @@ func (t *Timers) typeWrapUp(ctx context.Context, name string, c claude, wanted t
 		return err
 	}
 	err := (typist{t.Pod, t.Sleep}).send(ctx, c.pane, t.wrapupPrompt(name, wanted != ""))
-	if errors.Is(err, ErrNotReady) {
+	if errors.Is(err, ErrNotReady) || err == errHalf {
 		return errors.Join(err, t.Reader.set(ctx, name, map[string]string{"wrapup_sent": string(wanted), "wrapup_wanted": string(wanted)}))
 	}
 	return err
@@ -612,6 +613,9 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 					return err
 				}
 			}
+			if bad == nil && q.ID != 0 {
+				t.mark(q.ID, sending)
+			}
 			if err := writeFile(file, rest); err != nil {
 				return err
 			}
@@ -625,19 +629,24 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 			out, failed := t.deliver(ctx, q)
 			t.Log.Info("queued message", "agent", q.Name, "result", out, "err", failed)
 			switch {
-			case errors.Is(failed, errHeld):
+			case errors.Is(failed, errHeld), errors.Is(failed, errHalf):
+				if q.ID != 0 {
+					t.mark(q.ID, waits)
+				}
 				if err := writeFile(file, b); err != nil {
 					return errors.Join(err, t.lost(ctx, line, fmt.Sprintf("A message %s was not delivered:\n\n%s", q.what(), q.Text)))
 				}
 				skip[q.Name] = true
-				t.askHeld(ctx, q.Name, false)
+				if errors.Is(failed, errHeld) {
+					t.askHeld(ctx, q.Name, false)
+				}
 				continue
 			case errors.Is(failed, ErrNotRun):
-				return errors.Join(failed, writeFile(file, b))
-			case failed != nil:
 				if q.ID != 0 {
-					t.mark(q.ID, sending)
+					t.mark(q.ID, waits)
 				}
+				return errors.Join(failed, writeFile(file, b))
+			case failed != nil: // a message between agents stays on sending
 				failed = errors.Join(failed, t.lost(ctx, line, fmt.Sprintf("It is not known whether a message %s while Claude's usage limit was on arrived after the reset. Look there before it is sent again:\n\n%s", q.what(), q.Text)))
 				return failed // whatever it is, the next one can wait for it to pass
 			case arrived(out):
@@ -707,7 +716,11 @@ func (t *Timers) deliver(ctx context.Context, q queued) (string, error) {
 	if !safeName.MatchString(q.Name) {
 		return fmt.Sprintf("unusable name %q", q.Name), nil
 	}
-	return t.hand(ctx, q.Name, fmt.Sprintf("%s [Sent at %s, held until Claude's usage limit reset.]", q.Text, clock(q.At.seconds(), t.Reader.Now())))
+	why := "held until Claude's usage limit reset"
+	if q.ID != 0 {
+		why = "waited until you could take it in"
+	}
+	return t.hand(ctx, q.Name, fmt.Sprintf("%s [Sent at %s, %s.]", q.Text, clock(q.At.seconds(), t.Reader.Now()), why))
 }
 
 // ---- Claude's login

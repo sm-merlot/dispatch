@@ -54,6 +54,7 @@ func TestSend(t *testing.T) {
 	}{
 		{Letter{Pane: "%3", To: "demo", Text: "x"}, "that is you"},
 		{Letter{As: "demo", To: "fresh", Text: "x"}, "demo is an agent"},
+		{Letter{As: "Scott", To: "fresh", Text: "x"}, "that name is taken"},
 		{Letter{Pane: "%3", To: "fresh", Text: " "}, "no text"},
 		{Letter{Pane: "%3", To: "fresh", Text: "x", Reply: 2}, "there is no message 2 from fresh to you"}, // its own
 		{Letter{Pane: "%3", To: "dialog", Text: "x"}, "dialog is on a dialog"},
@@ -129,7 +130,7 @@ func TestBrake(t *testing.T) {
 	tm.Notify = func(_ context.Context, s string) error { *told = append(*told, s); return nil }
 	tick(t, tm)
 	tick(t, tm)
-	if s := strings.Join(*told, "|"); strings.Count(s, "sent each other 4 messages") != 1 || !strings.Contains(s, "from demo to fresh:\n\nm5.") {
+	if s := strings.Join(*told, "|"); strings.Count(s, "sent each other 4 messages") != 1 || !strings.Contains(s, "from demo to fresh:\n\nm5.") || !strings.Contains(s, "in Dispatch") {
 		t.Errorf("told %q", *told)
 	}
 	at++
@@ -182,5 +183,99 @@ func appendTo(t *testing.T, path, s string) {
 	defer f.Close()
 	if _, err := f.WriteString(s); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A window can have any name.
+func TestNobodyIsScott(t *testing.T) {
+	r := idleAgents(t, nil)
+	term := r.Terminal.(fakeTerminal)
+	term.panes = append(term.panes, Pane{"%8", 80, "Scott"}, Pane{"%9", 90, "notes"})
+	r.Terminal = term
+	pod, _ := loginPod(now + 9999)
+	tm, _ := timers(r, pod)
+	send(t, tm, Letter{Pane: "%8", To: "demo", Text: "a"})
+	send(t, tm, Letter{Pane: "%9", To: "fresh", Text: "b"})
+	if a, b := pod.written["%3"], pod.written["%5"]; !strings.HasPrefix(a, "[From another session] ") || !strings.HasPrefix(b, "[From notes] ") {
+		t.Errorf("%q, %q", a, b)
+	}
+}
+
+// It may be in the box: sent again, it could arrive twice.
+func TestQuestionWhileTyping(t *testing.T) {
+	r := idleAgents(t, nil)
+	pod, _ := loginPod(now + 9999)
+	tm, _ := timers(r, pod)
+	tm.Pod = &promptPod{pod}
+	var no Refusal
+	if _, err := tm.Send(context.Background(), Letter{Pane: "%5", To: "demo", Text: "x"}); err == nil || errors.As(err, &no) || errors.Is(err, ErrNotRun) || states(t, r) != "1 sending" {
+		t.Errorf("%v, %s", err, states(t, r))
+	}
+	// Claude had it after all.
+	if err := os.WriteFile(filepath.Join(r.Config, "projects/-x/s-demo.jsonl"), []byte(said(now, "[From fresh] [message 1] x")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tick(t, tm)
+	tm.mark(1, typedIn) // late
+	if s := states(t, r); s != "1 read" {
+		t.Error(s)
+	}
+}
+
+// The server stops, or tmux is away, while held messages go out.
+func TestHeldStayHeld(t *testing.T) {
+	log := fmt.Sprintf(`{"last":3,"messages":[{"id":1,"from":"demo","to":"fresh","text":"m1","at":%[1]d,"state":"held","told":true},{"id":2,"from":"fresh","to":"demo","text":"m2","at":%[1]d,"state":"held"}]}`, now-60)
+	r := idleAgents(t, map[string]string{"tg/agent-messages.json": log})
+	if err := r.set(context.Background(), "demo", map[string]string{"scott_at": fmt.Sprint(now)}); err != nil {
+		t.Fatal(err)
+	}
+	pod, _ := loginPod(now + 9999)
+	tm, told := timers(r, pod)
+	ctx, cancel := context.WithCancel(context.Background())
+	tm.Pod = &hookPod{fakePod: pod, onEnter: func(string) error { cancel(); return nil }}
+	tm.letters(ctx)
+	if s := states(t, r); s != "1 typed 2 held" || len(*told) != 0 {
+		t.Errorf("%s, told %q", s, *told)
+	}
+	tm.Pod = &hookPod{fakePod: pod, fail: errors.New("no server running")}
+	if err := tm.letters(context.Background()); !errors.Is(err, ErrNotRun) || states(t, r) != "1 typed 2 held" || len(*told) != 0 {
+		t.Errorf("%v, %s, told %q", err, states(t, r), *told)
+	}
+	tm.Pod = pod
+	tick(t, tm)
+	if s := states(t, r); s != "1 typed 2 typed" {
+		t.Error(s)
+	}
+}
+
+// The log is only written when something changed.
+func TestLogIsLeftAlone(t *testing.T) {
+	r := idleAgents(t, nil)
+	pod, _ := loginPod(now + 9999)
+	tm, _ := timers(r, pod)
+	send(t, tm, Letter{Pane: "%5", To: "demo", Text: "x"})
+	f := filepath.Join(r.Dir, "agent-messages.json")
+	old := time.Unix(1000, 0)
+	os.Chtimes(f, old, old)
+	tick(t, tm)
+	if i, err := os.Stat(f); err != nil || !i.ModTime().Equal(old) {
+		t.Errorf("written: %v", err)
+	}
+}
+
+func TestPlain(t *testing.T) {
+	for in, want := range map[string]string{
+		// Claude 2.1.357, with a message queued.
+		"\x1b[38;5;248m❯\u00a0\x1b[2m\x1b[39mPress up to edit queued messages\x1b[0m\x1b[39m\x1b[49m\n": "❯ \n",
+		"\x1b[1mbold\x1b[0m \x1b[2mdim\x1b[22m\n":                          "bold dim\n",
+		"❯\u00a0\x1b[7mP\x1b[0m\x1b[2mress up to edit queued messages\x1b[0m\n": "❯ \n",
+		"❯ \x1b[2mTry \"fix it\"\x1b[0m\n":                                "❯ \n",
+		"❯ \x1b[38;5;2mgreen \x1b[48;2;1;2;3mtext\x1b[0m\x1b[7m \x1b[0m\n":  "❯ green text \n",
+		"❯ ab\x1b[7mc\x1b[27md\n":                                        "❯ abcd\n",
+		"\x1b[7m❯\x1b[0m 1. Yes\n":                                       "❯ 1. Yes\n",
+	} {
+		if got := plain(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }

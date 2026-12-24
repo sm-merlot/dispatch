@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Message is one from an agent to another, as the log keeps it.
@@ -24,7 +26,7 @@ type Message struct {
 
 // The states of a Message.
 const (
-	sending = "sending" // for good when the server was killed: not known
+	sending = "sending" // when it stays so, it is not known whether it arrived
 	waits   = "queued"  // for Claude's usage limit, or behind the resume dialog
 	held    = "held"    // by the brake
 	typedIn = "typed"
@@ -49,6 +51,9 @@ type Refusal string
 
 func (e Refusal) Error() string { return string(e) }
 
+// errSame: there is nothing to write.
+var errSame = errors.New("unchanged")
+
 // mail reads the log, has f change it, and writes it.
 func (t *Timers) mail(f func(*mailbox) error) error {
 	t.mailing.Lock()
@@ -58,18 +63,20 @@ func (t *Timers) mail(f func(*mailbox) error) error {
 	if _, err := readJSON(file, &m); err != nil {
 		return err
 	}
-	if err := f(&m); err != nil {
+	if err := f(&m); err == errSame {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	return writeJSON(file, m)
 }
 
 // mark notes what became of a message. It was typed or not, whether that can
-// be written down or not.
+// be written down or not. What Claude has taken in stays so.
 func (t *Timers) mark(id int, state string) {
 	err := t.mail(func(m *mailbox) error {
 		for i := range m.Messages {
-			if m.Messages[i].ID == id {
+			if m.Messages[i].ID == id && m.Messages[i].State != takenIn {
 				m.Messages[i].State = state
 			}
 		}
@@ -93,10 +100,13 @@ type Letter struct {
 
 // sender names who asks: never by a name of its own choice that is an agent's.
 func (t *Timers) sender(ctx context.Context, reg map[string]entry, l Letter) (name string, agent bool, err error) {
-	const other = "another session"
+	const other, scott = "another session", "scott" // nobody comes in his name
 	if l.Pane == "" {
 		if _, ok := find(reg, l.As); ok {
 			return "", false, Refusal(fmt.Sprintf("%s is an agent: only it can send in that name, from its own window", l.As))
+		}
+		if strings.EqualFold(l.As, scott) {
+			return "", false, Refusal("that name is taken")
 		}
 		if !safeName.MatchString(l.As) {
 			return other, false, nil
@@ -117,7 +127,7 @@ func (t *Timers) sender(ctx context.Context, reg map[string]entry, l Letter) (na
 		return "", false, err
 	}
 	for _, p := range panes {
-		if _, taken := find(reg, p.Window); p.ID == l.Pane && !taken && safeName.MatchString(p.Window) {
+		if _, taken := find(reg, p.Window); p.ID == l.Pane && !taken && !strings.EqualFold(p.Window, scott) && safeName.MatchString(p.Window) {
 			return p.Window, false, nil
 		}
 	}
@@ -132,9 +142,14 @@ func (m Message) label() string {
 	return fmt.Sprintf("[From %s] [message %d] ", m.From, m.ID)
 }
 
+var labels = regexp.MustCompile(`\[From [^\]]+\] \[message [^\]]+\]`)
+
 // Send gives an agent a message from another one. The answer is a line for the
 // sender. A Refusal says why it was not sent.
 func (t *Timers) Send(ctx context.Context, l Letter) (string, error) {
+	// To its end, also when the caller is gone.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Minute)
+	defer cancel()
 	r := t.Reader
 	if t.Dry {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, ErrOff)
@@ -184,9 +199,13 @@ func (t *Timers) Send(ctx context.Context, l Letter) (string, error) {
 	t.Log.Info("message between agents", "message", m.ID, "from", from, "to", to, "state", m.State)
 	if m.State == held {
 		t.tellHeld(ctx)
-		return fmt.Sprintf("held: message %d to %s waits for Scott, because you two have sent each other %d messages within an hour without one from Scott. Scott was told. It goes out once Scott writes to one of you; don't send it again", m.ID, to, t.most()), nil
+		return fmt.Sprintf("held: message %d to %s waits for Scott, because you two have sent each other %d messages within an hour without one from Scott. Scott was told. It goes out once Scott writes to one of you in Dispatch; don't send it again", m.ID, to, t.most()), nil
 	}
-	return t.post(ctx, m, "")
+	line, err := t.post(ctx, m, "")
+	if errors.Is(err, ErrNotRun) {
+		t.mark(m.ID, notSent)
+	}
+	return line, err
 }
 
 func (t *Timers) most() int { return cmp.Or(t.Brake, 10) }
@@ -209,23 +228,23 @@ func (t *Timers) brake(log []Message, m Message, scott int64) bool {
 	return n >= t.most()
 }
 
-// post delivers a message, or has it wait for the usage limit.
+// post delivers a message, or has it wait in the queue. After ErrNotRun its
+// state is up to the caller; after another error but a Refusal it stays on
+// sending: not known.
 func (t *Timers) post(ctx context.Context, m Message, note string) (string, error) {
 	q := queued{Name: m.To, Text: m.label() + m.Text + note, From: m.From, ID: m.ID}
 	line, queued, err := t.pass(ctx, q)
 	if errors.Is(err, errHeld) {
 		t.askHeld(ctx, m.To, false)
+	}
+	if errors.Is(err, errHeld) || errors.Is(err, errHalf) {
 		queued, err = true, t.enqueue(ctx, q)
 	}
 	switch {
-	case errors.Is(err, ErrNotRun):
-		t.mark(m.ID, notSent)
-		return "", err
 	case err != nil:
-		return "", err // stays on sending: not known
+		return "", err
 	case queued:
-		t.mark(m.ID, waits)
-		return fmt.Sprintf("queued for %s (message %d): it can't take it in yet, because of Claude's usage limit or a question it has open. It goes out by itself", m.To, m.ID), nil
+		return fmt.Sprintf("queued for %s (message %d): it can't take it in yet, because of Claude's usage limit, a question it has open or something half-typed in its input box. It goes out by itself", m.To, m.ID), nil
 	case arrived(line):
 		t.mark(m.ID, typedIn)
 		return fmt.Sprintf("sent to %s (message %d)", m.To, m.ID), nil
@@ -239,15 +258,25 @@ func arrived(line string) bool {
 	return strings.HasPrefix(line, "→ ") || strings.HasPrefix(line, "⏸ ")
 }
 
+// freed: Scott has written to one of the two since.
+func freed(reg map[string]entry, m Message) bool {
+	return max(reg[m.From].ScottAt.seconds(), reg[m.To].ScottAt.seconds()) > m.At
+}
+
 // tellHeld tells Scott about held messages, once for each two agents.
 func (t *Timers) tellHeld(ctx context.Context) {
+	reg, err := t.Reader.registry()
+	if err != nil {
+		t.Log.Error("held messages", "err", err)
+		return
+	}
 	var tell []Message
-	err := t.mail(func(b *mailbox) error {
+	err = t.mail(func(b *mailbox) error {
 		tell = nil
 		seen := map[string]bool{}
 		for _, m := range b.Messages {
 			two := min(m.From, m.To) + " " + max(m.From, m.To)
-			if m.State != held || seen[two] {
+			if m.State != held || seen[two] || freed(reg, m) {
 				continue
 			}
 			seen[two] = true
@@ -255,10 +284,10 @@ func (t *Timers) tellHeld(ctx context.Context) {
 				tell = append(tell, m)
 			}
 		}
-		return nil
+		return errSame
 	})
 	for _, m := range tell {
-		if t.tell(ctx, fmt.Sprintf("%s and %s have sent each other %d messages within an hour, with none from you in between. I'm holding the next one, from %s to %s:\n\n%s\n\nWrite anything to either of them, and it goes out.", m.From, m.To, t.most(), m.From, m.To, cut(m.Text, 600))) != nil {
+		if t.tell(ctx, fmt.Sprintf("%s and %s have sent each other %d messages within an hour, with none from you in between. I'm holding the next one, from %s to %s:\n\n%s\n\nIt goes out once you write to either of them in Dispatch, whatever you write.", m.From, m.To, t.most(), m.From, m.To, cut(m.Text, 600))) != nil {
 			continue // the next Tick tries again
 		}
 		err = errors.Join(err, t.mail(func(b *mailbox) error {
@@ -285,19 +314,18 @@ func (t *Timers) letters(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var free, typed []Message
+	var free, typed []Message // held ones to let go, and those not known to be taken in
 	now := r.Now().Unix()
 	err = t.mail(func(b *mailbox) error {
-		for i, m := range b.Messages {
+		for _, m := range b.Messages {
 			switch {
-			case m.State == held && max(reg[m.From].ScottAt.seconds(), reg[m.To].ScottAt.seconds()) > m.At:
-				b.Messages[i].State = sending
+			case m.State == held && freed(reg, m):
 				free = append(free, m)
-			case m.State == typedIn && m.At > now-24*3600:
+			case (m.State == typedIn || m.State == sending) && m.At > now-24*3600:
 				typed = append(typed, m)
 			}
 		}
-		return nil
+		return errSame
 	})
 	if err != nil {
 		return err
@@ -305,11 +333,19 @@ func (t *Timers) letters(ctx context.Context) error {
 	t.tellHeld(ctx)
 	var errs []error
 	for _, m := range free {
+		if ctx.Err() != nil {
+			break // they stay held
+		}
+		t.mark(m.ID, sending)
 		_, err := t.post(ctx, m, fmt.Sprintf(" [Sent at %s, held until Scott wrote to one of you.]", clock(m.At, r.Now())))
 		if err == nil {
 			continue
 		}
 		errs = append(errs, err)
+		if errors.Is(err, ErrNotRun) {
+			t.mark(m.ID, held)
+			break
+		}
 		t.tell(ctx, fmt.Sprintf("The held message from %s to %s did not go out for certain (%v):\n\n%s", m.From, m.To, err, cut(m.Text, 600)))
 	}
 	return errors.Join(append(errs, t.taken(ctx, reg, typed))...)
@@ -326,21 +362,22 @@ func (t *Timers) taken(ctx context.Context, reg map[string]entry, typed []Messag
 		return err
 	}
 	if t.readTo == nil {
-		t.readTo = map[string]int64{}
+		t.readTo, t.took = map[string]int64{}, map[string]bool{}
 	}
 	var errs []error
-	seen := map[string][]string{} // prompts, by agent
+	seen := map[string]bool{} // agents whose transcript was read just now
 	for _, m := range typed {
-		if _, ok := seen[m.To]; !ok {
-			seen[m.To] = nil
+		if !seen[m.To] {
+			seen[m.To] = true
 			c := running[m.To]
 			files, _ := filepath.Glob(filepath.Join(t.Reader.config(reg[m.To]), "projects", "*", c.Session+".jsonl"))
 			if c.Session == "" || len(files) == 0 {
 				continue
 			}
 			to, err := eachLine(files[0], t.readTo[files[0]], func(l []byte) {
-				if p := prompt(l); strings.Contains(p, "[message ") {
-					seen[m.To] = append(seen[m.To], p)
+				// All of them: one that was sent since this began is not in typed.
+				for _, label := range labels.FindAllString(prompt(l), -1) {
+					t.took[m.To+" "+label] = true
 				}
 			})
 			if err != nil {
@@ -348,8 +385,7 @@ func (t *Timers) taken(ctx context.Context, reg map[string]entry, typed []Messag
 			}
 			t.readTo[files[0]] = to
 		}
-		mark := strings.TrimSpace(m.label())
-		if slices.ContainsFunc(seen[m.To], func(p string) bool { return strings.Contains(p, mark) }) {
+		if t.took[m.To+" "+strings.TrimSpace(m.label())] {
 			t.mark(m.ID, takenIn)
 		}
 	}
