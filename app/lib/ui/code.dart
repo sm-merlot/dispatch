@@ -22,6 +22,8 @@ import 'package:re_highlight/re_highlight.dart';
 import 'package:re_highlight/styles/github-dark.dart';
 import 'package:re_highlight/styles/github.dart';
 
+import 'found.dart';
+
 /// A part of a message: plain text, or code from between ``` fences.
 class Piece {
   const Piece.text(this.text) : language = null;
@@ -99,7 +101,8 @@ TextSpan _coloured(String code, String language, TextStyle style, Brightness bri
 
 /// Code in a box of its own, with a button that copies it.
 class CodeBlock extends StatefulWidget {
-  const CodeBlock(this.code, this.language, {super.key});
+  const CodeBlock(this.code, this.language, {super.key, this.find});
+  final Find? find;
   final String code;
   final String language;
 
@@ -177,7 +180,7 @@ class _CodeBlockState extends State<CodeBlock> {
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: SelectableText.rich(span),
+              child: FoundText(span, find: widget.find),
             ),
           ),
         ],

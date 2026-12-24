@@ -706,6 +706,16 @@ class ChatStore {
     ];
   }
 
+  /// Who reacted to these messages, and with what: one's own first. [sender]
+  /// is only known in a group.
+  List<({bool mine, String? sender, String emoji})> whoReacted(String chat, Iterable<String> ids) => [
+        for (final r in _db.select(
+            'SELECT mine, sender, emojis FROM reactions WHERE chat = ? AND target IN (${ids.map((_) => '?').join(', ')}) ORDER BY mine DESC, rowid',
+            [chat, ...ids]))
+          for (final e in _split(r['emojis']))
+            (mine: r['mine'] == 1, sender: r['sender'] == '' ? null : r['sender'] as String, emoji: e),
+      ];
+
   int count(String chat) => _db.select('SELECT count(*) AS n FROM messages WHERE chat = ?', [chat]).first['n'] as int;
 
   /// A message's files are kept as lines of its url column.

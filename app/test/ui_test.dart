@@ -1456,11 +1456,13 @@ void main() {
     ]);
     clientOf(t).write('ana@example.net', '');
     await t.pumpAndSettle();
-    await t.tap(find.text('Search people and messages'));
-    await t.pumpAndSettle();
+    // It filters the list itself.
+    await t.enterText(find.byType(TextField), 'nobody');
+    await t.pump();
+    expect(find.text('Ana'), findsNothing);
     await t.enterText(find.byType(TextField), 'an');
     await t.pump();
-    expect(find.text('ana@example.net'), findsOneWidget);
+    expect(find.text('Ana'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'nowhere');
     await t.pump();
     expect(find.textContaining('Nothing matches'), findsOneWidget);
@@ -1470,6 +1472,114 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(ChatScreen), findsOneWidget);
     expect(find.textContaining('under the Flowerpot', findRichText: true), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('finds words in a chat, and steps through them', (t) async {
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    clientOf(t).store.addAll([
+      for (var i = 0; i < 200; i++)
+        Incoming(chat: 'ana@example.net', mine: false, at: DateTime.utc(2026, 1, 1, 0, i), id: 'm$i', secrecy: Secrecy.encrypted,
+            body: switch (i) {
+              3 => 'The *Key* is here',
+              150 => 'key one\n\n${'long\n' * 80}key two\n```\na key in code\n```',
+              _ => 'message $i',
+            }),
+    ]);
+    clientOf(t).write('ana@example.net', '');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Search'));
+    await t.pumpAndSettle();
+    final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Search in this chat');
+
+    /// The marked words, and the one the arrows are at: is it on the screen?
+    (List<String>, bool) marked() {
+      final all = <String>[];
+      var seen = false;
+      for (final e in find.byType(EditableText).evaluate()) {
+        RenderEditable? text;
+        void visit(RenderObject o) => o is RenderEditable ? text = o : o.visitChildren(visit);
+        visit(e.renderObject!);
+        var at = 0;
+        text!.text!.visitChildren((s) {
+          if (s is! TextSpan || s.text == null) return true;
+          final colour = s.style?.backgroundColor;
+          if (s.style?.color == Colors.black && colour != null) all.add(s.text!);
+          if (colour == const Color(0xFFFF9800)) {
+            final box = text!.getRectForComposingRange(TextRange(start: at, end: at + s.text!.length))!;
+            final y = text!.localToGlobal(box.center).dy;
+            seen = y > 60 && y < t.view.physicalSize.height / t.view.devicePixelRatio - 80;
+          }
+          at += s.text!.length;
+          return true;
+        });
+      }
+      return (all, seen);
+    }
+
+    await t.enterText(field, 'key');
+    await t.pumpAndSettle(const Duration(milliseconds: 300));
+    expect(find.text('1 of 4'), findsOneWidget);
+    expect(marked().$1, ['key', 'key', 'key']);
+    expect(marked().$2, isTrue);
+    for (final n in [2, 3, 4]) {
+      await t.tap(find.byTooltip('Older'));
+      await t.pumpAndSettle();
+      expect(find.text('$n of 4'), findsOneWidget);
+      expect(marked().$2, isTrue, reason: 'place $n is not on the screen');
+    }
+    expect(marked().$1, ['Key']);
+    // And back to the newer ones, past what is on the screen.
+    await t.tap(find.byTooltip('Newer'));
+    await t.pumpAndSettle();
+    expect(find.text('3 of 4'), findsOneWidget);
+    expect(marked().$2, isTrue);
+    await t.enterText(field, 'nowhere');
+    await t.pumpAndSettle();
+    expect(find.text('None'), findsOneWidget);
+    // Back ends the search, not the chat.
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(find.byType(ChatScreen), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('reactions are bubbles below the message, one per emoji', (t) async {
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    clientOf(t).store.addAll([
+      Incoming(chat: 'ana@example.net', mine: false, at: DateTime.utc(2026), id: 'q', body: 'Shall we go?', secrecy: Secrecy.encrypted),
+      Incoming(chat: 'ana@example.net', mine: false, at: DateTime.utc(2026), reactsTo: 'q', reactions: ['👍', '🎉']),
+    ]);
+    clientOf(t).write('ana@example.net', '');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    clientOf(t).react('ana@example.net', 'q', '👍');
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('👍')).dy, greaterThan(t.getBottomLeft(find.textContaining('Shall we go?', findRichText: true)).dy));
+    expect(find.text('🎉'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    // A tap shows who, and there one's own can go.
+    await t.tap(find.text('🎉'));
+    await t.pumpAndSettle();
+    expect([for (final w in t.widgetList<ListTile>(find.byType(ListTile))) if (w.trailing case Text(:final data)) data], ['👍', '👍', '🎉']);
+    await t.tap(find.text('Tap to take it away'));
+    await t.pumpAndSettle();
+    expect(find.text('2'), findsNothing);
+    expect(find.text('👍'), findsOneWidget);
     await close(t);
   });
 
@@ -3225,6 +3335,61 @@ void main() {
     await t.tap(find.text('Cancel'));
     addSealed(clientOf(t), 'ana@example.net', ['Where are you?', 'I am here:', 'geo:48.107130,7.123456;u=15']);
     await shoot('sent');
+    await close(t);
+  }, skip: shots == null);
+
+  testWidgets('pictures: search', (t) async {
+    await t.runAsync(() async {
+      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
+        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
+      }
+    });
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        locator: () async => const Place(48.10713, 7.123456, within: 15));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'max@example.net', 'name': 'Max', 'subscription': 'both'}));
+    addSealed(clientOf(t), 'max@example.net', ['The train tickets are in your mailbox']);
+    addSealed(clientOf(t), 'ana@example.net', ['Which train do you take?', 'The one at ten.\nThe next train is at noon, and that *train* is always full.', 'See you there!']);
+    final client = clientOf(t);
+    final ids = [for (final m in client.store.messages('ana@example.net')) m.id];
+    client.store.addAll([
+      Incoming(chat: 'ana@example.net', mine: false, at: DateTime.utc(2026), reactsTo: ids[0], reactions: ['👍', '🎉']),
+      Incoming(chat: 'ana@example.net', mine: false, at: DateTime.utc(2026), reactsTo: ids[1], reactions: ['❤️']),
+    ]);
+    client.react('ana@example.net', ids[0], '👍');
+    Future<void> shoot(String name) async {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/search-$name.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'train');
+    await shoot('list');
+    await t.enterText(find.byType(TextField), '');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await shoot('reactions');
+    await t.tap(find.text('👍').last);
+    await shoot('who');
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Search'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Search in this chat'), 'train');
+    await t.pumpAndSettle(const Duration(milliseconds: 300));
+    await shoot('chat');
     await close(t);
   }, skip: shots == null);
 

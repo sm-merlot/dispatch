@@ -7,6 +7,7 @@ import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../state.dart';
 import 'chat_screen.dart';
+import 'search_field.dart';
 import 'session_icon.dart';
 import 'status_sheet.dart' show StateIcon, StatusSummary;
 import 'unread.dart';
@@ -15,12 +16,6 @@ import 'words.dart';
 const _gap = 12.0;
 
 /// What is typed in the search field. Stays while the list is not on screen.
-class SearchNotifier extends Notifier<String> {
-  @override
-  String build() => '';
-  void set(String text) => state = text;
-}
-
 final searchProvider = NotifierProvider<SearchNotifier, String>(SearchNotifier.new);
 
 /// Every word is in the name or the last message.
@@ -103,7 +98,7 @@ class SessionsView extends ConsumerWidget {
                             children: [
                               Expanded(child: status),
                               // Here it leaves the two columns in line with those below.
-                              Row(spacing: 4, children: [const Expanded(child: _Search()), ?settings]),
+                              Row(spacing: 4, children: [Expanded(child: SearchField(searchProvider, 'Search agents')), ?settings]),
                             ],
                           ),
                         ),
@@ -122,9 +117,9 @@ class SessionsView extends ConsumerWidget {
                 sliver: SliverToBoxAdapter(child: SourceNote(source: board.sessionsSource, now: now)),
               ),
               if (!two && board.sessions.isNotEmpty)
-                const SliverPadding(
-                  padding: EdgeInsets.fromLTRB(16, 0, 16, _gap),
-                  sliver: SliverToBoxAdapter(child: _Search()),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, _gap),
+                  sliver: SliverToBoxAdapter(child: SearchField(searchProvider, 'Search agents')),
                 ),
               if (search.isNotEmpty && others.isEmpty && !generalFound)
                 SliverToBoxAdapter(
@@ -200,49 +195,6 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.titleSmall));
-}
-
-class _Search extends ConsumerStatefulWidget {
-  const _Search();
-
-  @override
-  ConsumerState<_Search> createState() => _SearchState();
-}
-
-class _SearchState extends ConsumerState<_Search> {
-  late final _text = TextEditingController(text: ref.read(searchProvider));
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _clear() {
-    _text.clear();
-    ref.read(searchProvider.notifier).set('');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final empty = ref.watch(searchProvider).isEmpty;
-    return TextField(
-      controller: _text,
-      onChanged: ref.read(searchProvider.notifier).set,
-      onTapOutside: (_) => FocusScope.of(context).unfocus(),
-      textInputAction: TextInputAction.search,
-      autocorrect: false,
-      decoration: InputDecoration(
-        hintText: 'Search agents',
-        isDense: true,
-        filled: true,
-        fillColor: Theme.of(context).colorScheme.surfaceContainer,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-        prefixIcon: const Icon(Icons.search),
-        suffixIcon: empty ? null : IconButton(onPressed: _clear, tooltip: 'Clear', icon: const Icon(Icons.close)),
-      ),
-    );
-  }
 }
 
 class SessionCard extends StatelessWidget {
