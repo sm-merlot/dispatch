@@ -301,7 +301,8 @@ String personWords(Contact person) => switch (person) {
 String preview(ChatMessage m) {
   if (m.retracted) return 'Message deleted';
   if (Poll.parse(m.body) case final poll?) return '📊 ${poll.question}';
-  final text = shownText(textWithoutFiles(m), agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
+  final body = textWithoutFiles(m);
+  final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;

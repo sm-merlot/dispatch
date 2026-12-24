@@ -735,6 +735,50 @@ void main() {
     await close(t);
   });
 
+  testWidgets('Quinn asks with buttons, and the answer is a reply', (t) async {
+    const bot = 'quinn@chat.merlot.family';
+    final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Quinn'};
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    final client = clientOf(t);
+    await t.scrollUntilVisible(find.text('Quinn'), 200, scrollable: find.byType(Scrollable).first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Quinn'));
+    await t.pumpAndSettle();
+    void says(String id, String body, {int after = 0, bool mine = false}) {
+      client.store.addAll([
+        Incoming(chat: bot, mine: mine, at: DateTime.now().toUtc().add(Duration(seconds: after)), id: id, body: body, secrecy: Secrecy.encrypted),
+      ]);
+      client.write(bot, '');
+    }
+
+    says('p1', "I'd like to run this:\n```bash\nls | wc -l\n```\nAnswer yes / no.");
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Picture options'), findsNothing);
+    expect(find.text('Always'), findsNothing);
+    expect(find.textContaining('Answer yes', findRichText: true), findsNothing);
+    await t.tap(find.widgetWithText(FilledButton, 'Yes'));
+    await t.pumpAndSettle();
+    final answer = client.store.messages(bot).first;
+    expect((answer.mine, answer.body, answer.quote!.id, answer.myReaction), (true, 'Yes', 'p1', null));
+    // Once is enough.
+    expect(find.widgetWithText(FilledButton, 'Yes'), findsNothing);
+    says('p2', 'And this?\nAnswer yes / no.', after: 5);
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'No'), findsOneWidget);
+    link.listener.onState(LinkState.lost);
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'No'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Not connected'), findsOneWidget);
+    expect(client.store.messages(bot).first.id, 'p2');
+    await t.pumpAndSettle(const Duration(seconds: 5));
+    await close(t);
+  });
+
   testWidgets('reacts to a message, and takes it back', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
