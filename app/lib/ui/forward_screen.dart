@@ -57,7 +57,7 @@ class _ForwardScreenState extends State<_ForwardScreen> {
                     ListTile(
                       leading: PersonIcon(p, client: widget.client),
                       title: Text(p.title),
-                      subtitle: Text(p.isMe ? personWords(p) : p.address),
+                      subtitle: Text(p.isMe || ChatClient.bots.contains(p.address) ? personWords(p) : p.address),
                       onTap: () => Navigator.of(context).pop(p),
                     ),
                 ],

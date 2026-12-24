@@ -3,10 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../chat/client.dart';
-import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../state.dart';
+import 'bots.dart';
 import 'chat_screen.dart';
+import 'people_view.dart' show ContactRequest;
 import 'search_field.dart';
 import 'session_icon.dart';
 import 'status_sheet.dart' show StateIcon, StatusSummary;
@@ -25,9 +26,9 @@ bool _matches(Session s, String search) {
 }
 
 /// General first, then the busy sessions, then the idle ones, then the offline
-/// ones as a plain list, the last to close on top. With room for two columns
-/// the busy ones are on the left and the idle ones on the right, with General
-/// above them.
+/// ones as a plain list, the last to close on top. The bots are among them.
+/// With room for two columns the busy ones are on the left and the idle ones on
+/// the right, with General above them.
 class SessionsView extends ConsumerWidget {
   const SessionsView({super.key, required this.board, this.settings});
   final Board board;
@@ -56,7 +57,7 @@ class SessionsView extends ConsumerWidget {
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 36),
           unread: unread[client?.address(s.name)] ?? 0,
-          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, AgentPeer(s)),
+          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, peerOf(s, client)),
         );
     // In two columns the icons are in line with the cards above, and the times
     // stay clear of the next agent.
@@ -67,18 +68,24 @@ class SessionsView extends ConsumerWidget {
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 28),
           unread: unread[client?.address(s.name)] ?? 0,
-          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, AgentPeer(s)),
+          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, peerOf(s, client)),
         );
     final search = ref.watch(searchProvider).trim();
     final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
-    final others = board.sessions.where((s) => !s.isGeneral && _matches(s, search));
+    final all = withBots(board.sessions, client);
+    final others = all.where((s) => !s.isGeneral && _matches(s, search));
     List<Session> those(SessionState state) => inState(others, state);
     final (busy, idle, offline) = (those(SessionState.busy), those(SessionState.idle), those(SessionState.offline));
     final generalFound = general != null && _matches(general, search);
     final status = StatusSummary(
       board: board,
-      onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, AgentPeer(s)),
+      sessions: all,
+      onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, peerOf(s, client)),
     );
+    Widget above(Widget row) => SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, _gap),
+          sliver: SliverToBoxAdapter(child: row),
+        );
     return Column(
       children: [
         if (board.sessions.isEmpty)
@@ -129,6 +136,9 @@ class SessionsView extends ConsumerWidget {
                     child: Text('No agents match “$search”.', textAlign: TextAlign.center),
                   ),
                 ),
+              if (client != null)
+                for (final address in client.asking)
+                  if (client.isBot(address)) above(ContactRequest(address, client: client, margin: EdgeInsets.zero)),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: two

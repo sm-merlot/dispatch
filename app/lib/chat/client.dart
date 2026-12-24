@@ -81,6 +81,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final _typing = <String, Timer>{};
   bool isTyping(String chat) => _typing.containsKey(chat);
 
+  final _typingSince = <String, DateTime>{};
+  DateTime? typingSince(String chat) => _typingSince[chat];
+
   /// Sent on this stream and not confirmed yet: the link sends these again
   /// itself when the stream resumes.
   final _underway = <String>{};
@@ -93,7 +96,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final _began = DateTime.now().toUtc();
   bool _closed = false;
 
-  String address(String session) => '${session.toLowerCase()}@$domain';
+  /// Of an agent. A bot's name is its address already (ui/bots.dart).
+  String address(String session) => session.contains('@') ? session : '${session.toLowerCase()}@$domain';
 
   Future<void>? _closing;
   Future<void> close() => _closing ??= _close();
@@ -270,6 +274,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       address == account || _contacts.containsKey(address) || groups.all.any((g) => g.members.containsKey(address));
 
   bool isAgent(String chat) => domain.isNotEmpty && chat.endsWith('@$domain');
+
+  /// A bot that is shown as the agents are, where there are any. This is only
+  /// about looks: in all else it is a contact, with encrypted messages.
+  bool isBot(String chat) => domain.isNotEmpty && bots.contains(chat);
+  static const bots = {'images@chat.merlot.family'};
 
   /// Not a server. The account's own address is its chat with itself.
   static bool _isChat(String chat) => chat.contains('@');
@@ -533,10 +542,15 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   void _setTyping(String chat, bool typing) {
     _typing.remove(chat)?.cancel();
-    if (!typing) return;
+    if (!typing) {
+      _typingSince.remove(chat);
+      return;
+    }
+    _typingSince[chat] ??= DateTime.now().toUtc();
     // In case the end of it never comes: a session can work for long.
     _typing[chat] = Timer(Duration(minutes: isAgent(chat) ? 30 : 2), () {
       _typing.remove(chat);
+      _typingSince.remove(chat);
       _changed();
     });
   }

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
+import '../chat/client.dart';
+import '../chat/state.dart';
 import '../state.dart';
 import 'board_view.dart';
+import 'bots.dart';
 import 'theme.dart';
 import 'words.dart';
 
@@ -33,8 +36,11 @@ class StateIcon extends StatelessWidget {
 /// How many sessions are busy, idle and off, and Claude's usage. Opens the
 /// list of them all.
 class StatusSummary extends StatelessWidget {
-  const StatusSummary({super.key, required this.board, required this.onOpen});
+  const StatusSummary({super.key, required this.board, required this.sessions, required this.onOpen});
   final Board board;
+
+  /// Those on the board, and the bots.
+  final List<Session> sessions;
 
   /// Opens a session's chat; null when there are no chats.
   final void Function(Session)? onOpen;
@@ -74,7 +80,7 @@ class StatusSummary extends StatelessWidget {
                       spacing: 5,
                       children: [
                         StateIcon(state),
-                        Text('${board.sessions.where((s) => s.state == state).length} ${_name(state)}'),
+                        Text('${sessions.where((s) => s.state == state).length} ${_name(state)}'),
                       ],
                     ),
                 ],
@@ -100,6 +106,13 @@ class StatusSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final client = ref.watch(chatProvider);
+    return client == null
+        ? _sheet(context, ref, null)
+        : ListenableBuilder(listenable: client, builder: (context, _) => _sheet(context, ref, client));
+  }
+
+  Widget _sheet(BuildContext context, WidgetRef ref, ChatClient? client) {
     final board = ref.watch(boardProvider).board;
     if (board == null) return const SizedBox.shrink();
     final now = ref.watch(serverNowProvider);
@@ -111,7 +124,7 @@ class StatusSheet extends ConsumerWidget {
         children: [
           SourceNote(source: board.sessionsSource, now: now),
           for (final state in SessionState.values)
-            if (inState(board.sessions, state) case final sessions when sessions.isNotEmpty) ...[
+            if (inState(withBots(board.sessions, client), state) case final sessions when sessions.isNotEmpty) ...[
               Semantics(
                 header: true,
                 child: Text('${sessions.length} ${_name(state)}', style: theme.textTheme.titleSmall),

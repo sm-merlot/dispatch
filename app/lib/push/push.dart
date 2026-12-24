@@ -279,7 +279,7 @@ class PushNotifier extends Notifier<PushSettings> {
       _toOpen = null;
       final person = client.person(name);
       if (person == null) return; // removed meanwhile
-      ref.read(tabProvider.notifier).show(HomeTab.chats);
+      ref.read(tabProvider.notifier).show(client.isBot(name) ? HomeTab.agents : HomeTab.chats);
       ref.read(openChatProvider.notifier).open(PersonPeer(person));
       ref.read(frontProvider.notifier).bring();
       return;

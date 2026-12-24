@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:client/api/board_client.dart';
 import 'package:client/api/models.dart';
 import 'package:client/chat/client.dart';
+import 'package:client/chat/peer.dart';
 import 'package:client/chat/poll.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
@@ -31,6 +32,7 @@ import 'package:client/ui/sealed_file.dart';
 import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/home_screen.dart';
+import 'package:client/ui/people_view.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/ui/unread.dart';
 import 'package:client/xmpp/link.dart';
@@ -2731,6 +2733,84 @@ void main() {
       await close(t);
     });
 
+    for (final (where, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1200, 760))]) {
+      testWidgets('the picture bot is with the agents, on a $where', (t) async {
+        const bot = 'images@chat.merlot.family';
+        final (link, _) = await chats(t, size: size);
+        final bar = find.byType(where == 'phone' ? NavigationBar : NavigationRail);
+        Finder inBar(String text) => find.descendant(of: bar, matching: find.text(text));
+        Future<void> tab(String name) async {
+          await t.tap(inBar(name));
+          await t.pumpAndSettle();
+        }
+
+        link.listener.onAsked(bot, 'subscribe');
+        await t.pumpAndSettle();
+        expect(find.text('Wants to chat with you'), findsNothing);
+        expect(inBar('1'), findsOneWidget);
+        await tab('Agents');
+        expect(find.text('Wants to chat with you'), findsOneWidget);
+        await t.tap(find.widgetWithText(FilledButton, 'Accept'));
+        await t.pumpAndSettle();
+        // A contact like any other, but for where it is listed.
+        expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer, isA<PersonPeer>());
+        final client = ProviderScope.containerOf(t.element(find.byType(ChatScreen))).read(chatProvider)!;
+        expect(client.isAgent(bot), isFalse);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(find.byType(ChatScreen), findsNothing);
+        expect(inBar('1'), findsNothing);
+
+        link.receive("<message from='$bot/x' to='me@example.org' type='chat' id='1'><body>Your picture</body></message>");
+        await t.pumpAndSettle();
+        expect(inBar('1'), findsOneWidget);
+        // A plain row among the offline ones.
+        expect(find.widgetWithText(SessionCard, 'images'), findsNothing);
+        await t.scrollUntilVisible(find.text('images'), 200, scrollable: find.byType(Scrollable).first);
+        expect(find.byType(Unread), findsOneWidget);
+        expect(find.text(bot), findsNothing);
+
+        // While it works it says that it is writing, also with its messages.
+        link.receive("<message from='$bot/x' to='me@example.org' type='chat'><composing xmlns='http://jabber.org/protocol/chatstates'/></message>");
+        await t.pumpAndSettle();
+        await t.enterText(find.widgetWithText(TextField, 'Search agents', skipOffstage: false), 'images');
+        await t.pumpAndSettle();
+        final card = find.widgetWithText(SessionCard, 'images');
+        expect(card, findsOneWidget);
+        expect(find.descendant(of: card, matching: find.text('Busy for <1m')), findsOneWidget);
+        expect(find.descendant(of: card, matching: find.text('Your picture')), findsOneWidget);
+        expect(find.text('4 busy'), findsOneWidget);
+        await t.tap(card);
+        await t.pumpAndSettle();
+        expect(find.text('Working on your message…'), findsOneWidget);
+        link.receive("<message from='$bot/x' to='me@example.org' type='chat' id='2'><body>Another</body></message>");
+        await t.pumpAndSettle();
+        expect(find.text('Working on your message…'), findsNothing);
+        expect(find.textContaining('Offline for'), findsOneWidget);
+        expect(find.text(bot), findsNothing);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(card, findsNothing);
+        expect(find.text('3 busy'), findsOneWidget);
+
+        await tab('Chats');
+        expect(find.text('Ana'), findsOneWidget);
+        expect(find.text('Your picture'), findsNothing);
+        await close(t);
+      });
+    }
+
+    testWidgets('without agents the picture bot is with the people', (t) async {
+      final link = FakeLink()..roster['images@chat.merlot.family'] = {'subscription': 'both', 'name': 'Images'};
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      expect(find.byType(PeopleView), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Images'), findsOneWidget);
+      await close(t);
+    });
+
     testWidgets('requests: accept opens the chat, refuse takes it away', (t) async {
       final (link, _) = await chats(t, known: false);
       link.listener
@@ -2976,6 +3056,7 @@ void main() {
       debugDisableShadows = false;
       if (name == 'chat-mac') debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       final link = FakeLink();
+      if (tab == 0) link.roster['images@chat.merlot.family'] = {'subscription': 'both', 'name': 'Images'};
       final feed = await open(t, size: size, link: link, account: MemoryAccount(signedIn));
       final icon = File('../design/icon/icon-192.png').readAsBytesSync();
       for (final s in ['getchops', 'stitches']) {
