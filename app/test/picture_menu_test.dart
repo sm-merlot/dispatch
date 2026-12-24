@@ -21,11 +21,14 @@ void main() {
       expect(PictureMenu.parse(bad), isNull, reason: bad);
     }
     expect(PictureMenu.parse('{"ready":false,"models":[]}')!.ready, isFalse);
+    expect(menu.previews, isFalse);
+    expect(PictureMenu.parse('{"can":["previews","more"],"models":[]}')!.previews, isTrue);
+    expect(PictureMenu.parse('{"can":"previews","models":[]}')!.previews, isFalse);
   });
 
   test('a choice goes to the end of the prompt', () {
-    const all = PictureOptions(model: 'krea', loras: {'film': 0.8, 'grain': 1}, steps: 12, size: (1024, 768), seed: 7);
-    const end = '--model krea --lora film:0.8, grain:1 --steps 12 --size 1024x768 --seed 7';
+    const all = PictureOptions(model: 'krea', loras: {'film': 0.8, 'grain': 1}, steps: 12, size: (1024, 768), seed: 7, preview: 2);
+    const end = '--model krea --lora film:0.8, grain:1 --steps 12 --size 1024x768 --seed 7 --preview 2';
     expect(all.addTo('a café '), 'a café $end');
     expect(const PictureOptions().addTo('a café'), 'a café');
     // What is written counts.
@@ -43,11 +46,14 @@ void main() {
     expect(p.words, ['krea', 'film 0.8', 'grain', '12 steps', '64x64', 'seed 7']);
     expect(PicturePrompt.parse('--model is a word').options, isEmpty);
     expect(PicturePrompt.parse('x --model all').words, ['all models']);
+    expect(PicturePrompt.parse('x --preview 5 --seed 1').words, ['preview every 5 steps', 'seed 1']);
+    expect(PicturePrompt.parse('x --preview 1').words, ['preview every step']);
   });
 
   test('another model takes its own LoRAs only', () {
     const film = PictureOptions(loras: {'film': 0.8});
     expect(film.fitting(menu, fresh).loras, {'film': 0.8});
+    expect(film.withPreview(2).withSeed(1).withSteps(3).fitting(menu, fresh).preview, 2);
     expect(film.withModel('zimage').fitting(menu, fresh).loras, isEmpty);
     expect(film.withModel('gone').fitting(menu, fresh).model, isNull);
     expect([for (final l in film.withModel('all').lorasIn(menu, fresh)) l.name], ['film', 'grain', 'ink']);

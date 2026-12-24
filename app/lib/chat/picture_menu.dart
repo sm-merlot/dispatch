@@ -82,13 +82,16 @@ class PictureModel {
 
 /// The models and LoRAs there are. The names can be private: not for logs.
 class PictureMenu {
-  const PictureMenu({this.worker = '', this.ready = false, this.models = const []});
+  const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.models = const []});
 
   /// The computer that draws.
   final String worker;
 
   /// It is on. If not, this is what it had the last time.
   final bool ready;
+
+  /// It can show a picture while it makes it.
+  final bool previews;
   final List<PictureModel> models;
 
   List<PictureModel> of(PictureKind kind) => [for (final m in models) if (m.makes.contains(kind)) m];
@@ -105,6 +108,7 @@ class PictureMenu {
     return PictureMenu(
       worker: _text(json['worker']),
       ready: json['ready'] == true,
+      previews: switch (json['can']) { final List can => can.contains('previews'), _ => false },
       models: [
         for (final m in json['models'] as List)
           if (m is Map && _name(m['name']))
@@ -137,7 +141,7 @@ class PictureMenu {
 
 /// What was chosen for the next pictures of one kind.
 class PictureOptions {
-  const PictureOptions({this.model, this.loras = const {}, this.steps, this.size, this.seed});
+  const PictureOptions({this.model, this.loras = const {}, this.steps, this.size, this.seed, this.preview});
 
   /// Null for the usual one, [all] for each of them.
   final String? model;
@@ -149,14 +153,18 @@ class PictureOptions {
   final (int, int)? size;
   final int? seed;
 
-  bool get isEmpty => model == null && loras.isEmpty && steps == null && size == null && seed == null;
+  /// After how many steps each it shows what it has. Null for not at all.
+  final int? preview;
 
-  PictureOptions withModel(String? model) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed);
-  PictureOptions withSteps(int? steps) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed);
-  PictureOptions withSize((int, int)? size) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed);
-  PictureOptions withSeed(int? seed) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed);
+  bool get isEmpty => model == null && loras.isEmpty && steps == null && size == null && seed == null && preview == null;
+
+  PictureOptions withModel(String? model) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed, preview: preview);
+  PictureOptions withSteps(int? steps) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed, preview: preview);
+  PictureOptions withSize((int, int)? size) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed, preview: preview);
+  PictureOptions withSeed(int? seed) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed, preview: preview);
+  PictureOptions withPreview(int? preview) => PictureOptions(model: model, loras: loras, steps: steps, size: size, seed: seed, preview: preview);
   PictureOptions withLora(String name, double? strength) => PictureOptions(
-      model: model, loras: {...loras, name: ?strength}..removeWhere((n, _) => n == name && strength == null), steps: steps, size: size, seed: seed);
+      model: model, loras: {...loras, name: ?strength}..removeWhere((n, _) => n == name && strength == null), steps: steps, size: size, seed: seed, preview: preview);
 
   /// The LoRAs to choose from: those of the model, or with all of them those
   /// that any has.
@@ -176,7 +184,7 @@ class PictureOptions {
     final now = there ? this : withModel(null);
     final names = {for (final l in now.lorasIn(menu, kind)) l.name};
     return PictureOptions(
-        model: now.model, loras: {for (final l in loras.entries) if (names.contains(l.key)) l.key: l.value}, steps: steps, size: size, seed: seed);
+        model: now.model, loras: {for (final l in loras.entries) if (names.contains(l.key)) l.key: l.value}, steps: steps, size: size, seed: seed, preview: preview);
   }
 
   /// [prompt] with these at its end. What is written there already counts, and
@@ -193,6 +201,7 @@ class PictureOptions {
       if (steps != null && open('steps')) '--steps $steps',
       if (size case (final w, final h) when open('size')) '--size ${w}x$h',
       if (seed != null && open('seed')) '--seed $seed',
+      if (preview != null && open('preview')) '--preview $preview',
     ].join(' ');
   }
 
@@ -204,6 +213,7 @@ class PictureOptions {
         'steps': ?steps,
         if (size case (final w, final h)) 'size': [w, h],
         'seed': ?seed,
+        'preview': ?preview,
       };
 
   static PictureOptions fromJson(Object? json) => json is! Map
@@ -214,8 +224,12 @@ class PictureOptions {
           steps: json['steps'] as int?,
           size: switch (json['size']) { [final int w, final int h] => (w, h), _ => null },
           seed: json['seed'] as int?,
+          preview: json['preview'] as int?,
         );
 }
+
+/// 'preview every 2 steps'.
+String previewWords(int? steps) => 'preview every ${steps == null || steps == 1 ? 'step' : '$steps steps'}';
 
 /// '0.8', '1'.
 String strengthWords(double strength) =>
@@ -237,6 +251,7 @@ class PicturePrompt {
             'lora' => [for (final l in value.split(RegExp(r'\s*[,;]\s*'))) if (l.isNotEmpty) l.replaceFirst(':', ' ')],
             'steps' => ['$value steps'],
             'seed' => ['seed $value'],
+            'preview' => [previewWords(int.tryParse(value))],
             'model' when value.toLowerCase() == PictureOptions.all => ['all models'],
             _ => [value],
           },
@@ -244,7 +259,7 @@ class PicturePrompt {
 
   // As the bot reads them (imagebot/options.py). Phones turn "--" into a dash.
   static final _last =
-      RegExp(r'(?:^|\s)(?:--|[—–])\s?(model|lora|steps|size|seed)[ =]+([^\s,;]+(?:\s*[,;]\s*(?![-—–])[^\s,;]+)*)[,;]?\s*$', caseSensitive: false);
+      RegExp(r'(?:^|\s)(?:--|[—–])\s?(model|lora|steps|size|seed|preview)[ =]+([^\s,;]+(?:\s*[,;]\s*(?![-—–])[^\s,;]+)*)[,;]?\s*$', caseSensitive: false);
 
   static PicturePrompt parse(String text) {
     final options = <(String, String)>[];
