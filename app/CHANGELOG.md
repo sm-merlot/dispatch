@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.21.0
+
+### Minor Changes
+
+- b748956: Note to self: a chat with yourself, encrypted and on all your devices. Press the button to add a person, then "Write a note to yourself"
+- b748956: Encrypted messages from before a device was added show as one note, with a button to bring them over from a backup, instead of a line for each
+
 ## 0.20.0
 
 ### Minor Changes
