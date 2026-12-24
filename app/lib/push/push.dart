@@ -32,8 +32,8 @@ abstract interface class PushDevice {
   /// where there are none.
   Future<bool?> start();
 
-  /// Asked for what a person's message says, for its notification.
-  set reader(Future<String?> Function(String chat, String id) read);
+  /// Asked for what a notification needs of the chats: see askChats.
+  set reader(Future<String?> Function(String what, Map<String, String> about) read);
 
   /// The chat on screen needs no notifications.
   Future<void> showing(String? session);
@@ -43,14 +43,13 @@ class ChannelPush implements PushDevice {
   ChannelPush() {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
-        case 'text':
-          final about = (call.arguments as Map).cast<String, String>();
-          return _read?.call(about['session']!, about['id']!);
         case 'token':
           _tokens.add(call.arguments as String);
         case 'tapped':
           final about = (call.arguments as Map).cast<String, String>();
           _taps.add((kind: about['kind'] ?? '', session: about['session'] ?? ''));
+        case final what:
+          return _read?.call(what, (call.arguments as Map).cast<String, String>());
       }
       return null;
     });
@@ -60,9 +59,9 @@ class ChannelPush implements PushDevice {
   final _tokens = StreamController<String>.broadcast();
   final _taps = StreamController<PushTap>.broadcast();
 
-  Future<String?> Function(String chat, String id)? _read;
+  Future<String?> Function(String what, Map<String, String> about)? _read;
   @override
-  set reader(Future<String?> Function(String chat, String id) read) => _read = read;
+  set reader(Future<String?> Function(String what, Map<String, String> about) read) => _read = read;
 
   @override
   Stream<String> get tokens => _tokens.stream;
@@ -142,7 +141,7 @@ class PushNotifier extends Notifier<PushSettings> {
   @override
   PushSettings build() {
     final device = ref.watch(pushDeviceProvider);
-    device.reader = (chat, id) => messageText(() => ref.mounted ? ref.read(chatProvider) : null, chat, id);
+    device.reader = (what, about) => askChats(() => ref.mounted ? ref.read(chatProvider) : null, what, about);
     final tokens = device.tokens.listen((t) {
       _token = t;
       unawaited(_register());

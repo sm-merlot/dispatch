@@ -10,11 +10,11 @@ import io.flutter.plugin.common.MethodChannel
 
 /**
  * Runs the app's chats without its interface, to read a message for its
- * notification: lib/push/reader.dart. All of it on the main thread.
+ * notification, or to answer from it: lib/push/reader.dart. All of it on the main thread.
  *
  * Never while the app itself has its chats open: both would use the same
  * encryption keys. The app asks for [close] before it opens them, and is asked
- * for the text itself while it runs (Push.text).
+ * itself while it runs (Push.chats).
  */
 object Reader {
     const val CHANNEL = "dispatch/reader"
@@ -31,14 +31,14 @@ object Reader {
     private var closing = false
     private val idle = Runnable { close {} }
 
-    fun text(context: Context, session: String, id: String, done: (String?) -> Unit) {
+    fun ask(context: Context, what: String, about: Map<String, String>, done: (String?) -> Unit) {
         // One that is about to go takes no more.
         if (closing) return done(null)
         main.removeCallbacks(idle)
         if (engine == null) start(context.applicationContext)
         busy++
         val ask = {
-            Push.ask(channel, session, id) {
+            Push.ask(channel, what, about) {
                 busy--
                 if (busy == 0 && engine != null && !closing) main.postDelayed(idle, IDLE)
                 done(it)

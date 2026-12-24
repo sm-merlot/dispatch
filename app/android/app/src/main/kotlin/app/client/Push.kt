@@ -7,6 +7,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
+import android.app.RemoteInput
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -92,17 +94,18 @@ object Push {
     }
 
     /**
-     * What a person's message says: from the app while it runs, else from the
-     * [Reader]. On the main thread.
+     * Asks the chats for what a message says, to answer or to mark as read
+     * (askChats in lib/push/reader.dart): those of the app while it runs, else
+     * the [Reader]'s. On the main thread.
      */
-    fun text(context: Context, session: String, id: String, done: (String?) -> Unit) {
+    fun chats(context: Context, what: String, about: Map<String, String>, done: (String?) -> Unit) {
         val app = channel
-        if (app != null) ask(app, session, id, done) else Reader.text(context, session, id, done)
+        if (app != null) ask(app, what, about, done) else Reader.ask(context, what, about, done)
     }
 
-    fun ask(channel: MethodChannel?, session: String, id: String, done: (String?) -> Unit) {
+    fun ask(channel: MethodChannel?, what: String, about: Map<String, String>, done: (String?) -> Unit) {
         if (channel == null) return done(null)
-        channel.invokeMethod("text", mapOf("session" to session, "id" to id), answer { done(it as? String) })
+        channel.invokeMethod(what, about, answer { done(it as? String) })
     }
 
     fun answer(done: (Any?) -> Unit) = object : MethodChannel.Result {
@@ -141,6 +144,18 @@ object Push {
     fun show(context: Context, kind: String, session: String, id: String, title: String, body: String) {
         if (inFront && session.isNotEmpty() && session == showing) return
         val manager = manager(context)
+        // A session's messages share one notification. A prompt has its own.
+        val chat = kind == "message" || kind == "person"
+        val tag = if (chat) "$session|" else "$session|$id"
+        val builder = builder(context, manager, kind, session, tag, title, body)
+        if (chat) {
+            stack(manager, tag, title, body, builder)
+            actions(context, kind, session, id, tag, title, builder)
+        }
+        manager.notify(tag, 1, builder.build())
+    }
+
+    private fun builder(context: Context, manager: NotificationManager, kind: String, session: String, tag: String, title: String, body: String): Notification.Builder {
         val into = if (kind == "alert") ALERTS else if (session.contains("@")) PEOPLE else SESSIONS
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannels(
@@ -155,24 +170,51 @@ object Push {
             @Suppress("DEPRECATION")
             Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
         }
-        // A session's messages share one notification. A prompt has its own.
-        val chat = kind == "message" || kind == "person"
-        val tag = if (chat) "$session|" else "$session|$id"
         // The data keeps the intents of different notifications apart.
         val data = Uri.fromParts("dispatch", tag, null)
         val open = Intent(context, MainActivity::class.java).setData(data)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra("kind", kind).putExtra("session", session)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        builder.setSmallIcon(R.drawable.ic_notification)
+        return builder.setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setCategory(if (kind == "alert") Notification.CATEGORY_STATUS else Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
-        if (chat) stack(manager, tag, title, body, builder)
-        manager.notify(tag, 1, builder.build())
+    }
+
+    private fun actions(context: Context, kind: String, session: String, id: String, tag: String, title: String, builder: Notification.Builder) {
+        fun intent(what: String, flags: Int) = PendingIntent.getBroadcast(
+            context, 0,
+            Intent(context, AnswerReceiver::class.java).setAction(what).setData(Uri.fromParts("dispatch", tag, null))
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra("kind", kind).putExtra("session", session).putExtra("id", id).putExtra("title", title),
+            flags or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        // Android fills in what was typed.
+        val typed = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val reply = Notification.Action.Builder(null, "Reply", intent("reply", typed))
+            .addRemoteInput(RemoteInput.Builder("text").setLabel("Message").build())
+        val read = Notification.Action.Builder(null, "Mark as read", intent("read", PendingIntent.FLAG_IMMUTABLE))
+        if (Build.VERSION.SDK_INT >= 28) {
+            reply.setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
+            read.setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
+        }
+        // Not by whoever picks up the locked phone.
+        if (Build.VERSION.SDK_INT >= 31) {
+            reply.setAuthenticationRequired(true)
+            read.setAuthenticationRequired(true)
+        }
+        builder.addAction(reply.build()).addAction(read.build())
+    }
+
+    /** In place of a chat's notification: what became of the answer typed there. */
+    fun note(context: Context, kind: String, session: String, title: String, words: String) {
+        val manager = manager(context)
+        val tag = "$session|"
+        manager.notify(tag, 1, builder(context, manager, kind, session, tag, title, words).setOnlyAlertOnce(true).build())
     }
 
     /** Adds a message to those the session's notification already shows. */
@@ -201,6 +243,41 @@ object Push {
                 putLongArray("times", at)
                 putInt("count", count)
             })
+    }
+}
+
+/** The buttons on a chat's notification. */
+class AnswerReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val what = intent.action ?: return
+        val session = intent.getStringExtra("session") ?: return
+        val kind = intent.getStringExtra("kind") ?: return
+        val title = intent.getStringExtra("title") ?: ""
+        val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence("text")?.toString()?.trim() ?: ""
+        if (what == "reply" && text.isEmpty()) return Push.clear(context, session)
+        // Android gives this about ten seconds.
+        val pending = goAsync()
+        var over = false
+        val done = { result: String? ->
+            if (!over) {
+                over = true
+                when {
+                    what == "read" || result == "sent" -> Push.clear(context, session)
+                    result == "failed" -> Push.note(context, kind, session, title, "Could not be sent: $text")
+                    result == "waiting" -> Push.note(context, kind, session, title, "Not sent yet: it goes out when you open Dispatch.")
+                    else -> Push.note(context, kind, session, title, "Open Dispatch to check that this was sent: $text")
+                }
+                pending.finish()
+            }
+        }
+        val about = mapOf("session" to session, "id" to (intent.getStringExtra("id") ?: ""), "text" to text)
+        try {
+            Push.chats(context, what, about, done)
+        } catch (_: Exception) {
+            done(null)
+        }
+        // It may still have been kept, but nobody could say so in time.
+        Handler(Looper.getMainLooper()).postDelayed({ done(null) }, 9_000)
     }
 }
 
@@ -244,7 +321,7 @@ class PushService : FirebaseMessagingService() {
         val text = AtomicReference<String?>()
         Handler(Looper.getMainLooper()).post {
             try {
-                Push.text(this, session, id) {
+                Push.chats(this, "text", mapOf("session" to session, "id" to id)) {
                     text.set(it)
                     answered.countDown()
                 }

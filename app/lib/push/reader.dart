@@ -5,7 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/client.dart';
 import '../chat/state.dart';
+import '../chat/store.dart';
 import '../ui/people_view.dart' show preview;
+import '../xmpp/link.dart' show LinkState;
 import '../xmpp/message.dart' show Secrecy;
 
 /// What a person's message says, for its notification: the server only knows
@@ -24,6 +26,63 @@ Future<String?> messageText(ChatClient? Function() chats, String chat, String id
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
   return null;
+}
+
+/// Sends what was typed on a notification. 'sent', 'waiting' when it goes out
+/// once the app is opened, 'failed' when it won't, or null when it was not
+/// even kept.
+Future<String?> replyFrom(ChatClient? Function() chats, String chat, String text, {Duration most = const Duration(seconds: 6)}) async {
+  final time = Stopwatch()..start();
+  String? id;
+  ChatMessage? sent() => id == null ? null : chats()?.store.mine(chat, id);
+  while (time.elapsed < most) {
+    final client = chats();
+    if (client != null && id == null) {
+      client.wake();
+      id = client.sendAside(chat, text);
+      client.markRead(chat);
+    }
+    switch (sent()?.delivery) {
+      case Delivery.failed:
+        return 'failed';
+      case null || Delivery.waiting:
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      case _:
+        return 'sent';
+    }
+  }
+  return id == null ? null : 'waiting';
+}
+
+/// Marks a chat as read, once the message of the notification is here.
+Future<String?> readFrom(ChatClient? Function() chats, String chat, String id, {Duration most = const Duration(seconds: 8)}) async {
+  final time = Stopwatch()..start();
+  ChatClient? woken;
+  while (time.elapsed < most) {
+    final client = chats();
+    if (client != null) {
+      if (client.state == LinkState.online && client.store.messages(chat, limit: 50).any((m) => !m.mine && m.id == id)) {
+        client.markRead(chat);
+        return 'read';
+      }
+      if (client != woken) (woken = client).wake();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  return null;
+}
+
+/// What Android asks for, on behalf of a notification: Push.kt.
+Future<String?> askChats(ChatClient? Function() chats, String what, Map<String, String> about) {
+  final session = about['session'] ?? '';
+  // An agent goes by its name.
+  String chat() => session.contains('@') ? session : chats()?.address(session) ?? session;
+  return switch (what) {
+    'text' => messageText(chats, session, about['id'] ?? ''),
+    'reply' => replyFrom(chats, chat(), about['text'] ?? ''),
+    'read' => readFrom(chats, chat(), about['id'] ?? ''),
+    _ => Future.value(),
+  };
 }
 
 /// Whether Android's notifications of encrypted messages say what is in them.
@@ -55,14 +114,13 @@ void readInBackground() {
   var closed = false;
   readerChannel.setMethodCallHandler((call) async {
     switch (call.method) {
-      case 'text' when !closed:
-        final about = (call.arguments as Map).cast<String, String>();
-        return messageText(() => closed ? null : container.read(chatProvider), about['session']!, about['id']!);
       case 'close' when !closed:
         closed = true;
         final client = container.read(chatProvider);
         container.dispose();
         await client?.close();
+      case final what when !closed:
+        return askChats(() => closed ? null : container.read(chatProvider), what, (call.arguments as Map).cast<String, String>());
     }
     return null;
   });

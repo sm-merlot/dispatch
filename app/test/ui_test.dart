@@ -71,7 +71,7 @@ class MemoryAccount implements AccountStore {
 
 class FakePush implements PushDevice {
   @override
-  late Future<String?> Function(String chat, String id) reader;
+  late Future<String?> Function(String what, Map<String, String> about) reader;
   final token = StreamController<String>.broadcast(sync: true);
   final tap = StreamController<PushTap>.broadcast(sync: true);
   final shown = <String?>[];
@@ -1492,7 +1492,7 @@ void main() {
     link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
     await t.pumpAndSettle();
     String? text = 'nothing yet';
-    unawaited(push.reader('ana@example.net', 's1').then((v) => text = v));
+    unawaited(push.reader('text', {'session': 'ana@example.net', 'id': 's1'}).then((v) => text = v));
     await t.pump(const Duration(milliseconds: 300));
     expect(text, 'nothing yet');
     addSealed(clientOf(t), 'ana@example.net', ['first', 'See you at eight?']);
@@ -1502,9 +1502,50 @@ void main() {
     clientOf(t).store.addAll([
       Incoming(chat: 'ana@example.net', mine: false, at: DateTime.now().toUtc(), id: 'u', secrecy: Secrecy.unreadable),
     ]);
-    unawaited(push.reader('ana@example.net', 'u').then((v) => text = v));
+    unawaited(push.reader('text', {'session': 'ana@example.net', 'id': 'u'}).then((v) => text = v));
     await t.pump(const Duration(milliseconds: 200));
     expect(text, isNull);
+    await close(t);
+  });
+
+  testWidgets('a notification can be answered and marked as read', (t) async {
+    final (link, push) = (FakeLink(), FakePush());
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, push: push);
+    const ana = 'ana@example.net';
+    String? said = 'nothing yet';
+    void ask(String what, Map<String, String> about) {
+      said = 'nothing yet';
+      unawaited(push.reader(what, {'session': ana, ...about}).then((v) => said = v));
+    }
+
+    // Without a connection it is kept.
+    await t.pumpAndSettle();
+    ask('reply', {'text': 'On my way'});
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(said, 'nothing yet');
+    expect(clientOf(t).store.waiting().single.body, 'On my way');
+    link.online();
+    await t.pumpAndSettle();
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    final out = link.sent.where((s) => s.firstTag('body')?.innerText() == 'On my way');
+    expect(out, hasLength(1));
+    link.listener.onConfirmed(out.single.id!);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(said, 'sent');
+
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': ana, 'name': 'Ana', 'subscription': 'both'}));
+    clientOf(t).drafts[ana] = 'half a sentence';
+    ask('read', {'id': 'n1'});
+    await t.pump(const Duration(milliseconds: 200));
+    expect(said, 'nothing yet');
+    link.receive("<message from='$ana/x' to='${signedIn.address}' type='chat' id='n1'><body>hi</body></message>");
+    expect(clientOf(t).unread(), {ana: 1});
+    await t.pump(const Duration(milliseconds: 200));
+    expect((said, clientOf(t).drafts[ana]), ('read', 'half a sentence'));
+    expect(clientOf(t).unread(), isEmpty);
     await close(t);
   });
 
