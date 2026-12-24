@@ -25,6 +25,7 @@ type Hub struct {
 	// ChatDomain and Version are passed on to the apps.
 	ChatDomain string
 	Version    string
+	CanWrapUp  bool
 
 	mu    sync.Mutex
 	snap  Snapshot
@@ -168,6 +169,7 @@ func (h *Hub) Snapshot() Snapshot {
 	s.Now = time.Now().Unix()
 	s.ChatDomain = h.ChatDomain
 	s.ServerVersion = h.Version
+	s.CanWrapUp = h.CanWrapUp
 	if s.Sessions == nil {
 		s.Sessions = []Session{}
 	}
@@ -175,6 +177,23 @@ func (h *Hub) Snapshot() Snapshot {
 		s.Alerts = []Alert{}
 	}
 	return s
+}
+
+// Refresh reads everything again at once.
+func (h *Hub) Refresh() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.wake()
+}
+
+// wake starts the next reads; the caller holds mu.
+func (h *Hub) wake() {
+	for _, w := range h.wakes {
+		select {
+		case w <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // Subscribe returns a channel that gets a value after each change, and starts
@@ -187,12 +206,7 @@ func (h *Hub) Subscribe() (<-chan struct{}, func()) {
 		h.subs = map[chan struct{}]struct{}{}
 	}
 	h.subs[ch] = struct{}{}
-	for _, w := range h.wakes {
-		select {
-		case w <- struct{}{}:
-		default:
-		}
-	}
+	h.wake()
 	return ch, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()

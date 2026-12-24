@@ -59,13 +59,25 @@ func writeJSON(path string, v any) error {
 
 // set changes fields of an agent's registry entry and keeps the others.
 func (r *Reader) set(ctx context.Context, name string, fields map[string]string) error {
+	return r.setIf(ctx, name, fields, func(entry) error { return nil })
+}
+
+// setIf does so unless ok refuses the entry as it is now.
+func (r *Reader) setIf(ctx context.Context, name string, fields map[string]string, ok func(entry) error) error {
 	return locked(ctx, filepath.Join(r.Dir, "sessions", ".lock"), 10*time.Second, func() error {
 		f := filepath.Join(r.Dir, "sessions", name, "session.json")
 		e := map[string]any{}
-		if ok, err := readJSON(f, &e); err != nil {
+		if there, err := readJSON(f, &e); err != nil {
 			return err
-		} else if !ok {
+		} else if !there {
 			return fmt.Errorf("%s is no longer registered", name)
+		}
+		var now entry
+		if _, err := readJSON(f, &now); err != nil {
+			return err
+		}
+		if err := ok(now); err != nil {
+			return err
 		}
 		for k, v := range fields {
 			e[k] = v

@@ -1,0 +1,52 @@
+package board
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestWrapUp(t *testing.T) {
+	status, asked := 0, ""
+	agents := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer inner" {
+			t.Errorf("token %q", r.Header.Get("Authorization"))
+		}
+		asked = r.Method + " " + r.URL.EscapedPath()
+		w.WriteHeader(status)
+		io.WriteString(w, "it was already asked")
+	}))
+	defer agents.Close()
+	news := 0
+	mux := http.NewServeMux()
+	u := &WrapUp{URL: agents.URL + "/", Token: "inner", Client: agents.Client(), Log: slog.New(slog.DiscardHandler), Done: func() { news++ }}
+	mux.Handle("POST /v1/agents/{name}/wrapup", RequireToken("outer", u))
+	post := func(path, token string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, path, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	if w := post("/v1/agents/demo/wrapup", "inner"); w.Code != 401 || asked != "" {
+		t.Errorf("wrong token: %d, asked %q", w.Code, asked)
+	}
+	for in, want := range map[int]int{202: 202, 404: 404, 409: 409, 503: 503, 401: 502, 500: 502} {
+		status, news = in, 0
+		w := post("/v1/agents/demo/wrapup", "outer")
+		if w.Code != want || (news == 1) != (in == 202) || (want == 409) != strings.Contains(w.Body.String(), "already asked") && want != 404 && want != 503 {
+			t.Errorf("%d: %d %q, news %d", in, w.Code, w.Body, news)
+		}
+	}
+	// A name stays one part of the path.
+	if post("/v1/agents/a%2Fb/wrapup", "outer"); asked != "POST /v1/agents/a%2Fb/wrapup" {
+		t.Errorf("asked %q", asked)
+	}
+	agents.Close()
+	if w := post("/v1/agents/demo/wrapup", "outer"); w.Code != 502 {
+		t.Errorf("no agent server: %d", w.Code)
+	}
+}

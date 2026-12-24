@@ -292,6 +292,20 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     }
   }
 
+  /// The agent saves its notes and closes, once its turn is over.
+  Future<void> _wrapUp(Session agent) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final server = ref.read(configProvider).value;
+    if (server == null) return;
+    final why = await ref.read(wrapUpProvider)(server, agent.name);
+    if (!messenger.mounted) return;
+    messenger.showSnackBar(_notice(Text(why != null
+        ? 'Can\'t wrap up ${agent.title}: $why.'
+        : agent.state == SessionState.busy && !agent.background
+            ? '${agent.title} finishes what it does, then it wraps up.'
+            : '${agent.title} is asked to wrap up.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -374,6 +388,12 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
               tooltip: 'More',
               itemBuilder: (_) => [
                 PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: const Text('Clear chat')),
+                if (ref.read(boardProvider).board?.canWrapUp ?? false)
+                  PopupMenuItem(
+                    enabled: state!.state != SessionState.offline && state.wrapupSent == null,
+                    onTap: () => unawaited(_wrapUp(state)),
+                    child: const Text('Wrap up'),
+                  ),
               ],
             ),
         ],

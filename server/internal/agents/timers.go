@@ -41,6 +41,7 @@ type Timers struct {
 
 	scanners map[string]*scanner // by config dir
 	said     map[string]string   // what Dry logged last, by subject
+	blocked  map[string]int64    // since when a request that Scott wants cannot be typed, by agent
 }
 
 // answerTime is how long an agent has to finish its wrap-up before Scott is
@@ -104,7 +105,7 @@ func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
 		return err
 	}
 	now, minutes := r.Now().Unix(), r.minutes()
-	var errs []error
+	errs := []error{t.wantedWrapUps(ctx, reg, running, limited)}
 	for _, n := range slices.Sorted(maps.Keys(running)) {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(errs, err)...)
@@ -119,6 +120,9 @@ func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
 		if err != nil {
 			errs = append(errs, err) // unknown how long it was idle
 			continue
+		}
+		if e.wanted() {
+			continue // below
 		}
 		if sent := e.WrapupSent.seconds(); sent > 0 {
 			if e.Notified != "1" && now-sent-lim.overlap(sent, now) >= answerTime {
@@ -192,37 +196,193 @@ func (t *Timers) wrapUp(ctx context.Context, name string, c claude, idle, minute
 	if e, same, err := t.again(ctx, name, c); err != nil || !same || e.WrapupSent != "" {
 		return err
 	}
-	// Not to be cut off half-typed.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
-	defer cancel()
-	// Recorded first: whoever writes to it from now on keeps it open, and it is
-	// never asked twice, whatever goes wrong.
-	if err := t.Reader.set(ctx, name, map[string]string{
-		"wrapup_sent": strconv.FormatInt(t.Reader.Now().Unix(), 10), "wrapup_notified": "",
-	}); err != nil {
-		return err
-	}
-	if err := (typist{t.Pod, t.Sleep}).send(ctx, c.pane, t.wrapupPrompt(name)); errors.Is(err, ErrNotReady) {
-		return errors.Join(err, t.Reader.set(ctx, name, map[string]string{"wrapup_sent": ""}))
-	} else if err != nil {
+	if err := t.typeWrapUp(ctx, name, c, ""); err != nil {
 		return err
 	}
 	t.Log.Info("wrap-up requested", "agent", name, "idle_minutes", idle)
 	return nil
 }
 
-func (t *Timers) wrapupPrompt(name string) string {
+// typeWrapUp types the request. wanted is when Scott asked for it, if he did.
+func (t *Timers) typeWrapUp(ctx context.Context, name string, c claude, wanted text) error {
+	// Not to be cut off half-typed.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	// Recorded first: whoever writes to it from now on keeps it open, and it is
+	// never asked twice, whatever goes wrong.
+	if err := t.Reader.set(ctx, name, map[string]string{
+		"wrapup_sent": strconv.FormatInt(t.Reader.Now().Unix(), 10), "wrapup_notified": "", "wrapup_wanted": "",
+	}); err != nil {
+		return err
+	}
+	err := (typist{t.Pod, t.Sleep}).send(ctx, c.pane, t.wrapupPrompt(name, wanted != ""))
+	if errors.Is(err, ErrNotReady) {
+		return errors.Join(err, t.Reader.set(ctx, name, map[string]string{"wrapup_sent": string(wanted), "wrapup_wanted": string(wanted)}))
+	}
+	return err
+}
+
+// ---- wrap-ups that Scott asks for
+
+// Why an agent is not asked to wrap up. The texts are for Scott.
+var (
+	ErrUnknown = errors.New("there is no such agent")
+	ErrClosed  = errors.New("it is already closed")
+	ErrAsked   = errors.New("it was already asked")
+	ErrLimited = errors.New("Claude's usage limit is reached, so it can't answer now")
+	ErrNoWork  = errors.New("nothing was said since it was last wrapped up")
+	ErrOff     = errors.New("the agent server's timers are off")
+)
+
+// wanted: Scott asked for it, and it was not typed yet. session.sh changes
+// wrapup_sent only, which ends it: for a new Claude, an answer, or a request of
+// its own.
+func (e entry) wanted() bool { return e.Wanted != "" && e.Wanted == e.WrapupSent }
+
+// Ask has an agent wrap up as soon as its turn is over. It only takes that
+// down: the next Tick types it. Until then the agent counts as asked.
+func (t *Timers) Ask(ctx context.Context, name string) error {
+	r := t.Reader
+	if t.Dry {
+		return ErrOff
+	}
+	reg, err := r.registry()
+	if err != nil {
+		return err
+	}
+	e, ok := reg[name]
+	if !ok {
+		return ErrUnknown
+	}
+	running, err := r.running(ctx, reg)
+	if err != nil {
+		return err
+	}
+	c, ok := running[name]
+	if !ok {
+		return ErrClosed
+	}
+	if lim, err := r.readLimit(account(r.config(e))); err != nil {
+		return err
+	} else if lim.on() {
+		return ErrLimited
+	}
+	if c.Status == "idle" && !r.hasWork(name, e, c) {
+		return ErrNoWork
+	}
+	now := strconv.FormatInt(r.Now().Unix(), 10)
+	err = r.setIf(ctx, name, map[string]string{
+		"wrapup_sent": now, "wrapup_notified": "", "wrapup_wanted": now,
+	}, func(e entry) error {
+		if e.WrapupSent != "" {
+			return ErrAsked
+		}
+		return nil
+	})
+	if err == nil {
+		t.Log.Info("wrap-up asked for by Scott", "agent", name)
+	}
+	return err
+}
+
+// wantedWrapUps types what Ask took down, to those whose turn is over. One
+// with something still running in the background is asked too: it answers that
+// it stays.
+func (t *Timers) wantedWrapUps(ctx context.Context, reg map[string]entry, running map[string]claude, limited map[string]bool) error {
+	r := t.Reader
+	if t.blocked == nil {
+		t.blocked = map[string]int64{}
+	}
+	var errs []error
+	for _, n := range slices.Sorted(maps.Keys(reg)) {
+		e, c := reg[n], running[n]
+		if t.Dry || !e.wanted() || c.pane == "" {
+			delete(t.blocked, n)
+			continue
+		}
+		if c.since() == 0 || limited[r.config(e)] {
+			continue
+		}
+		s, err := t.Pod.Screen(ctx, c.pane)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		ready, empty := inputBox(s)
+		over := c.Status == "idle" || c.Status == "shell"
+		if ready && !over { // the box stays while Claude works
+			delete(t.blocked, n)
+			continue
+		}
+		if empty && over {
+			if err = t.typeWanted(ctx, n, c); err != nil {
+				errs = append(errs, fmt.Errorf("wrap-up of %s: %w", n, err))
+			}
+			if !errors.Is(err, ErrNotReady) {
+				delete(t.blocked, n)
+				continue
+			}
+		}
+		// A dialog, also in the middle of a turn, or something half-typed:
+		// whoever left it there may go on.
+		now := r.Now().Unix()
+		if t.blocked[n] == 0 {
+			t.blocked[n] = now
+		}
+		if now-t.blocked[n] < answerTime {
+			continue
+		}
+		if err := r.set(ctx, n, map[string]string{"wrapup_sent": "", "wrapup_wanted": ""}); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		delete(t.blocked, n)
+		t.Log.Info("wrap-up given up: not at an empty input box", "agent", n)
+		t.tell(ctx, fmt.Sprintf("Agent %s could not be asked to wrap up: its window shows a question, or has something half-typed in the box. Left open: tmux window %[1]s.", n))
+	}
+	return errors.Join(errs...)
+}
+
+// typeWanted types a request of Scott's, if the agent is still as it was.
+func (t *Timers) typeWanted(ctx context.Context, name string, c claude) error {
+	e, same, err := t.again(ctx, name, c)
+	if err != nil || !same || !e.wanted() {
+		return err
+	}
+	// general was cleared since: it would write notes about nothing over the
+	// real ones.
+	if !t.Reader.hasWork(name, e, c) {
+		return t.Reader.set(ctx, name, map[string]string{"wrapup_sent": "", "wrapup_wanted": ""})
+	}
+	if err := t.typeWrapUp(ctx, name, c, e.Wanted); err != nil {
+		return err
+	}
+	t.Log.Info("wrap-up requested", "agent", name, "by", "Scott")
+	return nil
+}
+
+func (t *Timers) wrapupPrompt(name string, wanted bool) string {
+	why := "this session is idle, so it is being wrapped up to free its context."
 	outcome := fmt.Sprintf("the window closes; the next message for %s starts a fresh Claude from state.md", name)
 	tell := "Scott only learns how it ended from step 4's message, so send it even though the task did not come from his phone."
 	report := fmt.Sprintf("4. Unless you are about to answer `busy`: tell Scott, plain text, a few short lines: `%s \"<message>\"`. "+
 		"First line \"%s wrapping up (waiting)\" or \"(done)\"; then what it got to (result of the last task, PRs merged or open); "+
 		"then what it waits for and on whom, or \"nothing left\".\n5", filepath.Join(t.Reader.Config, "skills/notify/scripts/notify-send.sh"), name)
+	if wanted {
+		why = "Scott asked for it in the app, so do it now."
+		tell = "Scott waits for step 4's message."
+		report = fmt.Sprintf("4. Tell Scott, plain text, a few short lines: `%s \"<message>\"`. "+
+			"First line \"%s wrapping up (waiting)\", \"(done)\", or \"%[2]s stays open\" when you are about to answer `busy`; then what it got to (result of the last task, PRs merged or open); "+
+			"then what it waits for and on whom, or what still runs, or \"nothing left\".\n5", filepath.Join(t.Reader.Config, "skills/notify/scripts/notify-send.sh"), name)
+	}
 	if name == "general" {
 		// It is cleared after every dispatch: a message each time is noise.
 		outcome = "the window stays, your context is cleared (/clear), and the notes come back with the next message"
-		tell, report = "Do not message Scott about it.", "4"
+		if !wanted {
+			tell, report = "Do not message Scott about it.", "4"
+		}
 	}
-	return fmt.Sprintf(wrapupMark+": this session is idle, so it is being wrapped up to free its context. %[1]s]\n"+
+	return fmt.Sprintf(wrapupMark+": %[7]s %[1]s]\n"+
 		"1. Write %[2]s/state.md (replace it): what you were doing, what you are waiting for and on whom, branch, worktree and open PRs, and the next step. "+
 		"A fresh Claude starts from only this file, so make it enough to pick up from.\n"+
 		"2. Work in progress: commit and push it to its branch; if that is not right, say in state.md that the worktree is dirty, and where.\n"+
@@ -232,7 +392,7 @@ func (t *Timers) wrapupPrompt(name string) string {
 		"(background work you started is still running: you stay as you are and get asked again later). "+
 		"Check first: any sub-agent, workflow, Monitor or background shell of yours still running means `busy`, since closing the window kills them. "+
 		"If Scott sends you a message at any point during this wrap-up, answer it and run `%[4]s wrapped %[5]s busy`: he is here, so you stay.",
-		tell, filepath.Join(t.Reader.Dir, "sessions", name), report, t.script(), name, outcome)
+		tell, filepath.Join(t.Reader.Dir, "sessions", name), report, t.script(), name, outcome, why)
 }
 
 // ---- usage limits

@@ -3,7 +3,8 @@
 // without the alerts. With -print it prints that once and exits. GET /metrics
 // is for Prometheus, without a token. With TIMERS=on it also asks idle agents
 // to wrap up and keeps track of Claude's usage limits, in the place of
-// `session.sh idle-check`. Settings come from the environment:
+// `session.sh idle-check`, and POST /v1/agents/<name>/wrapup has one do so now.
+// Settings come from the environment:
 //
 //	AGENT_TOKEN    the token callers send (at least 32 characters)
 //	TMUX_SOCKET    tmux's socket (default /tmp/tmux-1000/default); its directory also takes short-lived files
@@ -78,15 +79,27 @@ func run(log *slog.Logger, once bool) error {
 		return fmt.Errorf("TIMERS is %q: want on, dry or off", timers)
 	}
 	watch := &watch{log: log}
-	go every(ctx, 10*time.Minute, func(ctx context.Context) {
+	go every(ctx, 10*time.Minute, nil, func(ctx context.Context) {
 		watch.check(ctx, tmux)
 		watch.checkLogins(ctx, func(ctx context.Context) (map[string]int64, error) { return reader.Logins(ctx, tmux) })
 	})
 	var ticking sync.WaitGroup
+	ask := func(context.Context, string) error { return agents.ErrOff }
 	if timers != "off" {
 		t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Log: log, Dry: timers == "dry", Sleep: time.Sleep}
+		wake := make(chan struct{}, 1)
+		ask = func(ctx context.Context, name string) error {
+			err := t.Ask(ctx, name)
+			if err == nil {
+				select {
+				case wake <- struct{}{}:
+				default:
+				}
+			}
+			return err
+		}
 		ticking.Go(func() {
-			every(ctx, time.Minute, func(ctx context.Context) {
+			every(ctx, time.Minute, wake, func(ctx context.Context) {
 				// Long: starting an agent for a message that waited takes a while.
 				ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 				defer cancel()
@@ -101,7 +114,7 @@ func run(log *slog.Logger, once bool) error {
 	log.Info("timers", "mode", timers)
 	srv := &http.Server{
 		Addr:              cmp.Or(os.Getenv("LISTEN"), ":8080"),
-		Handler:           handler(reader, watch, token, log),
+		Handler:           handler(reader, watch, ask, token, log),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	context.AfterFunc(ctx, func() { srv.Close() })
@@ -116,13 +129,15 @@ func run(log *slog.Logger, once bool) error {
 	return nil
 }
 
-// every runs f now and then again and again, that long after it ended.
-func every(ctx context.Context, d time.Duration, f func(context.Context)) {
+// every runs f now and then again and again, that long after it ended or when
+// woken.
+func every(ctx context.Context, d time.Duration, wake <-chan struct{}, f func(context.Context)) {
 	for {
 		f(ctx)
 		select {
 		case <-ctx.Done():
 			return
+		case <-wake:
 		case <-time.After(d):
 		}
 	}
@@ -188,7 +203,7 @@ func (v *watch) metrics(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
-func handler(reader *agents.Reader, watch *watch, token string, log *slog.Logger) http.Handler {
+func handler(reader *agents.Reader, watch *watch, ask func(ctx context.Context, name string) error, token string, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /metrics", watch.metrics)
@@ -203,6 +218,25 @@ func handler(reader *agents.Reader, watch *watch, token string, log *slog.Logger
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(b)
+	})))
+	mux.Handle("POST /v1/agents/{name}/wrapup", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// To its end, also when the caller is gone: it would not know.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+		defer cancel()
+		name := r.PathValue("name")
+		switch err := ask(ctx, name); {
+		case err == nil:
+			w.WriteHeader(http.StatusAccepted)
+		case errors.Is(err, agents.ErrUnknown):
+			http.Error(w, err.Error(), http.StatusNotFound)
+		case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork):
+			http.Error(w, err.Error(), http.StatusConflict)
+		case errors.Is(err, agents.ErrOff):
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		default:
+			log.Error("wrap-up", "agent", name, "err", err)
+			http.Error(w, "the agent cannot be asked", http.StatusBadGateway)
+		}
 	})))
 	return mux
 }

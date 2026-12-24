@@ -5,6 +5,7 @@
 //	BOARD_CMD         JSON array: the command that prints `session.sh board-json`
 //	ALERTMANAGER_URL  Alertmanager's base URL
 //	CHAT_DOMAIN       XMPP domain of the sessions' contacts (optional: no chats without it)
+//	AGENT_URL, AGENT_TOKEN   the agent server, to have agents wrap up (optional)
 //	PUSH_STATE        file that keeps the devices (optional: no notifications without it)
 //	PUSH_LISTEN       address for the cluster's own use, without a token (default :8081)
 //	APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC   Apple's push key (.p8 text) and what it belongs to
@@ -71,6 +72,11 @@ func run(log *slog.Logger) error {
 		Releases:   board.ImageTags(cmp.Or(os.Getenv("IMAGE_TAGS_URL"), imageTags), http.DefaultClient),
 	}
 	mux := board.Handler(hub, token, 20*time.Second)
+	if url := os.Getenv("AGENT_URL"); url != "" {
+		wrapUp := &board.WrapUp{URL: url, Token: os.Getenv("AGENT_TOKEN"), Client: &http.Client{Timeout: 15 * time.Second}, Log: log, Done: hub.Refresh}
+		mux.Handle("POST /v1/agents/{name}/wrapup", board.RequireToken(token, wrapUp))
+		hub.CanWrapUp = true
+	}
 	if err := addPush(ctx, hub, mux, token, log); err != nil {
 		return err
 	}
