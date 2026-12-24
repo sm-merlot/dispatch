@@ -2827,6 +2827,13 @@ void main() {
         expect(find.text('Working on your message…'), findsNothing);
         expect(find.textContaining('Offline for'), findsOneWidget);
         expect(find.text(bot), findsNothing);
+        // It can't be removed: nothing would show the way back.
+        await t.tap(find.byTooltip('More'));
+        await t.pumpAndSettle();
+        expect(find.text('Rename'), findsOneWidget);
+        expect(find.text('Remove'), findsNothing);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
         await t.binding.handlePopRoute();
         await t.pumpAndSettle();
         expect(card, findsNothing);

@@ -488,7 +488,9 @@ class PersonMenu extends ConsumerWidget {
             PopupMenuItem(value: () => clearChat(context, client, person.address, person.title), child: const Text('Clear chat')),
           if (!person.isGroup && !person.isMe) ...[
             PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
-            PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
+            // A bot could only be added again by its address, which is shown nowhere.
+            if (!client.isBot(person.address))
+              PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
           ],
         ],
       );
