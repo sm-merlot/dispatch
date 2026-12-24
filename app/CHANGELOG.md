@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.27.0
+
+### Minor Changes
+
+- 6774ea4: "Wrap up" in the menu of an agent's chat: it saves its notes and closes, after what it is doing now.
+
 ## 0.26.0
 
 ### Minor Changes
