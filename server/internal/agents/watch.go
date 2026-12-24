@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strconv"
 )
@@ -50,10 +51,12 @@ func (t *Timers) Settle(ctx context.Context) error {
 			}
 		}
 		// Unless there is a new one meanwhile.
-		errs = append(errs, r.changeLine(ctx, n, func(now map[string]any) {
-			if at, _ := now["status_at"].(string); now["status"] == promptLine && at == string(l.StatusAt) {
-				now["status"], now["status_before"] = l.Before, ""
+		errs = append(errs, r.changeLine(ctx, n, func(now map[string]any) (map[string]any, bool) {
+			if at := fmt.Sprint(now["status_at"]); now["status"] != promptLine || at != string(l.StatusAt) {
+				return nil, false
 			}
+			now["status"], now["status_before"] = l.Before, ""
+			return now, true
 		}))
 	}
 	return errors.Join(errs...)
@@ -134,6 +137,24 @@ func (t *Timers) Seen(ctx context.Context, name string, since int64) ([]string, 
 // registered. When it is open already, it gets the message as any other.
 func (t *Timers) Begin(ctx context.Context, name, text string) (string, error) {
 	t.inbound()
+	if t.Dry {
+		return "", fmt.Errorf("%w: %w", ErrNotRun, ErrOff)
+	}
+	reg, err := t.Reader.registry()
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
+	}
+	if n, ok := find(reg, name); ok {
+		name = n
+	}
+	config := t.Reader.config(reg[name])
+	if out, err := t.noLogin(ctx, config, name); err != nil || out != "" {
+		return out, err
+	}
+	// It can't wait in the queue: that is for agents that exist.
+	if f, err := t.limitNow(config); err == nil && f != nil {
+		return fmt.Sprintf("Claude usage limit (%s), resets at %s: %s was not started. Send it again then", f.label, clock(f.reset, t.Reader.Now()), name), nil
+	}
 	name, how, err := t.open(ctx, Opening{Name: name, Text: text})
 	if err == errOpen {
 		return t.Deliver(ctx, name, text)

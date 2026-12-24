@@ -312,7 +312,11 @@ func handler(reader *agents.Reader, watch *watch, does doer, token string, log *
 	mux.Handle("GET /v1/board", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		if err := does.Settle(ctx); err != nil {
+		// The board does not wait for long for it.
+		few, done := context.WithTimeout(ctx, 3*time.Second)
+		err := does.Settle(few)
+		done()
+		if err != nil {
 			log.Warn("lines of questions", "err", err)
 		}
 		b, err := reader.Read(ctx)

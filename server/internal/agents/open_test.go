@@ -241,6 +241,18 @@ func TestClaim(t *testing.T) {
 	if l, err := claim("%70", 701, "shut"); err != nil || !strings.HasPrefix(l, "claimed shut\nNotes from") || field(t, r, "shut", "claude_pid") != "701" {
 		t.Errorf("%q, %v", l, err)
 	}
+	// The same, but the timers saw it first.
+	term.close("%70")
+	term.add(Pane{"%70", 702, "shut"}, true)
+	if err := r.setLine(context.Background(), "shut", map[string]any{"closed_at": "77"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tm.sync(context.Background()); err != nil || field(t, r, "shut", "claude_pid") != "702" {
+		t.Fatalf("%v, %v", err, field(t, r, "shut", "claude_pid"))
+	}
+	if l, err := claim("%70", 702, "shut"); err != nil || !strings.HasPrefix(l, "claimed shut\nNotes from") {
+		t.Errorf("%q, %v", l, err)
+	}
 	var no Refusal
 	term.add(Pane{"%73", 730, "zsh"}, true)
 	if _, err := claim("%73", 0, "SCOTT"); !errors.As(err, &no) {

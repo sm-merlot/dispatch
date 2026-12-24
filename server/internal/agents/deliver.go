@@ -99,11 +99,8 @@ func (t *Timers) pass(ctx context.Context, q queued) (line string, waits bool, e
 		return "", false, fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
 	config := r.config(reg[name])
-	// Without a login, Claude drops whatever is typed.
-	if at, err := logins(ctx, t.Pod, []string{config}); err != nil {
-		return "", false, fmt.Errorf("%w: login: %w", ErrNotRun, err)
-	} else if end, ok := at[config]; ok && end <= r.Now().Unix() {
-		return fmt.Sprintf("Claude login expired, nothing typed into %s: %s", name, loginFix), false, nil
+	if out, err := t.noLogin(ctx, config, name); err != nil || out != "" {
+		return out, false, err
 	}
 	f, err := t.limitNow(config)
 	if err != nil {
@@ -128,6 +125,19 @@ func (t *Timers) pass(ctx context.Context, q queued) (line string, waits bool, e
 	}
 	line, err = t.hand(ctx, name, q.Text)
 	return line, false, err
+}
+
+// noLogin gives a line for Scott when the login has run out: without one, Claude
+// drops whatever it is told.
+func (t *Timers) noLogin(ctx context.Context, config, name string) (string, error) {
+	at, err := logins(ctx, t.Pod, []string{config})
+	if err != nil {
+		return "", fmt.Errorf("%w: login: %w", ErrNotRun, err)
+	}
+	if end, ok := at[config]; ok && end <= t.Reader.Now().Unix() {
+		return fmt.Sprintf("Claude login expired, nothing typed into %s: %s", name, loginFix), nil
+	}
+	return "", nil
 }
 
 func (t *Timers) queue() string {

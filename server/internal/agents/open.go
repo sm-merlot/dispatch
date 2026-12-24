@@ -385,8 +385,14 @@ func (t *Timers) Claim(ctx context.Context, l Claim) (string, error) {
 	if l.PID != 0 && l.PID != c.PID {
 		return "", Refusal(fmt.Sprintf("pane %s belongs to another Claude (process %d, not %d)", l.Pane, c.PID, l.PID))
 	}
+	lines := map[string]line{}
+	if _, err := readJSON(filepath.Join(t.Reader.Dir, "topic-map.json"), &lines); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
+	}
 	for n, e := range reg {
-		if e.Pane == l.Pane && string(e.PID) == strconv.Itoa(c.PID) {
+		// With a closing time it only looks so: sync found this Claude in the
+		// window of an agent that closed.
+		if e.Pane == l.Pane && string(e.PID) == strconv.Itoa(c.PID) && lines[n].ClosedAt == "" {
 			return "already registered as " + n, nil
 		}
 	}

@@ -34,6 +34,26 @@ func TestLineAfterAQuestion(t *testing.T) {
 	}
 }
 
+// Removed while its line was looked at.
+func TestNoLineIsMade(t *testing.T) {
+	r := idleAgents(t, map[string]string{"tg/topic-map.json": `{"demo":{"title":"D"}}`})
+	if err := r.changeLine(context.Background(), "gone", func(l map[string]any) (map[string]any, bool) { return nil, l != nil }); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(r.Dir, "topic-map.json")); string(b) != `{"demo":{"title":"D"}}` {
+		t.Errorf("%s", b)
+	}
+}
+
+func TestBeginWithoutALogin(t *testing.T) {
+	r, pod, windows, _ := opening(t, nil, box)
+	pod.shell = func(string, string) (string, error) { return fmt.Sprintf("%d %s\n", int64(now)*1000, r.Config), nil }
+	tm, _ := timers(r, pod)
+	if l, err := tm.Begin(context.Background(), "new", "hi"); err != nil || !strings.HasPrefix(l, "Claude login expired") || len(*windows) != 0 || exists(r, "new", "") {
+		t.Errorf("%q, %v", l, err)
+	}
+}
+
 func TestSyncsTheRegistry(t *testing.T) {
 	r := idleAgents(t, map[string]string{
 		"tg/sessions/demo/session.json": `{"name":"demo","pane":"%99","claude_pid":"5","session":"old","cwd":"/x"}`,
