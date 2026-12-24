@@ -50,6 +50,15 @@ class VoiceView extends ConsumerWidget {
                           ),
                         ),
                         Text(clock(at > Duration.zero ? at : length), style: small),
+                        TextButton(
+                          onPressed: ref.read(speedProvider.notifier).next,
+                          style: TextButton.styleFrom(
+                              foregroundColor: color, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
+                          child: Text(
+                            switch (ref.watch(speedProvider)) { 1.5 => '1.5×', final s => '${s.round()}×' },
+                            semanticsLabel: 'Speed ${ref.watch(speedProvider)}',
+                          ),
+                        ),
                       ],
                     ),
         ),

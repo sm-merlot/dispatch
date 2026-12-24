@@ -100,6 +100,9 @@ abstract class VoicePlayer {
   Future<void> pause();
   Future<void> resume();
   Future<void> seek(Duration to);
+
+  /// Also for what is played later.
+  Future<void> speed(double times);
   Future<void> stop();
   Stream<Duration> get position;
   Stream<Duration> get length;
@@ -134,6 +137,8 @@ class _Player implements VoicePlayer {
   Future<void> resume() => _player.resume();
   @override
   Future<void> seek(Duration to) => _player.seek(to);
+  @override
+  Future<void> speed(double times) => _player.setPlaybackRate(times);
   @override
   Future<void> stop() async {
     await _player.stop();
@@ -184,6 +189,17 @@ class Playing {
       Playing(url, busy: busy ?? this.busy, on: on ?? this.on, at: at ?? this.at, length: length ?? this.length, error: error);
 }
 
+/// How fast sounds are played, until the app is closed.
+final speedProvider = NotifierProvider<Speed, double>(Speed.new);
+
+class Speed extends Notifier<double> {
+  static const _all = [1.0, 1.5, 2.0];
+
+  @override
+  double build() => _all.first;
+  void next() => state = _all[(_all.indexOf(state) + 1) % _all.length];
+}
+
 final playingProvider = NotifierProvider<PlayingNotifier, Playing?>(PlayingNotifier.new);
 
 class PlayingNotifier extends Notifier<Playing?> {
@@ -203,6 +219,7 @@ class PlayingNotifier extends Notifier<Playing?> {
         unawaited(player.stop());
       }),
     ];
+    ref.listen(speedProvider, (_, times) => unawaited(player.speed(times)));
     ref.onDispose(() {
       for (final h in heard) {
         unawaited(h.cancel());

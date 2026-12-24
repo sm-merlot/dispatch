@@ -241,6 +241,8 @@ class FakePlayer implements VoicePlayer {
   @override
   Future<void> seek(Duration to) async => did.add('seek');
   @override
+  Future<void> speed(double times) async => did.add('speed $times');
+  @override
   Future<void> stop() async {}
   @override
   Stream<Duration> get position => at.stream;
@@ -1225,6 +1227,14 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.text('0:07'), findsOneWidget);
+    for (final shown in ['1×', '1.5×', '2×']) {
+      await t.tap(find.text(shown));
+      await t.pump();
+      await t.pump();
+    }
+    expect(find.text('1×'), findsOneWidget);
+    expect(player.did.where((d) => d.startsWith('speed')), ['speed 1.5', 'speed 2.0', 'speed 1.0']);
+    player.did.removeWhere((d) => d.startsWith('speed'));
     await t.tap(button('one.m4a', 'Pause'));
     await t.pump();
     await t.tap(button('one.m4a', 'Play'));
