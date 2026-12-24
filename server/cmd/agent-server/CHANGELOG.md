@@ -1,5 +1,11 @@
 # agent-server
 
+## 0.8.0
+
+### Minor Changes
+
+- a2ca9e2: The chat bot and the board no longer need session.sh: GET /v1/agents/<name>/seen, POST .../open, and the board server asks the agent server when BOARD_CMD is not set. The agent server also gives agents their line back after a permission question, and keeps the registry in step with where they run.
+
 ## 0.7.0
 
 ### Minor Changes
