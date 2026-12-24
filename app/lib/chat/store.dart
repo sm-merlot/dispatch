@@ -307,6 +307,12 @@ class ChatStore {
   void _setMeta(String key, String value) =>
       _db.execute('INSERT INTO meta VALUES(?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', [key, value]);
 
+  /// What the user doesn't want others to see of them, nor then sees of them.
+  bool get hidesOnline => _meta('hides_online') == '1';
+  set hidesOnline(bool on) => _setMeta('hides_online', on ? '1' : '0');
+  bool get hidesRead => _meta('hides_read') == '1';
+  set hidesRead(bool on) => _setMeta('hides_read', on ? '1' : '0');
+
   String? get caughtUpTo => _meta('caught_up_to');
 
   /// Starts keeping up from here. Older messages count as read.
@@ -664,7 +670,7 @@ class ChatStore {
 
   /// The newest [limit] messages, newest first.
   List<ChatMessage> messages(String chat, {int limit = 60}) {
-    final theirRead = _db.select('SELECT their_read_at FROM chats WHERE chat = ?', [chat]).firstOrNull?['their_read_at'] as int? ?? 0;
+    final theirRead = hidesRead ? 0 : _db.select('SELECT their_read_at FROM chats WHERE chat = ?', [chat]).firstOrNull?['their_read_at'] as int? ?? 0;
     return [
       for (final r in _db.select(
           'SELECT m.*, (SELECT group_concat(t.emojis, char(10)) FROM reactions t '

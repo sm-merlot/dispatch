@@ -499,7 +499,7 @@ void main() {
 
       await t.tap(find.byTooltip('Settings'));
       await t.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsNWidgets(2)); // people, and what they write
+      expect(find.byType(SwitchListTile), findsNWidgets(4)); // people, what they write, and what they see: two
       await t.tap(find.text('People'));
       await t.pumpAndSettle();
       expect(link.notified.last, {'id': id});

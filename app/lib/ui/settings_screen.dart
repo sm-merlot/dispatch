@@ -115,6 +115,29 @@ class SettingsScreen extends ConsumerWidget {
                     },
                   ),
                 ],
+                if (ref.watch(chatProvider) case final client? when account != null && chats) ...[
+                  const _Header('What people see'),
+                  ListenableBuilder(
+                    listenable: client,
+                    builder: (_, _) => Column(
+                      children: [
+                        SwitchListTile(
+                          title: const Text('Online and typing'),
+                          subtitle: const Text('When it is off, you don\'t see when others are online either.'),
+                          value: !client.store.hidesOnline,
+                          onChanged: (on) => client.setHidesOnline(!on),
+                        ),
+                        SwitchListTile(
+                          title: const Text('When you have read a message'),
+                          subtitle: const Text('When it is off, you don\'t see it of others either, and your other '
+                              'devices don\'t learn what you read here. Agents still do.'),
+                          value: !client.store.hidesRead,
+                          onChanged: (on) => client.setHidesRead(!on),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const _Header('Versions'),
                 _Version('App', ref.watch(appVersionProvider).value ?? '', latest: board?.appLatest),
                 if (!alone) _Version('Board server', switch (board) {
