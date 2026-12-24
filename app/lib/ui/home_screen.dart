@@ -73,6 +73,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (shared == null) return;
     try {
       if (peer == null) return;
+      // Settings may be open: a backup is shared from there.
+      Navigator.of(context).popUntil((route) => route.isFirst);
       await openChat(context, ref, peer);
       if (!mounted || ref.read(openChatProvider)?.key != peer.key) return;
       final client = await _client();

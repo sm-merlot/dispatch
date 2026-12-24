@@ -122,7 +122,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               padding: const EdgeInsets.all(24),
               children: [
                 const Text('A new phone can\'t read old encrypted messages by itself. A backup brings them over: '
-                    'make one here, keep the file somewhere safe, and open it on the new phone after signing in.'),
+                    'make one here, keep the file somewhere safe, and open it on the new phone after signing in. '
+                    'To a device you use already, you can also send it in “Note to self”.'),
                 const SizedBox(height: 24),
                 Builder(
                   builder: (button) => FilledButton(onPressed: busy ? null : () => _make(button), child: const Text('Make a backup')),

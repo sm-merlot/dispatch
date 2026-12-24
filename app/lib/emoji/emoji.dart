@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -74,6 +76,39 @@ List<Emoji> findEmojis(String search, {List<String> recent = const [], int limit
   final match = RegExp(r'(?:^|[\s(]):([a-zA-Z0-9+_-]+):$').firstMatch(text.substring(0, cursor));
   final emoji = match == null ? null : emojiNamed(match[1]!);
   return emoji == null ? null : (start: cursor - match![1]!.length - 2, emoji: emoji);
+}
+
+/// What is typed as a smiley. Those in [_lateSmileys] could be the start of
+/// something else, such as `:party:` or `<30`.
+const _smileys = {
+  ':)': '🙂', ':-)': '🙂', '=)': '🙂', ':D': '😄', ':-D': '😄', '=D': '😄', ';)': '😉', ';-)': '😉', //
+  ':(': '🙁', ':-(': '🙁', ":'(": '😢', ":')": '🥲', ':P': '😛', ':-P': '😛', ':-p': '😛', ';P': '😜', //
+  ':O': '😮', ':-O': '😮', ':-o': '😮', ':|': '😐', ':-|': '😐', ':-/': '😕', ':-*': '😘', '>:(': '😠', '</3': '💔',
+};
+const _lateSmileys = {
+  ':p': '😛', ';p': '😜', ':o': '😮', ':/': '😕', ':*': '😘', ':3': '😺', '<3': '❤️', 'xD': '😆', 'XD': '😆', //
+};
+
+/// Right after a word too: a phone's keyboard takes away the space it put there
+/// when a sign follows.
+final _onWord = RegExp(r'[a-zß-ÿ.!?](:-?[)(]|:-?D)$');
+
+/// A smiley right before the cursor, once it can be nothing else: [end] is
+/// where it ends. With [last] nothing comes after it. Not in code.
+({int start, int end, String emoji})? smileyTyped(String text, int cursor, {bool last = false}) {
+  if (cursor < 0 || cursor > text.length) return null;
+  final before = text.substring(0, cursor);
+  final start = switch (_onWord.firstMatch(before)) {
+    final on? => cursor - on[1]!.length,
+    null => before.lastIndexOf(RegExp(r'\s'), max(0, before.trimRight().length - 1)) + 1,
+  };
+  final word = before.substring(start);
+  final smiley = word.trimRight();
+  // One character after it.
+  final late = last ? word == smiley : word.length == smiley.length + 1;
+  final emoji = word == smiley ? _smileys[smiley] ?? (last ? _lateSmileys[smiley] : null) : late ? _lateSmileys[smiley] : null;
+  if (emoji == null || '`'.allMatches(before).length.isOdd) return null;
+  return (start: start, end: start + smiley.length, emoji: emoji);
 }
 
 /// The ones used last on this device, the newest first.

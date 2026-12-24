@@ -1242,10 +1242,27 @@ class _ComposerState extends ConsumerState<_Composer> {
       ..typed(widget.chat, text);
     final cursor = selection.isCollapsed ? selection.baseOffset : -1;
     final longer = text.length == _before.length + 1;
+    final (before, smiley) = (_before, _smiley);
     _before = text;
+    // Backspace right after a smiley became an emoji gives the smiley back.
+    if (smiley != null && text != before) {
+      _smiley = null;
+      final (:typed, :now, :at, :emoji) = smiley;
+      if (before == now && text == now.replaceRange(at, at + emoji.length, '')) {
+        _text.value = TextEditingValue(text: typed, selection: TextSelection.collapsed(offset: at + typed.length - now.length + emoji.length));
+        return;
+      }
+    }
     // Only as its last colon is typed: not when the cursor passes by.
     if (longer) {
       if (emojiFinished(text, cursor) case final done?) return _put(done.start, done.emoji.text);
+      if (smileyTyped(text, cursor) case final s?) {
+        final now = text.replaceRange(s.start, s.end, s.emoji);
+        _text.value = TextEditingValue(text: now, selection: TextSelection.collapsed(offset: cursor + now.length - text.length));
+        // With a space after it, backspace takes that first.
+        if (s.end == cursor) _smiley = (typed: text, now: now, at: s.start, emoji: s.emoji);
+        return;
+      }
     }
     final typed = emojiTyped(text, cursor);
     if (typed == null || typed.start != _unwanted) _unwanted = null;
@@ -1257,6 +1274,18 @@ class _ComposerState extends ConsumerState<_Composer> {
       if (!listEquals(emojis, _emojis)) _chosen = 0;
       _emojis = emojis;
     });
+  }
+
+  /// The smiley that just became an emoji, to undo it.
+  ({String typed, String now, int at, String emoji})? _smiley;
+
+  /// What is written, with a smiley at the very end that could still have
+  /// become something else.
+  String get _written {
+    final text = _text.text;
+    final s = smileyTyped(text, text.length, last: true);
+    // One of the others was given back.
+    return s == null || smileyTyped(text, text.length) != null ? text : text.replaceRange(s.start, s.end, s.emoji);
   }
 
   /// Puts an emoji where the cursor is, in place of what comes after [start].
@@ -1295,12 +1324,12 @@ class _ComposerState extends ConsumerState<_Composer> {
     final (:client, :chat) = (client: widget.client, chat: widget.chat);
     if (client.isSending(chat)) return;
     if (client.editing(chat) != null) {
-      if (_text.text.trim().isNotEmpty) client.endEdit(chat, _text.text);
+      if (_text.text.trim().isNotEmpty) client.endEdit(chat, _written);
       return;
     }
     if (client.attached(chat).isEmpty) {
       if (_text.text.trim().isEmpty) return;
-      client.send(chat, _text.text);
+      client.send(chat, _written);
       _text.clear();
       return;
     }
@@ -1311,7 +1340,7 @@ class _ComposerState extends ConsumerState<_Composer> {
       return;
     }
     try {
-      await client.sendWithFiles(chat, _text.text);
+      await client.sendWithFiles(chat, _written);
       if (mounted) _text.clear();
     } on LinkError catch (e) {
       if (messenger.mounted) messenger.showSnackBar(_notice(Text(e.message)));

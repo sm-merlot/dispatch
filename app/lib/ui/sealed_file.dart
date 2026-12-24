@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart' show getSaveLocation;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -81,7 +83,13 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
     setState(() => _fetching = true);
     try {
       final bytes = await fetchSealed(widget.url);
-      if (mounted) await shareFile(context, widget.name, bytes);
+      if (!mounted) return;
+      if (defaultTargetPlatform != TargetPlatform.macOS) return await shareFile(context, widget.name, bytes);
+      // The Mac's share menu can't save a file.
+      final where = await getSaveLocation(suggestedName: _safe(widget.name));
+      if (where != null) await File(where.path).writeAsBytes(bytes);
+    } on FileSystemException {
+      messenger.showSnackBar(const SnackBar(content: Text('The file can\'t be saved there.')));
     } on SealedFileError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
