@@ -1,5 +1,17 @@
 # dispatch-app
 
+## 0.24.0
+
+### Minor Changes
+
+- 49cbe76: Clear the chat with an agent: its messages and files are deleted from the server and from all your devices.
+
+### Patch Changes
+
+- 15f599b: The picture bot is on the Agents tab, no longer among the people in Chats: busy while it makes a picture, else offline. Its messages are still end-to-end encrypted.
+- 4f15e62: A tap on `code` in a line of text copies it.
+- fb4b5ec: Offline agents are listed by when they closed, the latest first.
+
 ## 0.23.0
 
 ### Minor Changes
