@@ -100,11 +100,13 @@ func run(log *slog.Logger, once bool) error {
 	var ticking sync.WaitGroup
 	servers := []*http.Server{}
 	var does doer = off{}
+	finish := func() {}
 	if timers != "off" {
 		t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Question: reader.Question, Log: log, Dry: timers == "dry", Sleep: time.Sleep, Brake: brake,
 			Scratch: cmp.Or(os.Getenv("AGENT_SCRATCH"), "/data/workspace/.scratch")}
 		wake := make(chan struct{}, 1)
 		does = waker{t, wake}
+		finish = t.Stop
 		if timers == "on" {
 			path := cmp.Or(os.Getenv("AGENT_SOCKET"), filepath.Join(filepath.Dir(tmux.Socket), "agents.sock"))
 			l, err := socket(path)
@@ -154,6 +156,7 @@ func run(log *slog.Logger, once bool) error {
 	// What is being typed or delivered gets to its end.
 	<-closed
 	ticking.Wait()
+	finish()
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

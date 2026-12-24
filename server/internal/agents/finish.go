@@ -124,7 +124,7 @@ func (r *Reader) wroteSince(e entry, c claude, since int64) (bool, error) {
 		if found {
 			return
 		}
-		p := prompt(l)
+		p := entered(l) // a command such as /model too: someone is there
 		found = p != "" && !strings.Contains(p, wrapupMark) && writtenAt(l) >= since
 	})
 	return found, err
@@ -156,16 +156,26 @@ func (t *Timers) finishLater(ctx context.Context, name string) {
 	})
 }
 
+// Stop ends the waiting for agents that are to be closed. One that is being
+// closed right now gets to its end. Nothing else may run any more.
+func (t *Timers) Stop() {
+	t.stopping.Store(true)
+	t.endings.Wait()
+}
+
 func (t *Timers) finish(ctx context.Context, name string) {
 	var err error
 	for range endOfTurn {
+		if t.stopping.Load() {
+			return // it is written down: the next server goes on
+		}
 		var over bool
 		if over, err = t.tryFinish(ctx, name, false); over {
 			return
 		}
 		t.Sleep(time.Second)
 	}
-	if err == nil {
+	if err == nil && !t.stopping.Load() {
 		_, err = t.tryFinish(ctx, name, true)
 	}
 	if err != nil { // it stays written down: the next Tick tries again
@@ -260,20 +270,34 @@ func (t *Timers) clear(ctx context.Context, name string, e entry, c claude, last
 	if e.Closing == stillWaits {
 		pending = "1"
 	}
-	err := typist{t.Pod, t.Sleep}.send(ctx, c.pane, "/clear")
-	if (errors.Is(err, ErrNotReady) || err == errHalf) && !last {
+	// First: whatever goes wrong from here on, a cleared general gets its notes.
+	if err := r.set(ctx, name, map[string]string{"pending_state": pending}); err != nil {
 		return false, err
+	}
+	err := typist{t.Pod, t.Sleep}.send(ctx, c.pane, "/clear")
+	if errors.Is(err, ErrNotReady) || err == errHalf { // nothing was typed
+		back := map[string]string{"pending_state": string(e.Cleared)}
+		if last {
+			back = with(unasked, back)
+		}
+		return last, errors.Join(err, r.set(ctx, name, back))
 	}
 	if err != nil {
 		// It may have been sent or not: never twice.
 		return true, errors.Join(err, r.set(ctx, name, unasked))
 	}
+	t.Sleep(3 * time.Second) // before anyone types behind it
 	t.dropScratch(ctx, name)
 	if e.Closing == allDone {
 		err = dropNotes(r, name)
 	}
 	t.Log.Info("cleared", "agent", name, "outcome", e.Closing)
-	return true, errors.Join(err, r.set(ctx, name, with(unasked, map[string]string{"pending_state": pending})))
+	fields := unasked
+	// session.sh looks agents up by it, and /clear starts a new one.
+	if running, err := r.running(ctx, map[string]entry{name: e}); err == nil && running[name].Session != "" {
+		fields = with(unasked, map[string]string{"session": running[name].Session})
+	}
+	return true, errors.Join(err, r.set(ctx, name, fields))
 }
 
 func dropNotes(r *Reader, name string) error {

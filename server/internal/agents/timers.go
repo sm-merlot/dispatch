@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -49,8 +50,9 @@ type Timers struct {
 	// closes; "" is none.
 	Scratch string
 
-	ending  sync.Map       // agents that are being closed
-	endings sync.WaitGroup // of those
+	ending   sync.Map       // agents that are being closed
+	endings  sync.WaitGroup // of those
+	stopping atomic.Bool
 
 	asked    sync.Map            // agents whose resume dialog Scott was sent
 	typing   byName              // held while something is typed into an agent

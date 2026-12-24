@@ -239,6 +239,53 @@ func TestWrappedClearsGeneral(t *testing.T) {
 	}
 }
 
+// /clear was sent, then one look fails: general may be empty, so its notes have
+// to come back.
+func TestClearedButNotSeen(t *testing.T) {
+	r, fake, _ := leaving(t, map[string]string{"tg/sessions/cleared/state.md": "Notes.\n"})
+	tm, _ := timers(r, fake)
+	tm.Pod = &hookPod{fakePod: fake, onEnter: func(string) error { return errors.New("capture-pane failed") }}
+	wrapped(t, tm, "%2", "cleared", "waiting")
+	if fake.written["%2"] != "/clear" || field(t, r, "cleared", "pending_state") != "1" || field(t, r, "cleared", "closing") != "" {
+		t.Errorf("typed %q, pending %v, closing %v", fake.written["%2"], field(t, r, "cleared", "pending_state"), field(t, r, "cleared", "closing"))
+	}
+	// Nothing was typed: no notes in front of a conversation that goes on.
+	r, fake, _ = leaving(t, nil)
+	fake.screens["%2"] = typed
+	tm, _ = timers(r, fake)
+	wrapped(t, tm, "%2", "cleared", "waiting")
+	if fake.written["%2"] != "" || field(t, r, "cleared", "pending_state") == "1" || field(t, r, "cleared", "closing") != "" {
+		t.Errorf("typed %q, pending %v", fake.written["%2"], field(t, r, "cleared", "pending_state"))
+	}
+}
+
+// A server that stops leaves the rest to the next one.
+func TestStopWhileItWaits(t *testing.T) {
+	r, pod, _ := leaving(t, nil)
+	pod.screens["%3"] = typed
+	tm, told := timers(r, pod)
+	looks := 0
+	tm.Sleep = func(time.Duration) {
+		if looks++; looks == 3 {
+			tm.stopping.Store(true)
+		}
+	}
+	wrapped(t, tm, "%3", "demo", "done")
+	tm.Stop()
+	if looks != 3 || len(pod.closed)+len(*told) != 0 || field(t, r, "demo", "closing") != "done" {
+		t.Errorf("%d looks, closed %v, told %q", looks, pod.closed, *told)
+	}
+}
+
+// A command typed in tmux shows that someone is there.
+func TestCommandDuringTheWrapUp(t *testing.T) {
+	r, pod, _ := leaving(t, map[string]string{".claude-home/projects/-x/s-demo.jsonl": said(now-300, "<command-name>/model</command-name>")})
+	tm, _ := timers(r, pod)
+	if l := wrapped(t, tm, "%3", "demo", "waiting"); !strings.HasPrefix(l, "not wrapped") {
+		t.Error(l)
+	}
+}
+
 // Against a real tmux: only that window goes.
 func TestTmuxClose(t *testing.T) {
 	if _, err := exec.LookPath("tmux"); err != nil {

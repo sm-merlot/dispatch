@@ -44,6 +44,15 @@ const wrapupMark = "[Wrap-up from session.sh"
 // prompt is the text a person or another agent wrote, in a transcript's line;
 // "" for everything else, Claude's own turns and commands like /clear too.
 func prompt(line []byte) string {
+	s := entered(line)
+	if strings.HasPrefix(s, "<command-name>") || strings.HasPrefix(s, "<local-command-") {
+		return ""
+	}
+	return s
+}
+
+// entered is prompt with the commands.
+func entered(line []byte) string {
 	if !bytes.Contains(line, []byte(`"user"`)) && !bytes.Contains(line, []byte(`"queued_command"`)) {
 		return ""
 	}
@@ -72,9 +81,6 @@ func prompt(line []byte) string {
 		s, _ = l.Attachment.Prompt.(string)
 	case l.Type == "user" && !l.Meta && (l.Origin == nil || l.Origin.Kind == "human"):
 		s, _ = l.Message.Content.(string)
-	}
-	if strings.HasPrefix(s, "<command-name>") || strings.HasPrefix(s, "<local-command-") {
-		return ""
 	}
 	return s
 }
