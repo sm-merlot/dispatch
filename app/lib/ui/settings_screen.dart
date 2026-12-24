@@ -156,6 +156,8 @@ class SettingsScreen extends ConsumerWidget {
                   final b when b.serverVersion.isEmpty => 'Unknown',
                   final b => b.serverVersion,
                 }, latest: board?.serverLatest),
+                if (!alone && board != null && board.agentVersion.isNotEmpty)
+                  _Version('Agent server', board.agentVersion, latest: board.agentLatest),
                 ListTile(
                   title: const Text('Licenses'),
                   onTap: () => showLicensePage(context: context, applicationName: appName),

@@ -117,6 +117,8 @@ class Board {
     this.serverVersion = '',
     this.serverLatest = '',
     this.appLatest = '',
+    this.agentVersion = '',
+    this.agentLatest = '',
     this.canWrapUp = false,
     this.json,
   });
@@ -132,6 +134,8 @@ class Board {
         serverVersion: j['server_version'] as String? ?? '',
         serverLatest: j['server_latest'] as String? ?? '',
         appLatest: j['app_latest'] as String? ?? '',
+        agentVersion: j['agent_version'] as String? ?? '',
+        agentLatest: j['agent_latest'] as String? ?? '',
         canWrapUp: j['can_wrap_up'] == true,
         json: j,
       );
@@ -159,4 +163,8 @@ class Board {
   /// The newest versions released. Empty when the server doesn't know.
   final String serverLatest;
   final String appLatest;
+
+  /// The agent server's version. Empty from servers that don't tell it.
+  final String agentVersion;
+  final String agentLatest;
 }

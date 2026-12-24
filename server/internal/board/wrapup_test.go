@@ -58,16 +58,16 @@ func TestAgentSessions(t *testing.T) {
 			t.Errorf("%s with %q", r.URL, r.Header.Get("Authorization"))
 		}
 		w.WriteHeader(status)
-		io.WriteString(w, `{"sessions":[{"name":"home","title":"Home","state":"idle","since":5}],"usage":"5h"}`)
+		io.WriteString(w, `{"sessions":[{"name":"home","title":"Home","state":"idle","since":5}],"usage":"5h","version":"0.9.0 (abc)"}`)
 	}))
 	defer srv.Close()
 	read := AgentSessions(srv.URL+"/", "secret", srv.Client())
-	s, usage, err := read(t.Context())
-	if err != nil || len(s) != 1 || s[0].State != Idle || s[0].Since != 5 || usage != "5h" {
-		t.Errorf("%+v, %q, %v", s, usage, err)
+	a, err := read(t.Context())
+	if s := a.Sessions; err != nil || len(s) != 1 || s[0].State != Idle || s[0].Since != 5 || a.Usage != "5h" || a.Version != "0.9.0 (abc)" {
+		t.Errorf("%+v, %v", a, err)
 	}
 	status = http.StatusBadGateway
-	if _, _, err := read(t.Context()); err == nil {
+	if _, err := read(t.Context()); err == nil {
 		t.Error("no error")
 	}
 }

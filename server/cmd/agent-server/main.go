@@ -325,6 +325,7 @@ func handler(reader *agents.Reader, watch *watch, does doer, token string, log *
 			http.Error(w, "the agents cannot be read", http.StatusBadGateway)
 			return
 		}
+		b.Version = version
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(b)
 	})))

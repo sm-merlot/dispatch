@@ -42,6 +42,8 @@ type Agent struct {
 type Board struct {
 	Agents []Agent `json:"sessions"`
 	Usage  string  `json:"usage"`
+	// Version is the server's, for the app's settings.
+	Version string `json:"version,omitempty"`
 }
 
 // Terminal is where the agents run.

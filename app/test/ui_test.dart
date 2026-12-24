@@ -109,6 +109,8 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
       serverVersion: '0.4.9 (abc1234)',
       serverLatest: '0.4.9',
       appLatest: '0.10.0',
+      agentVersion: '0.9.0 (def5678)',
+      agentLatest: '0.10.0',
       usage: '🤖 Claude: 5h 5% (resets 1h59m) · 7d 3% (resets 6d7h)',
       sessions: [
         Session(name: 'general', title: 'General', state: SessionState.idle, since: ago(3), wrapupAt: ago(-42),
@@ -2347,6 +2349,8 @@ void main() {
     expect(find.text('board.example.org'), findsOneWidget);
     expect(find.text('0.5.0 (42) · 0.10.0 is out', skipOffstage: false), findsOneWidget);
     await t.scrollUntilVisible(find.text('0.4.9 (abc1234) · up to date'), 100, scrollable: find.byType(Scrollable).last);
+    await t.scrollUntilVisible(find.text('0.9.0 (def5678) · 0.10.0 is out'), 100, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Agent server'), findsOneWidget);
     await t.scrollUntilVisible(find.widgetWithText(SwitchListTile, 'Agents'), -100, scrollable: find.byType(Scrollable).last);
     await t.tap(find.widgetWithText(SwitchListTile, 'Alerts'));
     await t.pumpAndSettle();

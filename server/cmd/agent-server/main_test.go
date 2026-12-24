@@ -46,7 +46,7 @@ func TestHandler(t *testing.T) {
 	if w := get("/v1/board", "wrong"); w.Code != http.StatusUnauthorized {
 		t.Errorf("wrong token: %d", w.Code)
 	}
-	if w := get("/v1/board", token); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"sessions":[],"usage":""}` {
+	if w := get("/v1/board", token); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"sessions":[],"usage":"","version":"dev"}` {
 		t.Errorf("board: %d %s", w.Code, w.Body)
 	}
 	for _, c := range []struct {
