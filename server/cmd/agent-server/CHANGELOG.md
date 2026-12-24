@@ -1,5 +1,11 @@
 # agent-server
 
+## 0.7.0
+
+### Minor Changes
+
+- 3669f5b: Opens closed agents itself, without session.sh. On agents.sock: /v1/open, /v1/close, /v1/claim, and /v1/remove, which takes a closed agent off the list for good when general asks.
+
 ## 0.6.0
 
 ### Minor Changes
