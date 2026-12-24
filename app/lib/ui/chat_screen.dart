@@ -33,6 +33,7 @@ import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Quote, Secrecy;
 import 'account_screen.dart';
 import 'board_view.dart';
+import 'chat_options.dart';
 import 'code.dart';
 import 'emoji_picker.dart';
 import 'encryption_screen.dart';
@@ -330,6 +331,21 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                 if (peer case PersonPeer(:final contact) when client.omemo.leftOut(chat).isNotEmpty)
                   _LeftOut(contact),
                 LiveNotice(chat: chat),
+                if (client.store.settings()[chat]?.vanishAfter case final time? when time > Duration.zero)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      spacing: 6,
+                      children: [
+                        Icon(Icons.timer_outlined, size: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        Flexible(
+                          child: Text('New messages disappear after ${vanishWords(time)}',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                        ),
+                      ],
+                    ),
+                  ),
                 _Composer(client: client, chat: chat, session: peer.title, agent: agent),
               ],
             ),

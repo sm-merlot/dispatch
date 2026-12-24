@@ -16,6 +16,7 @@ const inviteNs = 'jabber:x:conference';
 const hintsNs = 'urn:xmpp:hints';
 const replyNs = 'urn:xmpp:reply:0';
 const fallbackNs = 'urn:xmpp:fallback:0';
+const ephemeralNs = 'urn:xmpp:ephemeral:0';
 
 /// Encryption, in the version Conversations and others use.
 const omemoNs = 'eu.siacs.conversations.axolotl';
@@ -76,7 +77,12 @@ class Incoming {
     this.sealed,
     this.sender,
     this.invite,
+    this.timer,
   });
+
+  /// Seconds after which it is to disappear (XEP-0466). 0: never, and that
+  /// goes for the chat from now on. Null when nothing was said.
+  final int? timer;
 
   /// In a group, who wrote it, unless it was this account.
   final String? sender;
@@ -201,6 +207,7 @@ class Incoming {
       displayed: room != null && !mine ? null : about('displayed', markersNs),
       sender: room == null || mine ? null : sender,
       invite: invite?.toLowerCase(),
+      timer: aside ? null : _timer(m),
       wantsReceipt: !mine && !aside && body.isNotEmpty && m.firstTag('request', xmlns: receiptsNs) != null,
       secrecy: sealed == null || aside ? Secrecy.plain : opened?.secrecy ?? Secrecy.unreadable,
       sealed: opened == null ? sealed : null,
@@ -224,6 +231,12 @@ class Incoming {
     }
     final author = bare(reply!.attributes['to'] as String? ?? '');
     return (body: rest, quote: Quote(id: id, mine: author == account, text: text, sender: author.isEmpty ? null : author));
+  }
+
+  static int? _timer(XMLNode m) {
+    final seconds = int.tryParse('${m.firstTag('ephemeral', xmlns: ephemeralNs)?.attributes['timer']}');
+    // Ten years are as good as never, and safe to count with.
+    return seconds == null || seconds < 0 || seconds > 315360000 ? null : seconds;
   }
 
   /// When the server held the message back, the time it got it.
@@ -250,7 +263,7 @@ String _quoted(Quote? quote) =>
 /// encrypted text, none of it is readable, and [body] is for apps that can't
 /// decrypt it. With [replaces] it is the new text of that message.
 Stanza textMessage(String to, String id, String body,
-    {List<String> urls = const [], Quote? quote, String account = '', XMLNode? sealed, String? replaces}) {
+    {List<String> urls = const [], Quote? quote, String account = '', XMLNode? sealed, String? replaces, int? timer}) {
   final quoted = _quoted(quote);
   return _message(to, id, [
       XMLNode(tag: 'body', text: sealed == null ? '$quoted$body' : body),
@@ -272,6 +285,7 @@ Stanza textMessage(String to, String id, String body,
         XMLNode.xmlns(tag: 'request', xmlns: receiptsNs),
         XMLNode.xmlns(tag: 'markable', xmlns: markersNs),
       ],
+      if (timer != null) XMLNode.xmlns(tag: 'ephemeral', xmlns: ephemeralNs, attributes: {'timer': '$timer'}),
       XMLNode.xmlns(tag: 'origin-id', xmlns: stanzaIdNs, attributes: {'id': id}),
     ]);
 }
