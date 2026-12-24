@@ -222,7 +222,7 @@ func TestTmux(t *testing.T) {
 		t.Skip("no tmux here")
 	}
 	dir := t.TempDir()
-	tm := &Tmux{Socket: filepath.Join(dir, "sock"), Shared: dir}
+	tm := &Tmux{Socket: filepath.Join(dir, "sock")}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := tm.Panes(ctx); err == nil {

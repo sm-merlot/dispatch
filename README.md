@@ -4,6 +4,7 @@ One app for macOS, iOS and Android: a live board of Claude sessions, the alerts 
 
 - `app/`: the Flutter app (Dart package `client`).
 - `server/`: `board-server`, a Go service that reads the sessions (`session.sh board-json`, dotfiles) and Alertmanager, and streams both to the app as Server-Sent Events.
+- `server/cmd/agent-server`: a second service, which knows the agents themselves. They run in tmux in code-server; it reaches them over tmux's socket and will take over from dotfiles' `session.sh`, part by part. So far it only reads.
 - `design/icon/`: the icon. `scripts/icons.py` makes the platforms' icons from it.
 
 ## The chats
@@ -29,7 +30,7 @@ SHOTS=/some/folder flutter test --name pictures      # screenshots with made-up 
 go vet ./... && go test -race ./...                  # in server/
 ```
 
-`server/cmd/board-server/main.go` lists the server's settings.
+`server/cmd/board-server/main.go` and `server/cmd/agent-server/main.go` list the servers' settings.
 
 ## Releases
 

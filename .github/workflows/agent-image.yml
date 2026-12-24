@@ -1,0 +1,80 @@
+name: Agent server image
+
+# Builds and pushes <dockerhub user>/agent-server:<short sha> (amd64), for
+# sm-merlot/home, on every push to main that touches the server, or by hand.
+# A release (release.yml) also gets :<version>, which never changes after.
+# There is no :latest: the deployment names a version.
+#
+# No Docker daemon on the homelab runners: crane appends one layer, with the
+# binary and tmux, onto Debian. Debian bookworm because its tmux is the one in
+# the code-server image; another version may not talk to that server.
+
+on:
+  push:
+    branches: [main]
+    paths: [server/**, .github/workflows/agent-image.yml]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+
+concurrency:
+  group: agent-image-${{ inputs.release && 'release' || 'push' }}
+  cancel-in-progress: ${{ !inputs.release }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: homelab-2gb
+    container: golang:1.27.5-bookworm
+    defaults:
+      run:
+        shell: bash
+    env:
+      BASE: debian:bookworm-slim
+    steps:
+      - uses: actions/checkout@v7
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Build
+        working-directory: server
+        run: |
+          version=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' cmd/agent-server/package.json)
+          test -n "$version" || { echo "no version in package.json"; exit 1; }
+          version="$version ($(git rev-parse --short HEAD))"
+          mkdir -p ../_layer/usr/local/bin
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X 'main.version=$version'" -o ../_layer/usr/local/bin/agent-server ./cmd/agent-server
+      - name: tmux
+        run: |
+          # For amd64, whatever the runner is. What tmux needs beyond the base.
+          dpkg --add-architecture amd64
+          apt-get -qq -o APT::Sandbox::User=root update
+          mkdir _debs && cd _debs
+          apt-get -qq -o APT::Sandbox::User=root download tmux:amd64 libevent-core-2.1-7:amd64 libutempter0:amd64
+          for d in *.deb; do dpkg-deb --fsys-tarfile "$d" | tar -x -C ../_layer --exclude=./usr/share/doc --exclude=./usr/share/man; done
+          cd .. && find _layer -type f | sort
+          # /lib is a link in Debian: a layer with a real /lib would hide it.
+          if [ -d _layer/lib ]; then mkdir -p _layer/usr/lib && cp -a _layer/lib/. _layer/usr/lib/ && rm -r _layer/lib; fi
+          tar -C _layer --owner=0 --group=0 --numeric-owner -cf layer.tar usr
+      - name: Install crane
+        run: |
+          case "$(uname -m)" in aarch64) arch=arm64 ;; *) arch=x86_64 ;; esac
+          curl -fsSL "https://github.com/google/go-containerregistry/releases/download/v0.20.6/go-containerregistry_Linux_$arch.tar.gz" \
+            | tar -xzf - -C /usr/local/bin crane
+      - name: Push
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | crane auth login index.docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+          image="$DOCKERHUB_USERNAME/agent-server:$(git rev-parse --short HEAD)"
+          crane append --platform linux/amd64 -b "$BASE" -f layer.tar -t "$image"
+          crane mutate "$image" --entrypoint /usr/local/bin/agent-server --user 1000:1000 --exposed-ports 8080/tcp -t "$image"
+          if [ "$RELEASE" = true ]; then
+            crane tag "$image" "$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' server/cmd/agent-server/package.json)"
+          fi
+          echo "pushed $image"

@@ -4,7 +4,7 @@
 // that once and exits. Settings come from the environment:
 //
 //	AGENT_TOKEN    the token callers send (at least 32 characters)
-//	TMUX_SOCKET    tmux's socket (default /tmp/tmux-1000/default)
+//	TMUX_SOCKET    tmux's socket (default /tmp/tmux-1000/default); its directory also takes short-lived files
 //	AGENT_DATA     the agents' files (default /data/workspace/.telegram)
 //	AGENT_CONFIG   Claude's config dir for agents that name none (default /data/home/.claude-home)
 //	LISTEN         address to listen on (default :8080)
@@ -44,7 +44,7 @@ func run(log *slog.Logger, once bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	data := cmp.Or(os.Getenv("AGENT_DATA"), "/data/workspace/.telegram")
-	tmux := &agents.Tmux{Socket: cmp.Or(os.Getenv("TMUX_SOCKET"), "/tmp/tmux-1000/default"), Shared: data}
+	tmux := &agents.Tmux{Socket: cmp.Or(os.Getenv("TMUX_SOCKET"), "/tmp/tmux-1000/default")}
 	tmux.CleanUp()
 	reader := &agents.Reader{
 		Dir:      data,
