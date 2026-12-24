@@ -215,6 +215,21 @@ func TestAskedMeanwhileBySomebodyElse(t *testing.T) {
 	}
 }
 
+// late runs "session.sh wrapped" while demo is asked.
+func TestAnsweredMeanwhile(t *testing.T) {
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens()}
+	pod.looked = func() {
+		if err := r.set(context.Background(), "late", map[string]string{"wrapup_sent": ""}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tm, told := timers(r, pod)
+	tick(t, tm)
+	if len(*told) != 0 {
+		t.Errorf("told %q", *told)
+	}
+}
+
 // Transcripts of one config dir that cannot be read stop only its agents.
 func TestUnreadableTranscripts(t *testing.T) {
 	r := idleAgents(t, map[string]string{
@@ -618,6 +633,14 @@ func TestUndeliveredIsKept(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(r.Dir, "claude-limit/undelivered.jsonl"))
 	if string(b)+left(r) != q("demo", "late") {
 		t.Errorf("kept %q, left %q", b, left(r))
+	}
+	// Once the chat server is back.
+	var told []string
+	tm.Notify = func(_ context.Context, s string) error { told = append(told, s); return nil }
+	tick(t, tm)
+	tick(t, tm)
+	if len(told) < 1 || !strings.HasSuffix(told[0], "\n\nTo demo: m0") || strings.Count(strings.Join(told, ""), "m0") != 1 {
+		t.Errorf("told %q", told)
 	}
 }
 
