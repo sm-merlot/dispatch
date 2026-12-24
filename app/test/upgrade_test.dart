@@ -65,4 +65,19 @@ void main() {
       expect(all(), now);
     });
   }
+
+  test('times of arrival are corrected, and what was read stays read', () {
+    final db = sqlite3.openInMemory()..execute(File('test/old/0.27.sql').readAsStringSync());
+    int ms(String id) => Incoming.timeOfId(id)!.millisecondsSinceEpoch;
+    const q = '01a2a8a1-87af-73b0-915e-15408552da65', a = '01a2a8a1-d0e6-73b0-915e-15408552da65';
+    void add(String id, int mine, String archive, int at) => db.execute(
+        "INSERT INTO messages(chat, mine, id, archive_id, at, body, delivery, secrecy) VALUES('$home', $mine, '$id', '$archive', $at, 'x', 1, 0)");
+    add('a', 0, a, ms(a) - 3000); // a clock that was behind
+    add('q', 1, q, ms(a) + 9000); // the phone slept
+    db.execute("INSERT INTO chats(chat, read_at) VALUES('$home', ${ms(a) - 3000}) ON CONFLICT DO UPDATE SET read_at = excluded.read_at");
+    final store = ChatStore(db);
+    addTearDown(store.close);
+    expect(store.messages(home, limit: 2).map((m) => m.id), ['a', 'q']);
+    expect(store.unread()[home], isNull);
+  });
 }

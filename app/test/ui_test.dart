@@ -2791,7 +2791,7 @@ void main() {
       expect(find.text('Dinner on Friday?'), findsOneWidget);
       expect(find.text('Not encrypted'), findsOneWidget);
       expect(find.textContaining('from before this device was added'), findsOneWidget);
-      expect(find.text('Device not verified'), findsNothing);
+      expect(find.textContaining('has added'), findsNothing);
 
       await t.tap(find.byTooltip('More'));
       await t.pumpAndSettle();
@@ -2799,34 +2799,41 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('What you write is encrypted'), findsOneWidget);
       expect(find.byType(Switch), findsNothing);
-      await t.tap(find.text('Compare keys'));
+      await t.tap(find.text('Devices and codes'));
       await t.pumpAndSettle();
-      expect(find.text('Not verified'), findsNWidgets(2));
       expect(find.textContaining('0a0a0a0a 0a0a0a0a'), findsOneWidget);
-      // The first one changes who can read the messages.
-      await t.tap(find.byType(Switch).first);
+      List<bool> on() => [for (final s in t.widgetList<Switch>(find.byType(Switch))) s.value];
+      expect(on(), [true, true, true]); // all, and each
+      await t.tap(find.byType(Switch).at(1));
       await t.pumpAndSettle();
-      await t.tap(find.text('Cancel'));
-      await t.pumpAndSettle();
-      expect(find.text('Verified'), findsNothing);
-      await t.tap(find.byType(Switch).first);
-      await t.pumpAndSettle();
-      await t.tap(find.text('It\'s the same'));
-      await t.pumpAndSettle();
-      expect(find.text('Verified'), findsOneWidget);
+      expect(on(), [false, false, true]);
       expect(find.text('Not all of their devices get your messages'), findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
-      expect(find.textContaining('uses a device you haven\'t verified'), findsOneWidget);
-      await t.tap(find.text('Compare keys'));
+      await t.tap(find.text('Devices'));
       await t.pumpAndSettle();
-      expect(find.byType(Switch), findsNWidgets(2)); // at once
-      await t.tap(find.text('Trust all'));
+      await t.tap(find.text('All devices')); // open at once
       await t.pumpAndSettle();
-      expect(find.text('Not verified'), findsNWidgets(2));
+      expect(on(), [true, true, true]);
+      await t.tap(find.text('All devices'));
+      await t.pumpAndSettle();
+      expect(on(), [false, false, false]);
+      expect(find.text('Ana can\'t read what you write'), findsOneWidget);
+      await t.tap(find.text('All devices'));
+      await t.pumpAndSettle();
       await t.pageBack();
       await t.pumpAndSettle();
-      expect(find.textContaining('uses a device you haven\'t verified'), findsNothing);
+      expect(find.textContaining('you switched some off'), findsNothing);
+
+      // Two more devices, below the last message.
+      client.store.keys.setListed(friend, [10, 171, 7, 8]);
+      client.write(friend, '');
+      await t.pumpAndSettle();
+      final news = find.text('Ana has added 2 devices');
+      expect(t.getTopLeft(news).dy, greaterThan(t.getBottomLeft(find.textContaining('Perfect, see you there')).dy));
+      await t.tap(news);
+      await t.pumpAndSettle();
+      expect(on(), List.filled(5, true));
       await close(t);
     });
 
@@ -3767,17 +3774,17 @@ void main() {
       });
     }
 
+    clientOf(t).store.keys.setListed('ana@example.net', [10, 171, 7]);
     await t.tap(find.text('Ana'));
-    await t.pumpAndSettle();
+    await shoot('added');
     await t.tap(find.byTooltip('More'));
     await t.pumpAndSettle();
     await t.tap(find.text('Encryption'));
     await shoot('person');
-    await t.tap(find.text('Compare keys'));
-    await t.pumpAndSettle();
-    await t.tap(find.byType(Switch).first);
-    await shoot('warning');
-    await t.tap(find.text('Cancel'));
+    await t.tap(find.text('Devices and codes'));
+    await shoot('codes');
+    await t.tap(find.byType(Switch).at(1));
+    await shoot('off');
     await t.pumpAndSettle();
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();

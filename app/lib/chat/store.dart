@@ -273,11 +273,33 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 11) {
+      _db.execute('BEGIN; ${KeyStore.schema11}');
+      _correctTimes();
+      // Of devices that were not verified: that no longer means anything.
+      _db.execute('UPDATE messages SET secrecy = ${Secrecy.encrypted.index} WHERE secrecy = ${Secrecy.unverified.index}; '
+          'PRAGMA user_version = 11; COMMIT;');
+    }
     keys.forgetUsed(DateTime.now());
     _findNext();
   }
 
   final Database _db;
+
+  /// Messages that came live had the time of their arrival here, and so could
+  /// be in the wrong order. What was read stays read.
+  void _correctTimes() {
+    final read = {for (final r in _db.select('SELECT chat, read_at, their_read_at FROM chats')) r['chat'] as String: r};
+    for (final r in _db.select('SELECT seq, chat, mine, at, archive_id FROM messages WHERE archive_id IS NOT NULL')) {
+      final at = Incoming.timeOfId(r['archive_id'] as String)?.millisecondsSinceEpoch;
+      if (at == null || at == r['at']) continue;
+      _db.execute('UPDATE messages SET at = ? WHERE seq = ?', [at, r['seq']]);
+      final column = r['mine'] == 1 ? 'their_read_at' : 'read_at';
+      if (r['at'] as int <= (read[r['chat']]?[column] as int? ?? 0)) {
+        _db.execute('UPDATE chats SET $column = max($column, ?) WHERE chat = ?', [at, r['chat']]);
+      }
+    }
+  }
 
   /// When the next message disappears.
   DateTime? get nextVanishes => _nextVanishes;
@@ -401,8 +423,11 @@ class ChatStore {
     }
     if (m.received case final target?) {
       if (m.mine) return;
-      _db.execute('UPDATE messages SET delivery = ? WHERE chat = ? AND mine = 1 AND id = ?',
-          [Delivery.delivered.index, m.chat, target]);
+      // Written here, it has this device's time. With a clock that is ahead it
+      // would come after the answer.
+      _db.execute('UPDATE messages SET delivery = ?, at = CASE WHEN archive_id IS NULL THEN min(at, ?) ELSE at END '
+          'WHERE chat = ? AND mine = 1 AND id = ?',
+          [Delivery.delivered.index, at, m.chat, target]);
       // Read backwards, a chat gives the receipt before the message.
       if (_db.updatedRows == 0) _db.execute('INSERT OR IGNORE INTO early_receipts VALUES(?, ?)', [m.chat, target]);
       return;

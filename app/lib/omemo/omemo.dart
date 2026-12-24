@@ -252,20 +252,15 @@ class Omemo {
   /// always are: a list that is suddenly gone must not open the chat.
   bool encryptsTo(String address) => keys.devices(address).isNotEmpty;
 
-  /// Devices that get none of what is written to [address], because another
-  /// of theirs is verified and these are not.
+  /// Devices that get none of what is written to [address]: the user switched
+  /// them off.
   List<Device> leftOut(String address) =>
       [for (final d in keys.devices(address)) if (d.listed && !keys.trusts(address, d.id)) d];
 
-  void verify(Device device, {required bool verified}) {
-    keys.setVerified(device.address, device.id, verified: verified);
-    _changed();
-  }
-
-  /// Back to encrypting for every device of theirs.
-  void verifyNone(String address) {
-    for (final d in keys.devices(address)) {
-      if (d.verified) keys.setVerified(address, d.id, verified: false);
+  /// Whether these devices are to get what is written.
+  void allow(Iterable<Device> devices, bool yes) {
+    for (final d in devices) {
+      keys.setBlocked(d.address, d.id, blocked: !yes);
     }
     _changed();
   }
@@ -391,7 +386,7 @@ class Omemo {
       }
       if (reached == 0 && !toSelf) {
         throw SealError(untrusted > 0
-            ? 'None of their devices in use is verified'
+            ? 'All of their devices are switched off'
             : 'The keys of their devices can\'t be fetched');
       }
       keys.commit();

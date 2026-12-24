@@ -23,6 +23,37 @@ Incoming msg(String id, {bool mine = false, int at = 0, String? archive, String 
     chat: home, mine: mine, id: id, archiveId: archive, at: t0.add(Duration(minutes: at)), body: body.isEmpty ? id : body);
 
 void main() {
+  test('a message that arrives late keeps its place, and the time the server got it', () {
+    const general = 'general@agents.example.org', asked = '01a2a8a1-87af-73b0-915e-15408552da65', answered = '01a2a8a1-d0e6-73b0-915e-15408552da65';
+    expect(Incoming.timeOfId(asked), DateTime.utc(2026, 12, 24, 15, 18, 8, 47));
+    for (final id in [null, 'real', '7', '01a2a8a1-87af-43b0-915e-15408552da65', 'ffffffff-ffff-7fff-8fff-ffffffffffff']) {
+      expect(Incoming.timeOfId(id), isNull, reason: '$id');
+    }
+    final store = ChatStore(sqlite3.openInMemory());
+    addTearDown(store.close);
+    store.addAll([Incoming(chat: general, mine: false, id: 'a', archiveId: answered, at: Incoming.timeOfId(answered)!, body: 'Yes')]);
+    // Written on another device; the copy comes when this one wakes up.
+    store.addAll([
+      Incoming.parse(
+          XMLNode.fromString("<message from='$me'><sent xmlns='urn:xmpp:carbons:2'><forwarded xmlns='urn:xmpp:forward:0'>"
+              "<message from='$me/mac' to='$general' type='chat' id='q'><body>Is it working?</body>"
+              "<stanza-id xmlns='urn:xmpp:sid:0' by='$me' id='$asked'/></message></forwarded></sent></message>"),
+          account: me)!
+    ]);
+    expect(store.messages(general).map((m) => m.id), ['a', 'q']);
+
+    // Written here, with a clock that is a minute ahead.
+    final server = DateTime.utc(2026, 12, 24, 16);
+    store
+      ..addWaiting(general, 'mine', 'And now?', server.add(const Duration(minutes: 1)))
+      ..confirm('mine')
+      ..addAll([
+        Incoming(chat: general, mine: false, at: server.add(const Duration(seconds: 1)), received: 'mine'),
+        Incoming(chat: general, mine: false, at: server.add(const Duration(seconds: 5)), id: 'b', body: 'Still'),
+      ]);
+    expect(store.messages(general).map((m) => m.id), ['b', 'mine', 'a', 'q']);
+  });
+
   group('reading', () {
     test('how long a message stays', () {
       int? timer(String x) => parse("<message from='$home/x' to='$me' type='chat' id='1'><body>hi</body>$x</message>")!.timer;
