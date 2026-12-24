@@ -1686,6 +1686,15 @@ void main() {
     expect(find.byIcon(Icons.notifications_off_outlined), findsNothing);
     expect(await noted(), isEmpty);
 
+    await choose('Ana', 'Disappearing messages');
+    await t.tap(find.text('7 days'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    expect(find.text('New messages disappear after 7 days'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+
     await choose('Ana', 'Archive');
     expect(find.text('Ana'), findsNothing);
     await t.tap(find.text('Archived (1)'));

@@ -32,6 +32,14 @@ List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact pe
           await noteMuted(client.store);
         },
       ),
+    if (person.accepted)
+      (
+        icon: Icons.timer_outlined,
+        label: 'Disappearing messages',
+        act: () async {
+          if (await _askVanish(context, person, now.vanishAfter) case final time?) client.setVanishAfter(chat, time);
+        },
+      ),
     (
       icon: now.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
       label: now.archived ? 'Unarchive' : 'Archive',
@@ -39,6 +47,36 @@ List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact pe
     ),
   ];
 }
+
+/// '7 days'.
+String vanishWords(Duration time) => switch (time) {
+      Duration(inHours: 1) => '1 hour',
+      Duration(inHours: < 1) => time.inMinutes < 2 ? '1 minute' : '${time.inMinutes} minutes',
+      Duration(inDays: < 2) => '${time.inHours} hours',
+      _ => '${time.inDays} days',
+    };
+
+Future<Duration?> _askVanish(BuildContext context, Contact person, Duration now) => showDialog<Duration>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Disappearing messages'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text('New messages in this chat disappear for everyone this long after they were sent. '
+                'The others need the latest Dispatch, and can still keep a copy.'),
+          ),
+          for (final time in const [Duration.zero, Duration(days: 1), Duration(days: 7), Duration(days: 90)])
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              leading: Icon(time == now ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+              selected: time == now,
+              title: Text(time == Duration.zero ? 'Off' : vanishWords(time)),
+              onTap: () => Navigator.of(context).pop(time),
+            ),
+        ],
+      ),
+    );
 
 Future<DateTime?> _askHowLong(BuildContext context, Contact person) => showDialog<DateTime>(
       context: context,

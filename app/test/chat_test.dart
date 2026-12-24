@@ -22,6 +22,16 @@ Incoming msg(String id, {bool mine = false, int at = 0, String? archive, String 
 
 void main() {
   group('reading', () {
+    test('how long a message stays', () {
+      int? timer(String x) => parse("<message from='$home/x' to='$me' type='chat' id='1'><body>hi</body>$x</message>")!.timer;
+      expect(timer(''), isNull);
+      for (final (written, read) in [('60', 60), ('0', 0), ('-1', null), ('x', null), ('99999999999999', null)]) {
+        expect(timer("<ephemeral xmlns='urn:xmpp:ephemeral:0' timer='$written'/>"), read, reason: written);
+      }
+      final sent = textMessage(home, '2', 'x', timer: 60).toXml().replaceFirst('<message ', "<message from='$me/a' ");
+      expect(parse(sent)!.timer, 60);
+    });
+
     test('a copy only from our own server', () {
       String copy(String from) => "<message from='$from' to='$me'><sent xmlns='urn:xmpp:carbons:2'>"
           "<forwarded xmlns='urn:xmpp:forward:0'><message from='$me/phone' to='$home' type='chat' id='1'>"
@@ -99,6 +109,34 @@ void main() {
       store.addAll([edit(false, 'back')]);
       final gone = store.messages(home).firstWhere((m) => !m.mine);
       expect((gone.retracted, gone.body), (true, ''));
+    });
+
+    test('messages that disappear: when, for whom, and never while they wait', () {
+      Incoming timed(String id, int? timer, {int at = 0, bool mine = false}) =>
+          Incoming(chat: home, mine: mine, id: id, at: t0.add(Duration(minutes: at)), body: id, timer: timer);
+      int agreed() => store.settings()[home]?.vanishAfter.inSeconds ?? 0;
+      store.addWaiting(home, 'before', 'before', t0);
+      expect(store.waiting().single.timer, isNull); // never chosen: nothing is said
+      store.addAll([timed('a', 60), timed('b', 300, at: 2, mine: true)]);
+      expect(agreed(), 300);
+      store.addAll([timed('old', 60, at: 1)]); // read later, but older
+      expect(agreed(), 300);
+      store.addWaiting(home, 'w', 'w', t0.add(const Duration(minutes: 3)));
+      expect(store.waiting().last.timer, 300);
+      expect(store.nextVanishes, t0.add(const Duration(minutes: 1)));
+      store.sweep(t0.add(const Duration(minutes: 5)));
+      expect(bodies(), ['before', 'b', 'w']);
+      expect(store.nextVanishes, t0.add(const Duration(minutes: 7)));
+      store.sweep(t0.add(const Duration(hours: 1)));
+      expect(bodies(), ['before', 'w']);
+      expect(store.nextVanishes, isNull);
+      store.confirm('w');
+      expect(store.nextVanishes, t0.add(const Duration(minutes: 8)));
+      expect((store.export()['messages']! as List), isEmpty);
+      store.addAll([timed('off', 0, at: 9), timed('plain', null, at: 10)]);
+      expect(agreed(), 0);
+      store.addWaiting(home, 'last', 'last', t0.add(const Duration(minutes: 11)));
+      expect(store.waiting().last.timer, 0); // said, so that the others hear of it
     });
 
     test('ticks, also when the receipt is read before the message', () {
@@ -228,6 +266,26 @@ void main() {
 
     group('people', () {
       const friend = 'friend@example.net';
+
+      test('messages disappear by themselves', () async {
+        open();
+        link.online();
+        await settle();
+        link.listener.onContact(XMLNode.fromString("<item jid='$friend' name='Fred' subscription='both'/>"));
+        link.receive("<message from='$friend/x' to='$me' type='chat' id='v1'><body>hush</body>"
+            "<ephemeral xmlns='urn:xmpp:ephemeral:0' timer='1'/></message>");
+        expect(client.store.messages(friend).single.body, 'hush');
+        client.send(friend, 'ok');
+        for (var i = 0; i < 100 && !link.sent.any((s) => s.firstTag('ephemeral') != null); i++) {
+          await settle();
+        }
+        expect(link.sent.lastWhere((s) => s.firstTag('body') != null).firstTag('ephemeral')!.attributes['timer'], '1');
+        var changes = 0;
+        client.addListener(() => changes++);
+        await Future<void>.delayed(const Duration(milliseconds: 1100));
+        expect(client.store.messages(friend).where((m) => !m.mine), isEmpty);
+        expect(changes, greaterThan(0));
+      });
 
       test('sees who is online, and tells who is written to', () async {
         open();
