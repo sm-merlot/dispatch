@@ -1,0 +1,138 @@
+package agents
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Screen is what typing into an agent needs of tmux.
+type Screen interface {
+	Screen(ctx context.Context, pane string) (string, error)
+	Key(ctx context.Context, pane, key string) error
+	Write(ctx context.Context, pane, text string) error
+}
+
+// ErrNotReady: the pane shows a dialog, or a subagent that could not be left.
+// Nothing was typed.
+var ErrNotReady = errors.New("not at its input box")
+
+var option = regexp.MustCompile(`^❯ +[0-9]+\.`)
+
+// inputBox finds Claude's input box: a "❯" line right under a ─ border. A
+// dialog has its own "❯ 1. ..." or " ❯ No, exit" lines, and anything typed
+// then would answer it. empty: nothing half-typed is in it.
+func inputBox(screen string) (ready, empty bool) {
+	prev := ""
+	for l := range strings.Lines(screen) {
+		l = strings.TrimRight(l, "\n")
+		if strings.HasPrefix(prev, "─") && (l == "❯" || strings.HasPrefix(l, "❯ ")) && !option.MatchString(l) {
+			ready = true
+			empty = empty || strings.TrimRight(l, " ") == "❯"
+		}
+		prev = l
+	}
+	return ready, empty
+}
+
+var (
+	listCursor = regexp.MustCompile(`(?m)^❯ +([└├│] +)?[●◯] .*$`)
+	mainHidden = regexp.MustCompile(`(?m)^ *◯ main *$`)
+	onMain     = regexp.MustCompile(`^❯ +[●◯] main *$`)
+)
+
+// focusKey is the key that brings the main agent, instead of a subagent, back
+// into view and the keys back to its input box; "" when both are so.
+//
+// With subagents, a list sits under the status line: "● main", "◯ explore"
+// (● is the one in view), with "❯ " before a row while the list has the keys.
+// Down goes from the input into the list; Up moves up in it, and from main
+// back to the input; Enter shows the row. In the input itself, Up and Down
+// walk through old prompts, so neither is pressed there without need.
+func focusKey(screen string) string {
+	row := listCursor.FindString(screen)
+	switch {
+	case row == "" && mainHidden.MatchString(screen):
+		return "Down"
+	case row == "":
+		return ""
+	case onMain.MatchString(row) && strings.Contains(row, "◯"):
+		return "Enter"
+	}
+	return "Up"
+}
+
+// typist types into agents.
+type typist struct {
+	Screen
+	sleep func(time.Duration)
+}
+
+// send types text into the pane's Claude, as one line, and sends it. After
+// ErrNotReady nothing was typed; after another error part of it may be in the
+// box.
+func (t typist) send(ctx context.Context, pane, text string) error {
+	ready := func() (bool, error) {
+		s, err := t.Screen.Screen(ctx, pane)
+		r, _ := inputBox(s)
+		return r, err
+	}
+	for i := 0; ; i++ {
+		if ok, err := ready(); err != nil {
+			return err
+		} else if ok {
+			break
+		} else if i == 60 {
+			return ErrNotReady
+		}
+		t.sleep(500 * time.Millisecond)
+	}
+	for i := 0; ; i++ {
+		s, err := t.Screen.Screen(ctx, pane)
+		if err != nil {
+			return err
+		}
+		key := focusKey(s)
+		if key == "" {
+			break
+		}
+		if i == 12 {
+			return ErrNotReady
+		}
+		if err := t.Key(ctx, pane, key); err != nil {
+			return err
+		}
+		t.sleep(500 * time.Millisecond)
+	}
+	if ok, err := ready(); err != nil {
+		return err
+	} else if !ok {
+		return ErrNotReady
+	}
+	// tmux refuses a command of over 16 KB: 4000 characters always fit.
+	for r := []rune(strings.ReplaceAll(text, "\n", " ")); len(r) > 0; {
+		n := min(len(r), 4000)
+		if err := t.Write(ctx, pane, string(r[:n])); err != nil {
+			return err
+		}
+		r = r[n:]
+	}
+	// Claude swallows an Enter that comes while it still takes in a long text.
+	for range 5 {
+		t.sleep(time.Second)
+		if err := t.Key(ctx, pane, "Enter"); err != nil {
+			return err
+		}
+		t.sleep(time.Second)
+		s, err := t.Screen.Screen(ctx, pane)
+		if err != nil {
+			return err
+		}
+		if _, empty := inputBox(s); empty {
+			break
+		}
+	}
+	return nil
+}

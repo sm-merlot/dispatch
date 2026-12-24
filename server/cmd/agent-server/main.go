@@ -1,12 +1,15 @@
 // Command agent-server knows Scott's Claude agents, which run in tmux in the
-// code-server pod. So far it only reads: GET /v1/board is what
-// `session.sh board-json` prints, without the alerts. With -print it prints
-// that once and exits. GET /metrics is for Prometheus, without a token. Settings come from the environment:
+// code-server pod. GET /v1/board is what `session.sh board-json` prints,
+// without the alerts. With -print it prints that once and exits. GET /metrics
+// is for Prometheus, without a token. With TIMERS=on it also asks idle agents
+// to wrap up and keeps track of Claude's usage limits, in the place of
+// `session.sh idle-check`. Settings come from the environment:
 //
 //	AGENT_TOKEN    the token callers send (at least 32 characters)
 //	TMUX_SOCKET    tmux's socket (default /tmp/tmux-1000/default); its directory also takes short-lived files
 //	AGENT_DATA     the agents' files (default /data/workspace/.telegram)
 //	AGENT_CONFIG   Claude's config dir for agents that name none (default /data/home/.claude-home)
+//	TIMERS         on, dry (only log what they would do) or off (default); never on while session.sh idle-check runs
 //	LISTEN         address to listen on (default :8080)
 package main
 
@@ -18,9 +21,11 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -67,17 +72,29 @@ func run(log *slog.Logger, once bool) error {
 	if len(token) < 32 {
 		return errors.New("AGENT_TOKEN must be at least 32 characters")
 	}
-	watch := &versions{log: log}
-	go func() {
-		for {
-			watch.check(ctx, tmux)
-			select {
-			case <-ctx.Done():
+	timers := cmp.Or(os.Getenv("TIMERS"), "off")
+	if timers != "on" && timers != "dry" && timers != "off" {
+		return fmt.Errorf("TIMERS is %q: want on, dry or off", timers)
+	}
+	watch := &watch{log: log}
+	go every(ctx, 10*time.Minute, func(ctx context.Context) {
+		watch.check(ctx, tmux)
+		watch.checkLogins(ctx, func(ctx context.Context) (map[string]int64, error) { return reader.Logins(ctx, tmux) })
+	})
+	if timers != "off" {
+		t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Log: log, Dry: timers == "dry", Sleep: time.Sleep}
+		go every(ctx, time.Minute, func(ctx context.Context) {
+			// Long: starting an agent for a message that waited takes a while.
+			ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+			defer cancel()
+			if err := t.Tick(ctx); err != nil {
+				log.Error("timers", "err", err)
 				return
-			case <-time.After(10 * time.Minute):
 			}
-		}
-	}()
+			watch.ticked.Store(time.Now().Unix())
+		})
+	}
+	log.Info("timers", "mode", timers)
 	srv := &http.Server{
 		Addr:              cmp.Or(os.Getenv("LISTEN"), ":8080"),
 		Handler:           handler(reader, watch, token, log),
@@ -91,14 +108,41 @@ func run(log *slog.Logger, once bool) error {
 	return nil
 }
 
-// versions keeps whether the tmux in this image is the one that runs in
-// code-server.
-type versions struct {
-	log   *slog.Logger
-	state atomic.Int32 // 0 not known, 1 the same, 2 different
+// every runs f now and then again and again, that long after it ended.
+func every(ctx context.Context, d time.Duration, f func(context.Context)) {
+	for {
+		f(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(d):
+		}
+	}
 }
 
-func (v *versions) check(ctx context.Context, tmux interface {
+// watch keeps what Prometheus asks for.
+type watch struct {
+	log *slog.Logger
+	// Whether the tmux in this image is the one that runs in code-server:
+	// 0 not known, 1 the same, 2 different.
+	state  atomic.Int32
+	ticked atomic.Int64                     // when the timers last ran without an error
+	logins atomic.Pointer[map[string]int64] // when Claude's login runs out, by config dir
+}
+
+// checkLogins keeps the old dates when they cannot be read: they stay true.
+func (v *watch) checkLogins(ctx context.Context, read func(context.Context) (map[string]int64, error)) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	at, err := read(ctx)
+	if err != nil {
+		v.log.Error("login dates", "err", err)
+		return
+	}
+	v.logins.Store(&at)
+}
+
+func (v *watch) check(ctx context.Context, tmux interface {
 	Versions(context.Context) (client, server string, err error)
 }) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -117,15 +161,26 @@ func (v *versions) check(ctx context.Context, tmux interface {
 }
 
 // metrics leaves the number out while it is not known.
-func (v *versions) metrics(w http.ResponseWriter, _ *http.Request) {
+func (v *watch) metrics(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	if s := v.state.Load(); s != 0 {
 		fmt.Fprintf(w, "# HELP agent_server_tmux_version_mismatch 1 when the tmux in this image is not the version that runs in code-server.\n"+
 			"# TYPE agent_server_tmux_version_mismatch gauge\nagent_server_tmux_version_mismatch %d\n", s-1)
 	}
+	if at := v.ticked.Load(); at != 0 {
+		fmt.Fprintf(w, "# HELP agent_server_timers_last_success_timestamp_seconds When the timers last ran without an error.\n"+
+			"# TYPE agent_server_timers_last_success_timestamp_seconds gauge\nagent_server_timers_last_success_timestamp_seconds %d\n", at)
+	}
+	if at := v.logins.Load(); at != nil && len(*at) > 0 {
+		fmt.Fprint(w, "# HELP claude_login_expiry_timestamp_seconds When the Claude login of a config dir in code-server runs out (refreshTokenExpiresAt).\n"+
+			"# TYPE claude_login_expiry_timestamp_seconds gauge\n")
+		for _, c := range slices.Sorted(maps.Keys(*at)) {
+			fmt.Fprintf(w, "claude_login_expiry_timestamp_seconds{config=%q} %d\n", c, (*at)[c])
+		}
+	}
 }
 
-func handler(reader *agents.Reader, watch *versions, token string, log *slog.Logger) http.Handler {
+func handler(reader *agents.Reader, watch *watch, token string, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /metrics", watch.metrics)

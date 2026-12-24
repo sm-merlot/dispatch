@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -55,6 +56,8 @@ type Reader struct {
 	Config   string // config dir of agents that name none
 	Terminal Terminal
 	Now      func() time.Time
+
+	prompted sync.Map // session ids known to hold a prompt
 }
 
 // Read reads everything afresh. It fails when tmux cannot be reached: that
@@ -72,11 +75,7 @@ func (r *Reader) Read(ctx context.Context) (Board, error) {
 	if err != nil {
 		return Board{}, err
 	}
-	minutes := int64(45)
-	var m text
-	if ok, err := readJSON(filepath.Join(r.Dir, "idle-minutes"), &m); err == nil && ok && m.seconds() > 0 {
-		minutes = m.seconds()
-	}
+	minutes := r.minutes()
 
 	names := map[string]bool{}
 	for n := range reg {
@@ -117,7 +116,7 @@ func (r *Reader) Read(ctx context.Context) (Board, error) {
 		if at := e.WrapupSent.seconds(); at > 0 {
 			a.WrapupSent = &at
 		}
-		if a.State == Idle && since > 0 && a.WrapupSent == nil {
+		if a.State == Idle && since > 0 && a.WrapupSent == nil && r.hasWork(n, e, c) {
 			if lim := r.limit(account(r.config(e))); !lim.on() {
 				at := since + minutes*60 + lim.overlap(since, now)
 				a.WrapupAt = &at
@@ -137,6 +136,15 @@ func closed(a Agent) int {
 		return 1
 	}
 	return 0
+}
+
+// minutes is how long an agent is idle before it is asked to wrap up.
+func (r *Reader) minutes() int64 {
+	var m text
+	if ok, err := readJSON(filepath.Join(r.Dir, "idle-minutes"), &m); err == nil && ok && m.seconds() > 0 {
+		return m.seconds()
+	}
+	return 45
 }
 
 func (r *Reader) config(e entry) string { return cmp.Or(e.Config, r.Config) }
@@ -208,6 +216,7 @@ func (r *Reader) running(ctx context.Context, reg map[string]entry) (map[string]
 				continue
 			}
 			if c, ok := in(p); ok && (e.PID == "" || string(e.PID) == strconv.Itoa(c.PID)) {
+				c.pane = p.ID
 				found[n] = c
 			}
 		}
@@ -217,6 +226,7 @@ func (r *Reader) running(ctx context.Context, reg map[string]entry) (map[string]
 		for _, p := range panes {
 			if p.Window == n {
 				if c, ok := in(p); ok {
+					c.pane = p.ID
 					found[n] = c
 				}
 				break

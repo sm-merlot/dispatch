@@ -1,0 +1,439 @@
+package agents
+
+import (
+	"bufio"
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Pod is what the timers need of the container where the agents run.
+type Pod interface {
+	Screen
+	LastUsed(ctx context.Context, pane string) (time.Time, error)
+	Shell(ctx context.Context, command, input string) (string, error)
+}
+
+// Timers does what has to happen by itself: it asks agents that are idle for
+// long to wrap up, and keeps track of Claude's usage limits, with the messages
+// that wait for one to end. session.sh's idle-check does the same: only one of
+// the two may run.
+type Timers struct {
+	Reader *Reader
+	Pod    Pod
+	Notify func(ctx context.Context, text string) error // tells Scott
+	Log    *slog.Logger
+	// Dry only logs what it would do.
+	Dry   bool
+	Sleep func(time.Duration)
+
+	scanners map[string]*scanner // by config dir
+	said     map[string]string   // what Dry logged last, by subject
+}
+
+// answerTime is how long an agent has to finish its wrap-up before Scott is
+// told.
+const answerTime = 15 * 60
+
+var safeName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+func (t *Timers) script() string {
+	return filepath.Join(t.Reader.Config, "skills/session/scripts/session.sh")
+}
+
+// Tick does everything that is due. One thing going wrong does not stop the
+// others.
+func (t *Timers) Tick(ctx context.Context) error {
+	reg, err := t.Reader.registry()
+	if err != nil {
+		return err
+	}
+	limited, err := t.limits(ctx, reg)
+	if limited == nil {
+		return fmt.Errorf("usage limits: %w", err)
+	}
+	return errors.Join(err, t.flush(ctx, limited), t.wrapUps(ctx, limited))
+}
+
+func (t *Timers) tell(ctx context.Context, text string) {
+	if err := t.Notify(ctx, text); err != nil {
+		t.Log.Error("message to Scott not sent", "text", text, "err", err)
+	}
+}
+
+// would logs what a dry run leaves out, once until it changes.
+func (t *Timers) would(subject, what string) {
+	if t.said == nil {
+		t.said = map[string]string{}
+	}
+	if t.said[subject] != what {
+		t.said[subject] = what
+		if what != "" {
+			t.Log.Info("dry run: would "+what, "subject", subject)
+		}
+	}
+}
+
+// ---- wrap-ups
+
+func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
+	r := t.Reader
+	reg, err := r.registry() // delivering may have taken minutes
+	if err != nil {
+		return err
+	}
+	running, err := r.running(ctx, reg)
+	if err != nil {
+		return err
+	}
+	now, minutes := r.Now().Unix(), r.minutes()
+	var errs []error
+	for _, n := range slices.Sorted(maps.Keys(running)) {
+		e, c := reg[n], running[n]
+		// Not idle, or not known: also while its file is being written.
+		if c.Status != "idle" || c.since() == 0 || limited[r.config(e)] {
+			t.would(n, "")
+			continue
+		}
+		lim := r.limit(account(r.config(e)))
+		if sent := e.WrapupSent.seconds(); sent > 0 {
+			if e.Notified != "1" && now-sent-lim.overlap(sent, now) >= answerTime {
+				errs = append(errs, t.unanswered(ctx, n, (now-sent)/60))
+			}
+			continue
+		}
+		idle := now - c.since() - lim.overlap(c.since(), now)
+		if idle < minutes*60 || !r.hasWork(n, e, c) {
+			t.would(n, "")
+			continue
+		}
+		if err := t.wrapUp(ctx, n, c, idle/60, minutes); err != nil {
+			errs = append(errs, fmt.Errorf("wrap-up of %s: %w", n, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// unanswered: never closed by force, Scott is told once.
+func (t *Timers) unanswered(ctx context.Context, name string, minutes int64) error {
+	if t.Dry {
+		t.would(name, "say that the wrap-up is unanswered")
+		return nil
+	}
+	if err := t.Reader.set(ctx, name, map[string]string{"wrapup_notified": "1"}); err != nil {
+		return err
+	}
+	t.Log.Info("wrap-up unanswered", "agent", name)
+	t.tell(ctx, fmt.Sprintf("Agent %s was asked to wrap up %d min ago and has not finished (no `session.sh wrapped`). Left open: tmux window %[1]s.", name, minutes))
+	return nil
+}
+
+func (t *Timers) wrapUp(ctx context.Context, name string, c claude, idle, minutes int64) error {
+	s, err := t.Pod.Screen(ctx, c.pane)
+	if err != nil {
+		return err
+	}
+	// On a dialog, or something half-typed in the box.
+	if _, empty := inputBox(s); !empty {
+		t.would(name, "")
+		t.Log.Debug("idle but not at an empty input box; left alone", "agent", name)
+		return nil
+	}
+	if used, err := t.Pod.LastUsed(ctx, c.pane); err != nil {
+		return err
+	} else if t.Reader.Now().Sub(used) < time.Duration(minutes)*time.Minute {
+		t.would(name, "")
+		return nil // somebody works in that window
+	}
+	if t.Dry {
+		t.would(name, "ask it to wrap up")
+		return nil
+	}
+	if err := (typist{t.Pod, t.Sleep}).send(ctx, c.pane, t.wrapupPrompt(name)); err != nil {
+		return err
+	}
+	t.Log.Info("wrap-up requested", "agent", name, "idle_minutes", idle)
+	return t.Reader.set(ctx, name, map[string]string{
+		"wrapup_sent": strconv.FormatInt(t.Reader.Now().Unix(), 10), "wrapup_notified": "",
+	})
+}
+
+func (t *Timers) wrapupPrompt(name string) string {
+	outcome := fmt.Sprintf("the window closes; the next message for %s starts a fresh Claude from state.md", name)
+	tell := "Scott only learns how it ended from step 4's message, so send it even though the task did not come from his phone."
+	report := fmt.Sprintf("4. Unless you are about to answer `busy`: tell Scott, plain text, a few short lines: `%s \"<message>\"`. "+
+		"First line \"%s wrapping up (waiting)\" or \"(done)\"; then what it got to (result of the last task, PRs merged or open); "+
+		"then what it waits for and on whom, or \"nothing left\".\n5", filepath.Join(t.Reader.Config, "skills/notify/scripts/notify-send.sh"), name)
+	if name == "general" {
+		// It is cleared after every dispatch: a message each time is noise.
+		outcome = "the window stays, your context is cleared (/clear), and the notes come back with the next message"
+		tell, report = "Do not message Scott about it.", "4"
+	}
+	return fmt.Sprintf(wrapupMark+": this session is idle, so it is being wrapped up to free its context. %[1]s]\n"+
+		"1. Write %[2]s/state.md (replace it): what you were doing, what you are waiting for and on whom, branch, worktree and open PRs, and the next step. "+
+		"A fresh Claude starts from only this file, so make it enough to pick up from.\n"+
+		"2. Work in progress: commit and push it to its branch; if that is not right, say in state.md that the worktree is dirty, and where.\n"+
+		"3. Save to memory anything that should outlast this session.\n"+
+		"%[3]s. Last, run exactly one: `%[4]s wrapped %[5]s waiting` (something is still pending: %[6]s), "+
+		"`%[4]s wrapped %[5]s done` (nothing left: state.md is deleted too), or `%[4]s wrapped %[5]s busy` "+
+		"(background work you started is still running: you stay as you are and get asked again later). "+
+		"Check first: any sub-agent, workflow, Monitor or background shell of yours still running means `busy`, since closing the window kills them. "+
+		"If Scott sends you a message at any point during this wrap-up, answer it and run `%[4]s wrapped %[5]s busy`: he is here, so you stay.",
+		tell, filepath.Join(t.Reader.Dir, "sessions", name), report, t.script(), name, outcome)
+}
+
+// ---- usage limits
+
+// limits records which usage limits started and ended, tells Scott about new
+// ones, and gives the config dirs that have one on. Where that cannot be told,
+// it counts as on: nobody is asked anything.
+//
+// While a limit is on, Claude answers everything with "You've hit your 5-hour
+// limit"; when it ends it goes on by itself.
+func (t *Timers) limits(ctx context.Context, reg map[string]entry) (map[string]bool, error) {
+	configs := map[string]bool{t.Reader.Config: true}
+	for _, e := range reg {
+		configs[t.Reader.config(e)] = true
+	}
+	on := map[string]bool{}
+	each := func() error {
+		var errs []error
+		for c := range configs {
+			f, err := t.limitNow(c)
+			on[c] = err != nil || f != nil
+			if err == nil {
+				err = t.record(ctx, c, f)
+			}
+			if err != nil {
+				errs = append(errs, fmt.Errorf("usage limit of %s: %w", account(c), err))
+			}
+		}
+		return errors.Join(errs...)
+	}
+	if t.Dry {
+		return on, each()
+	}
+	dir := filepath.Join(t.Reader.Dir, "claude-limit")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	// session.sh does the same when a message meets a limit.
+	err := locked(ctx, filepath.Join(dir, ".tick.lock"), time.Minute, each)
+	if len(on) == 0 {
+		return nil, err // the lock was not free
+	}
+	return on, err
+}
+
+func (t *Timers) limitNow(config string) (*found, error) {
+	if t.scanners == nil {
+		t.scanners = map[string]*scanner{}
+	}
+	s := t.scanners[config]
+	if s == nil {
+		s = &scanner{}
+		t.scanners[config] = s
+	}
+	now := t.Reader.Now()
+	if err := s.scan(config, now); err != nil {
+		return nil, err
+	}
+	if !s.hit.IsZero() && resetTime(s.text, s.hit.In(now.Location())).After(now) {
+		return s.limit(now), nil
+	}
+	// The status line's numbers know of a limit that no transcript shows yet.
+	var u usage
+	if ok, err := readJSON(filepath.Join(t.Reader.Dir, "claude-usage", account(config)+".json"), &u); err != nil || !ok {
+		return nil, nil // it is written in place: the next tick has it
+	}
+	var f *found
+	for _, w := range []struct {
+		window
+		label string
+	}{{u.FiveHour, "5-hour limit"}, {u.SevenDay, "weekly limit"}} {
+		if w.Used != nil && *w.Used >= 100 && int64(w.ResetsAt) > now.Unix() && (f == nil || int64(w.ResetsAt) > f.reset) {
+			f = &found{int64(u.At), int64(w.ResetsAt), w.label}
+		}
+	}
+	return f, nil
+}
+
+func (t *Timers) record(ctx context.Context, config string, f *found) error {
+	acct := account(config)
+	file := filepath.Join(t.Reader.Dir, "claude-limit", acct+".json")
+	var old *limit
+	var l limit
+	if ok, err := readJSON(file, &l); err != nil {
+		return err
+	} else if ok {
+		old = &l
+	}
+	if t.Dry {
+		what := ""
+		if f != nil {
+			what = fmt.Sprintf("record the %s until %s", f.label, clock(f.reset, t.Reader.Now()))
+		}
+		t.would("limit "+acct, what)
+		return nil
+	}
+	write := func(start, reset int64, label, end string) error {
+		return writeJSON(file, map[string]any{"start": start, "reset": reset, "label": label, "end": end})
+	}
+	switch {
+	case f == nil && !old.on():
+		return nil
+	case f == nil:
+		t.Log.Info("limit over", "account", acct)
+		b := map[string]any{"start": old.Start.seconds(), "reset": old.Reset.seconds(), "label": old.Label,
+			"end": min(t.Reader.Now().Unix(), old.Reset.seconds())}
+		return writeJSON(file, b)
+	case old.on() && max(f.reset-old.Reset.seconds(), old.Reset.seconds()-f.reset) < 3600:
+		if f.reset == old.Reset.seconds() {
+			return nil
+		}
+		return write(old.Start.seconds(), f.reset, f.label, "") // the same one, better known
+	}
+	if err := write(f.start, f.reset, f.label, ""); err != nil {
+		return err
+	}
+	at := clock(f.reset, t.Reader.Now())
+	t.Log.Info("limit", "account", acct, "label", f.label, "until", at)
+	t.tell(ctx, fmt.Sprintf("Claude usage limit: the %s is reached (%s), it resets at %s. Messages you send until then get queued and delivered after the reset; agents mid-task carry on by themselves then.", f.label, acct, at))
+	return nil
+}
+
+// ---- messages that waited for a limit to end
+
+type queued struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	At   text   `json:"at"`
+}
+
+// flush delivers the queue, oldest first, while no limit is on. An entry
+// leaves the queue before it is delivered: nothing is ever typed twice.
+func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
+	dir := filepath.Join(t.Reader.Dir, "claude-limit")
+	file := filepath.Join(dir, "queue.jsonl")
+	if i, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) || err == nil && i.Size() == 0 {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if t.Dry {
+		t.would("queue", "deliver the queue")
+		return nil
+	}
+	err := locked(ctx, filepath.Join(dir, ".lock"), 0, func() error {
+		for {
+			b, err := os.ReadFile(file)
+			if err != nil {
+				return err
+			}
+			line, rest, _ := bytes.Cut(b, []byte("\n"))
+			if len(line) == 0 && len(rest) == 0 {
+				return nil
+			}
+			var q queued
+			bad := json.Unmarshal(line, &q)
+			if bad == nil && q.Name == "" {
+				bad = errors.New("no name")
+			}
+			var reg map[string]entry
+			if bad == nil {
+				if reg, err = t.Reader.registry(); err != nil {
+					return err
+				}
+				c := t.Reader.config(reg[q.Name])
+				if limited[c] {
+					return nil
+				}
+				if f, err := t.limitNow(c); err != nil || f != nil { // the last one may have used it up
+					return err
+				}
+			}
+			if err := writeFile(file, rest); err != nil {
+				return err
+			}
+			if bad != nil {
+				t.Log.Error("unreadable message in the queue", "err", bad)
+				t.tell(ctx, "A message that waited for Claude's usage limit could not be read, so it was not delivered:\n\n"+string(line))
+				continue
+			}
+			out, err := t.deliver(ctx, q)
+			t.Log.Info("queued message", "agent", q.Name, "result", out, "err", err)
+			if err != nil {
+				out = cmp.Or(out, err.Error())
+			} else if strings.HasPrefix(out, "→ ") || strings.HasPrefix(out, "⏸ ") {
+				continue
+			}
+			t.tell(ctx, fmt.Sprintf("A message you sent to %s while Claude's usage limit was on was not delivered after the reset: %s", q.Name, out))
+		}
+	})
+	if errors.Is(err, errBusy) {
+		return nil // being delivered
+	}
+	return err
+}
+
+// deliver is still session.sh's: it starts closed agents and knows the
+// dialogs. It gives the first line of its answer.
+func (t *Timers) deliver(ctx context.Context, q queued) (string, error) {
+	if !safeName.MatchString(q.Name) {
+		return "", fmt.Errorf("unusable name %q", q.Name)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	text := fmt.Sprintf("%s [Sent at %s, held until Claude's usage limit reset.]", q.Text, clock(q.At.seconds(), t.Reader.Now()))
+	out, err := t.Pod.Shell(ctx, fmt.Sprintf(`LC_ALL=C.UTF-8 SESSION_NO_QUEUE=1 '%s' deliver %s "$(cat)"`, t.script(), q.Name), text)
+	line, _, _ := strings.Cut(out, "\n")
+	return line, err
+}
+
+// ---- Claude's login
+
+// Logins gives when the login of each config dir in use runs out, in epoch
+// seconds. The logins themselves stay in the agents' container: only the date
+// comes out.
+func (r *Reader) Logins(ctx context.Context, pod Pod) (map[string]int64, error) {
+	reg, err := r.registry()
+	if err != nil {
+		return nil, err
+	}
+	configs := map[string]bool{r.Config: true}
+	for _, e := range reg {
+		configs[r.config(e)] = true
+	}
+	var sh strings.Builder
+	for _, c := range slices.Sorted(maps.Keys(configs)) {
+		if strings.ContainsAny(c, "'#\n") {
+			return nil, fmt.Errorf("unusable config dir %q", c)
+		}
+		fmt.Fprintf(&sh, "echo \"$(jq -r '.claudeAiOauth.refreshTokenExpiresAt // empty' '%s/.credentials.json' 2>/dev/null) %[1]s\"\n", c)
+	}
+	out, err := pod.Shell(ctx, sh.String(), "")
+	if err != nil {
+		return nil, err
+	}
+	at := map[string]int64{}
+	for s := bufio.NewScanner(strings.NewReader(out)); s.Scan(); {
+		ms, c, _ := strings.Cut(s.Text(), " ")
+		if n, err := strconv.ParseInt(ms, 10, 64); err == nil {
+			at[c] = n / 1000
+		}
+	}
+	return at, nil
+}

@@ -36,6 +36,9 @@ func setup(t *testing.T, term Terminal, files map[string]string) *Reader {
 		if err := os.WriteFile(p, []byte(strings.ReplaceAll(text, "$DIR", dir)), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.Chtimes(p, time.Unix(now, 0), time.Unix(now, 0)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return &Reader{Dir: filepath.Join(dir, "tg"), Config: filepath.Join(dir, ".claude-home"), Terminal: term,
 		Now: func() time.Time { return time.Unix(now, 0).UTC() }}
