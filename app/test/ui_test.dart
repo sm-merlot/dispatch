@@ -839,6 +839,46 @@ void main() {
     await close(t);
   });
 
+  testWidgets('Markdown in a message of an agent, also in what is searched', (t) async {
+    debugDisableShadows = shots == null;
+    if (shots != null) await _fonts(t);
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    link.receive(from('home', 'c', '## Two things\n**Backups** work again, see [the PR](https://a.example/924).\n'
+        '- [x] merged\n- [ ] `kubectl` in snake_case_name\n- src/**/*.dart\n&gt; Is it live?\n~~Tomorrow~~ Today'));
+    await t.pumpAndSettle();
+    const shown = 'Two things\nBackups work again, see the PR.\n☑ merged\n☐ kubectl in snake_case_name\n• src/**/*.dart\n▎ Is it live?\nTomorrow Today';
+    final line = t.widget<SelectableText>(find.byWidgetPredicate((w) => w is SelectableText && w.textSpan?.toPlainText() == shown));
+    TextStyle? style(String of) {
+      TextStyle? found;
+      line.textSpan!.visitChildren((s) {
+        if (s is TextSpan && s.text == of) found = s.style;
+        return found == null;
+      });
+      return found;
+    }
+
+    expect(style('Backups')!.fontWeight, FontWeight.w700);
+    expect(style('Two things')!.fontSize, greaterThan(15));
+    expect(style('Tomorrow')!.decoration, TextDecoration.lineThrough);
+    expect(style('the PR')!.decoration, TextDecoration.underline);
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/markdown.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+    debugDisableShadows = true;
+    await close(t);
+  });
+
   testWidgets('asks an agent to wrap up, where the server can', (t) async {
     final link = FakeLink();
     final asked = <String>[];

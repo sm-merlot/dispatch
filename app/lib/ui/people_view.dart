@@ -16,6 +16,7 @@ import 'chat_screen.dart';
 import '../voice/voice.dart';
 import 'location_view.dart' show LiveNotice;
 import 'encryption_screen.dart';
+import 'marks.dart';
 import 'session_icon.dart';
 import 'group_screen.dart';
 import 'media_screen.dart';
@@ -300,12 +301,13 @@ String personWords(Contact person) => switch (person) {
 String preview(ChatMessage m) {
   if (m.retracted) return 'Message deleted';
   if (Poll.parse(m.body) case final poll?) return '📊 ${poll.question}';
-  final text = textWithoutFiles(m).replaceAll(RegExp(r'\s+'), ' ').trim();
+  final text = shownText(textWithoutFiles(m), agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
   if (m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
+  if (m.urls.length == 1 && isPicture(m.urls.single)) return '📷 Photo';
   return m.urls.length == 1 ? 'A file' : '${m.urls.length} files';
 }
 

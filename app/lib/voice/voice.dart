@@ -25,6 +25,13 @@ bool isVideo(String url) {
   return uri != null && (isSealedFile(url) || uri.isScheme('https')) && _video.hasMatch(uri.path);
 }
 
+final _picture = RegExp(r'\.(png|jpe?g|gif|webp)$', caseSensitive: false);
+
+bool isPicture(String url) {
+  final uri = Uri.tryParse(url);
+  return uri != null && (isSealedFile(url) || uri.isScheme('https')) && _picture.hasMatch(uri.path);
+}
+
 /// "1:05"
 String clock(Duration d) => '${d.inMinutes}:${'${d.inSeconds % 60}'.padLeft(2, '0')}';
 

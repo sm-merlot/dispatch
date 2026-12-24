@@ -8,16 +8,12 @@ import 'package:http/http.dart' as http;
 
 import '../chat/store.dart';
 import '../omemo/files.dart';
+import '../voice/voice.dart' show isPicture;
 import '../xmpp/message.dart' show Secrecy;
 import 'chat_screen.dart' show textWithoutFiles;
 import 'sealed_file.dart';
 
-final _picture = RegExp(r'\.(png|jpe?g|gif|webp)$', caseSensitive: false);
-
-bool isPicture(String url) {
-  final uri = Uri.tryParse(url);
-  return uri != null && (isSealedFile(url) || uri.isScheme('https')) && _picture.hasMatch(uri.path);
-}
+export '../voice/voice.dart' show isPicture;
 
 /// The messages, newest first, with those that are nothing but pictures sent
 /// one after another as one row: an encrypted picture is always a message of

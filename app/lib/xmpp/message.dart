@@ -44,7 +44,7 @@ enum Secrecy {
 
 /// The message another one answers.
 class Quote {
-  const Quote({required this.id, required this.mine, this.text = '', this.sender});
+  const Quote({required this.id, required this.mine, this.text = '', this.sender, this.picture});
   final String id;
 
   /// Who wrote it, in a group.
@@ -56,6 +56,10 @@ class Quote {
   /// How it starts. It may be older than what is on this device. Empty when
   /// the other app didn't say.
   final String text;
+
+  /// The address of its picture, with the key: for the picture bot, which
+  /// forgets its own. Only ever inside an encrypted text.
+  final String? picture;
 }
 
 /// What one message stanza says: something to read, or news about an earlier
@@ -248,7 +252,7 @@ class Incoming {
     final start = int.tryParse('${part?.attributes['start']}'), end = int.tryParse('${part?.attributes['end']}');
     final letters = body.runes.toList(); // counted in code points
     if (start != null && end != null && 0 <= start && start < end && end <= letters.length) {
-      text = String.fromCharCodes(letters.sublist(start, end)).replaceAll(RegExp('^> ?', multiLine: true), '').trim();
+      text = String.fromCharCodes(letters.sublist(start, end)).replaceAll(RegExp('^> ?', multiLine: true), '').split('\n').where((l) => !isSealedFile(l.trim())).join('\n').trim();
       rest = String.fromCharCodes([...letters.take(start), ...letters.skip(end)]);
     }
     final author = bare(reply!.attributes['to'] as String? ?? '');
@@ -288,7 +292,7 @@ Stanza _message(String to, String id, List<XMLNode> children) =>
 /// The text as it is before encryption: with what it answers as a quote.
 String quotedText(String body, Quote? quote) => '${_quoted(quote)}$body';
 String _quoted(Quote? quote) =>
-    quote == null || quote.text.isEmpty ? '' : [for (final l in quote.text.split('\n')) '> $l\n'].join();
+    [if (quote != null && quote.text.isNotEmpty) ...quote.text.split('\n'), ?quote?.picture].map((l) => '> $l\n').join();
 
 /// The files' addresses are in the body too, for apps that show only that.
 /// So is what it answers, as a quote; [account] is who writes. With [sealed], the
