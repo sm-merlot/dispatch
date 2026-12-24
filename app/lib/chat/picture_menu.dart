@@ -15,13 +15,55 @@ enum PictureKind {
 }
 
 class PictureLora {
-  const PictureLora(this.name, {this.title = '', this.strength = 1});
+  const PictureLora(this.name, {this.title = '', this.strength = 1, this.words = ''});
   final String name;
   final String title;
 
   /// The usual one.
   final double strength;
-  String get label => title.isEmpty ? name : title;
+
+  /// What to write in the prompt for it to work.
+  final String words;
+
+  /// 'Style pixel art' for style-pixel-art, else as it is.
+  String get label => switch (_parts) { _ when title.isNotEmpty => title, (final group, final rest) => '$group $rest', _ => name };
+
+  /// 'Style'; empty when its name begins with no known group.
+  String get group => _parts?.$1 ?? '';
+
+  /// 'Pixel art', below the group's name.
+  String get short => switch (_parts) {
+        (_, final rest) when title.isEmpty => rest[0].toUpperCase() + rest.substring(1),
+        _ => label,
+      };
+
+  /// How the bot's own collection names them (imagebot, mac/loras.txt).
+  static const groups = ['Photo', 'Film', 'Light', 'Style', 'Detail', 'Edit'];
+  (String, String)? get _parts {
+    final at = name.indexOf('-');
+    final group = at < 1 ? null : groups.where((g) => g.toLowerCase() == name.substring(0, at).toLowerCase()).firstOrNull;
+    final rest = name.substring(at + 1).replaceAll('-', ' ').trim();
+    return group == null || rest.isEmpty ? null : (group, rest);
+  }
+
+  /// Each word of [query] is somewhere in it.
+  bool matches(String query) {
+    String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[-_\s]+'), ' ');
+    final all = plain('$name $title $words');
+    return plain(query).trim().split(' ').every(all.contains);
+  }
+}
+
+/// By group, in a fixed order, those without one last. By name in each.
+List<(String, List<PictureLora>)> inGroups(Iterable<PictureLora> loras) {
+  final by = <String, List<PictureLora>>{};
+  for (final l in loras) {
+    (by[l.group] ??= []).add(l);
+  }
+  return [
+    for (final g in [...PictureLora.groups, ''])
+      if (by[g] case final some?) (g, some..sort((a, b) => a.short.toLowerCase().compareTo(b.short.toLowerCase()))),
+  ];
 }
 
 class PictureModel {
@@ -78,7 +120,7 @@ class PictureMenu {
                   for (final l in loras)
                     if (l is Map && _name(l['name']))
                       PictureLora(l['name'] as String,
-                          title: _text(l['title']), strength: switch (l['strength']) { final num n when n.isFinite => n.toDouble(), _ => 1 }),
+                          title: _text(l['title']), words: _text(l['words']), strength: switch (l['strength']) { final num n when n.isFinite => n.toDouble(), _ => 1 }),
               ],
             ),
       ],

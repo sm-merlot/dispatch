@@ -55,6 +55,16 @@ void main() {
     expect(film.withLora('grain', 1).loras, {'film': 0.8, 'grain': 1.0});
   });
 
+  test('LoRAs come in groups by their names, and are found by any word', () {
+    final all = [for (final n in ['zeta', 'style-pixel-art', 'Alpha_2', 'photo-phone', 'z-image-x', 'style-anime', 'style-']) PictureLora(n)];
+    expect([for (final (g, some) in inGroups(all)) (g, [for (final l in some) l.short].join(','))],
+        [('Photo', 'Phone'), ('Style', 'Anime,Pixel art'), ('', 'Alpha_2,style-,z-image-x,zeta')]);
+    expect(all[1].label, 'Style pixel art');
+    expect(const PictureLora('style-x', title: 'My own').short, 'My own');
+    bool found(String q) => const PictureLora('style-pixel_art', words: '8 bit').matches(q);
+    expect([found(''), found(' pixel '), found('ART style'), found('pixel-art'), found('bit'), found('film')], [true, true, true, true, true, false]);
+  });
+
   test('how strong, in words', () {
     expect([for (final s in [0.0, 1.0, 0.8, 0.85, 1.5, -0.5]) strengthWords(s)], ['0', '1', '0.8', '0.85', '1.5', '-0.5']);
   });

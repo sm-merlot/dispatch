@@ -76,6 +76,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
     final usual = models.where((m) => m.usual.contains(_kind)).firstOrNull ?? models.firstOrNull;
     final model = now.model == null ? usual : models.where((m) => m.name == now.model).firstOrNull;
     final loras = menu == null ? const <PictureLora>[] : now.lorasIn(menu, _kind);
+    final few = loras.length <= 8; // all of them fit here
     Widget title(String text) => Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 4),
           child: Semantics(header: true, child: Text(text, style: theme.textTheme.titleSmall)),
@@ -130,7 +131,24 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             ],
             if (loras.isNotEmpty) ...[
               title('LoRAs'),
-              for (final l in loras) _lora(l, now.loras[l.name]),
+              for (final l in loras)
+                if (few || now.loras.containsKey(l.name)) _lora(l, now.loras[l.name]),
+              if (!few)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: OutlinedButton.icon(
+                    onPressed: () => showModalBottomSheet<void>(
+                      context: context,
+                      showDragHandle: true,
+                      isScrollControlled: true,
+                      useSafeArea: true,
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      builder: (_) => LoraSheet(client: widget.client, chat: widget.chat, kind: _kind),
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: Text('Add LoRAs (${loras.length})'),
+                  ),
+                ),
             ],
             title('Size'),
             choices([
@@ -174,6 +192,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             dense: true,
             value: strength != null,
             title: Text(l.label),
+            subtitle: strength == null || l.words.isEmpty ? null : Text('Write: ${l.words}'),
             secondary: strength == null ? null : Text(strengthWords(strength)),
             onChanged: (on) => _set(_now.withLora(l.name, on! ? l.strength.clamp(0, 1.5) : null)),
           ),
@@ -187,6 +206,130 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
               onChanged: (v) => _set(_now.withLora(l.name, (v * 20).round() / 20)),
             ),
         ],
+      );
+}
+
+/// All LoRAs of the model, to search and choose from.
+class LoraSheet extends StatefulWidget {
+  const LoraSheet({super.key, required this.client, required this.chat, required this.kind});
+  final ChatClient client;
+  final String chat;
+  final PictureKind kind;
+
+  @override
+  State<LoraSheet> createState() => _LoraSheetState();
+}
+
+class _LoraSheetState extends State<LoraSheet> {
+  final _search = TextEditingController();
+
+  /// Null for all groups.
+  String? _group;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([widget.client, _search]),
+        builder: (context, _) {
+          final theme = Theme.of(context);
+          final menu = widget.client.pictureMenu(widget.chat);
+          final now = widget.client.pictureOptions(widget.chat, widget.kind);
+          final all = inGroups(menu == null ? const [] : now.lorasIn(menu, widget.kind));
+          final group = all.any((g) => g.$1 == _group) ? _group : null;
+          final found = [
+            for (final (name, loras) in all)
+              if (group == null || group == name)
+                if (loras.where((l) => l.matches(_search.text)).toList() case final some when some.isNotEmpty) (name, some),
+          ];
+          String title(String group) => group.isEmpty ? 'Other' : group;
+          return Padding(
+            // Above the keyboard.
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+            // As high as it gets, also with little found: it must not jump.
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(now.loras.isEmpty ? 'LoRAs' : 'LoRAs, ${now.loras.length} chosen', style: theme.textTheme.titleLarge),
+                      ),
+                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextField(
+                    controller: _search,
+                    autocorrect: false,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: 'Search',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _search.text.isEmpty
+                          ? null
+                          : IconButton(onPressed: _search.clear, tooltip: 'Clear', icon: const Icon(Icons.close)),
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                if (all.length > 1)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(label: const Text('All'), selected: group == null, onSelected: (_) => setState(() => _group = null)),
+                        for (final (name, _) in all)
+                          ChoiceChip(label: Text(title(name)), selected: group == name, onSelected: (_) => setState(() => _group = name)),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: found.isEmpty
+                      ? const Center(child: Text('Nothing found.'))
+                      : CustomScrollView(
+                          slivers: [
+                            for (final (name, loras) in found) ...[
+                              if (all.length > 1)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                                    child: Semantics(
+                                      header: true,
+                                      child: Text(title(name), style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+                                    ),
+                                  ),
+                                ),
+                              SliverList.builder(itemCount: loras.length, itemBuilder: (_, i) => _row(loras[i], now)),
+                            ],
+                            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+
+  Widget _row(PictureLora l, PictureOptions now) => CheckboxListTile(
+        controlAffinity: ListTileControlAffinity.leading,
+        dense: true,
+        value: now.loras.containsKey(l.name),
+        title: Text(l.short),
+        subtitle: l.words.isEmpty ? null : Text(l.words, maxLines: 1, overflow: TextOverflow.ellipsis),
+        onChanged: (on) => widget.client.setPictureOptions(widget.chat, widget.kind, now.withLora(l.name, on! ? l.strength.clamp(0, 1.5) : null)),
       );
 }
 

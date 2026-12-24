@@ -311,6 +311,28 @@ ChatClient clientOf(WidgetTester t) => ProviderScope.containerOf(t.element(find.
 
 final shots = Platform.environment['SHOTS'];
 
+/// Real letters and icons, for pictures to look at.
+Future<void> _fonts(WidgetTester t) async {
+  await t.runAsync(() async {
+    final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+    // A Mac's own font has other names, and is not here.
+    for (final family in ['Roboto', 'CupertinoSystemText', 'CupertinoSystemDisplay', '.AppleSystemUIFont']) {
+      final font = FontLoader(family);
+      for (final w in ['Regular', 'Medium']) {
+        font.addFont(File('$fonts/Roboto-$w.ttf').readAsBytes().then(ByteData.sublistView));
+      }
+      await font.load();
+    }
+    // MONO=<a fixed-width .ttf>, or code shows as bars.
+    if (Platform.environment['MONO'] case final mono?) {
+      await (FontLoader('Menlo')..addFont(File(mono).readAsBytes().then(ByteData.sublistView))).load();
+    }
+    await (FontLoader('MaterialIcons')
+          ..addFont(File('$fonts/MaterialIcons-Regular.otf').readAsBytes().then(ByteData.sublistView)))
+        .load();
+  });
+}
+
 void main() {
   setUp(() => keptFiles = KeptFiles(() => throw MissingPluginException()));
   testWidgets('the counts, general, then busy, idle and offline, each with one line', (t) async {
@@ -2977,6 +2999,81 @@ void main() {
       await close(t);
     });
 
+    testWidgets('many LoRAs are searched and chosen in a list of their own', (t) async {
+      debugDisableShadows = shots == null;
+      if (shots != null) await _fonts(t);
+      const bot = 'images@chat.merlot.family';
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
+      final names = [
+        for (final n in ['realism', 'phone', 'snapshot', 'portrait']) 'photo-$n',
+        for (final n in ['grain', 'still', 'technicolor']) 'film-$n',
+        for (final n in ['pixel-art', 'anime', 'clay', 'pencil-sketch']) 'style-$n',
+        for (var i = 0; i < 300; i++) 'Mine_v$i',
+      ];
+      client.store.setPictureMenu(bot, jsonEncode({
+        'worker': 'M4',
+        'ready': true,
+        'models': [
+          {'name': 'krea', 'title': 'Krea 2', 'makes': ['new'], 'usual': ['new'], 'steps': 8, 'loras': [
+            for (final n in names) {'name': n, if (n == 'style-pixel-art') ...{'strength': 0.7, 'words': 'Pixel art style'}},
+          ]},
+        ],
+      }));
+      await t.tap(find.text('Images'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Picture options'));
+      await t.pumpAndSettle();
+      expect(find.byType(CheckboxListTile), findsNothing);
+      await t.tap(find.text('Add LoRAs (311)'));
+      await t.pumpAndSettle();
+      Future<void> shot(String name) async {
+        if (shots == null) return;
+        final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+        await t.runAsync(() async {
+          final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+          await File('$shots/$name.png').writeAsBytes(png!.buffer.asUint8List());
+        });
+      }
+
+      // Within a group its name is not said again.
+      expect(find.widgetWithText(CheckboxListTile, 'Phone'), findsOneWidget);
+      await shot('loras');
+      await t.tap(find.widgetWithText(ChoiceChip, 'Film'));
+      await t.pumpAndSettle();
+      expect(find.byType(CheckboxListTile), findsNWidgets(3));
+      await t.tap(find.text('Grain'));
+      await t.tap(find.widgetWithText(ChoiceChip, 'All'));
+      final search = find.widgetWithText(TextField, 'Search');
+      await t.enterText(search, 'ART pixel');
+      await t.pumpAndSettle();
+      expect(find.descendant(of: find.byType(LoraSheet), matching: find.byType(CheckboxListTile)), findsOneWidget);
+      await t.tap(find.text('Pixel art'));
+      await t.pumpAndSettle();
+      expect(find.text('LoRAs, 2 chosen'), findsOneWidget);
+      await shot('loras-search');
+      await t.enterText(find.byType(TextField).last, 'nothing like it');
+      await t.pumpAndSettle();
+      expect(find.text('Nothing found.'), findsOneWidget);
+      await t.tap(find.text('Done'));
+      await t.pumpAndSettle();
+      expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'loras': {'film-grain': 1.0, 'style-pixel-art': 0.7}});
+      // Only those, with how strong.
+      expect(find.byType(Slider), findsNWidgets(2));
+      expect(find.text('Style pixel art'), findsOneWidget);
+      expect(find.text('Write: Pixel art style'), findsOneWidget);
+      await shot('loras-chosen');
+      await t.tap(find.text('Film grain'));
+      await t.pumpAndSettle();
+      expect(find.byType(Slider), findsOneWidget);
+      debugDisableShadows = true;
+      await close(t);
+    });
+
     testWidgets('without agents the picture bot is with the people', (t) async {
       final link = FakeLink()..roster['images@chat.merlot.family'] = {'subscription': 'both', 'name': 'Images'};
       await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
@@ -3210,24 +3307,7 @@ void main() {
     ('tablet-small', const Size(744, 1133), true, 0),
   ]) {
     testWidgets('pictures: $name', (t) async {
-      await t.runAsync(() async {
-        final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
-        // A Mac's own font has other names, and is not here.
-        for (final family in ['Roboto', 'CupertinoSystemText', 'CupertinoSystemDisplay', '.AppleSystemUIFont']) {
-          final font = FontLoader(family);
-          for (final w in ['Regular', 'Medium']) {
-            font.addFont(File('$fonts/Roboto-$w.ttf').readAsBytes().then(ByteData.sublistView));
-          }
-          await font.load();
-        }
-        // MONO=<a fixed-width .ttf>, or code shows as bars.
-        if (Platform.environment['MONO'] case final mono?) {
-          await (FontLoader('Menlo')..addFont(File(mono).readAsBytes().then(ByteData.sublistView))).load();
-        }
-        await (FontLoader('MaterialIcons')
-              ..addFont(File('$fonts/MaterialIcons-Regular.otf').readAsBytes().then(ByteData.sublistView)))
-            .load();
-      });
+      await _fonts(t);
       t.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
       addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
       debugDisableShadows = false;
