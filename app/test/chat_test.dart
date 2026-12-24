@@ -267,6 +267,42 @@ void main() {
     group('people', () {
       const friend = 'friend@example.net';
 
+      test('what others see can be turned off', () async {
+        open();
+        link.online();
+        await settle();
+        link.listener.onContact(XMLNode.fromString("<item jid='$friend' name='Fred' subscription='both'/>"));
+        link.listener.onPresence(XMLNode.fromString("<presence from='$friend/a'/>"));
+        client.setHidesOnline(true);
+        expect((link.away, client.isOnline(friend)), (true, false));
+        client
+          ..setActive(false)
+          ..setActive(true);
+        expect(link.away, isTrue);
+        final sent = link.sent.length;
+        client.typed(friend, 'x');
+        expect(link.sent.length, sent);
+        client.setHidesOnline(false);
+        expect((link.away, client.isOnline(friend)), (false, true));
+
+        bool said(String who) => link.sent.any((s) => s.to == who && s.firstTag('displayed') != null);
+        client.setHidesRead(true);
+        for (final who in [friend, home]) {
+          link.receive("<message from='$who/x' to='$me' type='chat' id='r1'><body>hi</body></message>");
+          client.markRead(who);
+        }
+        expect((said(friend), said(home)), (false, true));
+        expect(client.unread(), isEmpty);
+        client.send(friend, 'mine');
+        final id = client.store.messages(friend).firstWhere((m) => m.mine).id;
+        client.store.confirm(id);
+        link.receive("<message from='$friend/x' to='$me' type='chat' id='r2'><displayed xmlns='urn:xmpp:chat-markers:0' id='$id'/></message>");
+        Delivery delivery() => client.store.messages(friend).firstWhere((m) => m.mine).delivery;
+        expect(delivery(), isNot(Delivery.read));
+        client.setHidesRead(false);
+        expect(delivery(), Delivery.read);
+      });
+
       test('messages disappear by themselves', () async {
         open();
         link.online();

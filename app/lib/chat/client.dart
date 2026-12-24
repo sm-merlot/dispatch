@@ -40,6 +40,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     for (final c in store.contacts()) {
       _contacts[c.address] = c;
     }
+    if (store.hidesOnline) _link.setAway(true);
     _link.start(this);
   }
 
@@ -393,7 +394,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final _here = <String, Set<String>>{};
 
   /// They have their app open.
-  bool isOnline(String person) => _state == LinkState.online && (_here[person]?.isNotEmpty ?? false);
+  bool isOnline(String person) => !store.hidesOnline && _state == LinkState.online && (_here[person]?.isNotEmpty ?? false);
 
   /// Whether the user has this app before them. Contacts see it.
   bool _active = true;
@@ -401,7 +402,21 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (_closed || active == _active) return;
     _active = active;
     if (!active) _telling.keys.toList().forEach(_stopTyping);
-    _link.setAway(!active);
+    if (!store.hidesOnline) _link.setAway(!active);
+  }
+
+  /// Whether contacts see that this account is online and typing.
+  void setHidesOnline(bool on) {
+    if (on) _telling.keys.toList().forEach(_stopTyping);
+    store.hidesOnline = on;
+    _link.setAway(on || !_active);
+    _changed();
+  }
+
+  /// Whether people see that their messages were read.
+  void setHidesRead(bool on) {
+    store.hidesRead = on;
+    _changed();
   }
 
   final _telling = <String, Timer>{};
@@ -409,7 +424,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Something is being typed there: tells the other side, once, and again
   /// when it stops.
   void typed(String chat, String text) {
-    if (_closed || _state != LinkState.online || isAgent(chat) || !(_contacts[chat]?.accepted ?? false)) return;
+    if (_closed || _state != LinkState.online || store.hidesOnline || isAgent(chat) || !(_contacts[chat]?.accepted ?? false)) return;
     if (text.trim().isEmpty) return _stopTyping(chat);
     final known = _telling.remove(chat);
     known?.cancel();
@@ -909,7 +924,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void markRead(String chat) {
     final id = store.markRead(chat);
     if (id == null) return;
-    unawaited(_post(displayedMessage(chat, _newId(), id)));
+    // In a group nobody is shown who read what.
+    if (isAgent(chat) || groups.has(chat) || !store.hidesRead) unawaited(_post(displayedMessage(chat, _newId(), id)));
     _changed();
   }
 
