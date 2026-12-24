@@ -85,6 +85,10 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final _typingSince = <String, DateTime>{};
   DateTime? typingSince(String chat) => _typingSince[chat];
 
+  /// When they last stopped, since the app started.
+  DateTime? typedUntil(String chat) => _typedUntil[chat];
+  final _typedUntil = <String, DateTime>{};
+
   /// Sent on this stream and not confirmed yet: the link sends these again
   /// itself when the stream resumes.
   final _underway = <String>{};
@@ -549,7 +553,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void _setTyping(String chat, bool typing) {
     _typing.remove(chat)?.cancel();
     if (!typing) {
-      _typingSince.remove(chat);
+      if (_typingSince.remove(chat) != null) _typedUntil[chat] = DateTime.now().toUtc();
       return;
     }
     _typingSince[chat] ??= DateTime.now().toUtc();

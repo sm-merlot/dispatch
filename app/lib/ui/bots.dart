@@ -4,16 +4,24 @@ import '../chat/peer.dart';
 import '../chat/store.dart';
 import 'people_view.dart' show preview;
 
-/// A bot as the agents are shown: busy while it says it is writing, else
-/// offline since its last message. Its name is its address.
+/// How long a bot shows as idle after its work: it is done, come and look.
+const botIdle = Duration(minutes: 10);
+
+/// A bot as the agents are shown: busy while it says it is writing, idle for a
+/// while after that, then offline. Its name is its address.
 Session botSession(ChatClient client, Contact bot) {
-  final last = client.store.messages(bot.address, limit: 1).firstOrNull;
+  final messages = client.store.messages(bot.address, limit: 10);
+  final last = messages.firstOrNull;
   final busy = client.typingSince(bot.address);
+  final said = messages.where((m) => !m.mine).firstOrNull?.at;
+  final typed = client.typedUntil(bot.address);
+  final done = said == null || typed != null && typed.isAfter(said) ? typed : said;
+  final idle = done != null && DateTime.now().difference(done) < botIdle;
   return Session(
     name: bot.address,
     title: bot.title,
-    state: busy != null ? SessionState.busy : SessionState.offline,
-    since: busy ?? last?.at,
+    state: busy != null ? SessionState.busy : idle ? SessionState.idle : SessionState.offline,
+    since: busy ?? done ?? last?.at,
     status: last == null ? '' : preview(last),
   );
 }
