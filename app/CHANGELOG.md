@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.33.1
+
+### Patch Changes
+
+- 72511f3: General's card has the same colour as the other agents' cards.
+
 ## 0.33.0
 
 ### Minor Changes
