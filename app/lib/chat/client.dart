@@ -671,13 +671,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// Sends a place that will [change], as a message of its own. Returns its id.
-  String sendPlace(String chat, String body) {
-    final id = _newId();
-    store.addWaiting(chat, id, body, _after(chat), encrypted: encryptsTo(chat));
-    _changed();
-    _flush();
-    return id;
-  }
+  String sendPlace(String chat, String body) => sendAside(chat, body);
 
   void change(String chat, String id, String body) {
     if (_closed) return;
@@ -743,6 +737,15 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     store.addWaiting(chat, _newId(), body, _after(chat), quote: _answering.remove(chat), encrypted: encryptsTo(chat));
     _changed();
     _flush();
+  }
+
+  /// Sends a text that has nothing to do with the message box. Returns its id.
+  String sendAside(String chat, String text) {
+    final id = _newId();
+    store.addWaiting(chat, id, text.trim(), _after(chat), encrypted: encryptsTo(chat));
+    _changed();
+    _flush();
+    return id;
   }
 
   /// Sends messages from another chat on to this one. False, and nothing sent,
