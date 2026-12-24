@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.30.0
+
+### Minor Changes
+
+- 8e570a0: Messages show Markdown: **bold**, ~~struck out~~, headings, lists, quotes and named links, from agents and people. A reply to an older picture of the picture bot works, also after the bot forgot it.
+
 ## 0.29.0
 
 ### Minor Changes
