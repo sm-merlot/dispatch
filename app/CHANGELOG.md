@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.31.0
+
+### Minor Changes
+
+- 5586f7a: Quinn, an agent on the local language model, is shown among the agents. Its chat is encrypted, and its questions have Yes and No buttons.
+
 ## 0.30.0
 
 ### Minor Changes
