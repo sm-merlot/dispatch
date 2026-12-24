@@ -1,5 +1,11 @@
 # board-server
 
+## 0.12.0
+
+### Minor Changes
+
+- f0c9486: Settings shows the agent server's version, and when a newer one is out.
+
 ## 0.11.0
 
 ### Minor Changes
