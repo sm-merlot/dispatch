@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chat/client.dart';
 import '../chat/peer.dart';
+import '../chat/poll.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../location/location.dart';
@@ -259,6 +260,7 @@ String personWords(Contact person) => switch (person) {
 /// One line of a message.
 String preview(ChatMessage m) {
   if (m.retracted) return 'Message deleted';
+  if (Poll.parse(m.body) case final poll?) return '📊 ${poll.question}';
   final text = textWithoutFiles(m).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (text.isNotEmpty) return text;

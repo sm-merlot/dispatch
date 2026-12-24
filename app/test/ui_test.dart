@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:client/api/board_client.dart';
 import 'package:client/api/models.dart';
 import 'package:client/chat/client.dart';
+import 'package:client/chat/poll.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/omemo/keys.dart';
@@ -1252,6 +1253,48 @@ void main() {
     await t.pump();
     expect(find.text('The server no longer has this file.'), findsOneWidget);
     await close(t);
+  });
+
+  testWidgets('a poll: asked, voted in and counted', (t) async {
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    const ana = 'ana@example.net';
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': ana, 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, ana);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Attach'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Poll'));
+    await t.pumpAndSettle();
+    Finder field(String label) => find.widgetWithText(TextField, label);
+    await t.enterText(field('Question'), 'Dinner?');
+    await t.enterText(field('Answer 1'), 'Pizza');
+    await t.pump();
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Send')).onPressed, isNull);
+    await t.enterText(field('Answer 2'), 'Curry');
+    await t.pump();
+    expect(field('Answer 3'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Send'));
+    await t.pumpAndSettle();
+    final store = clientOf(t).store;
+    ChatMessage asked() => store.messages(ana).firstWhere((m) => Poll.parse(m.body) != null);
+    expect(asked().body, '📊 Dinner?\n1️⃣ Pizza\n2️⃣ Curry');
+    expect(clientOf(t).canEdit(ana, asked()), isFalse);
+    expect(find.bySemanticsLabel(RegExp('Pizza\\s+0 votes')), findsOneWidget);
+
+    await t.tap(find.text('Curry'));
+    await t.pumpAndSettle();
+    expect(asked().myReaction, '2️⃣');
+    expect(find.bySemanticsLabel(RegExp('Curry\\s+1 vote')), findsOneWidget);
+    expect(find.text('2️⃣'), findsNothing); // counted, not listed
+    await t.tap(find.text('Curry'));
+    await t.pumpAndSettle();
+    expect(asked().myReaction, isNull);
+    expect(find.bySemanticsLabel(RegExp('Curry\\s+0 votes')), findsOneWidget);
   });
 
   testWidgets('a live location: goes along, can be stopped, and shows how far', (t) async {

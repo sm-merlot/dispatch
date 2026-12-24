@@ -41,7 +41,10 @@ class Groups {
   bool has(String address) => _all.containsKey(address);
 
   bool _closed = false;
-  void close() => _closed = true;
+  void close() {
+    _closed = true;
+    _again?.cancel();
+  }
   int _run = 0;
 
   /// Where the server has its rooms. Null when it has none, or before that is
@@ -62,13 +65,21 @@ class Groups {
         _all.keys.toList().forEach(_enter);
         return;
       } on LinkError {
-        await Future<void>.delayed(wait);
+        final again = Completer<void>();
+        _again = Timer(wait, again.complete);
+        await again.future;
         wait *= 2;
       }
     }
   }
 
-  void offline() => _run++;
+  /// The next try to find out about the groups.
+  Timer? _again;
+
+  void offline() {
+    _run++;
+    _again?.cancel();
+  }
 
   Future<void> _findHost() async {
     final domain = account.split('@').last;
