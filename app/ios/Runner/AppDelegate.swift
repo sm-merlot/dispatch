@@ -19,6 +19,7 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     Push.shared.attach(engineBridge.applicationRegistrar.messenger())
     Video.attach(engineBridge.applicationRegistrar.messenger())
+    Lock.attach(engineBridge.applicationRegistrar.messenger())
   }
 
   override func application(
