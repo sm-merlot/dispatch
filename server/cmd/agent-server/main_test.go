@@ -27,7 +27,7 @@ func (f fixed) Versions(context.Context) (string, string, error) { return f.clie
 
 func TestHandler(t *testing.T) {
 	token := strings.Repeat("x", 32)
-	watch := &versions{log: slog.New(slog.DiscardHandler)}
+	watch := &watch{log: slog.New(slog.DiscardHandler)}
 	h := handler(&agents.Reader{Dir: t.TempDir(), Config: t.TempDir(), Terminal: empty{}, Now: time.Now}, watch, token, slog.New(slog.DiscardHandler))
 	get := func(path, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
@@ -53,6 +53,19 @@ func TestHandler(t *testing.T) {
 		watch.check(context.Background(), c.v)
 		if got := get("/metrics", "").Body.String(); !strings.HasSuffix(got, c.want) || c.want == "" && got != "" {
 			t.Errorf("%+v: metrics %q", c.v, got)
+		}
+	}
+	watch.checkLogins(context.Background(), func(context.Context) (map[string]int64, error) {
+		return map[string]int64{"/home/.claude": 1800000000}, nil
+	})
+	watch.checkLogins(context.Background(), func(context.Context) (map[string]int64, error) { return nil, errors.New("tmux is away") })
+	watch.ticked.Store(1700000000)
+	for _, want := range []string{
+		"\nclaude_login_expiry_timestamp_seconds{config=\"/home/.claude\"} 1800000000\n",
+		"\nagent_server_timers_last_success_timestamp_seconds 1700000000\n",
+	} {
+		if got := get("/metrics", "").Body.String(); !strings.Contains(got, want) {
+			t.Errorf("metrics lack %q: %s", want, got)
 		}
 	}
 	if w := get("/healthz", ""); w.Code != http.StatusOK {

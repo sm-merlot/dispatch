@@ -45,6 +45,8 @@ type entry struct {
 	Config     string `json:"config_dir"`
 	Title      string `json:"title"`
 	WrapupSent text   `json:"wrapup_sent"`
+	Notified   text   `json:"wrapup_notified"` // Scott knows that it did not answer
+	Role       string `json:"role"`
 }
 
 // line is what topic-map.json keeps per agent, also for ones that left the
@@ -59,10 +61,12 @@ type line struct {
 // <config>/sessions/<pid>.json. The files of dead ones stay behind.
 type claude struct {
 	PID             int    `json:"pid"`
+	Session         string `json:"sessionId"` // changes on /clear
 	ProcStart       text   `json:"procStart"`
 	Status          string `json:"status"`
 	StatusUpdatedAt int64  `json:"statusUpdatedAt"` // milliseconds
 	UpdatedAt       int64  `json:"updatedAt"`
+	pane            string // where it runs
 }
 
 func (c claude) since() int64 {
@@ -75,9 +79,10 @@ func (c claude) since() int64 {
 // limit is claude-limit/<account>.json: the account's latest usage limit. End
 // is there but empty while it is on.
 type limit struct {
-	Start text  `json:"start"`
-	Reset text  `json:"reset"`
-	End   *text `json:"end"`
+	Start text   `json:"start"`
+	Reset text   `json:"reset"`
+	Label string `json:"label"`
+	End   *text  `json:"end"`
 }
 
 func (l *limit) on() bool { return l != nil && l.End != nil && *l.End == "" }

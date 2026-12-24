@@ -98,24 +98,93 @@ func (t *Tmux) CleanUp() {
 // run-shell prints, or a failing command, would put the pane Scott looks at
 // into view mode.
 func (t *Tmux) Procs(ctx context.Context) (map[int]Proc, error) {
-	if strings.ContainsAny(t.dir(), "'#") { // ends the quotes, or is a tmux format
-		return nil, fmt.Errorf("unusable directory %q", t.dir())
+	out, err := t.Shell(ctx, "cat /proc/[0-9]*/stat 2>/dev/null; echo end", "")
+	if err != nil {
+		return nil, err
+	}
+	return parseProcs(out)
+}
+
+// ErrNotRun: the command did not run, and will not.
+var ErrNotRun = errors.New("not run")
+
+// Shell runs a command in the container where tmux runs, with input on its
+// stdin, and gives what it printed. The command must not hold a "#", which
+// tmux reads as a format. Once started it runs on when ctx ends: after an
+// error other than ErrNotRun it may have done its work.
+func (t *Tmux) Shell(ctx context.Context, command, input string) (string, error) {
+	if strings.ContainsAny(t.dir(), "'#") || strings.Contains(command, "#") {
+		return "", fmt.Errorf("%w: unusable directory %q or command %q", ErrNotRun, t.dir(), command)
 	}
 	dir, err := os.MkdirTemp(t.dir(), tempPrefix)
 	if err != nil {
-		return nil, err
+		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
 	defer os.RemoveAll(dir)
-	file := filepath.Join(dir, "procs")
-	sh := fmt.Sprintf("{ cat /proc/[0-9]*/stat; echo end; } > '%s' 2>/dev/null; true", file)
+	in := filepath.Join(dir, "in")
+	if err := os.WriteFile(in, []byte(input), 0o600); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
+	}
+	// Whoever takes the input away first decides whether the command runs.
+	sh := fmt.Sprintf("mv '%[2]s/in' '%[2]s/taken' 2>/dev/null && { %[1]s\n} < '%[2]s/taken' > '%[2]s/out' 2>&1; true", command, dir)
 	if _, err := t.run(ctx, "run-shell", sh); err != nil {
-		return nil, err
+		if os.Remove(in) == nil {
+			err = fmt.Errorf("%w: %w", ErrNotRun, err)
+		}
+		return "", err
 	}
-	b, err := os.ReadFile(file)
+	b, err := os.ReadFile(filepath.Join(dir, "out"))
 	if err != nil {
-		return nil, fmt.Errorf("tmux wrote no process list: %w", err)
+		return "", fmt.Errorf("the command in tmux wrote nothing: %w", err)
 	}
-	return parseProcs(string(b))
+	return string(b), nil
+}
+
+// Screen is what a pane shows.
+func (t *Tmux) Screen(ctx context.Context, pane string) (string, error) {
+	out, err := t.run(ctx, "capture-pane", "-p", "-t", pane)
+	// Claude puts a non-breaking space after its prompt sign.
+	return strings.ReplaceAll(out, "\u00a0", " "), err
+}
+
+// Key presses a key, by tmux's name for it.
+func (t *Tmux) Key(ctx context.Context, pane, key string) error {
+	_, err := t.run(ctx, "send-keys", "-t", pane, key)
+	return err
+}
+
+// Write types text as it is.
+func (t *Tmux) Write(ctx context.Context, pane, text string) error {
+	// tmux takes a ";" at the end of an argument for the end of its command.
+	if s, ok := strings.CutSuffix(text, ";"); ok {
+		text = s + `\;`
+	}
+	_, err := t.run(ctx, "send-keys", "-t", pane, "-l", "--", text)
+	return err
+}
+
+// LastUsed is when someone attached to tmux last did something while looking
+// at the pane's window; zero when nobody is there.
+func (t *Tmux) LastUsed(ctx context.Context, pane string) (time.Time, error) {
+	window, err := t.run(ctx, "display-message", "-p", "-t", pane, "#{window_id}")
+	if err != nil {
+		return time.Time{}, err
+	}
+	out, err := t.run(ctx, "list-clients", "-F", "#{client_activity} #{window_id}")
+	if err != nil {
+		return time.Time{}, err
+	}
+	var last int64
+	for l := range strings.Lines(out) {
+		at, w, _ := strings.Cut(strings.TrimSpace(l), " ")
+		if n, err := strconv.ParseInt(at, 10, 64); err == nil && w == strings.TrimSpace(window) {
+			last = max(last, n)
+		}
+	}
+	if last == 0 {
+		return time.Time{}, nil
+	}
+	return time.Unix(last, 0), nil
 }
 
 // parseProcs reads /proc/<pid>/stat lines and the "end" after them.
