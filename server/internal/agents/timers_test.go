@@ -67,10 +67,14 @@ type fakePod struct {
 func (p *fakePod) Screen(_ context.Context, pane string) (string, error) { return p.screens[pane], nil }
 func (p *fakePod) Key(_ context.Context, pane, key string) error {
 	p.keys = append(p.keys, pane+" "+key)
+	if key == "Enter" {
+		p.screens[pane] = strings.Replace(p.screens[pane], "❯ (typed)\n", "❯ \n", 1)
+	}
 	return nil
 }
 func (p *fakePod) Write(_ context.Context, pane, text string) error {
 	p.written[pane] += text
+	p.screens[pane] = strings.Replace(p.screens[pane], "❯ \n", "❯ (typed)\n", 1)
 	return nil
 }
 func (p *fakePod) LastUsed(context.Context, string) (time.Time, error) {
@@ -439,11 +443,11 @@ func TestTypingInTmux(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	script := filepath.Join(dir, "claude.sh")
-	os.WriteFile(script, []byte(`stty -icanon -echo
+	os.WriteFile(script, []byte(`stty -icanon
 while :; do printf '\033[H\033[2J────\n❯\302\240'; IFS= read -r l; printf '%s\n' "$l" >> "$1"; done
 `), 0o644)
 	got := filepath.Join(dir, "got")
-	if _, err := tm.run(ctx, "-f", "/dev/null", "new-session", "-d", "-s", "main", "bash "+script+" "+got); err != nil {
+	if _, err := tm.run(ctx, "-f", "/dev/null", "new-session", "-d", "-s", "main", "-x", "200", "-y", "60", "bash "+script+" "+got); err != nil {
 		t.Fatal(err)
 	}
 	defer tm.run(context.Background(), "kill-server")

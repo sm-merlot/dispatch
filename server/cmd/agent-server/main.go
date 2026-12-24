@@ -337,7 +337,7 @@ func refuse(w http.ResponseWriter, log *slog.Logger, what, name string, err erro
 		status, text = http.StatusServiceUnavailable, agents.ErrOff.Error()
 	case errors.Is(err, agents.ErrUnknown):
 		status, text = http.StatusNotFound, err.Error()
-	case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork), errors.Is(err, agents.ErrNoPrompt):
+	case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork), errors.Is(err, agents.ErrNoPrompt), errors.Is(err, agents.ErrHalfTyped):
 		status, text = http.StatusConflict, err.Error()
 	case errors.As(err, &none):
 		status, text = http.StatusUnprocessableEntity, err.Error()

@@ -157,9 +157,16 @@ type slowPod struct {
 	order []string
 }
 
-func (p *slowPod) Screen(context.Context, string) (string, error) { return box, nil }
-func (p *slowPod) Key(context.Context, string, string) error      { return p.add("sent") }
-func (p *slowPod) Write(_ context.Context, _, _ string) error     { return p.add("typed") }
+func (p *slowPod) Screen(context.Context, string) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.order)%2 == 1 {
+		return typed, nil
+	}
+	return box, nil
+}
+func (p *slowPod) Key(context.Context, string, string) error  { return p.add("sent") }
+func (p *slowPod) Write(_ context.Context, _, _ string) error { return p.add("typed") }
 func (p *slowPod) add(s string) error {
 	p.mu.Lock()
 	p.order = append(p.order, s)
@@ -190,5 +197,107 @@ func TestOneAtATime(t *testing.T) {
 	}
 	if len(pod.order) != 16 {
 		t.Errorf("%q", pod.order)
+	}
+}
+
+// A question that comes up while something is typed has the keys as soon as the
+// box is gone. An Enter then would approve it.
+func TestNeverApproves(t *testing.T) {
+	r := idleAgents(t, nil)
+	pod, _ := loginPod(now + 9999)
+	tm, _ := timers(r, pod)
+	tm.Pod = &hookPod{fakePod: pod, onEnter: func(pane string) error { pod.screens[pane] = bash; return nil }}
+	if l := deliver(t, tm, "demo", "x"); l != "→ demo (open)" || strings.Join(pod.keys, ",") != "%3 Enter" {
+		t.Errorf("%q, keys %q", l, pod.keys)
+	}
+	// Before the first one.
+	r = idleAgents(t, nil)
+	pod, _ = loginPod(now + 9999)
+	tm, _ = timers(r, pod)
+	tm.Pod = &promptPod{pod}
+	if l := deliver(t, tm, "demo", "x"); !strings.Contains(l, "was not sent") || len(pod.keys) != 0 {
+		t.Errorf("%q, keys %q", l, pod.keys)
+	}
+}
+
+// promptPod shows a question as soon as something is typed.
+type promptPod struct{ *fakePod }
+
+func (p *promptPod) Write(ctx context.Context, pane, text string) error {
+	p.screens[pane] = bash
+	return nil
+}
+
+// Text that is taller than the pane: Claude 2.1.357 hides the prompt sign.
+func TestTallMessage(t *testing.T) {
+	r := idleAgents(t, nil)
+	pod, _ := loginPod(now + 9999)
+	tm, _ := timers(r, pod)
+	tm.Pod = &tallPod{pod}
+	if l := deliver(t, tm, "demo", "x"); l != "→ demo (open)" || len(pod.keys) != 1 {
+		t.Errorf("%q, keys %q", l, pod.keys)
+	}
+}
+
+type tallPod struct{ *fakePod }
+
+func (p *tallPod) Write(ctx context.Context, pane, text string) error {
+	p.screens[pane] = "─── ↑ 10 more ─────────\n  167 168\n  199 200\n───────────\n  paste again to expand\n"
+	return nil
+}
+func (p *tallPod) Key(ctx context.Context, pane, key string) error {
+	p.screens[pane] = box
+	return p.fakePod.Key(ctx, pane, key)
+}
+
+// An Enter that Claude swallowed is pressed again.
+func TestSwallowedEnter(t *testing.T) {
+	r := idleAgents(t, nil)
+	pod, _ := loginPod(now + 9999)
+	tm, _ := timers(r, pod)
+	tm.Pod = &hookPod{fakePod: pod, onEnter: func(pane string) error {
+		pod.screens[pane] = typed // as if nothing had happened
+		return nil
+	}}
+	tm.Sleep = func(time.Duration) {
+		if len(pod.keys) == 2 {
+			pod.screens["%3"] = box
+		}
+	}
+	if l := deliver(t, tm, "demo", "x"); l != "→ demo (open)" || len(pod.keys) != 2 {
+		t.Errorf("%q, keys %q", l, pod.keys)
+	}
+}
+
+// After a limit the agents are cold: the first message brings up the dialog.
+func TestQueueBehindTheResumeDialog(t *testing.T) {
+	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("demo", "demo", "fresh", "demo")})
+	pod, _ := loginPod(now + 9999)
+	tm, told := timers(r, pod)
+	tm.Pod = &hookPod{fakePod: pod, onEnter: func(pane string) error { pod.screens[pane] = cold; return nil }}
+	tick(t, tm)
+	tick(t, tm)
+	all := q("demo", "demo", "fresh", "demo")
+	lines := strings.SplitAfter(all, "\n")
+	if left(r) != lines[1]+lines[3] || !strings.HasPrefix(pod.written["%3"], "m0 ") || strings.Contains(pod.written["%3"], "m1") || !strings.HasPrefix(pod.written["%5"], "m2 ") {
+		t.Errorf("left %q, typed %q", left(r), pod.written)
+	}
+	if n := strings.Count(strings.Join(*told, "\n"), "asks first"); n != 1 {
+		t.Errorf("asked %d times: %q", n, *told)
+	}
+	pod.screens["%3"] = box // answered
+	tick(t, tm)
+	if w := pod.written["%3"]; left(r) != "" || strings.Count(w, "m1 ") != 1 || strings.Index(w, "m3 ") < strings.Index(w, "m1 ") {
+		t.Errorf("left %q, typed %q", left(r), w)
+	}
+}
+
+func TestPressWithTextInTheBox(t *testing.T) {
+	r := idleAgents(t, map[string]string{".claude-home/sessions/30.json": claudeFile(30, "1", "waiting", now-5)})
+	pod, _ := loginPod(now + 9999)
+	pod.screens["%3"] = " Do you want to proceed?\n   1. Yes\n   2. No\n" + typed
+	tm, _ := timers(r, pod)
+	if _, err := tm.Press(context.Background(), "DEMO", "yes"); !errors.Is(err, ErrHalfTyped) || len(pod.keys) != 0 {
+		t.Errorf("%v, keys %q", err, pod.keys)
 	}
 }

@@ -11,6 +11,10 @@ import (
 // ErrNoPrompt: the agent shows no question that could be answered.
 var ErrNoPrompt = errors.New("it is not on a permission prompt (any more)")
 
+// ErrHalfTyped: with text in its input box, the box has the keys, not the
+// question above it.
+var ErrHalfTyped = errors.New("something half-typed is in its input box: send or clear that in tmux first")
+
 // NoOption: the question has no such answer. The text is for Scott.
 type NoOption string
 
@@ -138,7 +142,8 @@ func (t *Timers) Press(ctx context.Context, name, answer string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if _, ok := reg[name]; !ok {
+	name, ok := find(reg, name)
+	if !ok {
 		return "", ErrUnknown
 	}
 	running, err := t.Reader.running(ctx, reg)
@@ -154,6 +159,9 @@ func (t *Timers) Press(ctx context.Context, name, answer string) (string, error)
 		return "", err
 	}
 	o, err := pick(s, answer)
+	if ready, empty := inputBox(s); errors.Is(err, ErrNoPrompt) && c.Status == "waiting" && ready && !empty {
+		return "", ErrHalfTyped
+	}
 	if err != nil {
 		return "", err
 	}

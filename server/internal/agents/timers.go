@@ -42,6 +42,7 @@ type Timers struct {
 	Dry   bool
 	Sleep func(time.Duration)
 
+	asked    sync.Map            // agents whose resume dialog Scott was sent
 	typing   byName              // held while something is typed into an agent
 	scanning sync.Mutex          // guards scanners
 	scanners map[string]*scanner // by config dir
@@ -256,10 +257,11 @@ func (t *Timers) Ask(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	e, ok := reg[name]
+	name, ok := find(reg, name)
 	if !ok {
 		return ErrUnknown
 	}
+	e := reg[name]
 	running, err := r.running(ctx, reg)
 	if err != nil {
 		return err
@@ -316,7 +318,7 @@ func (t *Timers) wantedWrapUps(ctx context.Context, reg map[string]entry, runnin
 		}
 		ready, empty := inputBox(s)
 		over := c.Status == "idle" || c.Status == "shell"
-		if ready && !over { // the box stays while Claude works
+		if ready && !over && c.Status != "waiting" { // the box stays while Claude works
 			delete(t.blocked, n)
 			continue
 		}
@@ -547,6 +549,8 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 		t.would("queue", "deliver the queue")
 		return nil
 	}
+	// Those that can't get anything now. The others go on.
+	skip := map[string]bool{}
 	err := locked(ctx, filepath.Join(dir, ".lock"), 0, func() error {
 		for {
 			if err := ctx.Err(); err != nil {
@@ -556,14 +560,24 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 			if err != nil {
 				return err
 			}
-			line, rest, _ := bytes.Cut(b, []byte("\n"))
-			if len(line) == 0 && len(rest) == 0 {
-				return nil
-			}
+			var line, rest []byte
 			var q queued
-			bad := json.Unmarshal(line, &q)
-			if bad == nil && q.Name == "" {
-				bad = errors.New("no name")
+			var bad error
+			for l := range bytes.Lines(b) {
+				if line == nil && len(bytes.TrimSpace(l)) > 0 {
+					q = queued{}
+					if bad = json.Unmarshal(l, &q); bad == nil && q.Name == "" {
+						bad = errors.New("no name")
+					}
+					if bad != nil || !skip[q.Name] {
+						line = bytes.TrimSuffix(l, []byte("\n"))
+						continue
+					}
+				}
+				rest = append(rest, l...)
+			}
+			if line == nil {
+				return nil
 			}
 			var reg map[string]entry
 			if bad == nil {
@@ -595,8 +609,15 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 			out, failed := t.deliver(ctx, q)
 			t.Log.Info("queued message", "agent", q.Name, "result", out, "err", failed)
 			switch {
+			case errors.Is(failed, errHeld):
+				if err := writeFile(file, b); err != nil {
+					return errors.Join(err, t.lost(ctx, line, fmt.Sprintf("A message to %s was not delivered:\n\n%s", q.Name, q.Text)))
+				}
+				skip[q.Name] = true
+				t.askHeld(ctx, q.Name, false)
+				continue
 			case errors.Is(failed, ErrNotRun):
-				return errors.Join(failed, writeFile(file, append(append(line, '\n'), rest...)))
+				return errors.Join(failed, writeFile(file, b))
 			case failed != nil:
 				failed = errors.Join(failed, t.lost(ctx, line, fmt.Sprintf("It is not known whether a message you sent to %s while Claude's usage limit was on arrived after the reset. Look there before you send it again:\n\n%s", q.Name, q.Text)))
 				return failed // whatever it is, the next one can wait for it to pass

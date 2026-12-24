@@ -98,7 +98,12 @@ func (t *Timers) Deliver(ctx context.Context, name, text string) (string, error)
 		}
 		return fmt.Sprintf("⏸ %s gets your message in a moment, after the ones that waited for Claude's usage limit.", name), nil
 	}
-	return t.hand(ctx, name, text)
+	line, err := t.hand(ctx, name, text)
+	if errors.Is(err, errHeld) {
+		t.askHeld(ctx, name, true)
+		return fmt.Sprintf("⏸ %s is on the \"Resume this conversation?\" dialog with an earlier message waiting; nothing typed. I sent you the dialog: answer it first, then resend.", name), nil
+	}
+	return line, err
 }
 
 func (t *Timers) queue() string {
@@ -146,6 +151,10 @@ var (
 	limitHit  = regexp.MustCompile(`hit your .*limit|Usage limit reached`)
 )
 
+// errHeld: an earlier message waits behind the resume dialog. Nothing was
+// typed, and nothing can be until Scott answers it.
+var errHeld = errors.New("held by the resume dialog")
+
 // hand types a message into an agent now, whatever the usage limit.
 func (t *Timers) hand(ctx context.Context, name, text string) (string, error) {
 	// To its end, also when the caller is gone.
@@ -171,9 +180,9 @@ func (t *Timers) hand(ctx context.Context, name, text string) (string, error) {
 	}
 	if onResume(before) {
 		// An earlier message waits behind it: typing would answer it.
-		t.askResume(ctx, name, before)
-		return fmt.Sprintf("⏸ %s is on the \"Resume this conversation?\" dialog with an earlier message waiting; nothing typed. I sent you the dialog: answer it first, then resend.", name), nil
+		return "", errHeld
 	}
+	t.asked.Delete(name)
 	typed := text
 	if reg[name].Cleared == "1" {
 		typed = r.withNotes(name, text)
@@ -184,6 +193,9 @@ func (t *Timers) hand(ctx context.Context, name, text string) (string, error) {
 	}
 	if err != nil && errors.Is(err, ErrNotReady) {
 		return fmt.Sprintf("%s is on a dialog in tmux (permission, trust or other) or stuck in a subagent view; nothing typed", name), nil
+	}
+	if errors.Is(err, ErrUnsent) {
+		return fmt.Sprintf("%s came up with a question while your message was typed, so it was not sent; it may still be in the input box. Answer the question first, then look there", name), nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("typing into %s: %w", name, err) // part of it may be in the box
@@ -227,8 +239,25 @@ func (r *Reader) withNotes(name, text string) string {
 	return fmt.Sprintf("[Session %s, started fresh. Your notes from the previous session (%s):]\n%s\n[End of notes.]\n\n%s", name, file, strings.TrimRight(string(b), "\n"), text)
 }
 
+// askHeld puts the dialog that holds an agent up to Scott, a second time only
+// if again.
+func (t *Timers) askHeld(ctx context.Context, name string, again bool) {
+	if _, asked := t.asked.Load(name); asked && !again {
+		return
+	}
+	reg, err := t.Reader.registry()
+	if err != nil {
+		return
+	}
+	running, _ := t.Reader.running(ctx, reg)
+	if s, err := t.Pod.Screen(ctx, running[name].pane); err == nil && running[name].pane != "" && onResume(s) {
+		t.askResume(ctx, name, s)
+	}
+}
+
 // askResume puts the dialog to Scott. His answer comes back through Press.
 func (t *Timers) askResume(ctx context.Context, name, screen string) {
+	t.asked.Store(name, true)
 	err := t.Question(ctx, name, fmt.Sprintf("%s has your message but asks first:\n\n%s\n\nReply yes to resume it, no to start a new conversation with your message, or the option's number.", name, dialogText(screen)))
 	if err != nil {
 		t.Log.Error("question for Scott not sent", "agent", name, "err", err)
