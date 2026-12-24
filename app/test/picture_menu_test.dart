@@ -48,6 +48,7 @@ void main() {
     expect(PicturePrompt.parse('x --model all').words, ['all models']);
     expect(PicturePrompt.parse('x --preview 5 --seed 1').words, ['preview every 5 steps', 'seed 1']);
     expect(PicturePrompt.parse('x --preview 1').words, ['preview every step']);
+    expect(PicturePrompt.parse('x --preview 0').words, ['no preview']);
   });
 
   test('another model takes its own LoRAs only', () {
