@@ -271,8 +271,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   bool isAgent(String chat) => domain.isNotEmpty && chat.endsWith('@$domain');
 
-  /// Not the account itself, nor a server.
-  bool _isChat(String chat) => chat != account && chat.contains('@');
+  /// Not a server. The account's own address is its chat with itself.
+  static bool _isChat(String chat) => chat.contains('@');
+  bool _isPerson(String address) => address != account && _isChat(address);
 
   void _confirmReceipt(Incoming m) {
     // Only contacts learn when this account is online.
@@ -292,7 +293,10 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// The people on the contact list and the groups, in no particular order.
   Iterable<Contact> get people => _contacts.values.followedBy(groups.all);
-  Contact? person(String address) => _contacts[address] ?? groups[address];
+  Contact? person(String address) => address == account ? me : _contacts[address] ?? groups[address];
+
+  /// The account's chat with itself.
+  late final Contact me = Me(account);
 
   /// Unread messages per chat with an agent or a contact.
   Map<String, int> unread() => store.unread()..removeWhere((chat, _) => !isAgent(chat) && !_contacts.containsKey(chat) && !groups.has(chat));
@@ -314,8 +318,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         _checkAsking();
         _changed();
         // On a new device the list shows the last messages at once.
-        for (final c in list) {
-          if (store.count(c.address) == 0) await loadOlder(c.address);
+        for (final chat in [for (final c in list) c.address, account]) {
+          if (store.count(chat) == 0) await loadOlder(chat);
         }
         return;
       } on LinkError {
@@ -332,7 +336,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   Contact? _contact(XMLNode item) {
     final address = ('${item.attributes['jid'] ?? ''}').toLowerCase();
     final state = item.attributes['subscription'];
-    if (!_isChat(address) || isAgent(address)) return null;
+    if (!_isPerson(address) || isAgent(address)) return null;
     return Contact(
       address: address,
       name: (item.attributes['name'] as String? ?? '').trim(),
@@ -361,7 +365,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   @override
   void onAsked(String address, String type) {
-    if (_closed || !_isChat(address)) return;
+    if (_closed || !_isPerson(address)) return;
     if (type != 'subscribe') {
       if (_asking.remove(address)) _changed();
       return;
@@ -700,7 +704,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// True when what is written in [chat] gets encrypted.
-  bool encryptsTo(String chat) => !isAgent(chat) && (groups.has(chat) || omemo.encryptsTo(chat));
+  bool encryptsTo(String chat) => !isAgent(chat) && (chat == account || groups.has(chat) || omemo.encryptsTo(chat));
 
   /// A person's chat is opened: finds out whether it will be encrypted.
   void look(String chat) {

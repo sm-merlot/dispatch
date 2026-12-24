@@ -21,7 +21,7 @@ List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact pe
       label: now.pinned ? 'Unpin' : 'Pin',
       act: () async => client.arrange(chat, pinned: !now.pinned),
     ),
-    if (canMute)
+    if (canMute && !person.isMe)
       (
         icon: now.muted ? Icons.notifications_outlined : Icons.notifications_off_outlined,
         label: now.muted ? 'Unmute' : 'Mute',

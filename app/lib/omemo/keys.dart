@@ -177,6 +177,9 @@ class KeyStore implements SignalProtocolStore {
     return now == null || _same(now, was['identity'] as Uint8List);
   }
 
+  /// When this device got its keys. Nothing from before was encrypted for it.
+  DateTime? get since => id == null ? null : DateTime.fromMillisecondsSinceEpoch(signedPreKey.timestamp.toInt(), isUtc: true);
+
   static bool _same(Uint8List a, Uint8List b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {

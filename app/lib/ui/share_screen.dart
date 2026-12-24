@@ -31,7 +31,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     final shared = ref.watch(sharedProvider);
     final all = board?.sessions ?? const <Session>[];
     bool matches(String text) => text.toLowerCase().contains(_search.trim().toLowerCase());
-    final people = [...?client?.people.where((p) => matches('${p.title} ${p.address}'))]
+    final people = [for (final p in [...?client?.people, ?client?.me]) if (matches('${p.title} ${p.address}')) p]
       ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     final agents = [
       ...all.where((s) => s.isGeneral),

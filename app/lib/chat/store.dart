@@ -95,7 +95,17 @@ class Contact {
 
   bool get isGroup => false;
 
+  /// The account itself: see [Me].
+  bool get isMe => false;
+
   String get title => name.isNotEmpty ? name : address.split('@').first;
+}
+
+/// The account's chat with itself: notes, on all its devices.
+class Me extends Contact {
+  const Me(String address) : super(address: address, name: 'Note to self', accepted: true);
+  @override
+  bool get isMe => true;
 }
 
 /// A chat with several people. [accepted] while the account is in it.
@@ -465,6 +475,10 @@ class ChatStore {
   static Quote? _quote(Row r) => r['quote_id'] == null
       ? null
       : Quote(id: r['quote_id'] as String, mine: r['quote_mine'] == 1, text: r['quote_text'] as String? ?? '', sender: r['quote_sender'] as String?);
+
+  /// Something is in this chat that can be read here.
+  bool hasReadable(String chat) =>
+      _db.select('SELECT 1 FROM messages WHERE chat = ? AND secrecy <> ? LIMIT 1', [chat, Secrecy.unreadable.index]).isNotEmpty;
 
   /// How many messages are newer than this one. Null when it isn't here.
   int? newerThan(String chat, String id, {required bool mine}) => _db.select(

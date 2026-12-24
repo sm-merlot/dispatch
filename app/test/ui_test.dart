@@ -1771,6 +1771,78 @@ void main() {
     });
   }
 
+  testWidgets('a note to oneself', (t) async {
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    final client = clientOf(t);
+    expect(find.text('Note to self'), findsNothing); // nothing in it yet
+    await t.tap(find.text('Add a person').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Write a note to yourself'));
+    await t.pumpAndSettle();
+    expect(find.text('Note to self'), findsOneWidget);
+    expect(find.text('Only you, on all your devices'), findsOneWidget);
+    expect(find.text('Message, encrypted'), findsOneWidget);
+    client.send(client.account, 'Buy milk');
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    expect(find.text('Pin'), findsOneWidget);
+    expect(find.text('Rename'), findsNothing);
+    expect(find.text('Remove'), findsNothing);
+    expect(find.text('Mute'), findsNothing);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Note to self'), findsOneWidget);
+    expect(find.text('Buy milk'), findsOneWidget);
+    // One's own address leads there too.
+    await t.tap(find.byTooltip('Add a person'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Address'), 'me@example.org');
+    await t.tap(find.widgetWithText(FilledButton, 'Add'));
+    await t.pumpAndSettle();
+    expect(find.text('Message, encrypted'), findsOneWidget);
+    expect(link.roster, isEmpty);
+    await close(t);
+  });
+
+  testWidgets('one note stands for all messages from before this device', (t) async {
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    const ana = 'ana@example.net';
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': ana, 'name': 'Ana', 'subscription': 'both'}));
+    final client = clientOf(t);
+    if (client.store.keys.id == null) client.store.keys.create(NewKeys.make());
+    final since = client.store.keys.since!;
+    expect(DateTime.now().toUtc().difference(since).inMinutes.abs(), lessThan(2));
+    Incoming m(int n, DateTime at, [String body = '']) =>
+        Incoming(chat: ana, mine: n.isOdd, at: at, id: 'm$n', body: body, secrecy: body.isEmpty ? Secrecy.unreadable : Secrecy.encrypted);
+    client.store.addAll([
+      m(1000, since.subtract(const Duration(days: 9)), 'From a backup'),
+      for (var i = 0; i < 150; i++) m(i, since.subtract(Duration(hours: 151 - i))),
+      m(1001, since.add(const Duration(minutes: 1)), 'Hello again'),
+      m(1002, since.add(const Duration(minutes: 2))), // something went wrong
+    ]);
+    client.write(ana, '');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('from before this device was added'), findsOneWidget);
+    expect(find.text('This message can\'t be read on this device.'), findsOneWidget);
+    expect(find.text('Hello again'), findsOneWidget);
+    expect(find.text('From a backup'), findsOneWidget); // behind more than one page of them
+    await t.tap(find.text('Add a backup'));
+    await t.pumpAndSettle();
+    expect(find.text('Add messages from a backup'), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('a chat can be pinned, muted and archived', (t) async {
     final link = FakeLink();
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
@@ -2397,8 +2469,6 @@ void main() {
 
       await add('ana');
       expect(find.text('Enter the address as name@example.org.'), findsOneWidget);
-      await add('me@example.org');
-      expect(find.text('That is your own address.'), findsOneWidget);
       await add('home@agents.example.org');
       expect(find.textContaining('That is an agent.'), findsOneWidget);
       await t.enterText(find.widgetWithText(TextField, 'Name (optional)'), 'Ana');
@@ -2434,7 +2504,7 @@ void main() {
       expect(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message, encrypted'), findsOneWidget);
       expect(find.text('Dinner on Friday?'), findsOneWidget);
       expect(find.text('Not encrypted'), findsOneWidget);
-      expect(find.text('This message can\'t be read on this device.'), findsOneWidget);
+      expect(find.textContaining('from before this device was added'), findsOneWidget);
       expect(find.text('Device not verified'), findsNothing);
 
       await t.tap(find.byTooltip('More'));

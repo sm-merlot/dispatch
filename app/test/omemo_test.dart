@@ -8,6 +8,7 @@ import 'package:client/chat/store.dart';
 import 'package:client/files/kept.dart';
 import 'package:client/omemo/files.dart';
 import 'package:client/omemo/keys.dart';
+import 'package:client/ui/pictures.dart' show isFromBefore;
 import 'package:client/xmpp/archive.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:client/xmpp/message.dart';
@@ -41,6 +42,19 @@ class Hub {
     final id = 'a${_n++}';
     for (final who in {to, from.address}) {
       archive.add((who, x..attributes['archive'] = id));
+    }
+    if (to == from.address) {
+      // As Prosody does it: kept as sent and as received, and given to every
+      // device both ways, also to the one that wrote it.
+      final again = 'a${_n++}';
+      archive.add((to, XMLNode.fromString(x.toXml())..attributes['archive'] = again));
+      for (final e in ends.where((e) => e.up && e.address == to)) {
+        String inner(String id) => x.toXml().replaceFirst('</message>', "<stanza-id xmlns='urn:xmpp:sid:0' by='$to' id='$id'/></message>");
+        e.listener.onMessage(XMLNode.fromString("<message from='$to'><sent xmlns='urn:xmpp:carbons:2'>"
+            "<forwarded xmlns='urn:xmpp:forward:0'>${inner(id)}</forwarded></sent></message>"));
+        e.listener.onMessage(XMLNode.fromString(inner(again)));
+      }
+      return;
     }
     for (final e in ends.where((e) => e.up && !identical(e, from))) {
       final sid = "<stanza-id xmlns='urn:xmpp:sid:0' by='${e.address}' id='$id'/>";
@@ -205,6 +219,37 @@ void main() {
     expect({...a.texts(bob)}, {...b.texts(alice)});
     expect(hub.log.join(), isNot(contains('Bonjour')));
     expect(hub.log.join(), isNot(contains('answer')));
+  });
+
+  test('notes to oneself are on all own devices, once, and encrypted', () async {
+    final alone = await user(alice);
+    alone.client.send(alice, 'milk');
+    await until(() => alone.said(alice).single.delivery == Delivery.sent, 'sent with no other device');
+    expect(alone.said(alice).single.secrecy, Secrecy.encrypted);
+
+    final other = await user(alice);
+    await until(() => alone.client.store.keys.devices(alice).where((d) => d.listed).length == 2, 'the other is known');
+    alone.client.send(alice, 'eggs');
+    await until(() => other.texts(alice).contains('eggs'), 'arrives');
+    other.client.send(alice, 'bread');
+    await until(() => alone.texts(alice).contains('bread'), 'comes back');
+    other.link.offline();
+    alone.client.send(alice, 'tea');
+    await until(() => alone.said(alice).last.delivery == Delivery.sent, 'sent');
+    alone.client.delete(alice, alone.said(alice).firstWhere((m) => m.body == 'eggs'));
+    other.link.online();
+    await until(() => other.texts(alice).contains('tea') && other.said(alice).any((m) => m.retracted), 'caught up');
+    expect(alone.texts(alice), ['milk', '', 'bread', 'tea']);
+    // Written before that device was there.
+    expect({...other.texts(alice)}, {'(unreadable)', '', 'bread', 'tea'});
+    expect(other.said(alice), hasLength(4));
+    expect(other.said(alice).every((m) => m.mine), isTrue);
+    expect(other.client.unread(), isEmpty);
+    expect(isFromBefore(other.said(alice).firstWhere((m) => m.secrecy == Secrecy.unreadable), other.client.store.keys.since), isTrue);
+    final log = hub.log.join();
+    for (final word in ['milk', 'eggs', 'bread', 'tea<']) {
+      expect(log, isNot(contains(word)));
+    }
   });
 
   test('what was missed is read later, once, and a new device can\'t read old messages', () async {

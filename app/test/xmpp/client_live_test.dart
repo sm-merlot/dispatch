@@ -287,6 +287,42 @@ void main() {
     expect(listed(one), contains(one.store.keys.id));
   }, skip: cert == null);
 
+  test('notes to oneself reach the other devices, once', () async {
+    const me = 'alice@localhost';
+    ChatClient device() {
+      final client = ChatClient(
+        account: me,
+        domain: 'agents.localhost',
+        store: ChatStore(sqlite3.openInMemory()),
+        link: XmppLink(const ChatAccount(address: me, password: 'pw-alice'), trust: trust(), connect: Wire().connect),
+      );
+      addTearDown(client.close);
+      return client;
+    }
+
+    bool ready(ChatClient c, ChatClient other) =>
+        other.store.keys.id != null && c.store.keys.devices(me).any((d) => d.listed && d.id == other.store.keys.id);
+    List<String> notes(ChatClient c) =>
+        [for (final m in c.store.messages(me).reversed) if (m.secrecy != Secrecy.unreadable && m.body.startsWith('note')) m.body];
+    final one = device(), two = device();
+    await until(() => ready(one, two) && ready(two, one), 'they know each other');
+    one.send(me, 'note 1');
+    await until(() => notes(two).contains('note 1'), 'arrives');
+    two.send(me, 'note 2');
+    await until(() => notes(one).contains('note 2'), 'and back');
+    await Future<void>.delayed(const Duration(seconds: 1)); // for the copies
+    for (final c in [one, two]) {
+      expect(notes(c), ['note 1', 'note 2']);
+      expect(c.store.messages(me).where((m) => m.body.startsWith('note')).every((m) => m.mine && m.secrecy == Secrecy.encrypted), isTrue);
+      expect(c.store.messages(me).where((m) => m.secrecy == Secrecy.unreadable), isEmpty);
+      expect(c.unread(), isEmpty);
+    }
+    // Known to the archive, but not to a device that came later.
+    final three = device();
+    await until(() => three.store.count(me) >= 2, 'fetched');
+    expect(notes(three), isEmpty);
+  }, skip: cert == null);
+
   // dev/omemo-echo.sh starts slixmpp-omemo's echo client as bob.
   test('encrypted, with an app that isn\'t ours', () async {
     final db = sqlite3.openInMemory();

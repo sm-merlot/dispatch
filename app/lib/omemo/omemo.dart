@@ -359,13 +359,15 @@ class Omemo {
   /// encryption. Throws [SealError], and [LinkError] without a connection.
   /// For a group, [members] are the others in it. Of [strangers] among them
   /// the server doesn't tell when they get another device, so it is asked.
+  /// What the account writes to itself is for its other devices, if any.
   Future<XMLNode?> seal(String chat, String text, {List<String>? members, Iterable<String> strangers = const []}) async {
     _known.removeAll(strangers);
+    final toSelf = members == null && chat == account;
     final theirs = [
-      for (final (address, ids) in await Future.wait([for (final a in members ?? [chat]) _ids(a).then((ids) => (a, ids))]))
+      if (!toSelf) for (final (address, ids) in await Future.wait([for (final a in members ?? [chat]) _ids(a).then((ids) => (a, ids))]))
         for (final id in ids) (address, id),
     ];
-    if (theirs.isEmpty) {
+    if (theirs.isEmpty && !toSelf) {
       if (members != null) throw const SealError('Nobody else here can get encrypted messages yet');
       if (!encryptsTo(chat)) return null;
       throw const SealError('None of their devices can get encrypted messages any more');
@@ -387,7 +389,7 @@ class Omemo {
         if (node != null) reached++;
         if (!keys.trusts(address, id)) untrusted++;
       }
-      if (reached == 0) {
+      if (reached == 0 && !toSelf) {
         throw SealError(untrusted > 0
             ? 'None of their devices in use is verified'
             : 'The keys of their devices can\'t be fetched');

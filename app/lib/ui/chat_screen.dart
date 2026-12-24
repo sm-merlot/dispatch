@@ -32,6 +32,7 @@ import '../state.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Quote, Secrecy;
 import 'account_screen.dart';
+import 'backup_screen.dart';
 import 'board_view.dart';
 import 'chat_options.dart';
 import 'code.dart';
@@ -218,7 +219,14 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     final agent = peer is AgentPeer;
     final messages = client.store.messages(chat, limit: _limit);
     final prompt = agent ? openPrompt(messages) : null;
-    final rows = groupPictures(messages);
+    final since = agent ? null : client.store.keys.since;
+    final rows = groupPictures(messages, since: since);
+    // Those share one row, so there may be nothing to scroll for older ones.
+    if (messages.any((m) => isFromBefore(m, since))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) _onScroll();
+      });
+    }
     return Scaffold(
       appBar: AppBar(
         leading: _close(widget.onClose),
@@ -278,6 +286,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           itemBuilder: (context, i) {
                             final m = rows[i].first;
                             final first = rows[i].last;
+                            if (isFromBefore(m, since)) return _FromBefore(key: ValueKey((first.mine, first.id)), client: client);
                             final gone = [for (final p in rows[i]) if (client.canDelete(chat, p)) p];
                             final before = i + 1 < rows.length ? rows[i + 1].first : null;
                             final lit = _goal != null && rows[i].any((m) => _goal == (m.mine, m.id));
@@ -328,7 +337,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           },
                         ),
                 ),
-                if (peer case PersonPeer(:final contact) when client.omemo.leftOut(chat).isNotEmpty)
+                if (peer case PersonPeer(:final contact) when !contact.isMe && client.omemo.leftOut(chat).isNotEmpty)
                   _LeftOut(contact),
                 LiveNotice(chat: chat),
                 if (client.store.settings()[chat]?.vanishAfter case final time? when time > Duration.zero)
@@ -355,6 +364,31 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+/// In place of all messages from before this device had its keys.
+class _FromBefore extends StatelessWidget {
+  const _FromBefore({super.key, required this.client});
+  final ChatClient client;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        child: Column(
+          children: [
+            Icon(Icons.lock_clock_outlined, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            const SizedBox(height: 4),
+            const Text(
+              'Messages from before this device was added can\'t be read here. A backup from another device brings them over.',
+              textAlign: TextAlign.center,
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BackupScreen(client))),
+              child: const Text('Add a backup'),
+            ),
+          ],
+        ),
+      );
 }
 
 /// A device that isn't verified doesn't get what is written.

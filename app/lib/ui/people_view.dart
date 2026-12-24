@@ -44,9 +44,11 @@ class PeopleView extends ConsumerWidget {
   Widget _list(BuildContext context, WidgetRef ref, ChatClient client) {
     final open = ref.watch(openChatProvider)?.key;
     final unread = client.unread();
-    final last = {for (final p in client.people) p.address: client.store.messages(p.address, limit: 1).firstOrNull};
+    // The chat with oneself shows once there is something in it.
+    final all = [...client.people, if (client.store.hasReadable(client.account)) client.me];
+    final last = {for (final p in all) p.address: client.store.messages(p.address, limit: 1).firstOrNull};
     // Those without a message last, by name.
-    final people = [...client.people]..sort((a, b) {
+    final people = all..sort((a, b) {
         final (x, y) = (last[a.address]?.at, last[b.address]?.at);
         if (x != null && y != null) return y.compareTo(x);
         if (x != null || y != null) return x != null ? -1 : 1;
@@ -229,7 +231,7 @@ class _PersonRow extends StatelessWidget {
       leading: PersonIcon(person, client: client),
       title: Text(person.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        client.isTyping(person.address) ? 'Typing…' : last == null ? personWords(person) : '${last.mine ? 'You: ' : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
+        client.isTyping(person.address) ? 'Typing…' : last == null ? personWords(person) : '${person.isMe ? '' : last.mine ? 'You: ' : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -254,6 +256,7 @@ class _PersonRow extends StatelessWidget {
 String personWords(Contact person) => switch (person) {
       Group(accepted: false) => 'You are no longer in this group',
       Group(:final members) => members.length == 1 ? 'Only you' : '${members.length} people',
+      Me() => 'Only you, on all your devices',
       _ => person.accepted ? person.address : 'Hasn\'t accepted yet',
     };
 
@@ -317,7 +320,6 @@ class _AddDialogState extends State<_AddDialog> {
     final client = widget.client;
     final address = ChatAccount.parseAddress(_address.text)?.toLowerCase();
     if (address == null) return setState(() => _error = 'Enter the address as name@example.org.');
-    if (address == client.account) return setState(() => _error = 'That is your own address.');
     if (client.isAgent(address)) return setState(() => _error = 'That is an agent. They are on the Agents tab.');
     if (client.person(address) == null) {
       setState(() {
@@ -380,6 +382,14 @@ class _AddDialogState extends State<_AddDialog> {
                     ),
                   ],
                 ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.of(context).pop(widget.client.account),
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Write a note to yourself'),
+                  ),
+                ),
               ],
             ),
           ),
@@ -429,11 +439,11 @@ class PersonMenu extends ConsumerWidget {
           else
           PopupMenuItem(
             value: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => EncryptionScreen.of(person.address, name: person.title))),
+                builder: (_) => person.isMe ? const EncryptionScreen.mine() : EncryptionScreen.of(person.address, name: person.title))),
             child: const Text('Encryption'),
           ),
           for (final o in chatOptions(context, client, person)) PopupMenuItem(value: o.act, child: Text(o.label)),
-          if (!person.isGroup) ...[
+          if (!person.isGroup && !person.isMe) ...[
             PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
             PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
           ],

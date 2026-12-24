@@ -221,6 +221,7 @@ void main() {
       client.store.addAll([msg('a')]);
       link.pages = ({jid, after, before}) async {
         if (after == 'gone') throw const ArchiveError('item-not-found');
+        if (jid != null) return archived([]);
         return archived([("<message from='$home/s' to='$me' type='chat' id='z'><body>z</body></message>", 'Z')]);
       };
       link.online();
