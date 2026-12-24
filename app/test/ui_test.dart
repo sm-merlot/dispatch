@@ -979,6 +979,95 @@ void main() {
     await close(t);
   });
 
+  for (final size in const [Size(390, 844), Size(1000, 844)]) {
+    testWidgets('wraps up the agents picked in the list, ${size.width.round()} wide', (t) async {
+      final link = FakeLink();
+      final asked = <String>[];
+      final feed = await open(t, size: size, account: MemoryAccount(signedIn), link: link, wrapUp: (_, agent) async {
+        asked.add(agent);
+        return agent == 'home' ? 'it is not there' : null;
+      });
+      await send(t, feed, board());
+      await t.pump();
+      link.online();
+      await t.pumpAndSettle();
+      Finder card(String title) => find.widgetWithText(SessionCard, title);
+      Future<void> tap(String title) async {
+        await t.ensureVisible(card(title));
+        await t.pumpAndSettle();
+        await t.tap(card(title), warnIfMissed: false);
+      }
+
+      final picked = find.byIcon(Icons.check_circle);
+      // The server can't: it opens the chat, as a tap does.
+      await t.longPress(card('Home'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('selected'), findsNothing);
+      expect(messageOrPerson, findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await send(t, feed, board(canWrapUp: true));
+      final at = t.getTopLeft(card('Home'));
+      await t.longPress(card('Home'));
+      await t.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(t.getTopLeft(card('Home')), at);
+      // Two taps before the next picture.
+      await t.tap(card('Stitches'));
+      await t.tap(card('General'));
+      await t.pumpAndSettle();
+      expect(find.text('3 selected'), findsOneWidget);
+      await tap('General');
+      await tap('Get Chops');
+      await t.pumpAndSettle();
+      expect(find.text('3 selected'), findsOneWidget);
+      expect(picked, findsWidgets);
+      // Asked already: not to be picked, and its chat stays closed.
+      await tap('Workshop');
+      await t.pumpAndSettle();
+      expect(find.text('3 selected'), findsOneWidget);
+      expect(messageOrPerson, findsNothing);
+      // Back ends it, and so does taking the last one off.
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.textContaining('selected'), findsNothing);
+      await t.ensureVisible(card('Stitches'));
+      await t.pumpAndSettle();
+      await t.longPress(card('Stitches'));
+      await t.pumpAndSettle();
+      await tap('Stitches');
+      await t.pumpAndSettle();
+      expect(find.textContaining('selected'), findsNothing);
+      expect(asked, isEmpty);
+      // Another tab too.
+      await t.longPress(card('Stitches'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Alerts'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Agents'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('selected'), findsNothing);
+
+      for (final a in ['Home', 'Get Chops', 'Stitches']) {
+        await t.ensureVisible(card(a));
+        await t.pumpAndSettle();
+        a == 'Home' ? await t.longPress(card(a)) : await tap(a);
+        await t.pumpAndSettle();
+      }
+      await t.tap(find.text('Wrap up'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(asked.toSet(), {'home', 'getchops', 'stitches'});
+      expect(find.text('2 agents are asked to wrap up.\nCan\'t wrap up Home: it is not there.'), findsOneWidget);
+      expect(find.textContaining('selected'), findsNothing);
+      await t.pumpAndSettle(const Duration(seconds: 5));
+      await tap('Home');
+      await t.pumpAndSettle();
+      expect(messageOrPerson, findsOneWidget);
+      await close(t);
+    });
+  }
+
   testWidgets('clears the chat with an agent, once asked', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -3470,6 +3559,8 @@ void main() {
     ('people-keys', const Size(390, 844), false, 10),
     ('people-devices', const Size(390, 844), true, 11),
     ('tablet-small', const Size(744, 1133), true, 0),
+    ('picked', const Size(390, 844), true, 12),
+    ('picked-mac', const Size(1200, 760), true, 12),
   ]) {
     testWidgets('pictures: $name', (t) async {
       await _fonts(t);
@@ -3484,7 +3575,7 @@ void main() {
       for (final s in ['getchops', 'stitches']) {
         link.pictures['$s@agents.example.org'] = base64Encode(icon);
       }
-      await send(t, feed, board());
+      await send(t, feed, board(canWrapUp: tab == 12));
       await t.pump();
       link.online();
       await t.pump();
@@ -3530,8 +3621,13 @@ void main() {
         await t.pumpAndSettle();
       }
       if (tab == 3) await t.tap(find.text('3 busy'));
+      if (tab == 12) {
+        await t.longPress(find.text('Home'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Get Chops'));
+      }
       if (tab == 4) await t.tap(find.byTooltip('Settings'));
-      if (tab >= 7) {
+      if (tab >= 7 && tab < 12) {
         for (final (address, name) in [('ana@example.net', 'Ana'), ('max@example.net', 'Max'), ('lee@example.org', '')]) {
           link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': address, 'name': name, 'subscription': name.isEmpty ? 'none' : 'both'}));
         }

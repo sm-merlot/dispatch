@@ -46,6 +46,9 @@ class Session {
   final DateTime? wrapupSent;
 
   bool get isGeneral => name == 'general';
+
+  /// It runs, and was not asked yet.
+  bool get canBeWrappedUp => state != SessionState.offline && wrapupSent == null;
 }
 
 /// Those in [state], in the order they came; the offline ones with the last to

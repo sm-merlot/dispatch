@@ -301,11 +301,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     if (server == null) return;
     final why = await ref.read(wrapUpProvider)(server, agent.name);
     if (!messenger.mounted) return;
-    messenger.showSnackBar(_notice(Text(why != null
-        ? 'Can\'t wrap up ${agent.title}: $why.'
-        : agent.state == SessionState.busy && !agent.background
-            ? '${agent.title} finishes what it does, then it wraps up.'
-            : '${agent.title} is asked to wrap up.')));
+    messenger.showSnackBar(_notice(Text(wrapUpWords([(agent, why)]))));
   }
 
   @override
@@ -400,7 +396,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                 PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: const Text('Clear chat')),
                 if (ref.read(boardProvider).board?.canWrapUp ?? false)
                   PopupMenuItem(
-                    enabled: state!.state != SessionState.offline && state.wrapupSent == null,
+                    enabled: state!.canBeWrappedUp,
                     onTap: () => unawaited(_wrapUp(state)),
                     child: const Text('Wrap up'),
                   ),
