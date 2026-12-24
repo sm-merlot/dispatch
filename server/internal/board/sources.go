@@ -1,7 +1,6 @@
 package board
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -9,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -27,21 +25,6 @@ type SessionReader func(ctx context.Context) (Agents, error)
 
 // AlertReader reads the alerts firing now.
 type AlertReader func(ctx context.Context) ([]Alert, error)
-
-// CommandSessions runs a command that prints `session.sh board-json`.
-func CommandSessions(argv []string) SessionReader {
-	return func(ctx context.Context) (Agents, error) {
-		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.WaitDelay = time.Second
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		out, err := cmd.Output()
-		if err != nil {
-			return Agents{}, fmt.Errorf("board command: %w: %s", err, lastLine(stderr.String()))
-		}
-		return parseBoard(out)
-	}
-}
 
 // AgentSessions asks the agent server.
 func AgentSessions(base, token string, client *http.Client) SessionReader {
@@ -65,11 +48,6 @@ func AgentSessions(base, token string, client *http.Client) SessionReader {
 		}
 		return parseBoard(out)
 	}
-}
-
-func lastLine(s string) string {
-	lines := strings.Split(strings.TrimSpace(s), "\n")
-	return lines[len(lines)-1]
 }
 
 func parseBoard(out []byte) (Agents, error) {

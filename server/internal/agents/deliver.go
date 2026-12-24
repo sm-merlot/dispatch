@@ -52,15 +52,12 @@ func find(reg map[string]entry, name string) (string, bool) {
 const loginFix = "run /login in any Claude session in code-server, then resend"
 
 // Deliver gives an agent a message from Scott, and starts it when it is
-// closed. The answer is one line for him, as session.sh gives it: "→ …" when
+// closed. The answer is one line for him: "→ …" when
 // the agent has the message, "⏸ …" when it is held or waits for an answer of
 // his, and otherwise why it was not delivered. After an error other than
 // ErrNotRun and ErrUnknown, it is not known whether it arrived.
 func (t *Timers) Deliver(ctx context.Context, name, text string) (string, error) {
 	r := t.Reader
-	if t.Dry {
-		return "", fmt.Errorf("%w: %w", ErrNotRun, ErrOff)
-	}
 	reg, err := r.registry()
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
@@ -226,7 +223,7 @@ func (t *Timers) hand(ctx context.Context, name, text string) (string, error) {
 			}
 			return line, err
 		}
-		// session.sh opened it meanwhile.
+		// It was opened meanwhile.
 		if running, err = r.running(ctx, reg); err != nil {
 			return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 		}

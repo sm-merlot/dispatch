@@ -64,11 +64,32 @@ func TestSend(t *testing.T) {
 			t.Errorf("%+v: %v", c.l, err)
 		}
 	}
-	if _, err := tm.Send(context.Background(), Letter{Pane: "%3", To: "nobody", Text: "x"}); !errors.Is(err, ErrUnknown) {
-		t.Error(err)
-	}
 	if s := states(t, r); s != "1 typed 2 typed 3 typed 4 failed" || len(*told) != 0 {
 		t.Errorf("%s, told %q", s, *told)
+	}
+}
+
+// A project that has a folder needs no agent yet.
+func TestSendToNew(t *testing.T) {
+	r := idleAgents(t, nil)
+	pod, opened := loginPod(now + 9999)
+	tm, _ := timers(r, pod)
+	shell := pod.shell
+	pod.shell = func(command, input string) (string, error) {
+		if strings.Contains(command, "/nofolder'") {
+			return "", nil
+		}
+		return shell(command, input)
+	}
+	var no Refusal
+	if _, err := tm.Send(context.Background(), Letter{Pane: "%3", To: "nofolder", Text: "x"}); !errors.As(err, &no) || !strings.Contains(err.Error(), "there is no folder") {
+		t.Error(err)
+	}
+	if len(*opened) != 0 || states(t, r) != "" {
+		t.Errorf("opened %q, %s", *opened, states(t, r))
+	}
+	if l := send(t, tm, Letter{Pane: "%3", To: "project", Text: "x"}); l != "sent to project (message 1)" || len(*opened) != 1 || pod.written["%6"] != "[From demo] [message 1] x" {
+		t.Errorf("%q, opened %q, typed %q", l, *opened, pod.written["%6"])
 	}
 }
 

@@ -3,7 +3,6 @@
 //
 //	BOARD_TOKEN       the token the apps send (at least 32 characters)
 //	AGENT_URL, AGENT_TOKEN   the agent server: the agents, and having one wrap up
-//	BOARD_CMD         JSON array: a command that prints the agents, as `session.sh board-json`. Asked instead of the agent server when it is set
 //	ALERTMANAGER_URL  Alertmanager's base URL
 //	CHAT_DOMAIN       XMPP domain of the sessions' contacts (optional: no chats without it)
 //	PUSH_STATE        file that keeps the devices (optional: no notifications without it)
@@ -18,7 +17,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -54,15 +52,8 @@ func run(log *slog.Logger) error {
 		return errors.New("BOARD_TOKEN must be at least 32 characters")
 	}
 	agentURL, agentToken := os.Getenv("AGENT_URL"), os.Getenv("AGENT_TOKEN")
-	sessions := board.AgentSessions(agentURL, agentToken, http.DefaultClient)
-	if cmd := os.Getenv("BOARD_CMD"); cmd != "" {
-		var argv []string
-		if err := json.Unmarshal([]byte(cmd), &argv); err != nil || len(argv) == 0 {
-			return errors.New("BOARD_CMD must be a JSON array of strings")
-		}
-		sessions = board.CommandSessions(argv)
-	} else if agentURL == "" || agentToken == "" {
-		return errors.New("AGENT_URL and AGENT_TOKEN are not set, nor is BOARD_CMD")
+	if agentURL == "" || agentToken == "" {
+		return errors.New("AGENT_URL and AGENT_TOKEN are not set")
 	}
 	am := os.Getenv("ALERTMANAGER_URL")
 	if am == "" {
@@ -72,7 +63,7 @@ func run(log *slog.Logger) error {
 	defer stop()
 
 	hub := &board.Hub{
-		Sessions:      sessions,
+		Sessions:      board.AgentSessions(agentURL, agentToken, http.DefaultClient),
 		Alerts:        board.Alertmanager(am, http.DefaultClient),
 		Log:           log,
 		Fast:          5 * time.Second,

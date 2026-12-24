@@ -33,8 +33,7 @@ type Pod interface {
 
 // Timers does what has to happen by itself: it asks agents that are idle for
 // long to wrap up, and keeps track of Claude's usage limits, with the messages
-// that wait for one to end. session.sh's idle-check does the same: only one of
-// the two may run.
+// that wait for one to end. Only one may run.
 type Timers struct {
 	Reader *Reader
 	Pod    Pod
@@ -42,9 +41,7 @@ type Timers struct {
 	// Question puts one that an agent shows to Scott, in the agent's chat.
 	Question func(ctx context.Context, name, text string) error
 	Log      *slog.Logger
-	// Dry only logs what it would do.
-	Dry   bool
-	Sleep func(time.Duration)
+	Sleep    func(time.Duration)
 	// Brake is how many messages two agents may send each other within an hour
 	// without one from Scott; 0 is 10.
 	Brake int
@@ -67,7 +64,6 @@ type Timers struct {
 	took     map[string]bool     // which were found there: "<to> <label>"
 	scanning sync.Mutex          // guards scanners
 	scanners map[string]*scanner // by config dir
-	said     map[string]string   // what Dry logged last, by subject
 	blocked  map[string]int64    // since when a request that Scott wants cannot be typed, by agent
 }
 
@@ -106,19 +102,6 @@ func (t *Timers) tell(ctx context.Context, text string) error {
 	return err
 }
 
-// would logs what a dry run leaves out, once until it changes.
-func (t *Timers) would(subject, what string) {
-	if t.said == nil {
-		t.said = map[string]string{}
-	}
-	if t.said[subject] != what {
-		t.said[subject] = what
-		if what != "" {
-			t.Log.Info("dry run: would "+what, "subject", subject)
-		}
-	}
-}
-
 // ---- wrap-ups
 
 func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
@@ -131,7 +114,7 @@ func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	now, minutes := r.Now().Unix(), r.minutes()
+	now := r.Now().Unix()
 	errs := []error{t.wantedWrapUps(ctx, reg, running, limited)}
 	for _, n := range slices.Sorted(maps.Keys(running)) {
 		if err := ctx.Err(); err != nil {
@@ -140,7 +123,6 @@ func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
 		e, c := reg[n], running[n]
 		// Not idle, or not known: also while its file is being written.
 		if c.Status != "idle" || c.since() == 0 || limited[r.config(e)] {
-			t.would(n, "")
 			continue
 		}
 		lim, err := r.readLimit(account(r.config(e)))
@@ -158,11 +140,10 @@ func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
 			continue
 		}
 		idle := now - c.since() - lim.overlap(c.since(), now)
-		if idle < minutes*60 || !r.hasWork(n, e, c) {
-			t.would(n, "")
+		if idle < idleMinutes*60 || !r.hasWork(n, e, c) {
 			continue
 		}
-		if err := t.wrapUp(ctx, n, c, idle/60, minutes); err != nil {
+		if err := t.wrapUp(ctx, n, c, idle/60); err != nil {
 			errs = append(errs, fmt.Errorf("wrap-up of %s: %w", n, err))
 		}
 	}
@@ -171,10 +152,6 @@ func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
 
 // unanswered: never closed by force, Scott is told once.
 func (t *Timers) unanswered(ctx context.Context, name string, c claude, minutes int64) error {
-	if t.Dry {
-		t.would(name, "say that the wrap-up is unanswered")
-		return nil
-	}
 	if e, same, err := t.again(ctx, name, c); err != nil || !same || e.WrapupSent == "" {
 		return err
 	}
@@ -199,26 +176,20 @@ func (t *Timers) again(ctx context.Context, name string, was claude) (e entry, s
 	return reg[name], ok && is == was, err
 }
 
-func (t *Timers) wrapUp(ctx context.Context, name string, c claude, idle, minutes int64) error {
+func (t *Timers) wrapUp(ctx context.Context, name string, c claude, idle int64) error {
 	s, err := t.Pod.Screen(ctx, c.pane)
 	if err != nil {
 		return err
 	}
 	// On a dialog, or something half-typed in the box.
 	if _, empty := inputBox(s); !empty {
-		t.would(name, "")
 		t.Log.Debug("idle but not at an empty input box; left alone", "agent", name)
 		return nil
 	}
 	if used, err := t.Pod.LastUsed(ctx, c.pane); err != nil {
 		return err
-	} else if t.Reader.Now().Sub(used) < time.Duration(minutes)*time.Minute {
-		t.would(name, "")
+	} else if t.Reader.Now().Sub(used) < idleMinutes*time.Minute {
 		return nil // somebody works in that window
-	}
-	if t.Dry {
-		t.would(name, "ask it to wrap up")
-		return nil
 	}
 	defer t.typing.lock(name)()
 	if e, same, err := t.again(ctx, name, c); err != nil || !same || e.WrapupSent != "" {
@@ -259,11 +230,10 @@ var (
 	ErrAsked   = errors.New("it was already asked")
 	ErrLimited = errors.New("Claude's usage limit is reached, so it can't answer now")
 	ErrNoWork  = errors.New("nothing was said since it was last wrapped up")
-	ErrOff     = errors.New("the agent server's timers are off")
 )
 
-// wanted: Scott asked for it, and it was not typed yet. session.sh changes
-// wrapup_sent only, which ends it: for a new Claude, an answer, or a request of
+// wanted: Scott asked for it, and it was not typed yet. A change
+// of wrapup_sent alone ends it: for a new Claude, an answer, or a request of
 // its own.
 func (e entry) wanted() bool { return e.Wanted != "" && e.Wanted == e.WrapupSent }
 
@@ -271,9 +241,6 @@ func (e entry) wanted() bool { return e.Wanted != "" && e.Wanted == e.WrapupSent
 // down: the next Tick types it. Until then the agent counts as asked.
 func (t *Timers) Ask(ctx context.Context, name string) error {
 	r := t.Reader
-	if t.Dry {
-		return ErrOff
-	}
 	reg, err := r.registry()
 	if err != nil {
 		return err
@@ -325,7 +292,7 @@ func (t *Timers) wantedWrapUps(ctx context.Context, reg map[string]entry, runnin
 	var errs []error
 	for _, n := range slices.Sorted(maps.Keys(reg)) {
 		e, c := reg[n], running[n]
-		if t.Dry || !e.wanted() || c.pane == "" {
+		if !e.wanted() || c.pane == "" {
 			delete(t.blocked, n)
 			continue
 		}
@@ -453,14 +420,10 @@ func (t *Timers) limits(ctx context.Context, reg map[string]entry) (map[string]b
 		}
 		return errors.Join(errs...)
 	}
-	if t.Dry {
-		return on, each()
-	}
 	dir := filepath.Join(t.Reader.Dir, "claude-limit")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	// session.sh does the same when a message meets a limit.
 	err := locked(ctx, filepath.Join(dir, ".tick.lock"), time.Minute, each)
 	if len(on) == 0 {
 		return nil, err // the lock was not free
@@ -512,14 +475,6 @@ func (t *Timers) record(ctx context.Context, config string, f *found) error {
 		return err
 	} else if ok {
 		old = &l
-	}
-	if t.Dry {
-		what := ""
-		if f != nil {
-			what = fmt.Sprintf("record the %s until %s", f.label, clock(f.reset, t.Reader.Now()))
-		}
-		t.would("limit "+acct, what)
-		return nil
 	}
 	write := func(start, reset int64, label, end string) error {
 		return writeJSON(file, map[string]any{"start": start, "reset": reset, "label": label, "end": end})
@@ -576,10 +531,6 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 		return nil
 	} else if err != nil {
 		return err
-	}
-	if t.Dry {
-		t.would("queue", "deliver the queue")
-		return nil
 	}
 	// Those that can't get anything now. The others go on.
 	skip := map[string]bool{}
@@ -691,7 +642,7 @@ func (t *Timers) undelivered() string {
 // tellAgain tells Scott about the messages that lost could not tell him about.
 func (t *Timers) tellAgain(ctx context.Context) error {
 	b, err := os.ReadFile(t.undelivered())
-	if errors.Is(err, fs.ErrNotExist) || t.Dry {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {

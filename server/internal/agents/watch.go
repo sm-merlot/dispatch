@@ -17,9 +17,6 @@ const promptLine = "waiting: permission prompt"
 // nothing while no agent has such a line.
 func (t *Timers) Settle(ctx context.Context) error {
 	r := t.Reader
-	if t.Dry {
-		return nil
-	}
 	lines := map[string]line{}
 	if _, err := readJSON(filepath.Join(r.Dir, "topic-map.json"), &lines); err != nil {
 		return err
@@ -64,12 +61,9 @@ func (t *Timers) Settle(ctx context.Context) error {
 
 // sync writes down where agents are found to run: after /clear Claude has a new
 // session, and after a restart of code-server they are in other panes. What
-// session.sh and the skills look up is the registry.
+// session.sh name-of and the skills look up is the registry.
 func (t *Timers) sync(ctx context.Context) error {
 	r := t.Reader
-	if t.Dry {
-		return nil
-	}
 	reg, err := r.registry()
 	if err != nil {
 		return err
@@ -137,9 +131,6 @@ func (t *Timers) Seen(ctx context.Context, name string, since int64) ([]string, 
 // registered. When it is open already, it gets the message as any other.
 func (t *Timers) Begin(ctx context.Context, name, text string) (string, error) {
 	t.inbound()
-	if t.Dry {
-		return "", fmt.Errorf("%w: %w", ErrNotRun, ErrOff)
-	}
 	reg, err := t.Reader.registry()
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, err)

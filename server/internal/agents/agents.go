@@ -1,6 +1,5 @@
 // Package agents reads the state of Scott's Claude agents: which exist, which
-// run, and what they are doing. It takes the place of session.sh's board-json
-// and reads the same files.
+// run, and what they are doing.
 package agents
 
 import (
@@ -16,7 +15,7 @@ import (
 	"time"
 )
 
-// States, as board-json calls them.
+// The states of an agent.
 const (
 	Working    = "working"
 	Idle       = "idle"
@@ -37,8 +36,7 @@ type Agent struct {
 	WrapupSent *int64 `json:"wrapup_sent"` // when it was asked
 }
 
-// Board is every agent and the Claude plan's usage. The alerts of board-json
-// are not here: the board server reads those itself.
+// Board is every agent and the Claude plan's usage.
 type Board struct {
 	Agents []Agent `json:"sessions"`
 	Usage  string  `json:"usage"`
@@ -77,7 +75,6 @@ func (r *Reader) Read(ctx context.Context) (Board, error) {
 	if err != nil {
 		return Board{}, err
 	}
-	minutes := r.minutes()
 
 	names := map[string]bool{}
 	for n := range reg {
@@ -120,7 +117,7 @@ func (r *Reader) Read(ctx context.Context) (Board, error) {
 		}
 		if a.State == Idle && since > 0 && a.WrapupSent == nil && !e.closing() && r.hasWork(n, e, c) {
 			if lim := r.limit(account(r.config(e))); !lim.on() {
-				at := since + minutes*60 + lim.overlap(since, now)
+				at := since + idleMinutes*60 + lim.overlap(since, now)
 				a.WrapupAt = &at
 			}
 		}
@@ -140,19 +137,12 @@ func closed(a Agent) int {
 	return 0
 }
 
-// minutes is how long an agent is idle before it is asked to wrap up.
-func (r *Reader) minutes() int64 {
-	var m text
-	if ok, err := readJSON(filepath.Join(r.Dir, "idle-minutes"), &m); err == nil && ok && m.seconds() > 0 {
-		return m.seconds()
-	}
-	return 45
-}
+// idleMinutes is how long an agent is idle before it is asked to wrap up.
+const idleMinutes = 45
 
 func (r *Reader) config(e entry) string { return cmp.Or(e.Config, r.Config) }
 
-// limit is the account's latest usage limit, or nil. session.sh writes the
-// file in place, so it can be caught half-written: then there is none for one
+// limit is the account's latest usage limit, or nil, also when the file can't be
 // read. Good enough to show, not to act on.
 func (r *Reader) limit(account string) *limit {
 	l, _ := r.readLimit(account)

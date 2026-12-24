@@ -67,9 +67,6 @@ func (t *Timers) open(ctx context.Context, o Opening) (name, how string, err err
 // which finds an agent and whether it runs. After ErrUnknown the name is usable
 // for a new one.
 func (t *Timers) which(ctx context.Context, asked string) (name string, reg map[string]entry, running map[string]claude, err error) {
-	if t.Dry {
-		return "", nil, nil, fmt.Errorf("%w: %w", ErrNotRun, ErrOff)
-	}
 	if !safeName.MatchString(asked) {
 		return "", nil, nil, Refusal("a name has letters, digits, - and _ only")
 	}
@@ -96,7 +93,8 @@ func (t *Timers) start(ctx context.Context, name, dir, text string) (line string
 	if !safeName.MatchString(name) {
 		return "", Refusal(fmt.Sprintf("unusable name %q", name))
 	}
-	// session.sh takes the same lock, and may have been first.
+	// The restore script after a restart takes the same lock, and may have been
+	// first.
 	lock := filepath.Join(t.Reader.Dir, "sessions", ".open-"+name+".lock")
 	began := false
 	err = locked(ctx, lock, 2*time.Minute, func() error {

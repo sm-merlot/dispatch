@@ -52,18 +52,6 @@ func TestParseBoard(t *testing.T) {
 	}
 }
 
-func TestCommandSessions(t *testing.T) {
-	if _, err := CommandSessions([]string{"sh", "-c", "echo nope >&2; exit 3"})(t.Context()); err == nil ||
-		!strings.Contains(err.Error(), "nope") {
-		t.Errorf("failing command: %v", err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := CommandSessions([]string{"sleep", "5"})(ctx); err == nil {
-		t.Error("a hung command did not time out")
-	}
-}
-
 func TestAlertmanager(t *testing.T) {
 	status := http.StatusOK
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

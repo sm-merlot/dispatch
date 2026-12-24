@@ -15,7 +15,8 @@ import (
 // errBusy: somebody else holds the lock.
 var errBusy = errors.New("locked")
 
-// locked runs f under the lock file, which session.sh takes with flock too.
+// locked runs f under the lock file. The scripts that start agents again
+// after a restart of code-server (home) take it with flock too.
 // It waits for the lock at most that long.
 func locked(ctx context.Context, path string, wait time.Duration, f func() error) error {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)

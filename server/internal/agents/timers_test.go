@@ -283,34 +283,6 @@ func TestNobodyIsDisturbed(t *testing.T) {
 	}
 }
 
-func TestDryRunChangesNothing(t *testing.T) {
-	r := idleAgents(t, map[string]string{
-		".claude-home/projects/-x/other.jsonl": refused(now-60, "You've hit your 5-hour limit · resets 11am (UTC)"),
-		"tg/claude-limit/queue.jsonl":          `{"name":"demo","text":"x","at":"1"}` + "\n",
-	})
-	pod := &fakePod{screens: screens()}
-	tm, told := timers(r, pod)
-	tm.Dry = true
-	var log strings.Builder
-	tm.Log = slog.New(slog.NewTextHandler(&log, nil))
-	tick(t, tm)
-	os.Remove(filepath.Join(r.Config, "projects/-x/other.jsonl"))
-	tm.scanners = nil
-	tick(t, tm)
-	tick(t, tm)
-	if len(pod.written)+len(pod.keys)+len(*told) != 0 || field(t, r, "demo", "wrapup_sent") != nil {
-		t.Errorf("typed %q, told %q", pod.written, *told)
-	}
-	if _, err := os.Stat(filepath.Join(r.Dir, "claude-limit/home.json")); err == nil {
-		t.Error("recorded the limit")
-	}
-	for _, want := range []string{"record the 5-hour limit until 11:00", "ask it to wrap up", "wrap-up is unanswered", "deliver the queue"} {
-		if strings.Count(log.String(), want) != 1 {
-			t.Errorf("want %q once in\n%s", want, &log)
-		}
-	}
-}
-
 // A limit from start to end, with messages waiting for it.
 func TestLimit(t *testing.T) {
 	at := int64(now)
@@ -525,7 +497,7 @@ func TestSetKeepsWhatItDoesNotKnow(t *testing.T) {
 	if err := r.set(context.Background(), "gone", nil); err == nil {
 		t.Error("wrote an agent that is not registered")
 	}
-	// session.sh holds the same lock.
+	// Somebody else holds the lock.
 	err := locked(context.Background(), filepath.Join(r.Dir, "sessions/.lock"), 0, func() error {
 		return locked(context.Background(), filepath.Join(r.Dir, "sessions/.lock"), 0, func() error { return nil })
 	})
@@ -761,7 +733,7 @@ func TestAskedInTheMiddleOfATurn(t *testing.T) {
 	if pod.written["%1"] != "" {
 		t.Errorf("asked again: %q", pod.written)
 	}
-	// Answered before it was typed; then session.sh asks by itself.
+	// Answered before it was typed; then it is asked by itself.
 	request(t, tm, "busy", nil)
 	for _, sent := range []string{"", fmt.Sprint(at + 7)} {
 		if err := r.set(context.Background(), "busy", map[string]string{"wrapup_sent": sent}); err != nil {
@@ -877,6 +849,4 @@ func TestAskedAndRestarted(t *testing.T) {
 	if pod.written["%1"] != "" {
 		t.Errorf("typed %q", pod.written["%1"])
 	}
-	tm.Dry = true
-	request(t, tm, "busy", ErrOff)
 }
