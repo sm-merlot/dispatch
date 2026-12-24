@@ -17,6 +17,16 @@ import (
 // Notify sends Scott a message in general's chat, through the bot on the chat
 // server (home, apps/xmpp).
 func (r *Reader) Notify(ctx context.Context, text string) error {
+	return r.say(ctx, "", "session", text)
+}
+
+// Question sends Scott a question that an agent shows, in its chat. His answer
+// there comes back as a Press.
+func (r *Reader) Question(ctx context.Context, name, text string) error {
+	return r.say(ctx, name, "permission", text)
+}
+
+func (r *Reader) say(ctx context.Context, name, kind, text string) error {
 	var cfg struct {
 		URL string `json:"url"`
 	}
@@ -25,7 +35,7 @@ func (r *Reader) Notify(ctx context.Context, text string) error {
 	} else if !ok || cfg.URL == "" {
 		return fmt.Errorf("no address of the chat server")
 	}
-	body, err := json.Marshal(map[string]any{"name": "", "text": text, "kind": "session", "html": false})
+	body, err := json.Marshal(map[string]any{"name": name, "text": text, "kind": kind, "html": false})
 	if err != nil {
 		return err
 	}

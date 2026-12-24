@@ -4,6 +4,8 @@
 // is for Prometheus, without a token. With TIMERS=on it also asks idle agents
 // to wrap up and keeps track of Claude's usage limits, in the place of
 // `session.sh idle-check`, and POST /v1/agents/<name>/wrapup has one do so now.
+// POST .../messages gives an agent a message from Scott (`session.sh deliver`),
+// and .../answer his answer to a question it shows (`session.sh press`).
 // Settings come from the environment:
 //
 //	AGENT_TOKEN    the token callers send (at least 32 characters)
@@ -27,6 +29,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -84,20 +87,11 @@ func run(log *slog.Logger, once bool) error {
 		watch.checkLogins(ctx, func(ctx context.Context) (map[string]int64, error) { return reader.Logins(ctx, tmux) })
 	})
 	var ticking sync.WaitGroup
-	ask := func(context.Context, string) error { return agents.ErrOff }
+	var does doer = off{}
 	if timers != "off" {
-		t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Log: log, Dry: timers == "dry", Sleep: time.Sleep}
+		t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Question: reader.Question, Log: log, Dry: timers == "dry", Sleep: time.Sleep}
 		wake := make(chan struct{}, 1)
-		ask = func(ctx context.Context, name string) error {
-			err := t.Ask(ctx, name)
-			if err == nil {
-				select {
-				case wake <- struct{}{}:
-				default:
-				}
-			}
-			return err
-		}
+		does = waker{t, wake}
 		ticking.Go(func() {
 			every(ctx, time.Minute, wake, func(ctx context.Context) {
 				// Long: starting an agent for a message that waited takes a while.
@@ -114,14 +108,22 @@ func run(log *slog.Logger, once bool) error {
 	log.Info("timers", "mode", timers)
 	srv := &http.Server{
 		Addr:              cmp.Or(os.Getenv("LISTEN"), ":8080"),
-		Handler:           handler(reader, watch, ask, token, log),
+		Handler:           handler(reader, watch, does, token, log),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	context.AfterFunc(ctx, func() { srv.Close() })
+	closed := make(chan struct{})
+	context.AfterFunc(ctx, func() {
+		defer close(closed)
+		// A message that is being typed gets to its end too.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		srv.Shutdown(ctx)
+	})
 	log.Info("listening", "addr", srv.Addr, "version", version)
 	err := srv.ListenAndServe()
 	stop()
 	// What is being typed or delivered gets to its end.
+	<-closed
 	ticking.Wait()
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err
@@ -203,7 +205,52 @@ func (v *watch) metrics(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
-func handler(reader *agents.Reader, watch *watch, ask func(ctx context.Context, name string) error, token string, log *slog.Logger) http.Handler {
+// doer is what callers can have done to an agent.
+type doer interface {
+	Ask(ctx context.Context, name string) error
+	Deliver(ctx context.Context, name, text string) (string, error)
+	Press(ctx context.Context, name, answer string) (string, error)
+}
+
+// off: this server only reads.
+type off struct{}
+
+func (off) Ask(context.Context, string) error { return agents.ErrOff }
+func (off) Deliver(context.Context, string, string) (string, error) {
+	return "", fmt.Errorf("%w: %w", agents.ErrNotRun, agents.ErrOff)
+}
+func (off) Press(context.Context, string, string) (string, error) { return "", agents.ErrOff }
+
+// waker has the timers look at once at what they were left.
+type waker struct {
+	*agents.Timers
+	wake chan<- struct{}
+}
+
+func (w waker) now() {
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (w waker) Ask(ctx context.Context, name string) error {
+	err := w.Timers.Ask(ctx, name)
+	if err == nil {
+		w.now()
+	}
+	return err
+}
+
+func (w waker) Deliver(ctx context.Context, name, text string) (string, error) {
+	line, err := w.Timers.Deliver(ctx, name, text)
+	if strings.HasPrefix(line, "⏸") {
+		w.now() // a limit may be new, or just over
+	}
+	return line, err
+}
+
+func handler(reader *agents.Reader, watch *watch, does doer, token string, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /metrics", watch.metrics)
@@ -224,19 +271,81 @@ func handler(reader *agents.Reader, watch *watch, ask func(ctx context.Context, 
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
 		defer cancel()
 		name := r.PathValue("name")
-		switch err := ask(ctx, name); {
-		case err == nil:
-			w.WriteHeader(http.StatusAccepted)
-		case errors.Is(err, agents.ErrUnknown):
-			http.Error(w, err.Error(), http.StatusNotFound)
-		case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork):
-			http.Error(w, err.Error(), http.StatusConflict)
-		case errors.Is(err, agents.ErrOff):
-			http.Error(w, err.Error(), http.StatusServiceUnavailable)
-		default:
-			log.Error("wrap-up", "agent", name, "err", err)
-			http.Error(w, "the agent cannot be asked", http.StatusBadGateway)
+		if err := does.Ask(ctx, name); err != nil {
+			refuse(w, log, "wrap-up", name, err)
+			return
 		}
+		w.WriteHeader(http.StatusAccepted)
+	})))
+	// Both are for what Scott says, and never for one agent to another.
+	mux.Handle("POST /v1/agents/{name}/messages", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if !body(w, r, &in) {
+			return
+		}
+		if strings.TrimSpace(in.Text) == "" {
+			http.Error(w, "no text", http.StatusBadRequest)
+			return
+		}
+		name := r.PathValue("name")
+		line, err := does.Deliver(r.Context(), name, in.Text)
+		answer(w, log, "message", name, line, err)
+	})))
+	mux.Handle("POST /v1/agents/{name}/answer", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Answer string `json:"answer"`
+		}
+		if !body(w, r, &in) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 20*time.Second)
+		defer cancel()
+		name := r.PathValue("name")
+		line, err := does.Press(ctx, name, in.Answer)
+		answer(w, log, "answer", name, line, err)
 	})))
 	return mux
+}
+
+func body(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		http.Error(w, "unreadable request", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+// answer gives the line for Scott that came of it.
+func answer(w http.ResponseWriter, log *slog.Logger, what, name, line string, err error) {
+	if err != nil {
+		refuse(w, log, what, name, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"result": line})
+}
+
+// refuse says why not. After a 502 it may have been done all the same: the
+// caller must not try again by itself.
+func refuse(w http.ResponseWriter, log *slog.Logger, what, name string, err error) {
+	var none agents.NoOption
+	status, text := http.StatusBadGateway, "it is not known whether that worked"
+	switch {
+	case errors.Is(err, agents.ErrOff):
+		status, text = http.StatusServiceUnavailable, agents.ErrOff.Error()
+	case errors.Is(err, agents.ErrUnknown):
+		status, text = http.StatusNotFound, err.Error()
+	case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork), errors.Is(err, agents.ErrNoPrompt):
+		status, text = http.StatusConflict, err.Error()
+	case errors.As(err, &none):
+		status, text = http.StatusUnprocessableEntity, err.Error()
+	case errors.Is(err, agents.ErrNotRun):
+		status, text = http.StatusServiceUnavailable, "the agents can't be reached; nothing was done"
+	}
+	if status == http.StatusBadGateway || errors.Is(err, agents.ErrNotRun) {
+		log.Error(what, "agent", name, "err", err)
+	}
+	http.Error(w, text, status)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -30,8 +31,8 @@ func TestHandler(t *testing.T) {
 	watch := &watch{log: slog.New(slog.DiscardHandler)}
 	var asked string
 	var refusal error
-	ask := func(_ context.Context, name string) error { asked = name; return refusal }
-	h := handler(&agents.Reader{Dir: t.TempDir(), Config: t.TempDir(), Terminal: empty{}, Now: time.Now}, watch, ask, token, slog.New(slog.DiscardHandler))
+	does := fakeDoer{&asked, &refusal}
+	h := handler(&agents.Reader{Dir: t.TempDir(), Config: t.TempDir(), Terminal: empty{}, Now: time.Now}, watch, does, token, slog.New(slog.DiscardHandler))
 	get := func(path, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -84,7 +85,47 @@ func TestHandler(t *testing.T) {
 			}
 		}
 	}
+	for _, c := range []struct {
+		path, body string
+		err        error
+		want       int
+		says       string
+	}{
+		{"messages", `{"text":"hi"}`, nil, 200, `{"result":"→ demo: hi"}`},
+		{"messages", `{"text":" "}`, nil, 400, ""},
+		{"messages", `hi`, nil, 400, ""},
+		{"messages", `{"text":"hi"}`, agents.ErrUnknown, 404, ""},
+		{"messages", `{"text":"hi"}`, fmt.Errorf("%w: a detail", agents.ErrNotRun), 503, "nothing was done"},
+		{"messages", `{"text":"hi"}`, errors.New("a detail"), 502, "not known"},
+		{"answer", `{"answer":"yes"}`, nil, 200, `{"result":"yes"}`},
+		{"answer", `{"answer":"yes"}`, agents.ErrNoPrompt, 409, "not on a permission prompt"},
+		{"answer", `{"answer":"yes"}`, agents.NoOption("answer 1 or 2"), 422, "answer 1 or 2"},
+	} {
+		refusal = c.err
+		for tok, want := range map[string]int{token: c.want, "wrong": 401} {
+			r := httptest.NewRequest(http.MethodPost, "/v1/agents/demo/"+c.path, strings.NewReader(c.body))
+			r.Header.Set("Authorization", "Bearer "+tok)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != want || strings.Contains(w.Body.String(), "detail") || tok == token && !strings.Contains(w.Body.String(), c.says) {
+				t.Errorf("%s %s, %v: %d %s", c.path, c.body, c.err, w.Code, w.Body)
+			}
+		}
+	}
 	if w := get("/healthz", ""); w.Code != http.StatusOK {
 		t.Errorf("healthz: %d", w.Code)
 	}
+}
+
+type fakeDoer struct {
+	asked   *string
+	refusal *error
+}
+
+func (d fakeDoer) Ask(_ context.Context, name string) error { *d.asked = name; return *d.refusal }
+func (d fakeDoer) Deliver(_ context.Context, name, text string) (string, error) {
+	return "→ " + name + ": " + text, *d.refusal
+}
+func (d fakeDoer) Press(_ context.Context, _, answer string) (string, error) {
+	return answer, *d.refusal
 }
