@@ -20,6 +20,14 @@ type Screen interface {
 // Nothing was typed.
 var ErrNotReady = errors.New("not at its input box")
 
+// tallBox is the border of an input box with more text than fits: the line
+// with its prompt sign is out of sight.
+var tallBox = regexp.MustCompile(`(?m)^─+ ↑ \d+ more ─`)
+
+// ErrUnsent: a question came up while the text was typed. It is in the input
+// box, or Claude has it queued, but it was not sent from here.
+var ErrUnsent = errors.New("a question came up before it was sent")
+
 var option = regexp.MustCompile(`^❯ +[0-9]+\.`)
 
 // inputBox finds Claude's input box: a "❯" line right under a ─ border. A
@@ -89,21 +97,30 @@ func (t typist) send(ctx context.Context, pane, text string) error {
 		r = r[n:]
 	}
 	// Claude swallows an Enter that comes while it still takes in a long text.
-	for range 5 {
-		t.sleep(time.Second)
-		if err := t.Key(ctx, pane, "Enter"); err != nil {
-			return err
-		}
+	// But a question can come up at any time, and once the box is gone it has
+	// the keys: another Enter would approve it. So never one without looking.
+	pressed := 0
+	for range 10 {
 		t.sleep(time.Second)
 		s, err := t.Screen.Screen(ctx, pane)
 		if err != nil {
 			return err
 		}
-		if _, empty := inputBox(s); empty {
-			break
+		ready, empty := inputBox(s)
+		switch ready = ready || tallBox.MatchString(s); {
+		case pressed > 0 && (!ready || empty), pressed == 5:
+			return nil
+		case !ready:
+			return ErrUnsent
+		case empty:
+			continue // not drawn yet
 		}
+		if err := t.Key(ctx, pane, "Enter"); err != nil {
+			return err
+		}
+		pressed++
 	}
-	return nil
+	return errors.New("the text never showed in the input box")
 }
 
 // prepare waits for the input box and brings the main agent into view.

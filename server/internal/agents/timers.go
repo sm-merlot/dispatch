@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,11 +35,16 @@ type Timers struct {
 	Reader *Reader
 	Pod    Pod
 	Notify func(ctx context.Context, text string) error // tells Scott
-	Log    *slog.Logger
+	// Question puts one that an agent shows to Scott, in the agent's chat.
+	Question func(ctx context.Context, name, text string) error
+	Log      *slog.Logger
 	// Dry only logs what it would do.
 	Dry   bool
 	Sleep func(time.Duration)
 
+	asked    sync.Map            // agents whose resume dialog Scott was sent
+	typing   byName              // held while something is typed into an agent
+	scanning sync.Mutex          // guards scanners
 	scanners map[string]*scanner // by config dir
 	said     map[string]string   // what Dry logged last, by subject
 	blocked  map[string]int64    // since when a request that Scott wants cannot be typed, by agent
@@ -193,6 +199,7 @@ func (t *Timers) wrapUp(ctx context.Context, name string, c claude, idle, minute
 		t.would(name, "ask it to wrap up")
 		return nil
 	}
+	defer t.typing.lock(name)()
 	if e, same, err := t.again(ctx, name, c); err != nil || !same || e.WrapupSent != "" {
 		return err
 	}
@@ -250,10 +257,11 @@ func (t *Timers) Ask(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	e, ok := reg[name]
+	name, ok := find(reg, name)
 	if !ok {
 		return ErrUnknown
 	}
+	e := reg[name]
 	running, err := r.running(ctx, reg)
 	if err != nil {
 		return err
@@ -310,7 +318,7 @@ func (t *Timers) wantedWrapUps(ctx context.Context, reg map[string]entry, runnin
 		}
 		ready, empty := inputBox(s)
 		over := c.Status == "idle" || c.Status == "shell"
-		if ready && !over { // the box stays while Claude works
+		if ready && !over && c.Status != "waiting" { // the box stays while Claude works
 			delete(t.blocked, n)
 			continue
 		}
@@ -345,6 +353,7 @@ func (t *Timers) wantedWrapUps(ctx context.Context, reg map[string]entry, runnin
 
 // typeWanted types a request of Scott's, if the agent is still as it was.
 func (t *Timers) typeWanted(ctx context.Context, name string, c claude) error {
+	defer t.typing.lock(name)()
 	e, same, err := t.again(ctx, name, c)
 	if err != nil || !same || !e.wanted() {
 		return err
@@ -439,6 +448,8 @@ func (t *Timers) limits(ctx context.Context, reg map[string]entry) (map[string]b
 }
 
 func (t *Timers) limitNow(config string) (*found, error) {
+	t.scanning.Lock()
+	defer t.scanning.Unlock()
 	if t.scanners == nil {
 		t.scanners = map[string]*scanner{}
 	}
@@ -538,6 +549,8 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 		t.would("queue", "deliver the queue")
 		return nil
 	}
+	// Those that can't get anything now. The others go on.
+	skip := map[string]bool{}
 	err := locked(ctx, filepath.Join(dir, ".lock"), 0, func() error {
 		for {
 			if err := ctx.Err(); err != nil {
@@ -547,14 +560,24 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 			if err != nil {
 				return err
 			}
-			line, rest, _ := bytes.Cut(b, []byte("\n"))
-			if len(line) == 0 && len(rest) == 0 {
-				return nil
-			}
+			var line, rest []byte
 			var q queued
-			bad := json.Unmarshal(line, &q)
-			if bad == nil && q.Name == "" {
-				bad = errors.New("no name")
+			var bad error
+			for l := range bytes.Lines(b) {
+				if line == nil && len(bytes.TrimSpace(l)) > 0 {
+					q = queued{}
+					if bad = json.Unmarshal(l, &q); bad == nil && q.Name == "" {
+						bad = errors.New("no name")
+					}
+					if bad != nil || !skip[q.Name] {
+						line = bytes.TrimSuffix(l, []byte("\n"))
+						continue
+					}
+				}
+				rest = append(rest, l...)
+			}
+			if line == nil {
+				return nil
 			}
 			var reg map[string]entry
 			if bad == nil {
@@ -586,8 +609,15 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 			out, failed := t.deliver(ctx, q)
 			t.Log.Info("queued message", "agent", q.Name, "result", out, "err", failed)
 			switch {
+			case errors.Is(failed, errHeld):
+				if err := writeFile(file, b); err != nil {
+					return errors.Join(err, t.lost(ctx, line, fmt.Sprintf("A message to %s was not delivered:\n\n%s", q.Name, q.Text)))
+				}
+				skip[q.Name] = true
+				t.askHeld(ctx, q.Name, false)
+				continue
 			case errors.Is(failed, ErrNotRun):
-				return errors.Join(failed, writeFile(file, append(append(line, '\n'), rest...)))
+				return errors.Join(failed, writeFile(file, b))
 			case failed != nil:
 				failed = errors.Join(failed, t.lost(ctx, line, fmt.Sprintf("It is not known whether a message you sent to %s while Claude's usage limit was on arrived after the reset. Look there before you send it again:\n\n%s", q.Name, q.Text)))
 				return failed // whatever it is, the next one can wait for it to pass
@@ -647,18 +677,12 @@ func (t *Timers) lost(ctx context.Context, line []byte, text string) error {
 	return errors.Join(err, f.Close(), fmt.Errorf("a message was not delivered and is kept in %s", name))
 }
 
-// deliver is still session.sh's: it starts closed agents and knows the
-// dialogs. It gives the first line of its answer.
+// deliver gives a message that waited to its agent.
 func (t *Timers) deliver(ctx context.Context, q queued) (string, error) {
 	if !safeName.MatchString(q.Name) {
 		return fmt.Sprintf("unusable name %q", q.Name), nil
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
-	defer cancel()
-	text := fmt.Sprintf("%s [Sent at %s, held until Claude's usage limit reset.]", q.Text, clock(q.At.seconds(), t.Reader.Now()))
-	out, err := t.Pod.Shell(ctx, fmt.Sprintf(`LC_ALL=C.UTF-8 SESSION_NO_QUEUE=1 '%s' deliver %s "$(cat)"`, t.script(), q.Name), text)
-	line, _, _ := strings.Cut(out, "\n")
-	return line, err
+	return t.hand(ctx, q.Name, fmt.Sprintf("%s [Sent at %s, held until Claude's usage limit reset.]", q.Text, clock(q.At.seconds(), t.Reader.Now())))
 }
 
 // ---- Claude's login
@@ -675,8 +699,12 @@ func (r *Reader) Logins(ctx context.Context, pod Pod) (map[string]int64, error) 
 	for _, e := range reg {
 		configs[r.config(e)] = true
 	}
+	return logins(ctx, pod, slices.Sorted(maps.Keys(configs)))
+}
+
+func logins(ctx context.Context, pod Pod, configs []string) (map[string]int64, error) {
 	var sh strings.Builder
-	for _, c := range slices.Sorted(maps.Keys(configs)) {
+	for _, c := range configs {
 		if strings.ContainsAny(c, "'#\n") {
 			return nil, fmt.Errorf("unusable config dir %q", c)
 		}

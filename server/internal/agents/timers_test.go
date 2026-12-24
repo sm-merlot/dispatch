@@ -67,10 +67,14 @@ type fakePod struct {
 func (p *fakePod) Screen(_ context.Context, pane string) (string, error) { return p.screens[pane], nil }
 func (p *fakePod) Key(_ context.Context, pane, key string) error {
 	p.keys = append(p.keys, pane+" "+key)
+	if key == "Enter" {
+		p.screens[pane] = strings.Replace(p.screens[pane], "❯ (typed)\n", "❯ \n", 1)
+	}
 	return nil
 }
 func (p *fakePod) Write(_ context.Context, pane, text string) error {
 	p.written[pane] += text
+	p.screens[pane] = strings.Replace(p.screens[pane], "❯ \n", "❯ (typed)\n", 1)
 	return nil
 }
 func (p *fakePod) LastUsed(context.Context, string) (time.Time, error) {
@@ -83,12 +87,13 @@ func (p *fakePod) Shell(_ context.Context, command, input string) (string, error
 	return p.shell(command, input)
 }
 
+// timers answers the login question itself; the rest of the shell is the pod's.
 func timers(r *Reader, pod *fakePod) (*Timers, *[]string) {
 	told := &[]string{}
 	if pod.written == nil {
 		pod.written = map[string]string{}
 	}
-	return &Timers{Reader: r, Pod: pod, Log: slog.New(slog.DiscardHandler), Sleep: func(time.Duration) {},
+	return &Timers{Reader: r, Pod: pod, Question: func(_ context.Context, name, s string) error { *told = append(*told, name+"? "+s); return nil }, Log: slog.New(slog.DiscardHandler), Sleep: func(time.Duration) {},
 		Notify: func(_ context.Context, s string) error { *told = append(*told, s); return nil }}, told
 }
 
@@ -293,18 +298,18 @@ func TestLimit(t *testing.T) {
 	at := int64(now)
 	r := idleAgents(t, map[string]string{
 		".claude-home/projects/-x/sub/a.jsonl": answer(now-7200) + refused(now-60, "You've hit your 5-hour limit · resets 9:30am (UTC)"),
-		"tg/claude-limit/queue.jsonl": `{"name":"demo","text":"first; $(x) 'q' ","at":"` + fmt.Sprint(now-30) + `"}` + "\n" +
-			"broken\n" + `{"name":"late","text":"second","at":"` + fmt.Sprint(now-20) + `"}` + "\n",
+		"tg/claude-limit/queue.jsonl": `{"name":"shut","text":"first; $(x) 'q' ","at":"` + fmt.Sprint(now-30) + `"}` + "\n" +
+			"broken\n" + `{"name":"gone","text":"second","at":"` + fmt.Sprint(now-20) + `"}` + "\n",
 	})
 	r.Now = func() time.Time { return time.Unix(at, 0).UTC() } // 08:00
 	pod := &fakePod{screens: screens()}
 	var delivered []string
 	pod.shell = func(command, input string) (string, error) {
 		delivered = append(delivered, command+" < "+input)
-		if strings.Contains(command, "deliver late") {
-			return "could not start late\nmore\n", nil
+		if strings.Contains(command, "deliver gone") {
+			return "could not start gone\nmore\n", nil
 		}
-		return "→ demo (open)\n", nil
+		return "→ shut (new)\n", nil
 	}
 	tm, told := timers(r, pod)
 	tick(t, tm)
@@ -321,11 +326,11 @@ func TestLimit(t *testing.T) {
 	*told = nil
 	at = now + 5400
 	tick(t, tm)
-	if len(delivered) != 2 || !strings.HasSuffix(delivered[0], `deliver demo "$(cat)" < first; $(x) 'q'  [Sent at 07:59, held until Claude's usage limit reset.]`) ||
-		!strings.Contains(delivered[1], "deliver late ") {
+	if len(delivered) != 2 || !strings.HasSuffix(delivered[0], `deliver shut "$(cat)" < first; $(x) 'q'  [Sent at 07:59, held until Claude's usage limit reset.]`) ||
+		!strings.Contains(delivered[1], "deliver gone ") {
 		t.Errorf("delivered %q", delivered)
 	}
-	if len(*told) != 3 || !strings.Contains((*told)[0], "could not be read") || !strings.HasSuffix((*told)[1], "was not delivered after the reset: could not start late\n\nThe message:\nsecond") ||
+	if len(*told) != 3 || !strings.Contains((*told)[0], "could not be read") || !strings.HasSuffix((*told)[1], "was not delivered after the reset: could not start gone\n\nThe message:\nsecond") ||
 		!strings.HasPrefix((*told)[2], "Agent late was asked to wrap up") { // 15 minutes, without those of the limit
 		t.Errorf("told %q", *told)
 	}
@@ -438,11 +443,11 @@ func TestTypingInTmux(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	script := filepath.Join(dir, "claude.sh")
-	os.WriteFile(script, []byte(`stty -icanon -echo
+	os.WriteFile(script, []byte(`stty -icanon
 while :; do printf '\033[H\033[2J────\n❯\302\240'; IFS= read -r l; printf '%s\n' "$l" >> "$1"; done
 `), 0o644)
 	got := filepath.Join(dir, "got")
-	if _, err := tm.run(ctx, "-f", "/dev/null", "new-session", "-d", "-s", "main", "bash "+script+" "+got); err != nil {
+	if _, err := tm.run(ctx, "-f", "/dev/null", "new-session", "-d", "-s", "main", "-x", "200", "-y", "60", "bash "+script+" "+got); err != nil {
 		t.Fatal(err)
 	}
 	defer tm.run(context.Background(), "kill-server")
@@ -540,21 +545,21 @@ func left(r *Reader) string {
 
 // code-server restarting: tmux does not answer.
 func TestTmuxDown(t *testing.T) {
-	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("demo", "late", "fresh")})
+	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("one", "two", "three")})
 	tm, told := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) {
 		return "", fmt.Errorf("%w: error connecting to socket", ErrNotRun)
 	}})
 	if err := tm.Tick(context.Background()); err == nil {
 		t.Error("no error")
 	}
-	if left(r) != q("demo", "late", "fresh") || len(*told) != 0 && strings.Contains((*told)[0], "sent to") {
+	if left(r) != q("one", "two", "three") || len(*told) != 0 && strings.Contains((*told)[0], "sent to") {
 		t.Errorf("left %q though nothing was typed; told %q", left(r), *told)
 	}
 }
 
 // SIGTERM or the 20 minutes end during the first delivery.
 func TestCancelled(t *testing.T) {
-	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("demo", "late", "fresh")})
+	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("one", "two", "three")})
 	ctx, cancel := context.WithCancel(context.Background())
 	calls := 0
 	tm, _ := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) {
@@ -570,7 +575,7 @@ func TestCancelled(t *testing.T) {
 		return ctx.Err()
 	}
 	tm.Tick(ctx)
-	if left(r) != q("", "late", "fresh")[len(q("")):] || told != 1 {
+	if left(r) != q("", "two", "three")[len(q("")):] || told != 1 {
 		t.Errorf("left %q; %d attempts, %d notices got out", left(r), calls, told)
 	}
 }
@@ -625,14 +630,14 @@ func TestBusyMeanwhile(t *testing.T) {
 
 // Neither delivered nor told: it is kept.
 func TestUndeliveredIsKept(t *testing.T) {
-	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("demo", "late")})
+	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("one", "two")})
 	tm, _ := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) { return "could not start", nil }})
 	tm.Notify = func(context.Context, string) error { return errors.New("the chat server is away") }
 	if err := tm.Tick(context.Background()); err == nil {
 		t.Error("no error")
 	}
 	b, _ := os.ReadFile(filepath.Join(r.Dir, "claude-limit/undelivered.jsonl"))
-	if string(b)+left(r) != q("demo", "late") {
+	if string(b)+left(r) != q("one", "two") {
 		t.Errorf("kept %q, left %q", b, left(r))
 	}
 	// Once the chat server is back.
@@ -640,7 +645,7 @@ func TestUndeliveredIsKept(t *testing.T) {
 	tm.Notify = func(_ context.Context, s string) error { told = append(told, s); return nil }
 	tick(t, tm)
 	tick(t, tm)
-	if len(told) < 1 || !strings.HasSuffix(told[0], "\n\nTo demo: m0") || strings.Count(strings.Join(told, ""), "m0") != 1 {
+	if len(told) < 1 || !strings.HasSuffix(told[0], "\n\nTo one: m0") || strings.Count(strings.Join(told, ""), "m0") != 1 {
 		t.Errorf("told %q", told)
 	}
 }
