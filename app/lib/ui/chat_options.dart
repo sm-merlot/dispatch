@@ -15,8 +15,10 @@ typedef ChatOption = ({IconData icon, String label, Future<void> Function() act}
 List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact person) {
   final chat = person.address;
   final now = client.store.settings()[chat] ?? const ChatSettings();
+  // The agents are not pinned or archived.
+  final arranged = !client.isBot(chat);
   return [
-    (
+    if (arranged) (
       icon: now.pinned ? Icons.push_pin : Icons.push_pin_outlined,
       label: now.pinned ? 'Unpin' : 'Pin',
       act: () async => client.arrange(chat, pinned: !now.pinned),
@@ -40,7 +42,7 @@ List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact pe
           if (await _askVanish(context, person, now.vanishAfter) case final time?) client.setVanishAfter(chat, time);
         },
       ),
-    (
+    if (arranged) (
       icon: now.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
       label: now.archived ? 'Unarchive' : 'Archive',
       act: () async => client.arrange(chat, archived: !now.archived),

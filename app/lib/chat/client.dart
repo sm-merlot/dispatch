@@ -271,6 +271,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   bool isAgent(String chat) => domain.isNotEmpty && chat.endsWith('@$domain');
 
+  /// A bot that is listed with the agents, where there are any. This is only
+  /// about the lists: in all else it is a contact, with encrypted messages.
+  bool isBot(String chat) => domain.isNotEmpty && _bots.contains(chat);
+  static const _bots = {'images@chat.merlot.family'};
+
   /// Not a server. The account's own address is its chat with itself.
   static bool _isChat(String chat) => chat.contains('@');
   bool _isPerson(String address) => address != account && _isChat(address);

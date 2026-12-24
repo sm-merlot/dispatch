@@ -26,7 +26,8 @@ import 'unread.dart';
 /// What is typed above the chats. Stays while they are not on the screen.
 final peopleSearchProvider = NotifierProvider<SearchNotifier, String>(SearchNotifier.new);
 
-/// The chats with people, newest first, and who asks to be added.
+/// The chats with people, newest first, and who asks to be added. The bots are
+/// with the agents (board_view).
 class PeopleView extends ConsumerWidget {
   const PeopleView({super.key});
 
@@ -49,7 +50,7 @@ class PeopleView extends ConsumerWidget {
     final open = ref.watch(openChatProvider)?.key;
     final unread = client.unread();
     // The chat with oneself shows once there is something in it.
-    final all = [...client.people, if (client.store.hasReadable(client.account)) client.me];
+    final all = [...client.people.where((p) => !client.isBot(p.address)), if (client.store.hasReadable(client.account)) client.me];
     final last = {for (final p in all) p.address: client.store.messages(p.address, limit: 1).firstOrNull};
     // Those without a message last, by name.
     final people = all..sort((a, b) {
@@ -58,12 +59,12 @@ class PeopleView extends ConsumerWidget {
         if (x != null || y != null) return x != null ? -1 : 1;
         return a.title.toLowerCase().compareTo(b.title.toLowerCase());
       });
-    final asking = client.asking;
+    final asking = [...client.asking.where((a) => !client.isBot(a))];
     final settings = client.store.settings();
     ChatSettings of(Contact p) => settings[p.address] ?? const ChatSettings();
     final archived = [for (final p in people) if (of(p).archived) p];
     final shown = [for (final p in people) if (!of(p).archived) p];
-    Widget row(Contact p) => _PersonRow(
+    Widget row(Contact p) => PersonRow(
           p,
           client: client,
           settings: of(p),
@@ -132,7 +133,7 @@ class PeopleView extends ConsumerWidget {
                   ),
               ] else ...[
               for (final address in asking)
-                _Request(address, client: client, onAccept: () => _accept(context, ref, client, address)),
+                ContactRequest(address, client: client),
               for (final p in shown) if (of(p).pinned) row(p),
               for (final p in shown) if (!of(p).pinned) row(p),
               if (archived.isNotEmpty)
@@ -154,8 +155,15 @@ class PeopleView extends ConsumerWidget {
       ],
     );
   }
+}
 
-  Future<void> _accept(BuildContext context, WidgetRef ref, ChatClient client, String address) async {
+class ContactRequest extends ConsumerWidget {
+  const ContactRequest(this.address, {super.key, required this.client, this.margin = const EdgeInsets.fromLTRB(16, 4, 16, 8)});
+  final String address;
+  final ChatClient client;
+  final EdgeInsets margin;
+
+  Future<void> _accept(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await client.addPerson(address);
@@ -165,6 +173,39 @@ class PeopleView extends ConsumerWidget {
     } on LinkError {
       messenger.showSnackBar(const SnackBar(content: Text('Can\'t reach the chat server. Try again in a moment.')));
     }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: margin,
+      color: theme.colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(address, style: theme.textTheme.titleMedium),
+            const Text('Wants to chat with you'),
+            const SizedBox(height: 4),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: client.state == LinkState.online ? () => client.refuse(address) : null,
+                    child: const Text('Refuse'),
+                  ),
+                  FilledButton(onPressed: () => _accept(context, ref), child: const Text('Accept')),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -192,49 +233,9 @@ class _Empty extends StatelessWidget {
       );
 }
 
-class _Request extends StatelessWidget {
-  const _Request(this.address, {required this.client, required this.onAccept});
-  final String address;
-  final ChatClient client;
-  final VoidCallback onAccept;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      color: theme.colorScheme.primaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(address, style: theme.textTheme.titleMedium),
-            const Text('Wants to chat with you'),
-            const SizedBox(height: 4),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  TextButton(
-                    onPressed: client.state == LinkState.online ? () => client.refuse(address) : null,
-                    child: const Text('Refuse'),
-                  ),
-                  FilledButton(onPressed: onAccept, child: const Text('Accept')),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PersonRow extends StatelessWidget {
-  const _PersonRow(this.person,
-      {required this.client, required this.settings, required this.last, required this.unread, required this.selected, required this.onTap});
+class PersonRow extends StatelessWidget {
+  const PersonRow(this.person,
+      {super.key, required this.client, required this.settings, required this.last, required this.unread, required this.selected, required this.onTap});
   final Contact person;
   final ChatClient client;
   final ChatSettings settings;

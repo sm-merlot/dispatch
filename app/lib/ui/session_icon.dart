@@ -15,7 +15,7 @@ class SessionIcon extends StatelessWidget {
       client: client, address: client?.address(session.name), title: session.title, size: size, radius: size * 0.28);
 }
 
-/// Round, to tell people from agents.
+/// Round, to tell people from agents and bots.
 class PersonIcon extends StatelessWidget {
   const PersonIcon(this.person, {super.key, required this.client, this.size = 40});
   final Contact person;
@@ -25,7 +25,8 @@ class PersonIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => person.isGroup
       ? ExcludeSemantics(child: CircleAvatar(radius: size / 2, child: Icon(Icons.group, size: size * 0.55)))
-      : _Picture(client: client, address: person.address, title: person.title, size: size, radius: size / 2);
+      : _Picture(client: client, address: person.address, title: person.title, size: size,
+          radius: client.isBot(person.address) ? size * 0.28 : size / 2);
 }
 
 /// Someone's picture on a background from the theme: the pictures are

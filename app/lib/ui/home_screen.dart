@@ -258,15 +258,18 @@ class _ListPage extends ConsumerWidget {
 
 /// The three lists to choose from, with how much is new in each.
 List<({HomeTab tab, IconData icon, String label, int count})> _tabs(WidgetRef ref, ChatClient? client) {
-  var agents = 0, people = client?.asking.length ?? 0;
+  var agents = 0, people = 0;
+  for (final address in client?.asking ?? const <String>[]) {
+    client!.isBot(address) ? agents++ : people++;
+  }
   final board = ref.watch(boardProvider.select((v) => v.board?.sessions));
-  // Only agents with a card: the number must lead to something to open.
+  // Only agents with a card, and bots: the number must lead to something to open.
   final cards = {if (client != null) for (final s in board ?? const <Session>[]) client.address(s.name)};
   for (final MapEntry(:key, :value) in client?.unread().entries ?? const <MapEntry<String, int>>[]) {
-    if (!client!.isAgent(key)) {
-      people += value;
-    } else if (cards.contains(key)) {
+    if (client!.isBot(key) || cards.contains(key)) {
       agents += value;
+    } else if (!client.isAgent(key)) {
+      people += value;
     }
   }
   final alerts = ref.watch(boardProvider.select((v) => v.board?.alerts.length ?? 0));
