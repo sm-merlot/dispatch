@@ -3,8 +3,8 @@
 One app for macOS, iOS and Android: a live board of Claude sessions, the alerts firing now, and chat with the sessions over XMPP. Chats with people are encrypted end to end (OMEMO, `app/lib/omemo`).
 
 - `app/`: the Flutter app (Dart package `client`).
-- `server/`: `board-server`, a Go service that reads the sessions (`session.sh board-json`, dotfiles) and Alertmanager, and streams both to the app as Server-Sent Events.
-- `server/cmd/agent-server`: a second service, which knows the agents themselves. They run in tmux in code-server; it reaches them over tmux's socket and will take over from dotfiles' `session.sh`, part by part. So far it only reads.
+- `server/`: `board-server`, a Go service that reads the agents (from the agent server) and Alertmanager, and streams both to the app as Server-Sent Events.
+- `server/cmd/agent-server`: a second service, which runs the agents themselves: it starts and closes them, types messages into them and has idle ones wrap up. They live in tmux in code-server; it reaches them over tmux's socket. `session.sh` in dotfiles is how the agents talk to it.
 - `design/icon/`: the icon. `scripts/icons.py` makes the platforms' icons from it.
 
 ## The chats

@@ -75,7 +75,7 @@ func TestHandler(t *testing.T) {
 			t.Errorf("metrics lack %q: %s", want, got)
 		}
 	}
-	for err, want := range map[error]int{nil: 202, agents.ErrUnknown: 404, agents.ErrClosed: 409, agents.ErrOff: 503, errors.New("a detail"): 502} {
+	for err, want := range map[error]int{nil: 202, agents.ErrUnknown: 404, agents.ErrClosed: 409, errors.New("a detail"): 502} {
 		refusal = err
 		for tok, want := range map[string]int{token: want, "wrong": 401} {
 			asked = ""
@@ -156,9 +156,17 @@ func (d fakeDoer) Begin(_ context.Context, name, text string) (string, error) {
 func (d fakeDoer) Seen(_ context.Context, name string, since int64) ([]string, error) {
 	return []string{fmt.Sprint(name, " ", since)}, *d.refusal
 }
-func (fakeDoer) Settle(context.Context) error { return nil }
+func (fakeDoer) Settle(context.Context) error           { return nil }
+func (d fakeDoer) List(context.Context) (string, error) { return "demo", *d.refusal }
+func (d fakeDoer) SetLine(_ context.Context, n agents.Note) (string, error) {
+	return n.Text, *d.refusal
+}
+func (d fakeDoer) SetTitle(_ context.Context, n agents.Note) (string, error) {
+	return n.Text, *d.refusal
+}
 
-// Agents reach the server without a token: only for messages.
+// Agents reach the server without a token: only for what they do
+// among themselves.
 func TestSocket(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.sock")
 	if l, err := net.Listen("unix", path); err != nil {
@@ -188,7 +196,7 @@ func TestSocket(t *testing.T) {
 		defer r.Body.Close()
 		return r.StatusCode
 	}
-	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/open": 200, "/v1/close": 200, "/v1/claim": 200, "/v1/remove": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/open": 404, "/v1/agents/demo/seen": 404, "/v1/agents/demo/wrapup": 404} {
+	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/open": 200, "/v1/close": 200, "/v1/claim": 200, "/v1/remove": 200, "/v1/list": 200, "/v1/line": 200, "/v1/title": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/open": 404, "/v1/agents/demo/seen": 404, "/v1/agents/demo/wrapup": 404} {
 		if got := post(path); got != want {
 			t.Errorf("%s: %d", path, got)
 		}

@@ -165,9 +165,6 @@ func (t *Timers) Press(ctx context.Context, name, answer string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if t.Dry {
-		return "", ErrOff
-	}
 	if err := t.Pod.Key(ctx, c.pane, o.key); err != nil {
 		return "", fmt.Errorf("press %s: %w", o.key, err)
 	}

@@ -51,9 +51,6 @@ func with(fields, more map[string]string) map[string]string {
 // waits for it: nothing here may wait for the agent.
 func (t *Timers) Wrapped(ctx context.Context, l Leaving) (string, error) {
 	r := t.Reader
-	if t.Dry {
-		return "", fmt.Errorf("%w: %w", ErrNotRun, ErrOff)
-	}
 	if !slices.Contains([]string{stillWaits, allDone, stillBusy}, l.Outcome) {
 		return "", Refusal(fmt.Sprintf("the outcome is %s, %s or %s", stillWaits, allDone, stillBusy))
 	}
@@ -133,7 +130,7 @@ func (r *Reader) wroteSince(e entry, c claude, since int64) (bool, error) {
 // finishes goes on with those that a restart of this server left.
 func (t *Timers) finishes(ctx context.Context) error {
 	reg, err := t.Reader.registry()
-	if err != nil || t.Dry {
+	if err != nil {
 		return err
 	}
 	for _, n := range slices.Sorted(maps.Keys(reg)) {
@@ -293,7 +290,7 @@ func (t *Timers) clear(ctx context.Context, name string, e entry, c claude, last
 	}
 	t.Log.Info("cleared", "agent", name, "outcome", e.Closing)
 	fields := unasked
-	// session.sh looks agents up by it, and /clear starts a new one.
+	// Others look agents up by it, and /clear starts a new one.
 	if running, err := r.running(ctx, map[string]entry{name: e}); err == nil && running[name].Session != "" {
 		fields = with(unasked, map[string]string{"session": running[name].Session})
 	}

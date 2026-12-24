@@ -151,9 +151,6 @@ func (t *Timers) Send(ctx context.Context, l Letter) (string, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Minute)
 	defer cancel()
 	r := t.Reader
-	if t.Dry {
-		return "", fmt.Errorf("%w: %w", ErrNotRun, ErrOff)
-	}
 	if strings.TrimSpace(l.Text) == "" {
 		return "", Refusal("no text")
 	}
@@ -161,10 +158,8 @@ func (t *Timers) Send(ctx context.Context, l Letter) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
-	to, ok := find(reg, l.To)
-	if !ok && l.To != "general" {
-		return "", ErrUnknown
-	} else if !ok {
+	to, known := find(reg, l.To)
+	if !known {
 		to = l.To
 	}
 	from, agent, err := t.sender(ctx, reg, l)
@@ -176,6 +171,11 @@ func (t *Timers) Send(ctx context.Context, l Letter) (string, error) {
 	}
 	if from == to {
 		return "", Refusal("that is you")
+	}
+	if !known && to != "general" { // a new one, for a project that has a folder
+		if _, _, err := t.open(ctx, Opening{Name: to}); err != nil && err != errOpen {
+			return "", err
+		}
 	}
 	m := Message{From: from, To: to, Text: l.Text, Reply: l.Reply, At: r.Now().Unix(), State: sending}
 	err = t.mail(func(b *mailbox) error {
@@ -306,9 +306,6 @@ func (t *Timers) tellHeld(ctx context.Context) {
 
 // letters lets go what Scott has let go, and notes what Claude has taken in.
 func (t *Timers) letters(ctx context.Context) error {
-	if t.Dry {
-		return nil
-	}
 	r := t.Reader
 	reg, err := r.registry()
 	if err != nil {

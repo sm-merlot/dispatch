@@ -168,7 +168,6 @@ func TestLimitAndUsage(t *testing.T) {
 	term := fakeTerminal{panes: []Pane{{"%1", 10, "a"}}, procs: map[int]Proc{11: {11, 10, "claude", "1"}}}
 	files := map[string]string{
 		"tg/sessions/a/session.json":    `{"pane":"%1","claude_pid":"11"}`,
-		"tg/idle-minutes":               "30\n",
 		".claude-home/sessions/11.json": claudeFile(11, "1", "idle", now-1000),
 		"tg/claude-limit/home.json":     `{"start":1799998900,"reset":1799999500,"label":"5-hour limit","end":1799999500}`,
 		"tg/claude-usage/home.json": `{"five_hour":{"used_percentage":9.7,"resets_at":1800007800},
@@ -180,7 +179,7 @@ func TestLimitAndUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The limit was on for the first 500 of its idle seconds.
-	if got, want := value(b.Agents[0].WrapupAt), int64(now-1000+30*60+500); got != want {
+	if got, want := value(b.Agents[0].WrapupAt), int64(now-1000+45*60+500); got != want {
 		t.Errorf("wrap-up at %d, want %d", got, want)
 	}
 	if want := "🤖 Claude: 5h 9% (resets 2h10m) · 7d 0%"; b.Usage != want {
