@@ -57,6 +57,24 @@ func writeJSON(path string, v any) error {
 	return writeFile(path, append(b, '\n'))
 }
 
+// setLine changes fields of what topic-map.json keeps of an agent.
+func (r *Reader) setLine(ctx context.Context, name string, fields map[string]any) error {
+	return locked(ctx, filepath.Join(r.Dir, ".topic-map.lock"), 10*time.Second, func() error {
+		f := filepath.Join(r.Dir, "topic-map.json")
+		lines := map[string]map[string]any{}
+		if _, err := readJSON(f, &lines); err != nil {
+			return err
+		}
+		if lines[name] == nil {
+			lines[name] = map[string]any{}
+		}
+		for k, v := range fields {
+			lines[name][k] = v
+		}
+		return writeJSON(f, lines)
+	})
+}
+
 // set changes fields of an agent's registry entry and keeps the others.
 func (r *Reader) set(ctx context.Context, name string, fields map[string]string) error {
 	return r.setIf(ctx, name, fields, func(entry) error { return nil })

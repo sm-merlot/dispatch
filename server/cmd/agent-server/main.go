@@ -14,6 +14,7 @@
 //	AGENT_CONFIG   Claude's config dir for agents that name none (default /data/home/.claude-home)
 //	TIMERS         on, dry (only log what they would do) or off (default); never on while session.sh idle-check runs
 //	AGENT_SOCKET   where agents send each other messages (default agents.sock beside tmux's)
+//	AGENT_SCRATCH  the agents' folders for temporary files, by name (default /data/workspace/.scratch): one goes when its agent closes
 //	AGENT_BRAKE    how many messages two agents may send each other within an hour without one from Scott (default 10)
 //	LISTEN         address to listen on (default :8080)
 package main
@@ -99,10 +100,13 @@ func run(log *slog.Logger, once bool) error {
 	var ticking sync.WaitGroup
 	servers := []*http.Server{}
 	var does doer = off{}
+	finish := func() {}
 	if timers != "off" {
-		t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Question: reader.Question, Log: log, Dry: timers == "dry", Sleep: time.Sleep, Brake: brake}
+		t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Question: reader.Question, Log: log, Dry: timers == "dry", Sleep: time.Sleep, Brake: brake,
+			Scratch: cmp.Or(os.Getenv("AGENT_SCRATCH"), "/data/workspace/.scratch")}
 		wake := make(chan struct{}, 1)
 		does = waker{t, wake}
+		finish = t.Stop
 		if timers == "on" {
 			path := cmp.Or(os.Getenv("AGENT_SOCKET"), filepath.Join(filepath.Dir(tmux.Socket), "agents.sock"))
 			l, err := socket(path)
@@ -152,6 +156,7 @@ func run(log *slog.Logger, once bool) error {
 	// What is being typed or delivered gets to its end.
 	<-closed
 	ticking.Wait()
+	finish()
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -238,6 +243,7 @@ type doer interface {
 	Deliver(ctx context.Context, name, text string) (string, error)
 	Press(ctx context.Context, name, answer string) (string, error)
 	Send(ctx context.Context, l agents.Letter) (string, error)
+	Wrapped(ctx context.Context, l agents.Leaving) (string, error)
 }
 
 // off: this server only reads.
@@ -249,6 +255,9 @@ func (off) Deliver(context.Context, string, string) (string, error) {
 }
 func (off) Press(context.Context, string, string) (string, error) { return "", agents.ErrOff }
 func (off) Send(context.Context, agents.Letter) (string, error)   { return "", agents.ErrOff }
+func (off) Wrapped(context.Context, agents.Leaving) (string, error) {
+	return "", agents.ErrOff
+}
 
 // waker has the timers look at once at what they were left.
 type waker struct {
@@ -362,6 +371,16 @@ func between(does doer, log *slog.Logger) http.Handler {
 		}
 		line, err := does.Send(r.Context(), l)
 		answer(w, log, "message between agents", l.To, line, err)
+	})
+	mux.HandleFunc("POST /v1/wrapped", func(w http.ResponseWriter, r *http.Request) {
+		var l agents.Leaving
+		if !body(w, r, &l) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 20*time.Second)
+		defer cancel()
+		line, err := does.Wrapped(ctx, l)
+		answer(w, log, "wrapped", l.Name, line, err)
 	})
 	return mux
 }
