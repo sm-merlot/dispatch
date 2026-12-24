@@ -10,6 +10,7 @@ import '../push/push.dart';
 import '../push/reader.dart';
 import '../state.dart';
 import 'account_screen.dart';
+import 'app_lock.dart';
 import 'board_view.dart';
 import 'backup_screen.dart';
 import 'encryption_screen.dart';
@@ -113,6 +114,16 @@ class SettingsScreen extends ConsumerWidget {
                       messenger.showSnackBar(const SnackBar(
                           content: Text('To use this, let $appName see all photos, in this device\'s settings.')));
                     },
+                  ),
+                ],
+                if (ref.watch(appLockProvider).value?.on case final on? when on || ref.watch(canLockProvider).value == true) ...[
+                  const _Header('Lock'),
+                  SwitchListTile(
+                    title: const Text('Lock the app'),
+                    subtitle: const Text('Asks for this device\'s lock when the app was out of sight for a minute. '
+                        'Notifications stay as they are.'),
+                    value: on,
+                    onChanged: ref.read(appLockProvider.notifier).set,
                   ),
                 ],
                 if (ref.watch(chatProvider) case final client? when account != null && chats) ...[

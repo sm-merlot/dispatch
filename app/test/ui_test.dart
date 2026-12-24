@@ -17,6 +17,7 @@ import 'package:client/location/location.dart';
 import 'package:client/omemo/files.dart';
 import 'package:client/push/push.dart';
 import 'package:client/state.dart';
+import 'package:client/ui/app_lock.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
@@ -159,6 +160,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
   ));
   await t.pump();
   await t.pump();
+  await t.pump(); // whether it is locked
   return feed;
 }
 
@@ -1252,6 +1254,73 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.text('The server no longer has this file.'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('the app can be locked with the device\'s own lock', (t) async {
+    var yes = true;
+    final asked = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dispatch/lock'), (call) async {
+      asked.add(call.method);
+      return switch (call.method) { 'able' => true, 'ask' => yes, _ => null };
+    });
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dispatch/lock'), null));
+    final after = LockGate.after;
+    addTearDown(() => LockGate.after = after);
+    void go(List<AppLifecycleState> states) => states.forEach(t.binding.handleAppLifecycleStateChanged);
+    Future<void> awayAndBack() async {
+      go([AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+      go([AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> start([Map<String, Object> kept = const {}]) =>
+        open(t, store: MemoryStore(), account: MemoryAccount(signedIn), kept: kept);
+    await start();
+    await t.pumpAndSettle();
+    final cover = find.text('Dispatch is locked');
+    expect(cover, findsNothing);
+    LockGate.after = Duration.zero;
+    await awayAndBack();
+    expect(cover, findsNothing); // off to begin with
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    final lock = find.widgetWithText(SwitchListTile, 'Lock the app');
+    await t.scrollUntilVisible(lock, 200, scrollable: find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first);
+    yes = false;
+    await t.tap(lock);
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(lock).value, isFalse);
+    yes = true;
+    await t.tap(lock);
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(lock).value, isTrue);
+
+    LockGate.after = after;
+    await awayAndBack();
+    expect(cover, findsNothing); // only for a moment
+    LockGate.after = Duration.zero;
+    yes = false;
+    await awayAndBack();
+    expect(cover, findsOneWidget);
+    await t.tap(find.text('Unlock'));
+    await t.pumpAndSettle();
+    expect(cover, findsOneWidget);
+    yes = true;
+    await t.tap(find.text('Unlock'));
+    await t.pumpAndSettle();
+    expect(cover, findsNothing);
+    expect(find.byType(SettingsScreen), findsOneWidget); // where it was
+
+    expect((await SharedPreferences.getInstance()).getBool('app_lock'), isTrue);
+
+    // Locked from the start.
+    await close(t);
+    yes = false;
+    await start({'app_lock': true});
+    await t.pumpAndSettle();
+    expect(cover, findsOneWidget);
+    expect(asked.last, 'ask');
     await close(t);
   });
 

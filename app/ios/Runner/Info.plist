@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>To open the app, when you turned on its lock.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>To take a photo or video for a chat.</string>
 	<key>NSMicrophoneUsageDescription</key>

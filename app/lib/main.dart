@@ -8,6 +8,7 @@ import 'emoji/data.dart' show emojiLicense;
 import 'push/reader.dart';
 import 'state.dart';
 import 'ui/account_screen.dart';
+import 'ui/app_lock.dart';
 import 'ui/editing_shortcuts.dart';
 import 'ui/home_screen.dart';
 import 'ui/theme.dart';
@@ -30,7 +31,7 @@ class ClientApp extends ConsumerWidget {
         debugShowCheckedModeBanner: false,
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
-        builder: (_, child) => EditingShortcuts(child: child!),
+        builder: (_, child) => EditingShortcuts(child: LockGate(child: child!)),
         home: switch (ref.watch(configProvider)) {
           // Either will do: a board server, or an account to chat with.
           AsyncData(value: null) || AsyncError() => switch (ref.watch(accountProvider)) {
