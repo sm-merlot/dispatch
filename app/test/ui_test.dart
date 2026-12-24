@@ -2802,10 +2802,11 @@ void main() {
         expect(find.byType(ChatScreen), findsNothing);
         expect(inBar('1'), findsNothing);
 
-        link.receive("<message from='$bot/x' to='me@example.org' type='chat' id='1'><body>Your picture</body></message>");
+        link.receive("<message from='$bot/x' to='me@example.org' type='chat' id='1'><body>Your picture</body>"
+            "<delay xmlns='urn:xmpp:delay' from='example.org' stamp='${ago(11).toIso8601String()}'/></message>");
         await t.pumpAndSettle();
         expect(inBar('1'), findsOneWidget);
-        // A plain row among the offline ones.
+        // Done long ago: a plain row among the offline ones.
         expect(find.widgetWithText(SessionCard, 'images'), findsNothing);
         await t.scrollUntilVisible(find.text('images'), 200, scrollable: find.byType(Scrollable).first);
         expect(find.byType(Unread), findsOneWidget);
@@ -2827,7 +2828,8 @@ void main() {
         link.receive("<message from='$bot/x' to='me@example.org' type='chat' id='2'><body>Another</body></message>");
         await t.pumpAndSettle();
         expect(find.text('Working on your message…'), findsNothing);
-        expect(find.textContaining('Offline for'), findsOneWidget);
+        // Done just now, which shows for a while.
+        expect(find.textContaining('Idle for'), findsNWidgets(where == 'phone' ? 1 : 2)); // the card is beside the chat
         expect(find.text(bot), findsNothing);
         // It can't be removed: nothing would show the way back.
         await t.tap(find.byTooltip('More'));
@@ -2838,7 +2840,7 @@ void main() {
         await t.pumpAndSettle();
         await t.binding.handlePopRoute();
         await t.pumpAndSettle();
-        expect(card, findsNothing);
+        expect(find.descendant(of: card, matching: find.text('Idle for <1m')), findsOneWidget);
         expect(find.text('3 busy'), findsOneWidget);
 
         await tab('Chats');
