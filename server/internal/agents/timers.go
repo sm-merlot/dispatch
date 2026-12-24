@@ -41,9 +41,14 @@ type Timers struct {
 	// Dry only logs what it would do.
 	Dry   bool
 	Sleep func(time.Duration)
+	// Brake is how many messages two agents may send each other within an hour
+	// without one from Scott; 0 is 10.
+	Brake int
 
 	asked    sync.Map            // agents whose resume dialog Scott was sent
 	typing   byName              // held while something is typed into an agent
+	mailing  sync.Mutex          // guards agent-messages.json
+	readTo   map[string]int64    // how far transcripts were read for messages between agents
 	scanning sync.Mutex          // guards scanners
 	scanners map[string]*scanner // by config dir
 	said     map[string]string   // what Dry logged last, by subject
@@ -71,7 +76,7 @@ func (t *Timers) Tick(ctx context.Context) error {
 	if limited == nil {
 		return fmt.Errorf("usage limits: %w", err)
 	}
-	return errors.Join(err, t.tellAgain(ctx), t.flush(ctx, limited), t.wrapUps(ctx, limited))
+	return errors.Join(err, t.tellAgain(ctx), t.flush(ctx, limited), t.letters(ctx), t.wrapUps(ctx, limited))
 }
 
 // tell goes on when ctx ends: what it says is not said again.
@@ -532,6 +537,17 @@ type queued struct {
 	Name string `json:"name"`
 	Text string `json:"text"`
 	At   text   `json:"at"`
+	// Of a message between agents.
+	From string `json:"from,omitempty"`
+	ID   int    `json:"id,omitempty"`
+}
+
+// what names it for Scott.
+func (q queued) what() string {
+	if q.ID != 0 {
+		return fmt.Sprintf("from %s to %s", q.From, q.Name)
+	}
+	return "you sent to " + q.Name
 }
 
 // flush delivers the queue, oldest first, while no limit is on. An entry
@@ -611,7 +627,7 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 			switch {
 			case errors.Is(failed, errHeld):
 				if err := writeFile(file, b); err != nil {
-					return errors.Join(err, t.lost(ctx, line, fmt.Sprintf("A message to %s was not delivered:\n\n%s", q.Name, q.Text)))
+					return errors.Join(err, t.lost(ctx, line, fmt.Sprintf("A message %s was not delivered:\n\n%s", q.what(), q.Text)))
 				}
 				skip[q.Name] = true
 				t.askHeld(ctx, q.Name, false)
@@ -619,12 +635,21 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 			case errors.Is(failed, ErrNotRun):
 				return errors.Join(failed, writeFile(file, b))
 			case failed != nil:
-				failed = errors.Join(failed, t.lost(ctx, line, fmt.Sprintf("It is not known whether a message you sent to %s while Claude's usage limit was on arrived after the reset. Look there before you send it again:\n\n%s", q.Name, q.Text)))
+				if q.ID != 0 {
+					t.mark(q.ID, sending)
+				}
+				failed = errors.Join(failed, t.lost(ctx, line, fmt.Sprintf("It is not known whether a message %s while Claude's usage limit was on arrived after the reset. Look there before it is sent again:\n\n%s", q.what(), q.Text)))
 				return failed // whatever it is, the next one can wait for it to pass
-			case strings.HasPrefix(out, "→ "), strings.HasPrefix(out, "⏸ "):
+			case arrived(out):
+				if q.ID != 0 {
+					t.mark(q.ID, typedIn)
+				}
 				continue
 			}
-			if err := t.lost(ctx, line, fmt.Sprintf("A message you sent to %s while Claude's usage limit was on was not delivered after the reset: %s\n\nThe message:\n%s", q.Name, out, q.Text)); err != nil {
+			if q.ID != 0 {
+				t.mark(q.ID, notSent)
+			}
+			if err := t.lost(ctx, line, fmt.Sprintf("A message %s while Claude's usage limit was on was not delivered after the reset: %s\n\nThe message:\n%s", q.what(), out, q.Text)); err != nil {
 				return err
 			}
 		}

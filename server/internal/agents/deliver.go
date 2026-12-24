@@ -74,12 +74,34 @@ func (t *Timers) Deliver(ctx context.Context, name, text string) (string, error)
 	if err := writeFile(filepath.Join(r.Dir, "last-inbound"), []byte(strconv.FormatInt(r.Now().Unix(), 10)+"\n")); err != nil {
 		t.Log.Warn("last-inbound", "err", err)
 	}
+	// It also lets go of the brake between agents.
+	if _, ok := reg[name]; ok {
+		if err := r.set(ctx, name, map[string]string{"scott_at": strconv.FormatInt(r.Now().Unix(), 10)}); err != nil {
+			t.Log.Warn("scott_at", "agent", name, "err", err)
+		}
+	}
+	line, _, err := t.pass(ctx, queued{Name: name, Text: text})
+	if errors.Is(err, errHeld) {
+		t.askHeld(ctx, name, true)
+		return fmt.Sprintf("⏸ %s is on the \"Resume this conversation?\" dialog with an earlier message waiting; nothing typed. I sent you the dialog: answer it first, then resend.", name), nil
+	}
+	return line, err
+}
+
+// pass types a message into its agent, or puts it into the queue when it has
+// to wait. The line is for Scott.
+func (t *Timers) pass(ctx context.Context, q queued) (line string, waits bool, err error) {
+	r, name := t.Reader, q.Name
+	reg, err := r.registry()
+	if err != nil {
+		return "", false, fmt.Errorf("%w: %w", ErrNotRun, err)
+	}
 	config := r.config(reg[name])
 	// Without a login, Claude drops whatever is typed.
 	if at, err := logins(ctx, t.Pod, []string{config}); err != nil {
-		return "", fmt.Errorf("%w: login: %w", ErrNotRun, err)
+		return "", false, fmt.Errorf("%w: login: %w", ErrNotRun, err)
 	} else if end, ok := at[config]; ok && end <= r.Now().Unix() {
-		return fmt.Sprintf("Claude login expired, nothing typed into %s: %s", name, loginFix), nil
+		return fmt.Sprintf("Claude login expired, nothing typed into %s: %s", name, loginFix), false, nil
 	}
 	f, err := t.limitNow(config)
 	if err != nil {
@@ -87,23 +109,19 @@ func (t *Timers) Deliver(ctx context.Context, name, text string) (string, error)
 	}
 	switch {
 	case f != nil:
-		if err := t.enqueue(ctx, name, text); err != nil {
-			return "", err
+		if err := t.enqueue(ctx, q); err != nil {
+			return "", false, err
 		}
-		return fmt.Sprintf("⏸ Claude usage limit (%s), resets at %s: your message is queued for %s and will be delivered then.", f.label, clock(f.reset, r.Now()), name), nil
+		return fmt.Sprintf("⏸ Claude usage limit (%s), resets at %s: your message is queued for %s and will be delivered then.", f.label, clock(f.reset, r.Now()), name), true, nil
 	case t.waiting(name):
-		// The limit is just over: not ahead of what he wrote before.
-		if err := t.enqueue(ctx, name, text); err != nil {
-			return "", err
+		// The limit is just over: not ahead of what was written before.
+		if err := t.enqueue(ctx, q); err != nil {
+			return "", false, err
 		}
-		return fmt.Sprintf("⏸ %s gets your message in a moment, after the ones that waited for Claude's usage limit.", name), nil
+		return fmt.Sprintf("⏸ %s gets your message in a moment, after the ones that waited for Claude's usage limit.", name), true, nil
 	}
-	line, err := t.hand(ctx, name, text)
-	if errors.Is(err, errHeld) {
-		t.askHeld(ctx, name, true)
-		return fmt.Sprintf("⏸ %s is on the \"Resume this conversation?\" dialog with an earlier message waiting; nothing typed. I sent you the dialog: answer it first, then resend.", name), nil
-	}
-	return line, err
+	line, err = t.hand(ctx, name, q.Text)
+	return line, false, err
 }
 
 func (t *Timers) queue() string {
@@ -122,12 +140,13 @@ func (t *Timers) waiting(name string) bool {
 	return false
 }
 
-func (t *Timers) enqueue(ctx context.Context, name, text string) error {
+func (t *Timers) enqueue(ctx context.Context, q queued) error {
 	dir := filepath.Dir(t.queue())
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
-	b, err := json.Marshal(map[string]string{"name": name, "text": text, "at": strconv.FormatInt(t.Reader.Now().Unix(), 10)})
+	q.At = text(strconv.FormatInt(t.Reader.Now().Unix(), 10))
+	b, err := json.Marshal(q)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotRun, err)
 	}

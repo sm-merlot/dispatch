@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -128,4 +131,48 @@ func (d fakeDoer) Deliver(_ context.Context, name, text string) (string, error) 
 }
 func (d fakeDoer) Press(_ context.Context, _, answer string) (string, error) {
 	return answer, *d.refusal
+}
+func (d fakeDoer) Send(_ context.Context, l agents.Letter) (string, error) {
+	return "sent to " + l.To, *d.refusal
+}
+
+// Agents reach the server without a token: only for messages.
+func TestSocket(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.sock")
+	if l, err := net.Listen("unix", path); err != nil {
+		t.Fatal(err)
+	} else {
+		l.(*net.UnixListener).SetUnlinkOnClose(false)
+		l.Close() // left behind
+	}
+	l, err := socket(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i, err := os.Stat(path); err != nil || i.Mode().Perm() != 0o600 {
+		t.Errorf("%v, %v", i, err)
+	}
+	var asked string
+	var refusal error
+	s := &http.Server{Handler: between(fakeDoer{&asked, &refusal}, slog.New(slog.DiscardHandler))}
+	go s.Serve(l)
+	defer s.Close()
+	c := &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) { return net.Dial("unix", path) }}}
+	post := func(path string) int {
+		r, err := c.Post("http://agents"+path, "application/json", strings.NewReader(`{"to":"demo","text":"hi"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		return r.StatusCode
+	}
+	for path, want := range map[string]int{"/v1/send": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/wrapup": 404} {
+		if got := post(path); got != want {
+			t.Errorf("%s: %d", path, got)
+		}
+	}
+	refusal = agents.Refusal("that is you")
+	if got := post("/v1/send"); got != 422 {
+		t.Errorf("refused: %d", got)
+	}
 }
