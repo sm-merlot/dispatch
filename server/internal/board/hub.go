@@ -22,6 +22,8 @@ type Hub struct {
 	OnAlerts func(context.Context, []Alert)
 	// Releases tells the newest versions. Optional, read once an hour.
 	Releases ReleaseReader
+	// AgentReleases does so for the agent server, as Releases.Server. Optional.
+	AgentReleases ReleaseReader
 	// ChatDomain and Version are passed on to the apps.
 	ChatDomain string
 	Version    string
@@ -64,17 +66,27 @@ func (h *Hub) readReleases(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, h.Timeout)
 	defer cancel()
 	r, err := h.Releases(ctx)
-	if err != nil {
-		h.Log.Warn("newest versions not known", "err", err)
-		return
+	var agent Releases
+	var agentErr error
+	if h.AgentReleases != nil {
+		agent, agentErr = h.AgentReleases(ctx)
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.snap.ServerLatest == r.Server && h.snap.AppLatest == r.App {
-		return
+	was := h.snap
+	if err != nil {
+		h.Log.Warn("newest versions not known", "err", err)
+	} else {
+		h.snap.ServerLatest, h.snap.AppLatest = r.Server, r.App
 	}
-	h.snap.ServerLatest, h.snap.AppLatest = r.Server, r.App
-	h.tell()
+	if agentErr != nil {
+		h.Log.Warn("newest agent server not known", "err", agentErr)
+	} else if h.AgentReleases != nil {
+		h.snap.AgentLatest = agent.Server
+	}
+	if h.snap.ServerLatest != was.ServerLatest || h.snap.AppLatest != was.AppLatest || h.snap.AgentLatest != was.AgentLatest {
+		h.tell()
+	}
 }
 
 func (h *Hub) loop(ctx context.Context, wake chan struct{}, read func(context.Context)) {
@@ -104,10 +116,10 @@ func (h *Hub) interval() time.Duration {
 }
 
 func (h *Hub) readSessions(ctx context.Context) {
-	sessions, usage, err := h.Sessions(ctx)
+	a, err := h.Sessions(ctx)
 	h.apply("sessions", err, func(s *Snapshot) *Source {
 		if err == nil {
-			s.Sessions, s.Usage = sessions, usage
+			s.Sessions, s.Usage, s.AgentVersion = a.Sessions, a.Usage, a.Version
 		}
 		return &s.SessionsSource
 	}, "Can't read the agents")

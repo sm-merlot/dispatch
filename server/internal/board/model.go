@@ -62,6 +62,9 @@ type Snapshot struct {
 	// ServerLatest and AppLatest are the newest versions released.
 	ServerLatest string `json:"server_latest,omitempty"`
 	AppLatest    string `json:"app_latest,omitempty"`
+	// The same for the agent server. Empty when it does not say.
+	AgentVersion string `json:"agent_version,omitempty"`
+	AgentLatest  string `json:"agent_latest,omitempty"`
 	// CanWrapUp: an agent can be asked to wrap up (POST /v1/agents/<name>/wrapup).
 	CanWrapUp bool `json:"can_wrap_up,omitempty"`
 }

@@ -24,10 +24,11 @@ const boardJSON = `{"sessions":[
  "alerts":"text","usage":"Claude: 5h 5%"}`
 
 func TestParseBoard(t *testing.T) {
-	got, usage, err := parseBoard([]byte(boardJSON))
+	a, err := parseBoard([]byte(boardJSON))
 	if err != nil {
 		t.Fatal(err)
 	}
+	got, usage := a.Sessions, a.Usage
 	var names []string
 	for _, s := range got {
 		names = append(names, s.Name)
@@ -45,20 +46,20 @@ func TestParseBoard(t *testing.T) {
 		t.Errorf("old %+v, usage %q", got[4], usage)
 	}
 	for _, bad := range []string{"", "{}", "oops"} {
-		if _, _, err := parseBoard([]byte(bad)); err == nil {
+		if _, err := parseBoard([]byte(bad)); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
 	}
 }
 
 func TestCommandSessions(t *testing.T) {
-	if _, _, err := CommandSessions([]string{"sh", "-c", "echo nope >&2; exit 3"})(t.Context()); err == nil ||
+	if _, err := CommandSessions([]string{"sh", "-c", "echo nope >&2; exit 3"})(t.Context()); err == nil ||
 		!strings.Contains(err.Error(), "nope") {
 		t.Errorf("failing command: %v", err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
-	if _, _, err := CommandSessions([]string{"sleep", "5"})(ctx); err == nil {
+	if _, err := CommandSessions([]string{"sleep", "5"})(ctx); err == nil {
 		t.Error("a hung command did not time out")
 	}
 }
@@ -121,14 +122,14 @@ func TestTokenRequired(t *testing.T) {
 // fails keeps its last data, marked, without touching the other source.
 func TestStream(t *testing.T) {
 	var step atomic.Int32
-	hub := newHub(func(context.Context) ([]Session, string, error) {
+	hub := newHub(func(context.Context) (Agents, error) {
 		switch step.Load() {
 		case 0:
-			return []Session{{Name: "general", State: Busy}}, "", nil
+			return Agents{[]Session{{Name: "general", State: Busy}}, "", ""}, nil
 		case 1:
-			return []Session{{Name: "general", State: Idle, WrapupAt: 99}}, "", nil
+			return Agents{[]Session{{Name: "general", State: Idle, WrapupAt: 99}}, "", ""}, nil
 		}
-		return nil, "", errors.New("secret detail")
+		return Agents{}, errors.New("secret detail")
 	}, func(context.Context) ([]Alert, error) { return []Alert{{ID: "a", Name: "Disk"}}, nil })
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -178,9 +179,9 @@ func TestStream(t *testing.T) {
 // Nothing changed: nothing sent, though the board is read again and again.
 func TestNoEventWithoutChange(t *testing.T) {
 	var reads atomic.Int32
-	hub := newHub(func(context.Context) ([]Session, string, error) {
+	hub := newHub(func(context.Context) (Agents, error) {
 		reads.Add(1)
-		return []Session{{Name: "general"}}, "", nil
+		return Agents{[]Session{{Name: "general"}}, "", ""}, nil
 	}, func(context.Context) ([]Alert, error) { return []Alert{}, nil })
 	go hub.Run(t.Context())
 	ch, stop := hub.Subscribe()
@@ -223,4 +224,15 @@ func TestReleases(t *testing.T) {
 	status = http.StatusTooManyRequests
 	h.readReleases(t.Context())
 	check() // what it knew
+	// The agent server's come from an image of its own.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"results":[{"name":"0.8.0"},{"name":"0.9.0"}]}`)
+	}))
+	defer other.Close()
+	h.AgentReleases = ImageTags(other.URL, other.Client())
+	h.readReleases(t.Context())
+	check()
+	if s := h.Snapshot(); s.AgentLatest != "0.9.0" {
+		t.Errorf("agent server %q", s.AgentLatest)
+	}
 }
