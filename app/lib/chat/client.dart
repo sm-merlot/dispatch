@@ -101,7 +101,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     omemo.close();
     groups.close();
     await _link.stop();
-    for (final t in _typing.values) {
+    for (final t in _typing.values.followedBy(_telling.values)) {
       t.cancel();
     }
     store.close();
@@ -132,6 +132,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (_closed) return;
     final run = ++_run;
     if (!resumed) {
+      _here.clear();
       _underway.clear();
       _stream++;
       unawaited(omemo.online());
@@ -342,7 +343,55 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   @override
   void onPresence(XMLNode presence) {
-    if (!_closed) groups.heardPresence(presence);
+    if (_closed) return;
+    groups.heardPresence(presence);
+    final from = '${presence.attributes['from'] ?? ''}';
+    final person = bare(from).toLowerCase();
+    if (!_contacts.containsKey(person)) return;
+    final type = presence.attributes['type'];
+    if (type != null && type != 'unavailable') return;
+    // An app in the background says that it is away.
+    final here = type == null && const {null, 'chat'}.contains(presence.firstTag('show')?.innerText());
+    final apps = _here[person] ??= {};
+    final was = apps.isNotEmpty;
+    here ? apps.add(from) : apps.remove(from);
+    if (was != apps.isNotEmpty) _changed();
+  }
+
+  /// The apps each person has open.
+  final _here = <String, Set<String>>{};
+
+  /// They have their app open.
+  bool isOnline(String person) => _state == LinkState.online && (_here[person]?.isNotEmpty ?? false);
+
+  /// Whether the user has this app before them. Contacts see it.
+  bool _active = true;
+  void setActive(bool active) {
+    if (_closed || active == _active) return;
+    _active = active;
+    if (!active) _telling.keys.toList().forEach(_stopTyping);
+    _link.setAway(!active);
+  }
+
+  final _telling = <String, Timer>{};
+
+  /// Something is being typed there: tells the other side, once, and again
+  /// when it stops.
+  void typed(String chat, String text) {
+    if (_closed || _state != LinkState.online || isAgent(chat) || !(_contacts[chat]?.accepted ?? false)) return;
+    if (text.trim().isEmpty) return _stopTyping(chat);
+    final known = _telling.remove(chat);
+    known?.cancel();
+    _telling[chat] = Timer(const Duration(seconds: 6), () => _stopTyping(chat));
+    if (known == null) unawaited(_link.send(typingMessage(chat, _newId(), typing: true)));
+  }
+
+  /// [quietly] when a message says it as well.
+  void _stopTyping(String chat, {bool quietly = false}) {
+    final timer = _telling.remove(chat);
+    if (timer == null) return;
+    timer.cancel();
+    if (!quietly && !_closed) unawaited(_link.send(typingMessage(chat, _newId(), typing: false)));
   }
 
   /// Our own agents, and those the user added first, need no question.
@@ -644,6 +693,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void send(String chat, String text) {
     final body = text.trim();
     if (body.isEmpty) return;
+    _stopTyping(chat, quietly: true);
     store.addWaiting(chat, _newId(), body, _after(chat), quote: _answering.remove(chat), encrypted: encryptsTo(chat));
     _changed();
     _flush();

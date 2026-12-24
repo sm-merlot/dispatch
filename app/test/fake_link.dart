@@ -63,6 +63,10 @@ class FakeLink implements ChatLink {
     return XMLNode(tag: 'iq');
   }
 
+  bool? away;
+  @override
+  void setAway(bool away) => this.away = away;
+
   /// The groups, at groups.example.org. Null: this server has none.
   Map<String, ({String name, Map<String, String> members})>? rooms;
 

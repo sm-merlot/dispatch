@@ -85,6 +85,9 @@ abstract interface class ChatLink {
   /// returns false.
   Future<bool> send(Stanza stanza);
 
+  /// Whether the user has the app before them. Kept for the next streams.
+  void setAway(bool away);
+
   /// The answer to a request; [LinkError] when it is an error or none comes.
   Future<XMLNode> request(Stanza iq);
 
@@ -115,6 +118,16 @@ class XmppLink implements ChatLink {
   final _archive = ArchiveManager();
   final _stream = _StreamManagement();
   final _uploads = HttpFileUploadManager();
+  final _presence = PresenceManager();
+
+  @override
+  void setAway(bool away) {
+    _presence.show = away ? 'away' : 'chat';
+    unawaited(() async {
+      // Else the next stream says it.
+      if (await _connection.getConnectionState() == XmppConnectionState.connected) await _presence.sendInitialPresence();
+    }());
+  }
   LinkListener? _listener;
   StreamSubscription<XmppEvent>? _events;
   Timer? _retry;
@@ -126,7 +139,7 @@ class XmppLink implements ChatLink {
 
   Future<void> _register() async {
     await _connection.registerManagers([
-      PresenceManager(),
+      _presence,
       DiscoManager([const Identity(category: 'client', type: 'phone', name: 'Dispatch')])
         // The server then tells of the contacts' new devices and pictures,
         // and of groups joined or left on another device.

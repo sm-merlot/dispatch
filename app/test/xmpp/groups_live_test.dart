@@ -42,7 +42,7 @@ void main() {
     // Carol's app is closed while the group is made and written in.
     await c.close();
     final room = await a.groups.create('Family', [b.account, 'carol@localhost']);
-    await until(() => b.person(room)?.title == 'Family', 'bob is in it');
+    await until(() => b.person(room)?.title == 'Family' && b.groups[room]!.members.length == 3, 'bob is in it');
     expect(b.groups[room]!.members, {'alice@localhost': 'owner', 'bob@localhost': 'member', 'carol@localhost': 'member'});
     List<String> bodies(ChatClient x) => [for (final m in x.store.messages(room).reversed) m.body];
     a.send(room, 'Dinner at eight?');

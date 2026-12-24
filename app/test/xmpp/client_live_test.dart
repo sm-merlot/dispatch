@@ -102,6 +102,36 @@ void main() {
   const chat = 'dave@localhost';
   List<String> bodies(ChatClient c, int n) => [for (final m in c.store.messages(chat, limit: n).reversed) m.body];
 
+  test('online, typing, away', () async {
+    ChatClient user(String name) => ChatClient(
+          account: '$name@localhost', domain: 'agents.localhost', store: ChatStore(sqlite3.openInMemory()),
+          link: XmppLink(ChatAccount(address: '$name@localhost', password: 'pw-$name'), trust: trust(), connect: Wire().connect));
+    final a = user('alice'), c = user('carol');
+    await until(() => a.state == LinkState.online && c.state == LinkState.online, 'online');
+    await a.addPerson(c.account);
+    await c.addPerson(a.account);
+    await until(() => a.isOnline(c.account) && c.isOnline(a.account), 'see each other');
+    a.typed(c.account, 'Hel');
+    await until(() => c.isTyping(a.account), 'typing');
+    a.typed(c.account, '');
+    await until(() => !c.isTyping(a.account), 'stopped');
+    a.setActive(false);
+    await until(() => !c.isOnline(a.account), 'away');
+    // The server still tells an app that is away of new devices.
+    await until(() => a.store.keys.published && c.store.keys.published, 'keys');
+    final before = a.store.keys.devices(c.account).length;
+    final c2 = user('carol');
+    await until(() => a.store.keys.devices(c.account).length > before, 'the new device');
+    a.setActive(true);
+    await until(() => c.isOnline(a.account), 'back');
+    // As the other tests expect it.
+    await a.removePerson(c.account);
+    await c.removePerson(a.account);
+    for (final x in [a, c, c2]) {
+      await x.close();
+    }
+  }, skip: cert == null);
+
   test('talks, catches up and loses nothing', () async {
     final bob = Bob();
     await bob.online.future;

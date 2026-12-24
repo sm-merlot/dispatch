@@ -284,6 +284,12 @@ Stanza retractMessage(String to, String id, String target) => _message(to, id, [
       XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
     ]);
 
+/// Says that something is being written, or no longer. Nothing to keep.
+Stanza typingMessage(String to, String id, {required bool typing}) => _message(to, id, [
+      XMLNode.xmlns(tag: typing ? 'composing' : 'paused', xmlns: statesNs),
+      XMLNode.xmlns(tag: 'no-store', xmlns: hintsNs),
+    ]);
+
 /// Tells someone that they are in a group now (XEP-0249).
 Stanza inviteMessage(String to, String id, String room) => _message(to, id, [
       XMLNode.xmlns(tag: 'x', xmlns: inviteNs, attributes: {'jid': room}),

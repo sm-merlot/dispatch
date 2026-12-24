@@ -119,12 +119,16 @@ class PresenceManager extends XmppManagerBase {
     return state;
   }
 
-  /// Sends the initial presence to enable receiving messages.
+  /// What the presence says of the user: chat, away, xa or dnd.
+  String show = 'chat';
+
+  /// Sends the initial presence to enable receiving messages. Again when
+  /// [show] has changed.
   Future<void> sendInitialPresence() async {
     final children = List<XMLNode>.from([
       XMLNode(
         tag: 'show',
-        text: 'chat',
+        text: show,
       ),
     ]);
 
