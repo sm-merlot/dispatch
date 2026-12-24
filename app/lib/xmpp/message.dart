@@ -1,6 +1,7 @@
 import 'package:moxxmpp/moxxmpp.dart';
 
 import '../omemo/files.dart' show isSealedFile;
+import '../omemo/omemo.dart' show omemoFallback;
 import 'link.dart';
 
 const receiptsNs = 'urn:xmpp:receipts';
@@ -20,6 +21,9 @@ const fallbackNs = 'urn:xmpp:fallback:0';
 /// Of the module on our server that clears a chat.
 const clearNs = 'urn:merlot:clear-chat:0';
 const ephemeralNs = 'urn:xmpp:ephemeral:0';
+
+/// Of the picture bot: asks what it can do, and its answer. Not to be shown.
+const menuNs = 'urn:merlot:imagebot:0';
 
 /// Encryption, in the version Conversations and others use.
 const omemoNs = 'eu.siacs.conversations.axolotl';
@@ -166,7 +170,7 @@ class Incoming {
     } else if (type == 'groupchat') {
       return null;
     }
-    if (sender == null || type == 'headline') return null;
+    if (sender == null || type == 'headline' || m.firstTag('menu', xmlns: menuNs) != null) return null;
     final mine = bare(sender) == account;
     final chat = room ?? (mine ? bare(to ?? account) : bare(sender));
     final at = archivedAt ?? _delay(m, account) ?? DateTime.now().toUtc();
@@ -319,6 +323,17 @@ Stanza retractMessage(String to, String id, String target) => _message(to, id, [
 Stanza typingMessage(String to, String id, {required bool typing}) => _message(to, id, [
       XMLNode.xmlns(tag: typing ? 'composing' : 'paused', xmlns: statesNs),
       XMLNode.xmlns(tag: 'no-store', xmlns: hintsNs),
+    ]);
+
+/// Asks the picture bot what it can do. Nothing to keep, nor for the
+/// account's other devices: an older app would show it.
+Stanza menuMessage(String to, String id, XMLNode sealed) => _message(to, id, [
+      XMLNode(tag: 'body', text: omemoFallback),
+      sealed,
+      XMLNode.xmlns(tag: 'encryption', xmlns: 'urn:xmpp:eme:0', attributes: {'namespace': omemoNs, 'name': 'OMEMO'}),
+      XMLNode.xmlns(tag: 'menu', xmlns: menuNs),
+      XMLNode.xmlns(tag: 'private', xmlns: 'urn:xmpp:carbons:2'),
+      for (final hint in ['no-copy', 'no-store', 'no-permanent-store']) XMLNode.xmlns(tag: hint, xmlns: hintsNs),
     ]);
 
 /// Tells someone that they are in a group now (XEP-0249).

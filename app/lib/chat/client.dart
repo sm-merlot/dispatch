@@ -17,6 +17,7 @@ import '../xmpp/archive.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
 import 'groups.dart';
+import 'picture_menu.dart';
 import 'poll.dart';
 import 'store.dart';
 
@@ -507,7 +508,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void onMessage(XMLNode message) {
     if (_closed) return;
     _heardPicture(message);
-    if (groups.heard(message) || omemo.heard(message)) return;
+    if (groups.heard(message) || omemo.heard(message) || _heardMenu(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
     if (m.sealed == null && _opening == 0) return _take(m, caughtUp: _caughtUp);
@@ -752,6 +753,123 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     for (final address in groups[chat]?.members.keys ?? [chat]) {
       unawaited(omemo.look(address));
     }
+  }
+
+  // ------------------------------------------------------- the picture bot
+
+  /// The bot takes options with a prompt.
+  bool takesOptions(String chat) => bots.contains(chat);
+
+  /// What the bot said last that it can do.
+  PictureMenu? pictureMenu(String chat) => _menus[chat] ?? switch (store.pictureMenu(chat)) {
+        null => null,
+        final kept => switch (PictureMenu.parse(kept)) { null => null, final menu => _menus[chat] = menu },
+      };
+  final _menus = <String, PictureMenu>{};
+
+  /// Who waits for its answer, by the id of the question.
+  final _menuAsked = <String, (String chat, Completer<bool> answer)>{};
+
+  /// Asks the bot what it can do now. False when it didn't say.
+  Future<bool> askPictureMenu(String chat, {Duration patience = const Duration(seconds: 10)}) async {
+    if (_closed || _state != LinkState.online) return false;
+    final id = _newId();
+    final answer = Completer<bool>();
+    _menuAsked[id] = (chat, answer);
+    // From here on: fetching its keys can take as long.
+    final late = Timer(patience, () => answer.isCompleted ? null : answer.complete(false));
+    unawaited(() async {
+      try {
+        final sealed = await omemo.seal(chat, 'menu');
+        if (!_closed && !answer.isCompleted && sealed != null && await _post(menuMessage(chat, id, sealed))) return;
+      } on Exception {
+        // As when it doesn't answer.
+      }
+      if (!answer.isCompleted) answer.complete(false);
+    }());
+    try {
+      return await answer.future;
+    } finally {
+      late.cancel();
+      _menuAsked.remove(id);
+    }
+  }
+
+  /// Takes the bot's answer. True when [message] is one, asked for or not.
+  bool _heardMenu(XMLNode message) {
+    final menu = message.firstTag('menu', xmlns: menuNs);
+    if (menu == null) return false;
+    final from = bare('${message.attributes['from'] ?? ''}').toLowerCase();
+    final sealed = message.firstTag('encrypted', xmlns: omemoNs);
+    final (chat, answer) = _menuAsked[menu.attributes['for']] ?? ('', null);
+    if (answer == null || chat != from || sealed == null || message.attributes['type'] == 'error') return true;
+    unawaited(omemo.inTurn(() async {
+      final opened = await omemo.open(sealed, from);
+      if (_closed) return;
+      store.keys.commit();
+      final read = opened == null || opened.secrecy == Secrecy.unreadable ? null : PictureMenu.parse(opened.text);
+      if (read != null) {
+        _menus[chat] = read;
+        store.setPictureMenu(chat, opened!.text);
+        // What the bot no longer has would only fail.
+        if (read.ready) {
+          for (final kind in PictureKind.values) {
+            _keepOptions(chat, kind, pictureOptions(chat, kind).fitting(read, kind));
+          }
+        }
+      }
+      if (!answer.isCompleted) answer.complete(read != null);
+      _changed();
+    }).whenComplete(() => omemo.settle(_answers)).catchError((Object _) {
+      if (!answer.isCompleted) answer.complete(false);
+    }));
+    return true;
+  }
+
+  final _options = <String, Map<PictureKind, PictureOptions>>{};
+  Map<PictureKind, PictureOptions> _optionsOf(String chat) => _options[chat] ??= switch (store.pictureOptions(chat)) {
+        null => {},
+        final kept => {
+            for (final MapEntry(:key, :value) in (jsonDecode(kept) as Map).entries)
+              for (final kind in PictureKind.values)
+                if (kind.name == key) kind: PictureOptions.fromJson(value),
+          },
+      };
+
+  /// What goes with the next prompts, until something else is chosen.
+  PictureOptions pictureOptions(String chat, PictureKind kind) => _optionsOf(chat)[kind] ?? const PictureOptions();
+
+  void _keepOptions(String chat, PictureKind kind, PictureOptions options) {
+    final all = _optionsOf(chat)..[kind] = options;
+    store.setPictureOptions(chat, jsonEncode({for (final o in all.entries) if (!o.value.isEmpty) o.key.name: o.value.toJson()}));
+  }
+
+  void setPictureOptions(String chat, PictureKind kind, PictureOptions options) {
+    if (_closed) return;
+    _keepOptions(chat, kind, options);
+    _changed();
+  }
+
+  /// Whether the next prompt changes a picture: one goes with it, or it
+  /// answers a message with one.
+  PictureKind nextPicture(String chat) {
+    if (attached(chat).any((f) => f.isPicture)) return PictureKind.edit;
+    final quote = answering(chat);
+    if (quote == null) return PictureKind.fresh;
+    final m = store.messages(chat, limit: 500).where((m) => m.mine == quote.mine && m.id == quote.id).firstOrNull;
+    // When it is done, its message about that stands for the picture.
+    return m != null && (m.urls.isNotEmpty || !m.mine && m.body.startsWith('Done')) ? PictureKind.edit : PictureKind.fresh;
+  }
+
+  /// [text] with what was chosen. A seed is for one time only: with it kept,
+  /// each prompt would give the same picture again.
+  String withPictureOptions(String chat, String text) {
+    if (!takesOptions(chat)) return text;
+    final kind = nextPicture(chat);
+    final options = pictureOptions(chat, kind);
+    final all = options.addTo(text);
+    if (all != text && options.seed != null) setPictureOptions(chat, kind, options.withSeed(null));
+    return all;
   }
 
   /// Adds the messages of a backup. Throws [BackupError].

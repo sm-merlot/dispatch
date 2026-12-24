@@ -18,6 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
+import '../chat/picture_menu.dart' show PicturePrompt;
 import '../chat/poll.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
@@ -44,6 +45,7 @@ import 'forward_screen.dart';
 import 'group_screen.dart';
 import 'location_view.dart';
 import 'patience.dart';
+import 'picture_options.dart';
 import 'pictures.dart';
 import 'video_view.dart';
 import 'voice_view.dart';
@@ -422,6 +424,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   message: merged(rows[i]),
                                   session: peer.title,
                                   agent: agent,
+                                  options: client.takesOptions(chat),
                                   nameOf: (address) => nameOf(client, address),
                                   onQuote: _goTo,
                                   // Not a prompt: it has its own answers.
@@ -710,6 +713,7 @@ class _Bubble extends StatefulWidget {
     this.onForward,
     this.onStar,
     this.starred = false,
+    this.options = false,
     required this.nameOf,
   });
 
@@ -725,6 +729,9 @@ class _Bubble extends StatefulWidget {
   /// Our own server and agents see everything anyway. With people, a message
   /// that is not encrypted says so.
   final bool agent;
+
+  /// With the picture bot: what a prompt ends with is shown one by one.
+  final bool options;
   final bool lit;
   final Find? find;
   final void Function(Quote) onQuote;
@@ -817,7 +824,10 @@ class _BubbleState extends State<_Bubble> {
     );
     // It changes all the time, which is not worth a word.
     final live = Place.parse(m.body)?.until != null;
-    final text = _textOf(m, widget.agent);
+    final written = _textOf(m, widget.agent);
+    // What is searched for could be in them.
+    final prompt = widget.options && m.mine && !m.retracted && widget.find == null ? PicturePrompt.parse(written) : null;
+    final text = prompt?.prompt ?? written;
     // What is looked for in each piece: the place is counted over all of them.
     final parts = <(Piece, Find?)>[];
     var before = 0;
@@ -919,6 +929,7 @@ class _BubbleState extends State<_Bubble> {
                             // It scrolls sideways itself.
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
                             : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35), marks: !widget.agent, find: find),
+                    if (prompt != null && prompt.options.isNotEmpty) SentOptions(prompt.words, color: ink),
                   ],
                   const SizedBox(height: 2),
                   Wrap(
@@ -1596,7 +1607,7 @@ class _ComposerState extends ConsumerState<_Composer> {
     }
     if (client.attached(chat).isEmpty) {
       if (_text.text.trim().isEmpty) return;
-      client.send(chat, _written);
+      client.send(chat, client.withPictureOptions(chat, _written));
       _text.clear();
       return;
     }
@@ -1607,7 +1618,12 @@ class _ComposerState extends ConsumerState<_Composer> {
       return;
     }
     try {
-      await client.sendWithFiles(chat, _written);
+      final kind = client.nextPicture(chat);
+      final options = client.takesOptions(chat) ? client.pictureOptions(chat, kind) : null;
+      final sent = options?.addTo(_written) ?? _written;
+      await client.sendWithFiles(chat, sent);
+      // For one time only, and only now is it gone.
+      if (options?.seed != null && sent != _written) client.setPictureOptions(chat, kind, options!.withSeed(null));
       if (mounted) _text.clear();
     } on LinkError catch (e) {
       if (messenger.mounted) messenger.showSnackBar(_notice(Text(e.message)));
@@ -1802,6 +1818,8 @@ class _ComposerState extends ConsumerState<_Composer> {
                   ),
             child: CompositedTransformTarget(link: _aboveField, child: const SizedBox(width: double.infinity)),
           ),
+          if (widget.client.takesOptions(widget.chat) && widget.client.editing(widget.chat) == null)
+            ChosenOptions(client: widget.client, chat: widget.chat),
           if (sending)
             const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(semanticsLabel: 'Sending')),
           if (_recording)
@@ -1852,6 +1870,12 @@ class _ComposerState extends ConsumerState<_Composer> {
                   icon: const Icon(Icons.add),
                 ),
               ),
+              if (widget.client.takesOptions(widget.chat))
+                IconButton(
+                  onPressed: sending ? null : () => pickPictureOptions(context, widget.client, widget.chat),
+                  tooltip: 'Picture options',
+                  icon: const Icon(Icons.tune),
+                ),
               Expanded(
                 child: Focus(
                   onKeyEvent: _onKey,

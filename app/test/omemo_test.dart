@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:client/chat/client.dart';
+import 'package:client/chat/picture_menu.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/files/kept.dart';
 import 'package:client/omemo/files.dart';
@@ -219,6 +220,61 @@ void main() {
     expect({...a.texts(bob)}, {...b.texts(alice)});
     expect(hub.log.join(), isNot(contains('Bonjour')));
     expect(hub.log.join(), isNot(contains('answer')));
+  });
+
+  test('the picture bot tells what it can do, and none of it shows', () async {
+    const images = 'images@chat.merlot.family';
+    final a = User(hub, alice, images), a2 = User(hub, alice, images), b = User(hub, images, alice);
+    for (final u in [a, a2, b]) {
+      all.add(u);
+      u.link.online();
+      await until(() => u.client.store.keys.id != null && u.client.store.keys.published && listed(hub, u.client.account, u), 'published');
+    }
+    Future<XMLNode> asked() async {
+      await until(() => hub.log.any((m) => m.contains('<menu')), 'asked');
+      return XMLNode.fromString(hub.log.lastWhere((m) => m.contains('<menu')));
+    }
+
+    Future<void> answer(String id, String body) async {
+      final sealed = await b.client.omemo.seal(alice, body);
+      await b.link.send(Stanza.message(to: alice, type: 'chat', id: 'r$id', children: [
+        sealed!,
+        XMLNode.xmlns(tag: 'menu', xmlns: menuNs, attributes: {'for': id}),
+      ]));
+    }
+
+    final got = a.client.askPictureMenu(images);
+    final question = await asked();
+    for (final (tag, ns) in [('private', 'urn:xmpp:carbons:2'), ('no-store', hintsNs), ('no-copy', hintsNs)]) {
+      expect(question.firstTag(tag, xmlns: ns), isNotNull, reason: tag);
+    }
+    a.client.setPictureOptions(images, PictureKind.fresh, const PictureOptions(model: 'old', loras: {'film': 0.5, 'gone': 1}));
+    await answer('someone else', '{"ready":true,"models":[]}');
+    await answer('${question.attributes['id']}', '{"worker":"M4","ready":true,"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[{"name":"film"}]}]}');
+    expect(await got, isTrue);
+    expect(a.client.pictureMenu(images)!.models.single.name, 'krea');
+    expect(a.client.pictureOptions(images, PictureKind.fresh).toJson(), {'loras': {'film': 0.5}});
+    expect(hub.log.join(), isNot(contains('krea')));
+    // Kept for the next start.
+    expect(ChatStore(a.db).pictureMenu(images), contains('krea'));
+
+    // The keys still work after messages that some devices never read.
+    a.client.send(images, 'a cat');
+    await until(() => b.texts(alice).contains('a cat') && a2.texts(images).contains('a cat'), 'arrives');
+    for (final u in [a, a2]) {
+      expect(u.texts(images), ['a cat']);
+    }
+    expect(b.texts(alice), ['a cat']);
+    a.link.offline();
+    a.link.online();
+    await until(() => a.client.state == LinkState.online);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(a.texts(images), ['a cat']);
+
+    // No answer.
+    expect(await a.client.askPictureMenu(images, patience: const Duration(milliseconds: 50)), isFalse);
+    a.link.offline();
+    expect(await a.client.askPictureMenu(images), isFalse);
   });
 
   test('notes to oneself are on all own devices, once, and encrypted', () async {
