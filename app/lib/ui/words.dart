@@ -36,3 +36,18 @@ String cardWords(Session s, DateTime now) {
   if (s.wrapupSent != null) return '$state, closing';
   return s.wrapupAt == null ? state : '$state, closes in ${short(s.wrapupAt!.difference(now))}';
 }
+
+/// What came of asking agents to wrap up: each with why it can't, or null.
+String wrapUpWords(List<(Session, String?)> asked) {
+  bool working(Session s) => s.state == SessionState.busy && !s.background;
+  final fine = [for (final (s, why) in asked) if (why == null) s];
+  return [
+    if (fine.length == 1)
+      working(fine.single)
+          ? '${fine.single.title} finishes what it does, then it wraps up.'
+          : '${fine.single.title} is asked to wrap up.',
+    if (fine.length > 1)
+      '${fine.length} agents are asked to wrap up.${fine.any(working) ? ' Busy ones first finish what they do.' : ''}',
+    for (final (s, why) in asked) if (why != null) 'Can\'t wrap up ${s.title}: $why.',
+  ].join('\n');
+}

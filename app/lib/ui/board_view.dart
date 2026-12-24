@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
+import '../push/push.dart' show tabProvider;
 import '../state.dart';
 import 'bots.dart';
 import 'chat_screen.dart';
@@ -16,8 +19,26 @@ import 'words.dart';
 
 const _gap = 12.0;
 
+/// How faint those are that can't be picked, while others are.
+const _notToPick = 0.4;
+
 /// What is typed in the search field. Stays while the list is not on screen.
 final searchProvider = NotifierProvider<SearchNotifier, String>(SearchNotifier.new);
+
+/// The agents picked in the list, by name, to wrap up together. None: a tap
+/// opens the chat. Another tab ends it.
+final pickedProvider = NotifierProvider<PickedNotifier, Set<String>>(PickedNotifier.new);
+
+class PickedNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    ref.watch(tabProvider);
+    return const {};
+  }
+
+  void set(Set<String> names) => state = names;
+  void clear() => state = const {};
+}
 
 /// Every word is in the name or the last message.
 bool _matches(Session s, String search) {
@@ -51,25 +72,42 @@ class SessionsView extends ConsumerWidget {
     final now = ref.watch(serverNowProvider);
     final open = ref.watch(openChatProvider)?.key;
     final unread = client?.unread() ?? const <String, int>{};
+    final can = {if (board.canWrapUp) for (final s in board.sessions) if (s.canBeWrappedUp) s.name};
+    final picked = ref.watch(pickedProvider).intersection(can);
+    // From those shown as picked: one that closed meanwhile is out for good.
+    void toggle(String name) {
+      final now = ref.read(pickedProvider).intersection(can);
+      ref.read(pickedProvider.notifier).set(now.contains(name) ? now.difference({name}) : {...now, name});
+    }
+
+    VoidCallback? onTap(Session s) => picked.isNotEmpty
+        ? (can.contains(s.name) ? () => toggle(s.name) : null)
+        : board.chatDomain.isEmpty
+            ? null
+            : () => openChat(context, ref, peerOf(s, client));
     SessionCard card(Session s) => SessionCard(
           session: s,
           now: now,
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 36),
           unread: unread[client?.address(s.name)] ?? 0,
-          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, peerOf(s, client)),
+          picked: picked.isEmpty ? null : picked.contains(s.name),
+          onTap: onTap(s),
+          onPick: can.contains(s.name) ? () => toggle(s.name) : null,
         );
     // In two columns the icons are in line with the cards above, and the times
     // stay clear of the next agent.
-    Widget offlineRow(Session s, {double left = 16, double right = 16}) => _OfflineRow(
+    Widget offlineRow(Session s, {double left = 16, double right = 16}) => Opacity(
+        opacity: picked.isEmpty ? 1 : _notToPick,
+        child: _OfflineRow(
           s,
           now,
           padding: EdgeInsets.fromLTRB(left, 8, right, 8),
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 28),
           unread: unread[client?.address(s.name)] ?? 0,
-          onTap: board.chatDomain.isEmpty ? null : () => openChat(context, ref, peerOf(s, client)),
-        );
+          onTap: onTap(s),
+        ));
     final search = ref.watch(searchProvider).trim();
     final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
     final all = withBots(board.sessions, client);
@@ -77,11 +115,18 @@ class SessionsView extends ConsumerWidget {
     List<Session> those(SessionState state) => inState(others, state);
     final (busy, idle, offline) = (those(SessionState.busy), those(SessionState.idle), those(SessionState.offline));
     final generalFound = general != null && _matches(general, search);
-    final status = StatusSummary(
+    final summary = StatusSummary(
       board: board,
       sessions: all,
       onOpen: board.chatDomain.isEmpty ? null : (s) => openChat(context, ref, peerOf(s, client)),
     );
+    // In its place, at its size: the list must not move under the finger.
+    final status = picked.isEmpty
+        ? summary
+        : Stack(children: [
+            Visibility(visible: false, maintainSize: true, maintainAnimation: true, maintainState: true, child: summary),
+            Positioned.fill(child: _PickedBar([for (final s in board.sessions) if (picked.contains(s.name)) s])),
+          ]);
     Widget above(Widget row) => SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, _gap),
           sliver: SliverToBoxAdapter(child: row),
@@ -199,6 +244,41 @@ class SessionsView extends ConsumerWidget {
       );
 }
 
+/// How many are picked, and what to do with them.
+class _PickedBar extends ConsumerWidget {
+  const _PickedBar(this.agents);
+  final List<Session> agents;
+
+  Future<void> _wrapUp(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final server = ref.read(configProvider).value;
+    if (server == null) return;
+    final ask = ref.read(wrapUpProvider);
+    ref.read(pickedProvider.notifier).clear();
+    final asked = await Future.wait([for (final s in agents) ask(server, s.name).then((why) => (s, why))]);
+    if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(wrapUpWords(asked))));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Row(
+        children: [
+          IconButton(
+            onPressed: ref.read(pickedProvider.notifier).clear,
+            tooltip: 'Stop selecting',
+            icon: const Icon(Icons.close),
+          ),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text('${agents.length} selected',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+            ),
+          ),
+          FilledButton(onPressed: () => unawaited(_wrapUp(context, ref)), child: const Text('Wrap up')),
+        ],
+      );
+}
+
 class _Header extends StatelessWidget {
   const _Header(this.text);
   final String text;
@@ -216,7 +296,9 @@ class SessionCard extends StatelessWidget {
     required this.icon,
     this.selected = false,
     this.unread = 0,
+    this.picked,
     this.onTap,
+    this.onPick,
   });
   final Session session;
   final DateTime now;
@@ -225,14 +307,20 @@ class SessionCard extends StatelessWidget {
   /// Its chat is open.
   final bool selected;
   final int unread;
+
+  /// Whether it is among the picked ones; null while none are.
+  final bool? picked;
   final VoidCallback? onTap;
+
+  /// Null when it can't be picked.
+  final VoidCallback? onPick;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Card(
-      color: scheme.surfaceContainer,
+    final card = Card(
+      color: picked ?? false ? scheme.secondaryContainer : scheme.surfaceContainer,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: selected ? BorderSide(color: scheme.primary, width: 2) : BorderSide.none,
@@ -240,6 +328,8 @@ class SessionCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onPick,
+        onSecondaryTap: onPick,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -247,7 +337,10 @@ class SessionCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  icon,
+                  if (picked ?? false)
+                    SizedBox.square(dimension: 36, child: Icon(Icons.check_circle, size: 32, color: scheme.primary))
+                  else
+                    icon,
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -289,6 +382,8 @@ class SessionCard extends StatelessWidget {
         ),
       ),
     );
+    if (picked == null) return card;
+    return Semantics(selected: picked, child: onPick == null ? Opacity(opacity: _notToPick, child: card) : card);
   }
 }
 

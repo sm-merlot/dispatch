@@ -203,8 +203,9 @@ class _ListPage extends ConsumerWidget {
     final most = math.max(least, width - 360);
     final list = (ref.watch(listWidthProvider) ?? (width * 0.4).clamp(least, 380.0)).clamp(least, most);
     return PopScope(
-      canPop: open == null,
+      canPop: open == null && ref.watch(pickedProvider).isEmpty,
       onPopInvokedWithResult: (popped, _) {
+        if (!popped && ref.read(pickedProvider).isNotEmpty) return ref.read(pickedProvider.notifier).clear();
         // A search in the chat ends first (chat_screen).
         if (!popped && ref.read(findingProvider) == null) close();
       },
