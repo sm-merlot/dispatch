@@ -19,6 +19,7 @@ const path = require('path');
 
 const PACKAGES = {
   'board-server': { dir: 'server', prefix: 'server' },
+  'agent-server': { dir: 'server/cmd/agent-server', prefix: 'agent-server' },
   'dispatch-app': { dir: 'app', prefix: 'app' },
 };
 

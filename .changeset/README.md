@@ -1,11 +1,12 @@
 # Changesets
 
-The app and the board server are versioned separately:
+The app and the servers are versioned separately:
 
 | Package | Folder | Ships as |
 |---|---|---|
 | `dispatch-app` | `app/` | TestFlight (iOS, iPadOS, macOS), Firebase App Distribution (Android) |
 | `board-server` | `server/` | Container image |
+| `agent-server` | `server/cmd/agent-server/` | Container image |
 
 Add a changeset to any PR that changes what ships: `npx changeset`, pick the package(s), pick the bump, write one line for the changelog. Changes that don't ship (CI, docs, tests only) need none. Don't change the version in `app/pubspec.yaml` by hand.
 

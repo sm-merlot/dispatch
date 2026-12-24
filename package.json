@@ -3,6 +3,7 @@
   "private": true,
   "workspaces": [
     "server",
+    "server/cmd/agent-server",
     "app"
   ],
   "scripts": {

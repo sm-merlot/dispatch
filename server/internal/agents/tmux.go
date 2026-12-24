@@ -30,11 +30,12 @@ type Proc struct {
 // Tmux talks to a tmux server over its socket, from any container that has
 // the socket's directory mounted.
 type Tmux struct {
+	// Socket's directory must have the same path on both sides: answers that
+	// tmux cannot give over the socket go through a file there.
 	Socket string
-	// Shared is a directory that both this process and tmux's container see
-	// under the same path.
-	Shared string
 }
+
+func (t *Tmux) dir() string { return filepath.Dir(t.Socket) }
 
 func (t *Tmux) run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "tmux", append([]string{"-S", t.Socket}, args...)...)
@@ -45,6 +46,18 @@ func (t *Tmux) run(ctx context.Context, args ...string) (string, error) {
 		return "", fmt.Errorf("tmux %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
 	return string(out), nil
+}
+
+// Versions are those of the tmux here and of the server it talks to. They
+// come with two images: when they part, answers may go wrong or stop.
+func (t *Tmux) Versions(ctx context.Context) (client, server string, err error) {
+	out, err := t.run(ctx, "-V")
+	if err != nil {
+		return "", "", err
+	}
+	client = strings.TrimPrefix(strings.TrimSpace(out), "tmux ")
+	out, err = t.run(ctx, "display-message", "-p", "#{version}")
+	return client, strings.TrimSpace(out), err
 }
 
 // Panes lists the panes of the session "main".
@@ -72,7 +85,7 @@ const tempPrefix = ".agent-server-"
 
 // CleanUp removes what a server that was killed while reading left behind.
 func (t *Tmux) CleanUp() {
-	dirs, _ := filepath.Glob(filepath.Join(t.Shared, tempPrefix+"*"))
+	dirs, _ := filepath.Glob(filepath.Join(t.dir(), tempPrefix+"*"))
 	for _, d := range dirs {
 		if i, err := os.Stat(d); err == nil && time.Since(i.ModTime()) > time.Minute {
 			os.RemoveAll(d)
@@ -85,10 +98,10 @@ func (t *Tmux) CleanUp() {
 // run-shell prints, or a failing command, would put the pane Scott looks at
 // into view mode.
 func (t *Tmux) Procs(ctx context.Context) (map[int]Proc, error) {
-	if strings.ContainsAny(t.Shared, "'#") { // ends the quotes, or is a tmux format
-		return nil, fmt.Errorf("unusable directory %q", t.Shared)
+	if strings.ContainsAny(t.dir(), "'#") { // ends the quotes, or is a tmux format
+		return nil, fmt.Errorf("unusable directory %q", t.dir())
 	}
-	dir, err := os.MkdirTemp(t.Shared, tempPrefix)
+	dir, err := os.MkdirTemp(t.dir(), tempPrefix)
 	if err != nil {
 		return nil, err
 	}

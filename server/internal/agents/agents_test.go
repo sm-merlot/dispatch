@@ -222,7 +222,7 @@ func TestTmux(t *testing.T) {
 		t.Skip("no tmux here")
 	}
 	dir := t.TempDir()
-	tm := &Tmux{Socket: filepath.Join(dir, "sock"), Shared: dir}
+	tm := &Tmux{Socket: filepath.Join(dir, "sock")}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := tm.Panes(ctx); err == nil {
@@ -238,6 +238,9 @@ func TestTmux(t *testing.T) {
 	panes, err := tm.Panes(ctx)
 	if err != nil || len(panes) != 1 || panes[0].Window != "two words" {
 		t.Fatalf("panes %+v, %v", panes, err)
+	}
+	if client, server, err := tm.Versions(ctx); err != nil || client == "" || client != server {
+		t.Errorf("versions %q and %q, %v", client, server, err)
 	}
 	pid := panes[0].PID
 	procs, err := tm.Procs(ctx)

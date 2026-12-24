@@ -8,7 +8,8 @@ name: Release
 #   tag, build the app and ship it to testers (app-build.yml).
 # The server image builds on every push to main that touches server/
 # (server-image.yml), and from here when its version moved: the merge of the
-# version PR starts no push workflows.
+# version PR starts no push workflows. The same goes for the agent server
+# (agent-image.yml).
 # Ported from Get Chops.
 # Tags pushed with GITHUB_TOKEN don't start other workflows, so the builds run
 # from here instead of on the tag. No stored GitHub token needed.
@@ -42,6 +43,7 @@ jobs:
     outputs:
       app-version: ${{ steps.shipped.outputs.app-version }}
       server-version: ${{ steps.shipped.outputs.server-version }}
+      agent-version: ${{ steps.shipped.outputs.agent-version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -88,6 +90,8 @@ jobs:
             const app = shipped.find(p => p.name === "dispatch-app");
             const server = shipped.find(p => p.name === "board-server");
             if (app) require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `app-version=${app.version}\n`);
+            const agent = shipped.find(p => p.name === "agent-server");
+            if (agent) require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `agent-version=${agent.version}\n`);
             if (server) require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `server-version=${server.version}\n`);
             console.log(shipped);
           '
@@ -107,6 +111,16 @@ jobs:
     needs: release
     if: needs.release.outputs.server-version != ''
     uses: ./.github/workflows/server-image.yml
+    secrets: inherit
+    permissions:
+      contents: read
+
+  agent-image:
+    needs: release
+    if: needs.release.outputs.agent-version != ''
+    uses: ./.github/workflows/agent-image.yml
+    with:
+      release: true
     secrets: inherit
     permissions:
       contents: read
