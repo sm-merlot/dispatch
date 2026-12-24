@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.24.1
+
+### Patch Changes
+
+- 1d303e9: Images can no longer be removed from the Agents tab by accident: the way back was shown nowhere.
+
 ## 0.24.0
 
 ### Minor Changes
