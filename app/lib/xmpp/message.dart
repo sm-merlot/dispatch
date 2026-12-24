@@ -16,6 +16,9 @@ const inviteNs = 'jabber:x:conference';
 const hintsNs = 'urn:xmpp:hints';
 const replyNs = 'urn:xmpp:reply:0';
 const fallbackNs = 'urn:xmpp:fallback:0';
+
+/// Of the module on our server that clears a chat.
+const clearNs = 'urn:merlot:clear-chat:0';
 const ephemeralNs = 'urn:xmpp:ephemeral:0';
 
 /// Encryption, in the version Conversations and others use.
@@ -78,7 +81,12 @@ class Incoming {
     this.sender,
     this.invite,
     this.timer,
+    this.cleared,
   });
+
+  /// The chat the user emptied on the server, and when: what was in it until
+  /// then is to go from this device too. [live]: that was just now.
+  final ({String chat, DateTime at, bool live})? cleared;
 
   /// Seconds after which it is to disappear (XEP-0466). 0: never, and that
   /// goes for the chat from now on. Null when nothing was said.
@@ -167,6 +175,15 @@ class Incoming {
       // Comes back from the other side, about a message of ours.
       final text = m.firstTag('error')?.firstTag('text')?.innerText() ?? '';
       return Incoming(chat: chat, mine: true, at: at, id: id, error: text.isEmpty ? 'Not delivered' : text);
+    }
+
+    // Only the account itself and its server write in its name.
+    if (m.firstTag('cleared', xmlns: clearNs)?.attributes case {'with': final String chat, 'stamp': final String stamp}
+        when mine && room == null && bare(to ?? account) == account) {
+      final until = DateTime.tryParse(stamp);
+      if (until == null) return null;
+      final live = archivedAt == null && _delay(m, account) == null;
+      return Incoming(chat: account, mine: true, at: at, archiveId: archiveId, cleared: (chat: chat.toLowerCase(), at: until.toUtc(), live: live));
     }
 
     String? about(String tag, String ns) => m.firstTag(tag, xmlns: ns)?.attributes['id'] as String?;

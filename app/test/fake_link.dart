@@ -1,5 +1,6 @@
 import 'package:client/xmpp/archive.dart';
 import 'package:client/xmpp/link.dart';
+import 'package:client/xmpp/message.dart' show clearNs;
 import 'package:client/xmpp/message.dart' show devicesNode, omemoNs;
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 
@@ -43,6 +44,9 @@ class FakeLink implements ChatLink {
   /// The devices registered for notifications, and removed.
   final notified = <Map<String, String>>[];
   bool refusesDevices = false;
+
+  /// The chats that were cleared. Null: this server can't.
+  List<XMLNode>? clears;
 
   /// The contact list, as attributes of its items.
   final roster = <String, Map<String, String>>{};
@@ -107,6 +111,14 @@ class FakeLink implements ChatLink {
     if (iq.firstTag('device', xmlns: 'urn:dispatch:push:0') case final device?) {
       if (refusesDevices) throw const LinkError('service-unavailable');
       notified.add({...device.attributes.cast<String, String>()}..remove('xmlns'));
+      return XMLNode(tag: 'iq');
+    }
+    if (iq.firstTag('clear', xmlns: clearNs) case final clear?) {
+      final clears = this.clears;
+      if (clears == null) throw const LinkError('service-unavailable');
+      clears.add(clear);
+      receive("<message from='me@example.org' to='me@example.org' type='chat'><cleared xmlns='$clearNs' "
+          "with='${clear.attributes['with']}' stamp='${DateTime.now().toUtc().toIso8601String()}'/></message>");
       return XMLNode(tag: 'iq');
     }
     // The account's own devices: this server doesn't answer.

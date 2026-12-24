@@ -367,6 +367,13 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             PersonMenu(contact, client: client, onSearch: _startFind)
           else
             IconButton(onPressed: _startFind, tooltip: 'Search', icon: const Icon(Icons.search)),
+          if (agent)
+            PopupMenuButton<void>(
+              tooltip: 'More',
+              itemBuilder: (_) => [
+                PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: const Text('Clear chat')),
+              ],
+            ),
         ],
       ),
       body: _DropZone(

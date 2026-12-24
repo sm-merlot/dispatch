@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:client/chat/client.dart';
 import 'package:client/chat/store.dart';
+import 'package:client/files/kept.dart';
 import 'package:client/xmpp/archive.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:client/xmpp/message.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moxxmpp/moxxmpp.dart' show XMLNode;
 import 'package:sqlite3/sqlite3.dart';
@@ -139,6 +141,40 @@ void main() {
       expect(store.waiting().last.timer, 0); // said, so that the others hear of it
     });
 
+    test('a cleared chat: from the account itself only, and what is waiting stays', () {
+      String cleared(String from, {String to = me}) => "<message from='$from' to='$to' type='chat' id='c'>"
+          "<cleared xmlns='urn:merlot:clear-chat:0' with='$home' stamp='2026-12-01T12:05:00.500Z'/></message>";
+      expect(parse(cleared(home))!.cleared, isNull);
+      expect(parse(cleared('$me/phone', to: home))!.cleared, isNull);
+      final live = parse(cleared(me))!;
+      expect((live.chat, live.cleared!.chat, live.cleared!.live), (me, home, true));
+      final late = Incoming.parse(XMLNode.fromString(cleared(me)), account: me, archiveId: 'x', archivedAt: t0)!;
+      expect(late.cleared!.live, isFalse);
+
+      ChatStore filled() => ChatStore(sqlite3.openInMemory())
+        ..addAll([
+          Incoming(chat: home, mine: false, id: 'old', at: t0, body: 'f', urls: const ['https://f/1/a']),
+          Incoming(chat: home, mine: false, at: t0, reactsTo: 'old', reactions: const ['👍']),
+          msg('new', at: 6),
+          Incoming(chat: 'mel@example.org', mine: false, id: 'other', at: t0, body: 'f', urls: const ['https://f/1/a']),
+        ])
+        ..addWaiting(home, 'waits', 'waits', t0);
+      final a = filled();
+      final files = a.filesOf(home);
+      expect(files.all, {'https://f/1/a'});
+      expect(files.shared, {'https://f/1/a'});
+      a.addAll([late]); // from the archive: what came after it stays
+      expect([for (final m in a.messages(home)) m.id], unorderedEquals(['new', 'waits']));
+      expect(a.takeDropped(), ['https://f/1/a']);
+      expect(a.takeDropped(), isEmpty);
+      final b = filled()..addAll([live]);
+      expect([for (final m in b.messages(home)) m.id], ['waits']);
+      expect(b.messages('mel@example.org').single.id, 'other');
+      // A backup from before does not bring it back.
+      a.import(filled().export().map((k, v) => MapEntry(k, v)));
+      expect([for (final m in a.messages(home)) m.id], unorderedEquals(['new', 'waits']));
+    });
+
     test('ticks, also when the receipt is read before the message', () {
       Incoming about(String id, {bool read = false, int at = 0}) => Incoming(
           chat: home, mine: false, at: t0.add(Duration(minutes: at)), received: read ? null : id, displayed: read ? id : null);
@@ -174,6 +210,23 @@ void main() {
     setUp(() => link = FakeLink());
     tearDown(() => client.close());
     Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 5));
+
+    test('clearing tells the server the files, without their keys', () async {
+      keptFiles = KeptFiles(() => throw MissingPluginException());
+      link.clears = [];
+      open();
+      final store = client.store;
+      link.online();
+      await settle();
+      store.addAll([
+        Incoming(chat: home, mine: false, id: 'a', at: t0, body: 'f', urls: const ['aesgcm://f/1/a#secret']),
+        Incoming(chat: 'mel@example.org', mine: true, id: 'b', at: t0, body: 'f', urls: const ['aesgcm://f/1/a#secret']),
+      ]);
+      await client.clearChat(home);
+      expect([for (final f in link.clears!.single.children) (f.tag, f.attributes['url'])],
+          [('file', 'https://f/1/a'), ('keep', 'https://f/1/a')]);
+      expect(store.messages(home), isEmpty);
+    });
 
     test('what is still waiting goes out only after the archive was read', () async {
       open();
