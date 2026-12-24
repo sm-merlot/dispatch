@@ -42,20 +42,26 @@ type Opening struct {
 // Open starts a closed agent, or registers and starts a new one. The answer is a
 // line for the caller.
 func (t *Timers) Open(ctx context.Context, o Opening) (string, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
-	defer cancel()
-	name, _, _, err := t.which(ctx, o.Name)
-	if err != nil && err != ErrUnknown {
-		return "", err
-	}
-	defer t.typing.lock(name)()
-	how, err := t.start(ctx, name, o.Dir, o.Text)
+	name, how, err := t.open(ctx, o)
 	if err == errOpen && o.Text != "" {
 		return "", Refusal(name + " is open already, so it did not get that text; send it a message")
 	} else if err == errOpen {
 		return name + " (open)", nil
 	}
 	return how, err
+}
+
+// open does so, or gives errOpen. name is as it is registered.
+func (t *Timers) open(ctx context.Context, o Opening) (name, how string, err error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	name, _, _, err = t.which(ctx, o.Name)
+	if err != nil && err != ErrUnknown {
+		return "", "", err
+	}
+	defer t.typing.lock(name)()
+	how, err = t.start(ctx, name, o.Dir, o.Text)
+	return name, how, err
 }
 
 // which finds an agent and whether it runs. After ErrUnknown the name is usable

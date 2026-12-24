@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os/exec"
 	"slices"
@@ -30,6 +31,30 @@ func CommandSessions(argv []string) SessionReader {
 		out, err := cmd.Output()
 		if err != nil {
 			return nil, "", fmt.Errorf("board command: %w: %s", err, lastLine(stderr.String()))
+		}
+		return parseBoard(out)
+	}
+}
+
+// AgentSessions asks the agent server.
+func AgentSessions(base, token string, client *http.Client) SessionReader {
+	return func(ctx context.Context) ([]Session, string, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/v1/board", nil)
+		if err != nil {
+			return nil, "", err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, "", err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, "", fmt.Errorf("agent server: %s", resp.Status)
+		}
+		out, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		if err != nil {
+			return nil, "", fmt.Errorf("agent server: %w", err)
 		}
 		return parseBoard(out)
 	}

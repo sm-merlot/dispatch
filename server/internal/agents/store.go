@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -59,19 +60,22 @@ func writeJSON(path string, v any) error {
 
 // setLine changes fields of what topic-map.json keeps of an agent.
 func (r *Reader) setLine(ctx context.Context, name string, fields map[string]any) error {
+	return r.changeLine(ctx, name, func(l map[string]any) { maps.Copy(l, fields) })
+}
+
+// changeLine has f change them.
+func (r *Reader) changeLine(ctx context.Context, name string, f func(map[string]any)) error {
 	return locked(ctx, filepath.Join(r.Dir, ".topic-map.lock"), 10*time.Second, func() error {
-		f := filepath.Join(r.Dir, "topic-map.json")
+		file := filepath.Join(r.Dir, "topic-map.json")
 		lines := map[string]map[string]any{}
-		if _, err := readJSON(f, &lines); err != nil {
+		if _, err := readJSON(file, &lines); err != nil {
 			return err
 		}
 		if lines[name] == nil {
 			lines[name] = map[string]any{}
 		}
-		for k, v := range fields {
-			lines[name][k] = v
-		}
-		return writeJSON(f, lines)
+		f(lines[name])
+		return writeJSON(file, lines)
 	})
 }
 

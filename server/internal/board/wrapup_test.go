@@ -50,3 +50,24 @@ func TestWrapUp(t *testing.T) {
 		t.Errorf("no agent server: %d", w.Code)
 	}
 }
+
+func TestAgentSessions(t *testing.T) {
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/board" || r.Header.Get("Authorization") != "Bearer secret" {
+			t.Errorf("%s with %q", r.URL, r.Header.Get("Authorization"))
+		}
+		w.WriteHeader(status)
+		io.WriteString(w, `{"sessions":[{"name":"home","title":"Home","state":"idle","since":5}],"usage":"5h"}`)
+	}))
+	defer srv.Close()
+	read := AgentSessions(srv.URL+"/", "secret", srv.Client())
+	s, usage, err := read(t.Context())
+	if err != nil || len(s) != 1 || s[0].State != Idle || s[0].Since != 5 || usage != "5h" {
+		t.Errorf("%+v, %q, %v", s, usage, err)
+	}
+	status = http.StatusBadGateway
+	if _, _, err := read(t.Context()); err == nil {
+		t.Error("no error")
+	}
+}

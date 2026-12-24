@@ -70,11 +70,8 @@ func (t *Timers) Deliver(ctx context.Context, name, text string) (string, error)
 	} else if name != "general" { // which is made when it is needed
 		return "", ErrUnknown
 	}
-	// The nightly update waits while he is writing.
-	if err := writeFile(filepath.Join(r.Dir, "last-inbound"), []byte(strconv.FormatInt(r.Now().Unix(), 10)+"\n")); err != nil {
-		t.Log.Warn("last-inbound", "err", err)
-	}
-	// It also lets go of the brake between agents.
+	t.inbound()
+	// This lets go of the brake between agents.
 	if _, ok := reg[name]; ok {
 		if err := r.set(ctx, name, map[string]string{"scott_at": strconv.FormatInt(r.Now().Unix(), 10)}); err != nil {
 			t.Log.Warn("scott_at", "agent", name, "err", err)

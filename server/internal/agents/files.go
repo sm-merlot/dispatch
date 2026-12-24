@@ -51,6 +51,7 @@ type entry struct {
 	ScottAt    text   `json:"scott_at"`        // when Scott last wrote to it
 	Role       string `json:"role"`
 	Dir        string `json:"cwd"`
+	Session    string `json:"session"`
 	Closing    string `json:"closing"`     // how its wrap-up ended: it is closed once its turn is over
 	ClosingPID text   `json:"closing_pid"` // which Claude said so
 }
@@ -60,6 +61,8 @@ type entry struct {
 type line struct {
 	Title    string `json:"title"`
 	Status   string `json:"status"`
+	StatusAt text   `json:"status_at"`
+	Before   string `json:"status_before"` // what a permission question replaced
 	ClosedAt text   `json:"closed_at"`
 }
 

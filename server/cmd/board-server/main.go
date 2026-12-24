@@ -2,10 +2,10 @@
 // the app. Settings come from the environment:
 //
 //	BOARD_TOKEN       the token the apps send (at least 32 characters)
-//	BOARD_CMD         JSON array: the command that prints `session.sh board-json`
+//	AGENT_URL, AGENT_TOKEN   the agent server: the agents, and having one wrap up
+//	BOARD_CMD         JSON array: a command that prints the agents, as `session.sh board-json`. Asked instead of the agent server when it is set
 //	ALERTMANAGER_URL  Alertmanager's base URL
 //	CHAT_DOMAIN       XMPP domain of the sessions' contacts (optional: no chats without it)
-//	AGENT_URL, AGENT_TOKEN   the agent server, to have agents wrap up (optional)
 //	PUSH_STATE        file that keeps the devices (optional: no notifications without it)
 //	PUSH_LISTEN       address for the cluster's own use, without a token (default :8081)
 //	APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC   Apple's push key (.p8 text) and what it belongs to
@@ -49,9 +49,16 @@ func run(log *slog.Logger) error {
 	if len(token) < 32 {
 		return errors.New("BOARD_TOKEN must be at least 32 characters")
 	}
-	var argv []string
-	if err := json.Unmarshal([]byte(os.Getenv("BOARD_CMD")), &argv); err != nil || len(argv) == 0 {
-		return errors.New("BOARD_CMD must be a JSON array of strings")
+	agentURL, agentToken := os.Getenv("AGENT_URL"), os.Getenv("AGENT_TOKEN")
+	sessions := board.AgentSessions(agentURL, agentToken, http.DefaultClient)
+	if cmd := os.Getenv("BOARD_CMD"); cmd != "" {
+		var argv []string
+		if err := json.Unmarshal([]byte(cmd), &argv); err != nil || len(argv) == 0 {
+			return errors.New("BOARD_CMD must be a JSON array of strings")
+		}
+		sessions = board.CommandSessions(argv)
+	} else if agentURL == "" || agentToken == "" {
+		return errors.New("AGENT_URL and AGENT_TOKEN are not set, nor is BOARD_CMD")
 	}
 	am := os.Getenv("ALERTMANAGER_URL")
 	if am == "" {
@@ -61,7 +68,7 @@ func run(log *slog.Logger) error {
 	defer stop()
 
 	hub := &board.Hub{
-		Sessions:   board.CommandSessions(argv),
+		Sessions:   sessions,
 		Alerts:     board.Alertmanager(am, http.DefaultClient),
 		Log:        log,
 		Fast:       5 * time.Second,
@@ -72,8 +79,8 @@ func run(log *slog.Logger) error {
 		Releases:   board.ImageTags(cmp.Or(os.Getenv("IMAGE_TAGS_URL"), imageTags), http.DefaultClient),
 	}
 	mux := board.Handler(hub, token, 20*time.Second)
-	if url := os.Getenv("AGENT_URL"); url != "" {
-		wrapUp := &board.WrapUp{URL: url, Token: os.Getenv("AGENT_TOKEN"), Client: &http.Client{Timeout: 15 * time.Second}, Log: log, Done: hub.Refresh}
+	if agentURL != "" {
+		wrapUp := &board.WrapUp{URL: agentURL, Token: agentToken, Client: &http.Client{Timeout: 15 * time.Second}, Log: log, Done: hub.Refresh}
 		mux.Handle("POST /v1/agents/{name}/wrapup", board.RequireToken(token, wrapUp))
 		hub.CanWrapUp = true
 	}

@@ -92,7 +92,7 @@ func (t *Timers) Tick(ctx context.Context) error {
 	if limited == nil {
 		return fmt.Errorf("usage limits: %w", err)
 	}
-	return errors.Join(err, t.finishes(ctx), t.tellAgain(ctx), t.flush(ctx, limited), t.letters(ctx), t.wrapUps(ctx, limited))
+	return errors.Join(err, t.finishes(ctx), t.sync(ctx), t.tellAgain(ctx), t.flush(ctx, limited), t.letters(ctx), t.wrapUps(ctx, limited))
 }
 
 // tell goes on when ctx ends: what it says is not said again.
