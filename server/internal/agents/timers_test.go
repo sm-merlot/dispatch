@@ -57,6 +57,7 @@ func TestScreens(t *testing.T) {
 type fakePod struct {
 	screens map[string]string
 	used    time.Time
+	looked  func() // runs when somebody asks who used a pane
 	keys    []string
 	written map[string]string
 	shell   func(command, input string) (string, error)
@@ -71,7 +72,12 @@ func (p *fakePod) Write(_ context.Context, pane, text string) error {
 	p.written[pane] += text
 	return nil
 }
-func (p *fakePod) LastUsed(context.Context, string) (time.Time, error) { return p.used, nil }
+func (p *fakePod) LastUsed(context.Context, string) (time.Time, error) {
+	if p.looked != nil {
+		p.looked()
+	}
+	return p.used, nil
+}
 func (p *fakePod) Shell(_ context.Context, command, input string) (string, error) {
 	return p.shell(command, input)
 }
@@ -192,6 +198,20 @@ func TestClearedAgentIsAskedOnceSpokenTo(t *testing.T) {
 		if got := pod.written["%2"] != ""; got != want {
 			t.Errorf("after %q: asked %v, want %v", text, got, want)
 		}
+	}
+}
+
+func TestAskedMeanwhileBySomebodyElse(t *testing.T) {
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens()}
+	pod.looked = func() {
+		if err := r.set(context.Background(), "demo", map[string]string{"wrapup_sent": "5"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tm, _ := timers(r, pod)
+	tick(t, tm)
+	if len(pod.written) != 0 {
+		t.Errorf("typed %q", pod.written)
 	}
 }
 

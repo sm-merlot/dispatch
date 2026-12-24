@@ -162,6 +162,13 @@ func (t *Timers) wrapUp(ctx context.Context, name string, c claude, idle, minute
 		t.would(name, "ask it to wrap up")
 		return nil
 	}
+	// Others may have been typed to since the registry was read, or this one
+	// closed or asked by session.sh.
+	if reg, err := t.Reader.registry(); err != nil {
+		return err
+	} else if e, ok := reg[name]; !ok || e.WrapupSent != "" {
+		return nil
+	}
 	if err := (typist{t.Pod, t.Sleep}).send(ctx, c.pane, t.wrapupPrompt(name)); err != nil {
 		return err
 	}
