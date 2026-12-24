@@ -5,15 +5,15 @@ import 'package:sqlite3/sqlite3.dart';
 
 /// One of someone's devices, as far as encryption goes.
 class Device {
-  const Device({required this.address, required this.id, this.key, this.verified = false, this.listed = false});
+  const Device({required this.address, required this.id, this.key, this.blocked = false, this.listed = false});
   final String address;
   final int id;
 
   /// Its public key. Null until something was exchanged with it.
   final Uint8List? key;
 
-  /// The user compared the key with the device's owner.
-  final bool verified;
+  /// The user switched it off: it gets nothing of what is written.
+  final bool blocked;
 
   /// Its owner says it is in use.
   final bool listed;
@@ -37,7 +37,7 @@ class KeyStore implements SignalProtocolStore {
   KeyStore(this._db);
   final Database _db;
 
-  static const tables = ['omemo_me', 'omemo_prekeys', 'omemo_sessions', 'omemo_devices'];
+  static const tables = ['omemo_me', 'omemo_prekeys', 'omemo_sessions', 'omemo_devices', 'omemo_added'];
   static const schema = '''
     CREATE TABLE omemo_me(
       id INTEGER NOT NULL, identity BLOB NOT NULL, signed_prekey BLOB NOT NULL,
@@ -51,6 +51,13 @@ class KeyStore implements SignalProtocolStore {
       address TEXT NOT NULL, device INTEGER NOT NULL, identity BLOB,
       verified INTEGER NOT NULL DEFAULT 0, listed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(address, device)
     );
+  ''';
+
+  /// Version 11 of the database. "verified" is no longer used: with one device
+  /// verified, all others and every new one were left out.
+  static const schema11 = '''
+    ALTER TABLE omemo_devices ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE omemo_added(address TEXT NOT NULL, device INTEGER NOT NULL, at INTEGER NOT NULL);
   ''';
 
   var _sessions = <(String, int), Uint8List?>{};
@@ -67,11 +74,12 @@ class KeyStore implements SignalProtocolStore {
       }
     }
     for (final MapEntry(key: (address, device), :value) in _identities.entries) {
-      // Another key under the same number is another device: not the one that
-      // was verified.
+      final was = _db.select('SELECT identity FROM omemo_devices WHERE address = ? AND device = ?', [address, device]).firstOrNull;
+      // Another key under the same number is another device.
+      final before = was?['identity'] as Uint8List?;
+      if (was == null ? _hasListed(address) : before != null && !_same(before, value)) _noteAdded(address, device);
       _db.execute(
-          'INSERT INTO omemo_devices(address, device, identity) VALUES(?, ?, ?) ON CONFLICT DO UPDATE SET '
-          'verified = CASE WHEN identity IS excluded.identity THEN verified ELSE 0 END, identity = excluded.identity',
+          'INSERT INTO omemo_devices(address, device, identity) VALUES(?, ?, ?) ON CONFLICT DO UPDATE SET identity = excluded.identity',
           [address, device, value]);
     }
     for (final id in _used) {
@@ -147,13 +155,20 @@ class KeyStore implements SignalProtocolStore {
             address: address,
             id: r['device'] as int,
             key: _identities[(address, r['device'] as int)] ?? r['identity'] as Uint8List?,
-            verified: r['verified'] == 1,
+            blocked: r['blocked'] == 1,
             listed: r['listed'] == 1,
           ),
       ];
 
   /// Takes over the list of devices that [address] says are in use.
   void setListed(String address, Iterable<int> ids) {
+    // The first list says nothing about what is new.
+    if (_hasListed(address)) {
+      final known = {for (final d in devices(address)) d.id};
+      for (final id in ids) {
+        if (!known.contains(id)) _noteAdded(address, id);
+      }
+    }
     _db.execute('UPDATE omemo_devices SET listed = 0 WHERE address = ?', [address]);
     for (final id in ids) {
       _db.execute('INSERT INTO omemo_devices(address, device, listed) VALUES(?, ?, 1) ON CONFLICT DO UPDATE SET listed = 1',
@@ -161,21 +176,24 @@ class KeyStore implements SignalProtocolStore {
     }
   }
 
-  void setVerified(String address, int device, {required bool verified}) => _db.execute(
-      'UPDATE omemo_devices SET verified = ? WHERE address = ? AND device = ? AND identity IS NOT NULL',
-      [verified ? 1 : 0, address, device]);
+  bool _hasListed(String address) =>
+      _db.select('SELECT 1 FROM omemo_devices WHERE address = ? AND listed = 1 LIMIT 1', [address]).isNotEmpty;
 
-  /// Every device is trusted until the user verifies one of [address]. From
-  /// then on only verified ones are.
-  bool trusts(String address, int device) {
-    final verified = devices(address).where((d) => d.verified);
-    if (verified.isEmpty) return true;
-    final kept = verified.where((d) => d.id == device).firstOrNull;
-    final now = _identities[(address, device)];
-    if (kept == null) return false;
-    final was = _db.select('SELECT identity FROM omemo_devices WHERE address = ? AND device = ?', [address, device]).first;
-    return now == null || _same(now, was['identity'] as Uint8List);
-  }
+  void _noteAdded(String address, int device) =>
+      _db.execute('INSERT INTO omemo_added VALUES(?, ?, ?)', [address, device, DateTime.now().millisecondsSinceEpoch]);
+
+  /// When [address] was seen to have another device, oldest first.
+  List<DateTime> added(String address) => [
+        for (final r in _db.select('SELECT at FROM omemo_added WHERE address = ? ORDER BY at', [address]))
+          DateTime.fromMillisecondsSinceEpoch(r['at'] as int, isUtc: true),
+      ];
+
+  void setBlocked(String address, int device, {required bool blocked}) => _db.execute(
+      'UPDATE omemo_devices SET blocked = ? WHERE address = ? AND device = ?', [blocked ? 1 : 0, address, device]);
+
+  /// Every device is trusted, a new one too, until the user switches it off.
+  bool trusts(String address, int device) =>
+      _db.select('SELECT 1 FROM omemo_devices WHERE address = ? AND device = ? AND blocked = 1', [address, device]).isEmpty;
 
   /// When this device got its keys. Nothing from before was encrypted for it.
   DateTime? get since => id == null ? null : DateTime.fromMillisecondsSinceEpoch(signedPreKey.timestamp.toInt(), isUtc: true);

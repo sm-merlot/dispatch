@@ -388,23 +388,38 @@ void main() {
     expect(a.said(bob).last.error, contains('encrypted'));
   });
 
-  test('once a device is verified, others get and count for nothing', () async {
+  test('a new device gets messages at once, until it is switched off', () async {
     final a = await user(alice), b = await user(bob);
     a.client.send(bob, 'one');
     await until(() => b.said(alice).isNotEmpty, 'one');
     final device = a.client.store.keys.devices(bob).single;
     expect(device.fingerprint.replaceAll(' ', ''), hasLength(64));
     expect(device.fingerprint, fingerprintOf(b.client.store.keys.ownKey!));
-    a.client.omemo.verify(device, verified: true);
+    expect(a.client.store.keys.added(bob), isEmpty); // the first one is not news
 
     final b2 = await user(bob);
-    await until(() => a.client.omemo.leftOut(bob).isNotEmpty, 'the new device is noticed');
+    await until(() => a.client.store.keys.added(bob).isNotEmpty, 'the new device is noticed');
     a.client.send(bob, 'two');
-    await until(() => b.texts(alice).contains('two') && b2.said(alice).any((m) => !m.mine), 'two');
-    expect(b2.texts(alice), isNot(contains('two')));
+    await until(() => b.texts(alice).contains('two') && b2.texts(alice).contains('two'), 'two');
+    expect(a.client.store.keys.added(bob), hasLength(1)); // told once
+
+    final other = a.client.store.keys.devices(bob).singleWhere((d) => d.id == b2.client.store.keys.id);
+    a.client.omemo.allow([other], false);
+    expect(a.client.omemo.leftOut(bob).single.id, other.id);
+    a.client.send(bob, 'three');
+    await until(() => b.texts(alice).contains('three') && b2.said(alice).any((m) => m.secrecy == Secrecy.unreadable), 'three');
+    expect(b2.texts(alice), isNot(contains('three')));
     b2.client.send(alice, 'who am I?');
     await until(() => a.texts(bob).contains('who am I?'), 'reads it all the same');
     expect(a.said(bob).last.secrecy, Secrecy.unverified);
+
+    a.client.omemo.allow(a.client.store.keys.devices(bob), false);
+    a.client.send(bob, 'four');
+    await until(() => a.said(bob).last.delivery == Delivery.failed, 'refused');
+    expect(a.said(bob).last.error, contains('switched off'));
+    a.client.omemo.allow(a.client.store.keys.devices(bob), true);
+    a.client.send(bob, 'five');
+    await until(() => b.texts(alice).contains('five') && b2.texts(alice).contains('five'), 'five');
   });
 
   test('the others are removed at once, and one in use adds itself again', () async {

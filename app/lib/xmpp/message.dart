@@ -38,8 +38,7 @@ enum Secrecy {
   /// something went wrong.
   unreadable,
 
-  /// Encrypted by a device that isn't verified, while another of the same
-  /// person is.
+  /// Encrypted by a device that the user switched off.
   unverified,
 }
 
@@ -173,7 +172,16 @@ class Incoming {
     if (sender == null || type == 'headline' || m.firstTag('menu', xmlns: menuNs) != null) return null;
     final mine = bare(sender) == account;
     final chat = room ?? (mine ? bare(to ?? account) : bare(sender));
-    final at = archivedAt ?? _delay(m, account) ?? DateTime.now().toUtc();
+    archiveId ??= m
+        .findTags('stanza-id', xmlns: stanzaIdNs)
+        // Anyone can add one; ours is the one that counts.
+        .where((s) => s.attributes['by'] == account)
+        .firstOrNull
+        ?.attributes['id'] as String?;
+    // The time here is only that of its arrival, which can be much later: a
+    // phone sleeps.
+    final live = archivedAt == null && _delay(m, account) == null;
+    final at = archivedAt ?? _delay(m, account) ?? timeOfId(archiveId) ?? DateTime.now().toUtc();
     final id = m.attributes['id'] as String?;
     if (type == 'error') {
       // Comes back from the other side, about a message of ours.
@@ -186,7 +194,6 @@ class Incoming {
         when mine && room == null && bare(to ?? account) == account) {
       final until = DateTime.tryParse(stamp);
       if (until == null) return null;
-      final live = archivedAt == null && _delay(m, account) == null;
       return Incoming(chat: account, mine: true, at: at, archiveId: archiveId, cleared: (chat: chat.toLowerCase(), at: until.toUtc(), live: live));
     }
 
@@ -209,13 +216,7 @@ class Incoming {
       mine: mine,
       at: at,
       id: id,
-      archiveId: archiveId ??
-          m
-              .findTags('stanza-id', xmlns: stanzaIdNs)
-              // Anyone can add one; ours is the one that counts.
-              .where((s) => s.attributes['by'] == account)
-              .firstOrNull
-              ?.attributes['id'] as String?,
+      archiveId: archiveId,
       body: aside ? '' : body,
       quote: aside ? null : quote,
       urls: aside ? const [] : [for (final u in urls) if (u.isNotEmpty) u],
@@ -259,6 +260,16 @@ class Incoming {
     // Ten years are as good as never, and safe to count with.
     return seconds == null || seconds < 0 || seconds > 315360000 ? null : seconds;
   }
+
+  /// When the server got the message with this archive id. Prosody's are UUIDs
+  /// of version 7, which begin with the time. Null for any other.
+  static DateTime? timeOfId(String? id) {
+    if (id == null || !_uuid7.hasMatch(id)) return null;
+    final at = DateTime.fromMillisecondsSinceEpoch(int.parse(id.substring(0, 8) + id.substring(9, 13), radix: 16), isUtc: true);
+    return at.year < 2020 || at.year > 2100 ? null : at;
+  }
+
+  static final _uuid7 = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$');
 
   /// When the server held the message back, the time it got it.
   static DateTime? _delay(XMLNode m, String account) {

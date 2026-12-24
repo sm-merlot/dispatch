@@ -317,6 +317,11 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     };
     final messages = client.store.messages(chat, limit: _limit);
     final prompt = agent ? openPrompt(messages) : null;
+    final added = switch (peer) {
+      PersonPeer(:final contact) when !contact.isMe && contact is! Group => client.store.keys.added(chat),
+      _ => const <DateTime>[],
+    };
+    final complete = client.store.olderFrom(chat).complete;
     final since = agent ? null : client.store.keys.since;
     final rows = groupPictures(messages, since: since);
     // Those share one row, so there may be nothing to scroll for older ones.
@@ -409,7 +414,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                 LinkNotice(client),
                 Expanded(
                   child: messages.isEmpty
-                      ? Center(child: Text(client.store.olderFrom(chat).complete ? 'No messages yet.' : ''))
+                      ? Center(child: Text(complete ? 'No messages yet.' : ''))
                       : ListView.builder(
                           controller: _scroll,
                           reverse: true,
@@ -436,6 +441,9 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (before == null || !_sameDay(before.at, first.at)) _Day(first.at),
+                                if (added.where((a) => a.isBefore(m.at) && (before == null ? complete : !a.isBefore(before.at))).length
+                                    case final n when n > 0)
+                                  _Added((peer as PersonPeer).contact, n),
                                 _Bubble(
                                   key: goal ? _target : null,
                                   // A word that was found stands out itself.
@@ -470,6 +478,9 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onReactions: () => _whoReacted(context, client, chat, peer.title, [for (final m in rows[i]) m.id], canReact ? () => react(null) : null),
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
+                                if (i == 0)
+                                  if (added.where((a) => !a.isBefore(m.at)).length case final n when n > 0)
+                                    _Added((peer as PersonPeer).contact, n),
                               ],
                             );
                           },
@@ -540,7 +551,7 @@ class _FromBefore extends StatelessWidget {
       );
 }
 
-/// A device that isn't verified doesn't get what is written.
+/// A device that is switched off doesn't get what is written.
 class _LeftOut extends StatelessWidget {
   const _LeftOut(this.person);
   final Contact person;
@@ -552,11 +563,11 @@ class _LeftOut extends StatelessWidget {
           children: [
             const Icon(Icons.gpp_maybe_outlined, size: 18),
             const SizedBox(width: 8),
-            Expanded(child: Text('${person.title} uses a device you haven\'t verified. It can\'t read what you write.')),
+            Expanded(child: Text('Not all of ${person.title}\'s devices can read what you write: you switched some off.')),
             TextButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => EncryptionScreen.of(person.address, name: person.title, compare: true))),
-              child: const Text('Compare keys'),
+              child: const Text('Devices'),
             ),
           ],
         ),
@@ -664,6 +675,23 @@ String textWithoutFiles(ChatMessage m) =>
     m.urls.isEmpty ? m.body : m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n').trim();
 
 bool _sameDay(DateTime a, DateTime b) => DateUtils.isSameDay(a.toLocal(), b.toLocal());
+
+/// They have more devices than before, which get what is written too.
+class _Added extends StatelessWidget {
+  const _Added(this.person, this.count);
+  final Contact person;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: TextButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => EncryptionScreen.of(person.address, name: person.title, compare: true))),
+          icon: const Icon(Icons.devices_outlined, size: 16),
+          label: Text('${person.title} has added ${count == 1 ? 'another device' : '$count devices'}'),
+        ),
+      );
+}
 
 class _Day extends StatelessWidget {
   const _Day(this.at);
@@ -964,7 +992,7 @@ class _BubbleState extends State<_Bubble> {
                           spacing: 3,
                           children: [
                             Icon(m.secrecy == Secrecy.plain ? Icons.lock_open : Icons.gpp_maybe_outlined, size: 11, color: small?.color),
-                            Text(m.secrecy == Secrecy.plain ? 'Not encrypted' : 'Device not verified', style: small),
+                            Text(m.secrecy == Secrecy.plain ? 'Not encrypted' : 'From a device you switched off', style: small),
                           ],
                         ),
                       if (m.mine && (!m.retracted || m.delivery == Delivery.waiting)) _Tick(live && m.edited && m.delivery == Delivery.waiting ? Delivery.sent : m.delivery, small?.color),

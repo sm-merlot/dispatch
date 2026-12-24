@@ -7,8 +7,8 @@ import '../chat/state.dart';
 import '../omemo/keys.dart';
 import '../xmpp/link.dart';
 
-/// Someone's devices and their keys: a person's, to compare and verify, or the
-/// account's own.
+/// Someone's devices and their keys, which the user knows as codes: a person's,
+/// to compare and switch off, or the account's own.
 class EncryptionScreen extends ConsumerStatefulWidget {
   const EncryptionScreen.of(String this.person, {super.key, required this.name, this.compare = false});
   const EncryptionScreen.mine({super.key})
@@ -95,7 +95,7 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
               child: Text('Remove all ${devices.length} others'),
             ),
           ),
-        _showKeys('Show keys'),
+        _showKeys('Show codes'),
       ];
 
   List<Widget> _theirs(ChatClient client, String person, List<Device> devices, String? own) {
@@ -109,35 +109,38 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
                 'It is as soon as they use an app with OMEMO encryption, such as $appName or Conversations.'),
       ];
     }
-    final verified = devices.where((d) => d.verified).length;
-    final out = client.omemo.leftOut(person).length;
+    final off = devices.where((d) => d.blocked).length;
     return [
       ListTile(
         leading: Icon(Icons.lock_outline, color: Theme.of(context).colorScheme.primary),
         title: const Text('What you write is encrypted'),
         subtitle: Text('Only you and $name can read it. There is nothing you need to do.'),
       ),
-      if (verified > 0)
+      if (off > 0)
         ListTile(
-          leading: Icon(out > 0 ? Icons.gpp_maybe_outlined : Icons.verified_user_outlined),
-          title: Text(out > 0 ? 'Not all of their devices get your messages' : 'You verified their devices'),
-          subtitle: Text(out > 0
-              ? 'You verified $verified of ${devices.length}. The others can\'t read what you write.'
-              : 'Another device of theirs gets your messages only once you verify it too.'),
-          trailing: TextButton(onPressed: () => client.omemo.verifyNone(person), child: const Text('Trust all')),
+          leading: const Icon(Icons.gpp_maybe_outlined),
+          title: Text(off == devices.length ? '$name can\'t read what you write' : 'Not all of their devices get your messages'),
+          subtitle: Text(off == devices.length ? 'All of their devices are switched off.' : '$off of ${devices.length} are switched off.'),
         ),
-      _showKeys('Compare keys'),
+      _showKeys('Devices and codes'),
       if (_keys) ...[
-        _Text('To be sure that these devices really are $name\'s, compare the keys with the ones in their app, '
-            'side by side or in a call. Only then switch one on.'),
+        _Text('A device that is on can read what you write. New devices of $name are on by themselves, and the chat '
+            'tells you about them. To be sure that a device really is $name\'s, compare its code with the one in their app.'),
+        SwitchListTile(
+          title: const Text('All devices'),
+          value: off == 0,
+          onChanged: (on) => client.omemo.allow(devices, on),
+        ),
+        const Divider(),
         for (final d in devices)
           _Key(
-            title: d.verified ? 'Verified' : 'Not verified',
+            title: 'Device ${d.id}',
             fingerprint: d.fingerprint,
-            action: Switch(value: d.verified, onChanged: d.key == null ? null : (on) => _verify(client, d, on, first: verified == 0)),
+            action: Switch(value: !d.blocked, onChanged: (on) => client.omemo.allow([d], on)),
           ),
         if (own != null) ...[
-          const _Text('Your key on this device, for them to compare:'),
+          const Divider(),
+          const _Text('Your code on this device, for them to compare:'),
           _Key(title: 'This device', fingerprint: own),
         ],
       ],
@@ -157,20 +160,6 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
         ),
       ) ??
       false;
-
-  Future<void> _verify(ChatClient client, Device device, bool on, {required bool first}) async {
-    // Until the first one, all of them are trusted.
-    if (on && first) {
-      final sure = await _sure(
-        title: 'Did you compare this key?',
-        text: 'From then on only devices you verified can read what you write. ${widget.name}\'s other devices can\'t, '
-            'nor can a new one, until you verify them too.',
-        yes: 'It\'s the same',
-      );
-      if (!sure) return;
-    }
-    client.omemo.verify(device, verified: on);
-  }
 
   Future<void> _remove(ChatClient client, List<Device> devices) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -214,7 +203,7 @@ class _Key extends StatelessWidget {
         title: Text(title),
         subtitle: switch (fingerprint) {
           null => null,
-          '' => const Text('Its key can\'t be fetched'),
+          '' => const Text('Its code can\'t be fetched'),
           final key => SelectableText(key,
               style: const TextStyle(fontFamily: 'Menlo', fontFamilyFallback: ['monospace', 'Courier'])),
         },
