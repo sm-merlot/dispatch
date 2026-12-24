@@ -33,7 +33,7 @@ func loginPod(ends int64) (*fakePod, *[]string) {
 	}
 	p.onNew = func(window, command string) (string, error) {
 		*opened = append(*opened, window+" < "+firstOf(command))
-		return "%3", nil // where a Claude runs
+		return "%6", nil // where a Claude runs
 	}
 	return p, opened
 }

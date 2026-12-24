@@ -117,9 +117,13 @@ func open(t *testing.T, tm *Timers, o Opening) (string, error) {
 func TestOpen(t *testing.T) {
 	r, pod, windows, first := opening(t, nil, box)
 	r.Terminal.(*closingTerminal).add(Pane{"%80", 800, "old"}, false) // Claude ended there
+	var order []string                                                // tmux ends with its last window
+	create, remove := pod.onNew, pod.onClose
+	pod.onNew = func(w, c string) (string, error) { order = append(order, "new "+w); return create(w, c) }
+	pod.onClose = func(p string) { order = append(order, "close "+p); remove(p) }
 	tm, told := timers(r, pod)
 	var no Refusal
-	if l, err := open(t, tm, Opening{Name: "old"}); l != "old (new)" || err != nil || fmt.Sprint(pod.closed) != "[%80]" || *first != "" || !strings.HasPrefix((*windows)[0], "old: cd '/data/workspace/old' &&") {
+	if l, err := open(t, tm, Opening{Name: "old"}); l != "old (new)" || err != nil || strings.Join(order, " ") != "new old close %80" || *first != "" || !strings.HasPrefix((*windows)[0], "old: cd '/data/workspace/old' &&") {
 		t.Errorf("%q, %v, closed %v, windows %q", l, err, pod.closed, *windows)
 	}
 	if field(t, r, "old", "cwd") != "/data/workspace/old" || field(t, r, "old", "name") != "old" {
@@ -131,7 +135,7 @@ func TestOpen(t *testing.T) {
 	if _, err := open(t, tm, Opening{Name: "old", Text: "x"}); !errors.As(err, &no) {
 		t.Errorf("its text was lost without a word: %v", err)
 	}
-	for _, o := range []Opening{{Name: "a b"}, {Name: "x", Dir: "/data/it's"}, {Name: "x", Dir: "rel"}, {Name: "x", Dir: "/data/workspace/missing"}} {
+	for _, o := range []Opening{{Name: "a b"}, {Name: "Scott"}, {Name: "x", Dir: "/data/it's"}, {Name: "x", Dir: "rel"}, {Name: "x", Dir: "/data/workspace/missing"}} {
 		if _, err := open(t, tm, o); !errors.As(err, &no) {
 			t.Errorf("%+v: %v", o, err)
 		}
@@ -142,6 +146,14 @@ func TestOpen(t *testing.T) {
 	}
 	if len(*windows) != 2 || len(*told) != 0 {
 		t.Errorf("windows %q, told %q", *windows, *told)
+	}
+}
+
+func TestFirstMessageIsNoOption(t *testing.T) {
+	r, pod, _, first := opening(t, nil, box)
+	tm, _ := timers(r, pod)
+	if l := deliver(t, tm, "shut", "- fix this"); l != "→ shut (new)" || *first != " - fix this" {
+		t.Errorf("%q, %q", l, *first)
 	}
 }
 
@@ -192,6 +204,10 @@ func TestShut(t *testing.T) {
 	if l, err := tm.Shut(context.Background(), "shut"); l != "shut was closed already" || err != nil || len(pod.closed) != 1 {
 		t.Errorf("%q, %v", l, err)
 	}
+	r.Terminal.(*closingTerminal).add(Pane{"%80", 800, "shut"}, false) // Claude ended there
+	if l, err := tm.Shut(context.Background(), "shut"); err != nil || fmt.Sprint(pod.closed) != "[%1 %80]" {
+		t.Errorf("%q, %v, closed %v", l, err, pod.closed)
+	}
 	if _, err := tm.Shut(context.Background(), "nobody"); !errors.Is(err, ErrUnknown) {
 		t.Error(err)
 	}
@@ -205,7 +221,7 @@ func TestClaim(t *testing.T) {
 	term.add(Pane{"%72", 720, "zsh"}, false)
 	tm, _ := timers(r, pod)
 	claim := func(pane string, pid int, name string) (string, error) {
-		return tm.Claim(context.Background(), Claim{pane, pid, name, "/data/workspace/d", r.Config})
+		return tm.Claim(context.Background(), Claim{pane, pid, name, "/data/workspace/d", r.Config, "s-sent"})
 	}
 	if l, err := claim("%70", 700, "Shut"); err != nil || !strings.HasPrefix(l, "claimed shut\nNotes from") || field(t, r, "shut", "claude_pid") != "700" || field(t, r, "shut", "cwd") != "/data/workspace/d" || field(t, r, "shut", "title") != "Shut!" {
 		t.Errorf("%q, %v", l, err)
@@ -216,7 +232,20 @@ func TestClaim(t *testing.T) {
 	if l, err := claim("%71", 0, "demo"); l != "claimed demo2" || err != nil || fmt.Sprint(pod.renamed) != "[%70 shut %71 demo2]" || field(t, r, "demo", "pane") != "%3" {
 		t.Errorf("%q, %v, renamed %v", l, err, pod.renamed)
 	}
+	if field(t, r, "demo2", "session") != "s-sent" {
+		t.Error("its session")
+	}
+	// Claude ended in shut's window, and Scott started another one there.
+	term.close("%70")
+	term.add(Pane{"%70", 701, "shut"}, true)
+	if l, err := claim("%70", 701, "shut"); err != nil || !strings.HasPrefix(l, "claimed shut\nNotes from") || field(t, r, "shut", "claude_pid") != "701" {
+		t.Errorf("%q, %v", l, err)
+	}
 	var no Refusal
+	term.add(Pane{"%73", 730, "zsh"}, true)
+	if _, err := claim("%73", 0, "SCOTT"); !errors.As(err, &no) {
+		t.Error(err)
+	}
 	for _, c := range []struct {
 		pane string
 		pid  int
@@ -235,6 +264,7 @@ func TestRemove(t *testing.T) {
 		"tg/sessions/general/session.json": `{"name":"general","pane":"%2","claude_pid":"20"}`,
 		"tg/sessions/cleared/session.json": `{"name":"cleared"}`,
 		"tg/sessions/shut/state.md":        "x",
+		"tg/agent-messages.json":           `{"last":3,"messages":[{"id":1,"from":"demo","to":"shut","state":"held"},{"id":2,"from":"shut","to":"demo","state":"held"},{"id":3,"from":"demo","to":"shut","state":"typed"}]}`,
 		"tg/topic-map.json":                `{"shut":{"title":"S"},"demo":{"title":"D"}}`,
 	}, box)
 	tm, _ := timers(r, pod)
@@ -256,6 +286,13 @@ func TestRemove(t *testing.T) {
 	if _, err := remove("%2", "shut"); !errors.Is(err, ErrUnknown) {
 		t.Error(err)
 	}
+	if s := states(t, r); s != "1 failed 2 failed 3 typed" {
+		t.Error(s)
+	}
+	// Nothing brings it back.
+	if l, err := tm.hand(context.Background(), "shut", "x"); l != "unknown agent shut" || err != nil || exists(r, "shut", "") {
+		t.Errorf("%q, %v", l, err)
+	}
 }
 
 // Against a real tmux: the program gets the text as it is, in its folder, and
@@ -272,6 +309,11 @@ func TestTmuxOpens(t *testing.T) {
 	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// The shell that stays when Claude ends.
+	if err := os.WriteFile(filepath.Join(dir, "zsh"), []byte("#!/bin/bash\nsleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	tmux := &Tmux{Socket: filepath.Join(dir, "sock")}
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
@@ -298,7 +340,15 @@ func TestTmuxOpens(t *testing.T) {
 	if l, err := tm.Shut(ctx, "x"); l != "closed: x" || err != nil {
 		t.Errorf("%q, %v", l, err)
 	}
-	if panes, err := tmux.Panes(ctx); err != nil || len(panes) != 1 {
-		t.Errorf("%+v, %v", panes, err)
+	panes, err := tmux.Panes(ctx)
+	if err != nil || len(panes) != 1 || panes[0].Window != "one" {
+		t.Fatalf("%+v, %v", panes, err)
+	}
+	// The last window: tmux goes on.
+	if err := tmux.Close(ctx, panes[0].ID); err != nil {
+		t.Error(err)
+	}
+	if now, err := tmux.Panes(ctx); err != nil || len(now) != 1 || now[0].Window != "shell" {
+		t.Errorf("%+v, %v", now, err)
 	}
 }

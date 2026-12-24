@@ -199,6 +199,9 @@ func (t *Timers) hand(ctx context.Context, name, text string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
+	if _, ok := reg[name]; !ok && name != "general" { // removed since it was sent
+		return "unknown agent " + name, nil
+	}
 	running, err := r.running(ctx, reg)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, err)

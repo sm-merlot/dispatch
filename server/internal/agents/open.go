@@ -74,6 +74,9 @@ func (t *Timers) which(ctx context.Context, asked string) (name string, reg map[
 		return "", nil, nil, fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
 	name, ok := find(reg, asked)
+	if !ok && strings.EqualFold(asked, "scott") {
+		return "", nil, nil, Refusal("that name is taken") // its messages would look like his
+	}
 	if !ok {
 		return asked, reg, running, ErrUnknown
 	}
@@ -132,21 +135,9 @@ func (t *Timers) startNow(ctx context.Context, name, dir, text string) (string, 
 	if !strings.Contains(there, "dir\n") {
 		return "", Refusal(fmt.Sprintf("there is no folder %s: name another one", dir))
 	}
-	// A window of that name in which Claude ended: replace it.
-	panes, err := r.Terminal.Panes(ctx)
+	old, err := t.leftOver(ctx, name, running)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
-	}
-	used := map[string]bool{}
-	for _, c := range running {
-		used[c.pane] = true
-	}
-	for _, p := range panes {
-		if p.Window == name && !used[p.ID] {
-			if err := t.Pod.Close(ctx, p.ID); err != nil {
-				return "", fmt.Errorf("%w: %w", ErrNotRun, err)
-			}
-		}
 	}
 
 	how, first := "new", text
@@ -162,6 +153,9 @@ func (t *Timers) startNow(ctx context.Context, name, dir, text string) (string, 
 		command += fmt.Sprintf(` --append-system-prompt "$(cat '%s')"`, role)
 		fields["role"] = "general"
 	}
+	if strings.HasPrefix(first, "-") {
+		first = " " + first // or Claude takes it for an option
+	}
 	if first != "" {
 		// Read and deleted before Claude starts, so that the text does not stay
 		// behind when the window is closed. As a file: tmux takes 16 KB at most.
@@ -176,6 +170,11 @@ func (t *Timers) startNow(ctx context.Context, name, dir, text string) (string, 
 	if err != nil {
 		return "", fmt.Errorf("window of %s: %w", name, err) // it may be there
 	}
+	for _, p := range old {
+		if err := t.Pod.Close(ctx, p); err != nil {
+			t.Log.Warn("old window", "agent", name, "err", err)
+		}
+	}
 	fields["pane"] = pane
 	if err := r.register(ctx, name, fields); err != nil {
 		t.Log.Error("opened, but not noted", "agent", name, "err", err) // its window has its name
@@ -189,6 +188,25 @@ func (t *Timers) startNow(ctx context.Context, name, dir, text string) (string, 
 		return fmt.Sprintf("%s (%s, but waiting on a startup screen; Scott was told)", name, how), nil
 	}
 	return "", errExited
+}
+
+// leftOver gives the windows with an agent's name in which no agent runs any
+// more: Claude ended there and left a shell.
+func (t *Timers) leftOver(ctx context.Context, name string, running map[string]claude) (panes []string, err error) {
+	all, err := t.Reader.Terminal.Panes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	used := map[string]bool{}
+	for _, c := range running {
+		used[c.pane] = true
+	}
+	for _, p := range all {
+		if p.Window == name && !used[p.ID] {
+			panes = append(panes, p.ID)
+		}
+	}
+	return panes, nil
 }
 
 // errExited: Claude ended right after it was started.
@@ -302,8 +320,15 @@ func (t *Timers) Shut(ctx context.Context, asked string) (string, error) {
 		return "", err
 	}
 	c, ok := running[name]
+	panes, err := t.leftOver(ctx, name, running)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
+	}
 	if ok {
-		if err := t.Pod.Close(ctx, c.pane); err != nil {
+		panes = append(panes, c.pane)
+	}
+	for _, p := range panes {
+		if err := t.Pod.Close(ctx, p); err != nil {
 			return "", err
 		}
 	}
@@ -325,6 +350,8 @@ type Claim struct {
 	Name   string `json:"name"`
 	Dir    string `json:"dir"`
 	Config string `json:"config"`
+	// Session is its conversation, for when its own file does not say.
+	Session string `json:"session"`
 }
 
 // Claim registers it. A name that a running agent has gets a number; a closed
@@ -352,16 +379,22 @@ func (t *Timers) Claim(ctx context.Context, l Claim) (string, error) {
 	if l.PID != 0 && l.PID != c.PID {
 		return "", Refusal(fmt.Sprintf("pane %s belongs to another Claude (process %d, not %d)", l.Pane, c.PID, l.PID))
 	}
-	for n, o := range running {
-		if o.pane == l.Pane {
+	for n, e := range reg {
+		if e.Pane == l.Pane && string(e.PID) == strconv.Itoa(c.PID) {
 			return "already registered as " + n, nil
 		}
+	}
+	// One whose Claude is this very one is not: it was found by the window's
+	// name only, and is a closed agent whose window Scott uses again.
+	taken := func(running map[string]claude, n string) bool {
+		o, on := running[n]
+		return on && o.pane != l.Pane
 	}
 	name := asked
 	for i := 2; ; i++ {
 		if n, ok := find(reg, name); !ok {
 			break
-		} else if _, on := running[n]; !on {
+		} else if !taken(running, n) {
 			name = n
 			break
 		}
@@ -370,11 +403,11 @@ func (t *Timers) Claim(ctx context.Context, l Claim) (string, error) {
 	defer t.typing.lock(name)()
 	if _, _, now, err := t.which(ctx, name); err != nil && err != ErrUnknown {
 		return "", err
-	} else if _, on := now[name]; on {
+	} else if taken(now, name) {
 		return "", Refusal(name + " was opened just now; try again")
 	}
 	if err := t.Reader.register(ctx, name, with(unasked, map[string]string{
-		"name": name, "session": c.Session, "pane": l.Pane, "claude_pid": strconv.Itoa(c.PID),
+		"name": name, "session": cmp.Or(c.Session, l.Session), "pane": l.Pane, "claude_pid": strconv.Itoa(c.PID),
 		"config_dir": l.Config, "cwd": l.Dir, "window": name, "pending_state": "",
 	})); err != nil {
 		return "", err
@@ -420,6 +453,17 @@ func (t *Timers) Remove(ctx context.Context, l Removal) (string, error) {
 	}
 	if t.waiting(queued{Name: name, ID: 1}) {
 		return "", Refusal("messages still wait for " + name)
+	}
+	// Those that the brake holds would go nowhere, or come from nobody.
+	if err := t.mail(func(b *mailbox) error {
+		for i, m := range b.Messages {
+			if m.State == held && (m.From == name || m.To == name) {
+				b.Messages[i].State = notSent
+			}
+		}
+		return nil
+	}); err != nil {
+		return "", err
 	}
 	// The line first: with the entry gone, nobody could ask for it again.
 	if err := t.Reader.dropLine(ctx, name); err != nil {

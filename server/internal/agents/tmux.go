@@ -228,8 +228,19 @@ func (t *Tmux) Write(ctx context.Context, pane, text string) error {
 }
 
 // Close closes the window a pane is in, with everything that runs there.
+// When it is the last one, a shell takes its place: without a window tmux ends,
+// and from here it can't be started again where the agents run.
 func (t *Tmux) Close(ctx context.Context, pane string) error {
-	_, err := t.run(ctx, "kill-window", "-t", pane)
+	out, err := t.run(ctx, "list-windows", "-t", "=main:", "-F", "#{window_id}")
+	if err != nil {
+		return err
+	}
+	if strings.Count(out, "\n") == 1 {
+		if _, err := t.New(ctx, "shell", "exec "+afterClaude); err != nil {
+			return err
+		}
+	}
+	_, err = t.run(ctx, "kill-window", "-t", pane)
 	return err
 }
 
