@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -72,8 +73,41 @@ type typist struct {
 
 // send types text into the pane's Claude, as one line, and sends it. After
 // ErrNotReady nothing was typed; after another error part of it may be in the
-// box.
+// box, or all of it sent.
 func (t typist) send(ctx context.Context, pane, text string) error {
+	if err := t.prepare(ctx, pane); err != nil && !errors.Is(err, ErrNotReady) {
+		return fmt.Errorf("%w: %w", ErrNotReady, err)
+	} else if err != nil {
+		return err
+	}
+	// tmux refuses a command of over 16 KB: 4000 characters always fit.
+	for r := []rune(strings.ReplaceAll(text, "\n", " ")); len(r) > 0; {
+		n := min(len(r), 4000)
+		if err := t.Write(ctx, pane, string(r[:n])); err != nil {
+			return err
+		}
+		r = r[n:]
+	}
+	// Claude swallows an Enter that comes while it still takes in a long text.
+	for range 5 {
+		t.sleep(time.Second)
+		if err := t.Key(ctx, pane, "Enter"); err != nil {
+			return err
+		}
+		t.sleep(time.Second)
+		s, err := t.Screen.Screen(ctx, pane)
+		if err != nil {
+			return err
+		}
+		if _, empty := inputBox(s); empty {
+			break
+		}
+	}
+	return nil
+}
+
+// prepare waits for the input box and brings the main agent into view.
+func (t typist) prepare(ctx context.Context, pane string) error {
 	ready := func() (bool, error) {
 		s, err := t.Screen.Screen(ctx, pane)
 		r, _ := inputBox(s)
@@ -110,29 +144,6 @@ func (t typist) send(ctx context.Context, pane, text string) error {
 		return err
 	} else if !ok {
 		return ErrNotReady
-	}
-	// tmux refuses a command of over 16 KB: 4000 characters always fit.
-	for r := []rune(strings.ReplaceAll(text, "\n", " ")); len(r) > 0; {
-		n := min(len(r), 4000)
-		if err := t.Write(ctx, pane, string(r[:n])); err != nil {
-			return err
-		}
-		r = r[n:]
-	}
-	// Claude swallows an Enter that comes while it still takes in a long text.
-	for range 5 {
-		t.sleep(time.Second)
-		if err := t.Key(ctx, pane, "Enter"); err != nil {
-			return err
-		}
-		t.sleep(time.Second)
-		s, err := t.Screen.Screen(ctx, pane)
-		if err != nil {
-			return err
-		}
-		if _, empty := inputBox(s); empty {
-			break
-		}
 	}
 	return nil
 }

@@ -3,7 +3,6 @@ package agents
 import (
 	"bufio"
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,10 +67,15 @@ func (t *Timers) Tick(ctx context.Context) error {
 	return errors.Join(err, t.flush(ctx, limited), t.wrapUps(ctx, limited))
 }
 
-func (t *Timers) tell(ctx context.Context, text string) {
-	if err := t.Notify(ctx, text); err != nil {
-		t.Log.Error("message to Scott not sent", "text", text, "err", err)
+// tell goes on when ctx ends: what it says is not said again.
+func (t *Timers) tell(ctx context.Context, text string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	err := t.Notify(ctx, text)
+	if err != nil {
+		t.Log.Error("message to Scott not sent", "err", err)
 	}
+	return err
 }
 
 // would logs what a dry run leaves out, once until it changes.
@@ -102,13 +106,20 @@ func (t *Timers) wrapUps(ctx context.Context, limited map[string]bool) error {
 	now, minutes := r.Now().Unix(), r.minutes()
 	var errs []error
 	for _, n := range slices.Sorted(maps.Keys(running)) {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
 		e, c := reg[n], running[n]
 		// Not idle, or not known: also while its file is being written.
 		if c.Status != "idle" || c.since() == 0 || limited[r.config(e)] {
 			t.would(n, "")
 			continue
 		}
-		lim := r.limit(account(r.config(e)))
+		lim, err := r.readLimit(account(r.config(e)))
+		if err != nil {
+			errs = append(errs, err) // unknown how long it was idle
+			continue
+		}
 		if sent := e.WrapupSent.seconds(); sent > 0 {
 			if e.Notified != "1" && now-sent-lim.overlap(sent, now) >= answerTime {
 				errs = append(errs, t.unanswered(ctx, n, (now-sent)/60))
@@ -162,20 +173,36 @@ func (t *Timers) wrapUp(ctx context.Context, name string, c claude, idle, minute
 		t.would(name, "ask it to wrap up")
 		return nil
 	}
-	// Others may have been typed to since the registry was read, or this one
-	// closed or asked by session.sh.
-	if reg, err := t.Reader.registry(); err != nil {
+	// Asking the others took a while: it may have got a message, closed, or
+	// been asked by session.sh.
+	reg, err := t.Reader.registry()
+	if err != nil {
 		return err
-	} else if e, ok := reg[name]; !ok || e.WrapupSent != "" {
+	}
+	running, err := t.Reader.running(ctx, reg)
+	if err != nil {
+		return err
+	}
+	if is, ok := running[name]; !ok || is != c || reg[name].WrapupSent != "" {
 		return nil
 	}
-	if err := (typist{t.Pod, t.Sleep}).send(ctx, c.pane, t.wrapupPrompt(name)); err != nil {
+	// Not to be cut off half-typed.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	// Recorded first: whoever writes to it from now on keeps it open, and it is
+	// never asked twice, whatever goes wrong.
+	if err := t.Reader.set(ctx, name, map[string]string{
+		"wrapup_sent": strconv.FormatInt(t.Reader.Now().Unix(), 10), "wrapup_notified": "",
+	}); err != nil {
+		return err
+	}
+	if err := (typist{t.Pod, t.Sleep}).send(ctx, c.pane, t.wrapupPrompt(name)); errors.Is(err, ErrNotReady) {
+		return errors.Join(err, t.Reader.set(ctx, name, map[string]string{"wrapup_sent": ""}))
+	} else if err != nil {
 		return err
 	}
 	t.Log.Info("wrap-up requested", "agent", name, "idle_minutes", idle)
-	return t.Reader.set(ctx, name, map[string]string{
-		"wrapup_sent": strconv.FormatInt(t.Reader.Now().Unix(), 10), "wrapup_notified": "",
-	})
+	return nil
 }
 
 func (t *Timers) wrapupPrompt(name string) string {
@@ -331,7 +358,8 @@ type queued struct {
 }
 
 // flush delivers the queue, oldest first, while no limit is on. An entry
-// leaves the queue before it is delivered: nothing is ever typed twice.
+// leaves the queue before it is delivered: nothing is ever typed twice. It
+// comes back only when it certainly was not typed.
 func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 	dir := filepath.Join(t.Reader.Dir, "claude-limit")
 	file := filepath.Join(dir, "queue.jsonl")
@@ -346,6 +374,9 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 	}
 	err := locked(ctx, filepath.Join(dir, ".lock"), 0, func() error {
 		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			b, err := os.ReadFile(file)
 			if err != nil {
 				return err
@@ -371,23 +402,35 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 				if f, err := t.limitNow(c); err != nil || f != nil { // the last one may have used it up
 					return err
 				}
+				// While code-server restarts, everything stays where it is.
+				if _, err := t.Reader.Terminal.Panes(ctx); err != nil {
+					return err
+				}
 			}
 			if err := writeFile(file, rest); err != nil {
 				return err
 			}
 			if bad != nil {
 				t.Log.Error("unreadable message in the queue", "err", bad)
-				t.tell(ctx, "A message that waited for Claude's usage limit could not be read, so it was not delivered:\n\n"+string(line))
+				if err := t.lost(ctx, line, "A message that waited for Claude's usage limit could not be read, so it was not delivered:\n\n"+string(line)); err != nil {
+					return err
+				}
 				continue
 			}
-			out, err := t.deliver(ctx, q)
-			t.Log.Info("queued message", "agent", q.Name, "result", out, "err", err)
-			if err != nil {
-				out = cmp.Or(out, err.Error())
-			} else if strings.HasPrefix(out, "→ ") || strings.HasPrefix(out, "⏸ ") {
+			out, failed := t.deliver(ctx, q)
+			t.Log.Info("queued message", "agent", q.Name, "result", out, "err", failed)
+			switch {
+			case errors.Is(failed, ErrNotRun):
+				return errors.Join(failed, writeFile(file, append(append(line, '\n'), rest...)))
+			case failed != nil:
+				failed = errors.Join(failed, t.lost(ctx, line, fmt.Sprintf("It is not known whether a message you sent to %s while Claude's usage limit was on arrived after the reset. Look there before you send it again:\n\n%s", q.Name, q.Text)))
+				return failed // whatever it is, the next one can wait for it to pass
+			case strings.HasPrefix(out, "→ "), strings.HasPrefix(out, "⏸ "):
 				continue
 			}
-			t.tell(ctx, fmt.Sprintf("A message you sent to %s while Claude's usage limit was on was not delivered after the reset: %s", q.Name, out))
+			if err := t.lost(ctx, line, fmt.Sprintf("A message you sent to %s while Claude's usage limit was on was not delivered after the reset: %s\n\nThe message:\n%s", q.Name, out, q.Text)); err != nil {
+				return err
+			}
 		}
 	})
 	if errors.Is(err, errBusy) {
@@ -396,13 +439,28 @@ func (t *Timers) flush(ctx context.Context, limited map[string]bool) error {
 	return err
 }
 
+// lost tells Scott about a message that left the queue without arriving. When
+// that fails too, the message is kept in a file.
+func (t *Timers) lost(ctx context.Context, line []byte, text string) error {
+	if t.tell(ctx, text) == nil {
+		return nil
+	}
+	name := filepath.Join(t.Reader.Dir, "claude-limit", "undelivered.jsonl")
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(slices.Clone(line), '\n'))
+	return errors.Join(err, f.Close(), fmt.Errorf("a message was not delivered and is kept in %s", name))
+}
+
 // deliver is still session.sh's: it starts closed agents and knows the
 // dialogs. It gives the first line of its answer.
 func (t *Timers) deliver(ctx context.Context, q queued) (string, error) {
 	if !safeName.MatchString(q.Name) {
-		return "", fmt.Errorf("unusable name %q", q.Name)
+		return fmt.Sprintf("unusable name %q", q.Name), nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 	defer cancel()
 	text := fmt.Sprintf("%s [Sent at %s, held until Claude's usage limit reset.]", q.Text, clock(q.At.seconds(), t.Reader.Now()))
 	out, err := t.Pod.Shell(ctx, fmt.Sprintf(`LC_ALL=C.UTF-8 SESSION_NO_QUEUE=1 '%s' deliver %s "$(cat)"`, t.script(), q.Name), text)

@@ -153,11 +153,16 @@ func (r *Reader) config(e entry) string { return cmp.Or(e.Config, r.Config) }
 // file in place, so it can be caught half-written: then there is none for one
 // read. Good enough to show, not to act on.
 func (r *Reader) limit(account string) *limit {
+	l, _ := r.readLimit(account)
+	return l
+}
+
+func (r *Reader) readLimit(account string) (*limit, error) {
 	var l limit
 	if ok, err := readJSON(filepath.Join(r.Dir, "claude-limit", account+".json"), &l); err != nil || !ok {
-		return nil
+		return nil, err
 	}
-	return &l
+	return &l, nil
 }
 
 // running finds the live Claude of each agent: the registered one, in the

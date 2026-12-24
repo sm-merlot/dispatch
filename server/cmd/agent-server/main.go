@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -81,17 +82,20 @@ func run(log *slog.Logger, once bool) error {
 		watch.check(ctx, tmux)
 		watch.checkLogins(ctx, func(ctx context.Context) (map[string]int64, error) { return reader.Logins(ctx, tmux) })
 	})
+	var ticking sync.WaitGroup
 	if timers != "off" {
 		t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Log: log, Dry: timers == "dry", Sleep: time.Sleep}
-		go every(ctx, time.Minute, func(ctx context.Context) {
-			// Long: starting an agent for a message that waited takes a while.
-			ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
-			defer cancel()
-			if err := t.Tick(ctx); err != nil {
-				log.Error("timers", "err", err)
-				return
-			}
-			watch.ticked.Store(time.Now().Unix())
+		ticking.Go(func() {
+			every(ctx, time.Minute, func(ctx context.Context) {
+				// Long: starting an agent for a message that waited takes a while.
+				ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+				defer cancel()
+				if err := t.Tick(ctx); err != nil {
+					log.Error("timers", "err", err)
+					return
+				}
+				watch.ticked.Store(time.Now().Unix())
+			})
 		})
 	}
 	log.Info("timers", "mode", timers)
@@ -102,7 +106,11 @@ func run(log *slog.Logger, once bool) error {
 	}
 	context.AfterFunc(ctx, func() { srv.Close() })
 	log.Info("listening", "addr", srv.Addr, "version", version)
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	err := srv.ListenAndServe()
+	stop()
+	// What is being typed or delivered gets to its end.
+	ticking.Wait()
+	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

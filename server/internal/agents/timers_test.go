@@ -309,7 +309,7 @@ func TestLimit(t *testing.T) {
 		!strings.Contains(delivered[1], "deliver late ") {
 		t.Errorf("delivered %q", delivered)
 	}
-	if len(*told) != 3 || !strings.Contains((*told)[0], "could not be read") || !strings.HasSuffix((*told)[1], "was not delivered after the reset: could not start late") ||
+	if len(*told) != 3 || !strings.Contains((*told)[0], "could not be read") || !strings.HasSuffix((*told)[1], "was not delivered after the reset: could not start late\n\nThe message:\nsecond") ||
 		!strings.HasPrefix((*told)[2], "Agent late was asked to wrap up") { // 15 minutes, without those of the limit
 		t.Errorf("told %q", *told)
 	}
@@ -459,8 +459,17 @@ while :; do printf '\033[H\033[2J────\n❯\302\240'; IFS= read -r l; pri
 	if out, err := tm.Shell(ctx, `echo "$(cat)" two; false`, "one 'x' é"); err != nil || out != "one 'x' é two\n" {
 		t.Errorf("shell: %q, %v", out, err)
 	}
-	if _, err := tm.Shell(ctx, "echo #{x}", ""); err == nil {
-		t.Error("took a command with a tmux format")
+	if _, err := tm.Shell(ctx, "echo #{x}", ""); !errors.Is(err, ErrNotRun) {
+		t.Errorf("took a command with a tmux format: %v", err)
+	}
+	// Given up while it runs: not the same as never started.
+	short, cancel2 := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel2()
+	if _, err := tm.Shell(short, "sleep 1", ""); err == nil || errors.Is(err, ErrNotRun) {
+		t.Errorf("given up: %v", err)
+	}
+	if _, err := (&Tmux{Socket: filepath.Join(dir, "none")}).Shell(ctx, "true", ""); !errors.Is(err, ErrNotRun) {
+		t.Errorf("no server: %v", err)
 	}
 }
 
@@ -497,5 +506,136 @@ func TestLogins(t *testing.T) {
 	at, err := r.Logins(context.Background(), pod)
 	if err != nil || len(at) != 1 || at["/c/.claude-work"] != 1800000000 {
 		t.Errorf("got %v, %v", at, err)
+	}
+}
+
+func q(names ...string) string {
+	s := ""
+	for i, n := range names {
+		s += fmt.Sprintf(`{"name":%q,"text":"m%d","at":"1"}`+"\n", n, i)
+	}
+	return s
+}
+
+func left(r *Reader) string {
+	b, _ := os.ReadFile(filepath.Join(r.Dir, "claude-limit/queue.jsonl"))
+	return string(b)
+}
+
+// code-server restarting: tmux does not answer.
+func TestTmuxDown(t *testing.T) {
+	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("demo", "late", "fresh")})
+	tm, told := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) {
+		return "", fmt.Errorf("%w: error connecting to socket", ErrNotRun)
+	}})
+	if err := tm.Tick(context.Background()); err == nil {
+		t.Error("no error")
+	}
+	if left(r) != q("demo", "late", "fresh") || len(*told) != 0 && strings.Contains((*told)[0], "sent to") {
+		t.Errorf("left %q though nothing was typed; told %q", left(r), *told)
+	}
+}
+
+// SIGTERM or the 20 minutes end during the first delivery.
+func TestCancelled(t *testing.T) {
+	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("demo", "late", "fresh")})
+	ctx, cancel := context.WithCancel(context.Background())
+	calls := 0
+	tm, _ := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) {
+		calls++
+		cancel()
+		return "", context.Canceled
+	}})
+	told := 0
+	tm.Notify = func(ctx context.Context, s string) error {
+		if ctx.Err() == nil {
+			told++
+		}
+		return ctx.Err()
+	}
+	tm.Tick(ctx)
+	if left(r) != q("", "late", "fresh")[len(q("")):] || told != 1 {
+		t.Errorf("left %q; %d attempts, %d notices got out", left(r), calls, told)
+	}
+}
+
+type hookPod struct {
+	*fakePod
+	entered bool
+	onEnter func(pane string) error // error of the next Screen
+	fail    error
+}
+
+func (p *hookPod) Key(ctx context.Context, pane, key string) error {
+	if key == "Enter" && !p.entered {
+		p.entered = true
+		p.fail = p.onEnter(pane)
+	}
+	return p.fakePod.Key(ctx, pane, key)
+}
+func (p *hookPod) Screen(ctx context.Context, pane string) (string, error) {
+	if err := p.fail; err != nil {
+		p.fail = nil
+		return "", err
+	}
+	return p.fakePod.Screen(ctx, pane)
+}
+
+// The prompt was sent, then one capture-pane fails.
+func TestSentButNotRecorded(t *testing.T) {
+	r := idleAgents(t, nil)
+	pod := &hookPod{fakePod: &fakePod{screens: screens()}, onEnter: func(string) error { return errors.New("capture-pane failed") }}
+	tm, _ := timers(r, pod.fakePod)
+	tm.Pod = pod
+	tm.Tick(context.Background())
+	if pod.written["%3"] != "" && field(t, r, "demo", "wrapup_sent") == nil {
+		t.Error("prompt typed and Enter pressed, wrapup_sent not recorded")
+	}
+}
+
+// While demo is asked, a message arrives in fresh, which gets busy.
+func TestBusyMeanwhile(t *testing.T) {
+	r := idleAgents(t, map[string]string{".claude-home/sessions/50.json": claudeFile(50, "1", "idle", now-3600)})
+	pod := &hookPod{fakePod: &fakePod{screens: screens()}, onEnter: func(pane string) error {
+		return os.WriteFile(filepath.Join(r.Config, "sessions/50.json"), []byte(claudeFile(50, "1", "busy", now)), 0o644)
+	}}
+	tm, _ := timers(r, pod.fakePod)
+	tm.Pod = pod
+	tm.Tick(context.Background())
+	if pod.written["%3"] == "" || pod.written["%5"] != "" {
+		t.Errorf("demo asked: %v; fresh, busy by now, asked: %v", pod.written["%3"] != "", pod.written["%5"] != "")
+	}
+}
+
+// Neither delivered nor told: it is kept.
+func TestUndeliveredIsKept(t *testing.T) {
+	r := idleAgents(t, map[string]string{"tg/claude-limit/queue.jsonl": q("demo", "late")})
+	tm, _ := timers(r, &fakePod{screens: screens(), shell: func(string, string) (string, error) { return "could not start", nil }})
+	tm.Notify = func(context.Context, string) error { return errors.New("the chat server is away") }
+	if err := tm.Tick(context.Background()); err == nil {
+		t.Error("no error")
+	}
+	b, _ := os.ReadFile(filepath.Join(r.Dir, "claude-limit/undelivered.jsonl"))
+	if string(b)+left(r) != q("demo", "late") {
+		t.Errorf("kept %q, left %q", b, left(r))
+	}
+}
+
+// Nothing was typed: it may be asked again.
+func TestDialogComesUp(t *testing.T) {
+	r, pod := idleAgents(t, nil), &fakePod{screens: screens()}
+	pod.looked = func() { pod.screens["%3"] = ask }
+	tm, _ := timers(r, pod)
+	if err := tm.Tick(context.Background()); !errors.Is(err, ErrNotReady) || field(t, r, "demo", "wrapup_sent") != "" {
+		t.Errorf("error %v, wrapup_sent %v", err, field(t, r, "demo", "wrapup_sent"))
+	}
+}
+
+func TestUnreadableLimitFile(t *testing.T) {
+	r := idleAgents(t, map[string]string{"tg/claude-limit/home.json": `{"start":`})
+	pod := &fakePod{screens: screens()}
+	tm, _ := timers(r, pod)
+	if err := tm.Tick(context.Background()); err == nil || len(pod.written) != 0 {
+		t.Errorf("error %v, typed %q", err, pod.written)
 	}
 }

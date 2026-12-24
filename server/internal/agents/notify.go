@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -27,16 +29,29 @@ func (r *Reader) Notify(ctx context.Context, text string) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.URL+"/send", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
+	var res *http.Response
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.URL+"/send", bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if res, err = http.DefaultClient.Do(req); err == nil {
+			break
+		}
+		// Again only when it was not reached: it may be restarting. Otherwise
+		// the message may have arrived.
+		var dial *net.OpError
+		if !errors.As(err, &dial) || dial.Op != "dial" {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(3 * time.Second):
+		}
 	}
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {

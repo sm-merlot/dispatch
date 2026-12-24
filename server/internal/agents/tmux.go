@@ -105,23 +105,32 @@ func (t *Tmux) Procs(ctx context.Context) (map[int]Proc, error) {
 	return parseProcs(out)
 }
 
+// ErrNotRun: the command did not run, and will not.
+var ErrNotRun = errors.New("not run")
+
 // Shell runs a command in the container where tmux runs, with input on its
 // stdin, and gives what it printed. The command must not hold a "#", which
-// tmux reads as a format. It runs on when ctx ends.
+// tmux reads as a format. Once started it runs on when ctx ends: after an
+// error other than ErrNotRun it may have done its work.
 func (t *Tmux) Shell(ctx context.Context, command, input string) (string, error) {
 	if strings.ContainsAny(t.dir(), "'#") || strings.Contains(command, "#") {
-		return "", fmt.Errorf("unusable directory %q or command %q", t.dir(), command)
+		return "", fmt.Errorf("%w: unusable directory %q or command %q", ErrNotRun, t.dir(), command)
 	}
 	dir, err := os.MkdirTemp(t.dir(), tempPrefix)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
 	defer os.RemoveAll(dir)
-	if err := os.WriteFile(filepath.Join(dir, "in"), []byte(input), 0o600); err != nil {
-		return "", err
+	in := filepath.Join(dir, "in")
+	if err := os.WriteFile(in, []byte(input), 0o600); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
-	sh := fmt.Sprintf("{ %s\n} < '%[2]s/in' > '%[2]s/out' 2>&1; true", command, dir)
+	// Whoever takes the input away first decides whether the command runs.
+	sh := fmt.Sprintf("mv '%[2]s/in' '%[2]s/taken' 2>/dev/null && { %[1]s\n} < '%[2]s/taken' > '%[2]s/out' 2>&1; true", command, dir)
 	if _, err := t.run(ctx, "run-shell", sh); err != nil {
+		if os.Remove(in) == nil {
+			err = fmt.Errorf("%w: %w", ErrNotRun, err)
+		}
 		return "", err
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "out"))
