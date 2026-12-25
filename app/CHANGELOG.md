@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.54.0
+
+### Minor Changes
+
+- 875adf4: Messages no longer disappear by themselves: that option is gone from the menu of a chat. Those still here stay.
+
+### Patch Changes
+
+- 15834ca: The bar at the top of a chat no longer flickers when the emojis open.
+
 ## 0.53.0
 
 ### Minor Changes
