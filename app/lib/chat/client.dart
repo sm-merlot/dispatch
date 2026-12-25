@@ -1000,6 +1000,65 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     return m != null && (_pictureOf(m) != null || !m.mine && m.body.startsWith('Done')) ? PictureKind.edit : PictureKind.fresh;
   }
 
+  /// What the bot makes of [text]. "again" is what it repeats: the job of the
+  /// message that is answered, or else the last one.
+  PictureKind kindOfPrompt(String chat, String text) =>
+      (PictureOptions.isAgain(text) ? _repeated(chat, answering(chat)) : null) ?? nextPicture(chat);
+
+  /// Goes through the chat as the bot did. Null when there was no job.
+  PictureKind? _repeated(String chat, Quote? quote) {
+    final models = pictureMenu(chat)?.models ?? const [];
+    final kinds = <(bool, String), PictureKind>{};
+    final withPicture = <(bool, String)>{};
+    // It says "Done" in the message above each picture.
+    final done = <String>[];
+    PictureKind? last;
+    ChatMessage? prompt; // the last thing sent, if it was one
+    var held = false; // a picture that waits for its prompt
+    for (final m in store.messages(chat, limit: 2000).reversed) {
+      final key = (m.mine, m.id);
+      final picture = _pictureOf(m) != null;
+      final isDone = !m.mine && m.body.startsWith('Done');
+      if (picture || isDone) withPicture.add(key);
+      if (!m.mine) {
+        final name = RegExp(r'^Done with (\S+)').firstMatch(m.body)?[1];
+        final makes = models.where((a) => a.name == name).firstOrNull?.makes;
+        final kind = picture && done.isNotEmpty
+            ? kinds[(false, done.removeAt(0))]
+            : makes != null && makes.length == 1
+                ? makes.single
+                : last;
+        if (kind != null) kinds[key] = kind;
+        if (isDone) done.add(m.id);
+        continue;
+      }
+      if (m.retracted) continue;
+      final text = PicturePrompt.parse(m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n')).prompt;
+      if (text.isEmpty) {
+        if (!picture) continue;
+        // It is sent right after the text that it belongs to.
+        if (prompt != null && m.at.difference(prompt.at).inSeconds < 10) {
+          last = kinds[(true, prompt.id)] = PictureKind.edit;
+        } else {
+          held = true;
+        }
+        continue;
+      }
+      prompt = null;
+      if (PictureOptions.isOrder(text)) continue;
+      final about = switch (m.quote) { null => null, final q => (q.mine, q.id) };
+      if (PictureOptions.isAgain(text)) {
+        last = kinds[about] ?? last;
+      } else {
+        last = picture || held || withPicture.contains(about) ? PictureKind.edit : PictureKind.fresh;
+        held = false;
+        prompt = m;
+      }
+      if (last != null) kinds[key] = last;
+    }
+    return quote == null ? last : kinds[(quote.mine, quote.id)] ?? last;
+  }
+
   /// Null for what it shows of a picture that it is still making: that has the
   /// step above it.
   static String? _pictureOf(ChatMessage m) {
@@ -1035,10 +1094,10 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// each prompt would give the same picture again.
   String withPictureOptions(String chat, String text) {
     if (!takesOptions(chat)) return text;
-    final kind = nextPicture(chat);
+    final kind = kindOfPrompt(chat, text);
     final options = pictureOptions(chat, kind);
     final all = options.addTo(text);
-    if (all != text && options.seed != null) setPictureOptions(chat, kind, options.withSeed(null));
+    if (all != text && options.seed != null && PictureOptions.takesSeed(text)) setPictureOptions(chat, kind, options.withSeed(null));
     return all;
   }
 
