@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/board_client.dart';
 import '../state.dart';
+import 'settings_screen.dart' show isNewer;
 
 /// What changed in one version.
 typedef Release = ({String version, List<String> changes});
@@ -42,6 +43,14 @@ final releasesProvider = FutureProvider.autoDispose.family<List<Release>, Part>(
   return config == null ? const [] : releasesOf(await serverChangelog(config, agents: part == Part.agents));
 }, retry: (_, _) => null);
 
+/// Versions of the app that are out and not on this device yet.
+final newerReleasesProvider = FutureProvider.autoDispose.family<List<Release>, String>((ref, version) async {
+  final config = ref.watch(configProvider).value;
+  final latest = ref.watch(boardProvider.select((v) => v.board?.appLatest ?? ''));
+  if (config == null || !isNewer(latest, version)) return const [];
+  return [for (final r in releasesOf(await latestAppChangelog(config))) if (isNewer(r.version, version)) r];
+}, retry: (_, _) => null);
+
 /// What changed in each version, the newest first.
 class ChangesScreen extends ConsumerWidget {
   const ChangesScreen(this.part, {super.key, required this.version});
@@ -54,7 +63,8 @@ class ChangesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final releases = ref.watch(releasesProvider(part));
-    final all = releases.value;
+    final newer = part == Part.app ? ref.watch(newerReleasesProvider(version)).value ?? const <Release>[] : const <Release>[];
+    final all = switch (releases.value) { null => null, final here => [...newer, ...here] };
     return Scaffold(
       appBar: AppBar(title: Text(part.title)),
       body: SafeArea(
@@ -75,7 +85,11 @@ class ChangesScreen extends ConsumerWidget {
                           padding: const EdgeInsets.only(top: 20, bottom: 4),
                           child: Semantics(
                             header: true,
-                            child: Text(all[i].version == version ? '${all[i].version} · this one' : all[i].version,
+                            child: Text(
+                                [
+                                  all[i].version,
+                                  if (i < newer.length) 'not installed yet' else if (all[i].version == version) 'this one',
+                                ].join(' · '),
                                 style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)),
                           ),
                         ),

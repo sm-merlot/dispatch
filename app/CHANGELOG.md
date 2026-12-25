@@ -134,7 +134,7 @@
 
 ### Patch Changes
 
-- cb3029d: Images and Quinn keep their time in the list of agents when their chat is cleared.
+- cb3029d: Images and the agent on the local language model keep their time in the list of agents when their chat is cleared.
 
 ## 0.32.0
 
@@ -146,7 +146,7 @@
 
 ### Minor Changes
 
-- 5586f7a: Quinn, an agent on the local language model, is shown among the agents. Its chat is encrypted, and its questions have Yes and No buttons.
+- 5586f7a: An agent on the local language model is shown among the agents. Its chat is encrypted, and its questions have Yes and No buttons.
 
 ## 0.30.0
 
@@ -164,7 +164,7 @@
 
 ### Minor Changes
 
-- a1022f1: - Someone's new device gets your messages at once, and the chat says so: "Scott has added another device". Until now, new devices were left out once you had verified one.
+- a1022f1: - Someone's new device gets your messages at once, and the chat says so: "Ana has added another device". Until now, new devices were left out once you had verified one.
   - The devices of a person have switches for who can read what you write, with one for all of them. All are on by default.
   - Messages keep the server's time, so one that reaches a sleeping phone late no longer lands below its answer.
 

@@ -1183,6 +1183,25 @@ void main() {
     await close(t);
   });
 
+  test('nobody is named in a changelog, which others can read', () {
+    for (final f in [File('CHANGELOG.md'), File('../server/CHANGELOG.md'), File('../server/cmd/agent-server/CHANGELOG.md'), ...Directory('../.changeset').listSync().whereType<File>()]) {
+      expect(f.readAsStringSync(), isNot(matches(RegExp('scott|quinn', caseSensitive: false))), reason: f.path);
+    }
+  });
+
+  testWidgets('a version that is not installed yet comes first', (t) async {
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        releasesProvider(Part.app).overrideWith((_) async => [(version: '0.2.0', changes: ['B'])]),
+        newerReleasesProvider('0.2.0').overrideWith((_) async => [(version: '0.3.0', changes: ['A'])]),
+      ],
+      child: const MaterialApp(home: ChangesScreen(Part.app, version: '0.2.0')),
+    ));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('0.3.0 · not installed yet')).dy, lessThan(t.getTopLeft(find.text('0.2.0 · this one')).dy));
+    expect([isNewer('0.10.0', '0.9.1'), isNewer('0.9.1', '0.9.1 (42)'), isNewer('', '0.1.0'), isNewer('0.9.0', '0.10.0')], [true, false, false, false]);
+  });
+
   testWidgets('a server says what is new in it, or not', (t) async {
     Future<void> show(Future<List<Release>> Function() releases) async {
       await t.pumpWidget(ProviderScope(

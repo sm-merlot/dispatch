@@ -228,18 +228,22 @@ class _Header extends StatelessWidget {
 
 /// Whether [latest] is newer than [version], in words. Null when either isn't
 /// known.
-String? newsOf(String version, String latest) {
-  List<int>? parse(String s) {
-    final m = RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(s);
-    return m == null ? null : [for (var i = 1; i <= 3; i++) int.parse(m[i]!)];
-  }
+String? newsOf(String version, String latest) =>
+    _parts(version) == null || _parts(latest) == null ? null : isNewer(latest, version) ? '$latest is out' : 'up to date';
 
-  final (mine, newest) = (parse(version), parse(latest));
-  if (mine == null || newest == null) return null;
+/// Whether version [a] is newer than [b]. Not when either can't be read.
+bool isNewer(String a, String b) {
+  final (x, y) = (_parts(a), _parts(b));
+  if (x == null || y == null) return false;
   for (var i = 0; i < 3; i++) {
-    if (newest[i] != mine[i]) return newest[i] > mine[i] ? '$latest is out' : 'up to date';
+    if (x[i] != y[i]) return x[i] > y[i];
   }
-  return 'up to date';
+  return false;
+}
+
+List<int>? _parts(String version) {
+  final m = RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(version);
+  return m == null ? null : [for (var i = 1; i <= 3; i++) int.parse(m[i]!)];
 }
 
 class _SelfUpdate extends ConsumerStatefulWidget {

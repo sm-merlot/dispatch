@@ -127,6 +127,10 @@ Future<String> serverChangelog(ServerConfig config, {bool agents = false, http.C
   return answer['changelog'] as String;
 }
 
+/// The changelog up to the app's newest version, which may not be this one.
+Future<String> latestAppChangelog(ServerConfig config, {http.Client Function() newClient = http.Client.new}) async =>
+    (jsonDecode(await _ask(config, 'GET', '/v1/app/changelog', newClient: newClient)) as Json)['changelog'] as String;
+
 /// Asks an agent to wrap up. Null when it will be asked, else why not.
 Future<String?> askToWrapUp(ServerConfig config, String agent, {http.Client Function() newClient = http.Client.new}) =>
     _why(_ofAgent(config, 'POST', agent, 'wrapup', newClient: newClient));
