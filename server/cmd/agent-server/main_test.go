@@ -62,10 +62,10 @@ func TestHandler(t *testing.T) {
 	}{
 		{fixed{"3.3a", "3.3a", nil}, "mismatch 0\n"},
 		{fixed{"3.5a", "3.3a", nil}, "mismatch 1\n"},
-		{fixed{"3.3a", "", errors.New("no server")}, ""},
+		{fixed{"3.3a", "", errors.New("no server")}, ""}, // left out
 	} {
 		watch.check(context.Background(), c.v)
-		if got := get("/metrics", "").Body.String(); !strings.HasSuffix(got, c.want) || c.want == "" && got != "" {
+		if got := get("/metrics", "").Body.String(); !strings.Contains(got, c.want) || c.want == "" && strings.Contains(got, "mismatch") {
 			t.Errorf("%+v: metrics %q", c.v, got)
 		}
 	}
@@ -74,8 +74,24 @@ func TestHandler(t *testing.T) {
 	})
 	watch.checkLogins(context.Background(), func(context.Context) (map[string]int64, error) { return nil, errors.New("tmux is away") })
 	watch.ticked.Store(1700000000)
+	for path, text := range map[string]string{
+		"sessions/demo/session.json": `{}`, "sessions/quiet/session.json": `{}`,
+		"claude-usage/home.json": fmt.Sprintf(`{"five_hour":{"used_percentage":32,"resets_at":%d},"at":%d}`, time.Now().Unix()+99, time.Now().Unix()),
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, want := range []string{
 		"\nclaude_login_expiry_timestamp_seconds{config=\"/home/.claude\"} 1800000000\n",
+		"\nagent_server_agents{state=\"working\"} 0\nagent_server_agents{state=\"idle\"} 0\nagent_server_agents{state=\"background\"} 0\nagent_server_agents{state=\"closed\"} 2\n",
+		"\nagent_server_agent_working{agent=\"demo\"} 0\nagent_server_agent_working{agent=\"quiet\"} 0\n",
+		"\nagent_server_agent_messages_total{agent=\"demo\",direction=\"sent\"} 2\nagent_server_agent_messages_total{agent=\"demo\",direction=\"received\"} 1\n",
+		"{agent=\"gone\",direction=\"received\"} 1\nagent_server_agent_messages_total{agent=\"quiet\",direction=\"sent\"} 0\n",
+		"\nclaude_usage_ratio{account=\"home\",window=\"five_hour\"} 0.32\n",
 		"\nagent_server_timers_last_success_timestamp_seconds 1700000000\n",
 	} {
 		if got := get("/metrics", "").Body.String(); !strings.Contains(got, want) {
@@ -162,6 +178,9 @@ func (d fakeDoer) Begin(_ context.Context, name, text string) (string, error) {
 }
 func (d fakeDoer) Seen(_ context.Context, name string, since int64) ([]string, error) {
 	return []string{fmt.Sprint(name, " ", since)}, *d.refusal
+}
+func (fakeDoer) Exchanged() map[string]agents.Exchange {
+	return map[string]agents.Exchange{"demo": {Sent: 2, Received: 1}, "gone": {Received: 1}}
 }
 func (fakeDoer) Settle(context.Context) error           { return nil }
 func (d fakeDoer) List(context.Context) (string, error) { return "demo", *d.refusal }

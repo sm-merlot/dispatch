@@ -64,6 +64,10 @@ func TestSend(t *testing.T) {
 			t.Errorf("%+v: %v", c.l, err)
 		}
 	}
+	// Neither the job's nor the refused ones.
+	if n := tm.Exchanged(); len(n) != 2 || n["demo"] != (Exchange{1, 1}) || n["fresh"] != (Exchange{1, 1}) {
+		t.Errorf("counted %v", n)
+	}
 	if s := states(t, r); s != "1 typed 2 typed 3 typed 4 failed" || len(*told) != 0 {
 		t.Errorf("%s, told %q", s, *told)
 	}
@@ -162,6 +166,10 @@ func TestBrake(t *testing.T) {
 	}
 	if s := states(t, r); strings.Contains(s, "held") || strings.Contains(s, "sending") {
 		t.Error(s)
+	}
+	// The held ones too, and once.
+	if n := tm.Exchanged(); n["demo"] != (Exchange{4, 3}) || n["fresh"] != (Exchange{3, 3}) {
+		t.Errorf("counted %v", n)
 	}
 	// Counted from Scott's message on.
 	at++

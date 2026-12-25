@@ -233,6 +233,42 @@ func (r *Reader) running(ctx context.Context, reg map[string]entry) (map[string]
 	return found, nil
 }
 
+// Used is how much of a usage window of the Claude plan is used.
+type Used struct {
+	Account, Window string
+	Ratio           float64 // 0 to 1
+}
+
+// oldUsage is the age in seconds from which usage is not current any more.
+const oldUsage = 900
+
+// Used leaves out accounts whose usage is not current.
+func (r *Reader) Used() []Used {
+	files, _ := filepath.Glob(filepath.Join(r.Dir, "claude-usage", "*.json"))
+	now := r.Now().Unix()
+	var out []Used
+	for _, f := range files {
+		var u usage
+		if ok, err := readJSON(f, &u); err != nil || !ok || now-int64(u.At) > oldUsage {
+			continue
+		}
+		for _, w := range []struct {
+			window
+			name string
+		}{{u.FiveHour, "five_hour"}, {u.SevenDay, "seven_day"}} {
+			if w.Used == nil {
+				continue
+			}
+			ratio := *w.Used / 100
+			if reset := int64(w.ResetsAt); reset > 0 && reset <= now {
+				ratio = 0 // a new window, not used yet
+			}
+			out = append(out, Used{strings.TrimSuffix(filepath.Base(f), ".json"), w.name, ratio})
+		}
+	}
+	return out
+}
+
 // usage is the Claude plan's usage, a line per account.
 func (r *Reader) usage(now int64) (string, error) {
 	files, err := filepath.Glob(filepath.Join(r.Dir, "claude-usage", "*.json"))
@@ -269,7 +305,7 @@ func (r *Reader) usage(now int64) (string, error) {
 			parts = append(parts, p)
 		}
 		l += strings.Join(parts, " ·")
-		if old := now - int64(u.At); old > 900 {
+		if old := now - int64(u.At); old > oldUsage {
 			l += " as of " + ago(old) + " ago"
 		}
 		if lim := r.limit(acct); lim.on() {

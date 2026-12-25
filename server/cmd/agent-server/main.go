@@ -32,6 +32,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -217,6 +218,54 @@ func (v *watch) metrics(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
+// agentMetrics has every agent from the start, at 0: Prometheus does not see
+// the first count of a series that begins with it.
+func agentMetrics(w io.Writer, all []agents.Agent, exchanged map[string]agents.Exchange) {
+	in := map[string]int{}
+	working := map[string]int{}
+	for _, a := range all {
+		in[a.State]++
+		working[a.Name] = 0
+		if a.State == agents.Working {
+			working[a.Name] = 1
+		}
+	}
+	fmt.Fprint(w, "# HELP agent_server_agents How many agents are in each state.\n# TYPE agent_server_agents gauge\n")
+	for _, s := range []string{agents.Working, agents.Idle, agents.Background, agents.Closed} {
+		fmt.Fprintf(w, "agent_server_agents{state=%q} %d\n", s, in[s])
+	}
+	if len(working) > 0 {
+		fmt.Fprint(w, "# HELP agent_server_agent_working 1 while the agent works.\n# TYPE agent_server_agent_working gauge\n")
+		for _, n := range slices.Sorted(maps.Keys(working)) {
+			fmt.Fprintf(w, "agent_server_agent_working{agent=%q} %d\n", n, working[n])
+		}
+	}
+	// Also those removed since, or the sum would go down.
+	names := maps.Clone(working)
+	for n := range exchanged {
+		names[n] = 0
+	}
+	if len(names) > 0 {
+		fmt.Fprint(w, "# HELP agent_server_agent_messages_total Messages between agents, by who sent and who received them.\n"+
+			"# TYPE agent_server_agent_messages_total counter\n")
+		for _, n := range slices.Sorted(maps.Keys(names)) {
+			fmt.Fprintf(w, "agent_server_agent_messages_total{agent=%q,direction=\"sent\"} %d\n", n, exchanged[n].Sent)
+			fmt.Fprintf(w, "agent_server_agent_messages_total{agent=%q,direction=\"received\"} %d\n", n, exchanged[n].Received)
+		}
+	}
+}
+
+func usageMetrics(w io.Writer, used []agents.Used) {
+	if len(used) == 0 {
+		return
+	}
+	fmt.Fprint(w, "# HELP claude_usage_ratio How much of the Claude plan's usage window is used, 0 to 1. Missing while not known.\n"+
+		"# TYPE claude_usage_ratio gauge\n")
+	for _, u := range used {
+		fmt.Fprintf(w, "claude_usage_ratio{account=%q,window=%q} %g\n", u.Account, u.Window, u.Ratio)
+	}
+}
+
 // doer is what callers can have done to an agent.
 type doer interface {
 	Ask(ctx context.Context, name string) error
@@ -234,6 +283,7 @@ type doer interface {
 	List(ctx context.Context) (string, error)
 	SetLine(ctx context.Context, n agents.Note) (string, error)
 	SetTitle(ctx context.Context, n agents.Note) (string, error)
+	Exchanged() map[string]agents.Exchange
 }
 
 // waker has the timers look at once at what they were left.
@@ -268,7 +318,18 @@ func (w waker) Deliver(ctx context.Context, name, text string) (string, error) {
 func handler(reader *agents.Reader, watch *watch, does doer, token string, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
-	mux.HandleFunc("GET /metrics", watch.metrics)
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		watch.metrics(w, r)
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		b, err := reader.Read(ctx)
+		if err != nil {
+			log.Error("agents for the metrics", "err", err)
+		} else {
+			agentMetrics(w, b.Agents, does.Exchanged())
+		}
+		usageMetrics(w, reader.Used())
+	})
 	mux.Handle("GET /v1/board", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
