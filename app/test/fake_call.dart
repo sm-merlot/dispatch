@@ -26,6 +26,14 @@ class FakeSound extends CallMedia {
   @override
   Future<void> speaker(bool on, {bool unlessHeadset = false}) async => loud = on;
 
+  List<CallDevice> there = const [];
+  @override
+  final chosen = <DeviceKind, String>{};
+  @override
+  Future<List<CallDevice>> devices() async => there;
+  @override
+  Future<void> use(CallDevice device) async => chosen[device.kind] = device.id;
+
   /// The camera may not be used.
   bool blind = false;
   bool films = false;

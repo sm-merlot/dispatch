@@ -60,6 +60,9 @@ class Call {
   bool _chose = false;
   DateTime? since;
 
+  /// What to hear, speak and film with.
+  List<CallDevice> devices = const [];
+
   /// Called with the camera on.
   bool video = false;
 
@@ -170,6 +173,7 @@ class Calls extends ChangeNotifier {
 
   CallMedia _openSound(Call call) {
     final sound = _sound = _media()..relays = _client.relays();
+    sound.onDevices = () => unawaited(_look(call));
     sound.onState = (state) {
       if (!_is(call)) return;
       switch (state) {
@@ -184,6 +188,7 @@ class Calls extends ChangeNotifier {
             ..interrupted = false
             ..since ??= DateTime.now();
           _adapt(call);
+          unawaited(_look(call));
         case MediaState.interrupted:
           call.interrupted = true;
         case MediaState.failed:
@@ -210,6 +215,52 @@ class Calls extends ChangeNotifier {
     unawaited(_system.near(!call.speaker && !call._pictures));
     // Not from the lock screen.
     unawaited(_system.floats(call._pictures && !call.locked));
+  }
+
+  Future<void> _look(Call call) async {
+    try {
+      final devices = await _sound?.devices();
+      if (devices == null || !_is(call)) return;
+      call.devices = devices;
+      notifyListeners();
+    } catch (_) {
+      // Then there is nothing to choose.
+    }
+  }
+
+  /// What of this [kind] is in use, as far as it is known.
+  CallDevice? inUse(DeviceKind kind) {
+    final call = _call;
+    if (call == null) return null;
+    final all = [for (final d in call.devices) if (d.kind == kind) d];
+    final chosen = _sound?.chosen[kind];
+    CallDevice? at(SoundPlace place) => all.where((d) => d.place == place).firstOrNull;
+    return all.where((d) => d.id == chosen).firstOrNull ??
+        // A headset comes before the rest, unless the speaker was turned on by hand.
+        (call.speaker && call._chose ? at(SoundPlace.speaker) : null) ??
+        at(SoundPlace.headset) ??
+        at(call.speaker ? SoundPlace.speaker : SoundPlace.phone) ??
+        all.firstOrNull;
+  }
+
+  Future<void> use(CallDevice device) async {
+    final call = _call, sound = _sound;
+    if (call == null || sound == null || call.isOver) return;
+    call.problem = null;
+    if (device.place case final place?) {
+      call
+        .._chose = true
+        ..speaker = place == SoundPlace.speaker;
+    }
+    try {
+      await sound.use(device);
+    } catch (_) {
+      if (!_is(call)) return;
+      call.problem = '${device.label} can\'t be used.';
+    }
+    if (!_is(call)) return;
+    _adapt(call);
+    notifyListeners();
   }
 
   /// The app can't be seen, and phones don't let it film then.
