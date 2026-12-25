@@ -28,6 +28,7 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/big.dart';
 import '../emoji/emoji.dart';
+import '../games/game.dart' show GameMessage;
 import '../gifs/gifs.dart';
 import '../omemo/files.dart';
 import '../files/shrink.dart';
@@ -56,6 +57,8 @@ import 'map_view.dart';
 import 'people_view.dart';
 import 'form_card.dart';
 import 'forward_screen.dart';
+import 'games/game_panel.dart';
+import 'games/new_game.dart';
 import 'group_screen.dart';
 import 'host_window.dart';
 import 'location_view.dart';
@@ -354,7 +357,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
       AgentPeer(:final session) => session,
       PersonPeer(:final contact) => client.isBot(chat) ? botSession(client, contact) : null,
     };
-    final messages = client.store.messages(chat, limit: _limit);
+    final messages = client.store.messages(chat, limit: _limit, moves: false);
     // Quinn asks as the agents do. It takes any answer, so one closes it.
     final asks = agent || state != null;
     final open = asks ? openPrompt(messages) : null;
@@ -477,6 +480,13 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             child: Column(
               children: [
                 LinkNotice(client),
+                if (!client.isBot(chat))
+                  GameDock(
+                    client: client,
+                    chat: chat,
+                    beside: widget.onClose != null,
+                    folded: emojis || MediaQuery.viewInsetsOf(context).bottom > 0,
+                  ),
                 Expanded(
                   child: Stack(
                     fit: StackFit.expand,
@@ -546,9 +556,13 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onEdit: rows[i].length == 1 && client.canEdit(chat, m, busy: state?.state == SessionState.busy) ? () => client.startEdit(chat, m) : null,
                                   onDelete: agent ? null : () => _delete(context, client, chat, peer.title, rows[i], gone),
                                   // A shared place that moves on belongs to its chat.
-                                  onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null
+                                  onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null || GameMessage.parse(m.body) != null
                                       ? null
                                       : () => forward(context, client, [...rows[i].reversed]),
+                                  game: client.isBot(chat) || m.retracted ? null : switch (GameMessage.parse(m.body)) {
+                                    final game? => (ink) => GameCard(game, client: client, chat: chat, color: ink, text: m.body.split('\n').first),
+                                    null => null,
+                                  },
                                   preview: client.previewOf(chat, m),
                                   onBare: () => client.removePreview(chat, m),
                                   onStar: agent || m.retracted || m.secrecy == Secrecy.unreadable ? null : () => client.star(chat, rows[i], !rows[i].any((m) => m.starred)),
@@ -606,7 +620,7 @@ String _textOf(ChatMessage m, bool asks) => (asks ? promptText(m.body) : null) ?
 /// How often [words] are in what a message shows.
 int _placesIn(ChatMessage m, String words, {required bool agent, required bool asks}) {
   final text = _textOf(m, asks && !m.mine);
-  if (Place.parse(text) != null || SharedTheme.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
+  if (Place.parse(text) != null || SharedTheme.parse(text) != null || GameMessage.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
   return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : shownText(p.text, agent: agent)).length].fold(0, (a, b) => a + b);
 }
 
@@ -923,6 +937,7 @@ class _Bubble extends StatefulWidget {
     this.onForward,
     this.onStar,
     this.preview,
+    this.game,
     this.onBare,
     this.starred = false,
     this.options = false,
@@ -938,6 +953,9 @@ class _Bubble extends StatefulWidget {
 
   /// About a link in it, and how to take that away.
   final LinkPreview? preview;
+
+  /// The game the message is about, in the colour of its text.
+  final Widget Function(Color ink)? game;
   final VoidCallback? onBare;
   final bool starred;
   final String session;
@@ -1164,6 +1182,8 @@ class _BubbleState extends State<_Bubble> {
                       PlaceCard(place, color: ink, mine: m.mine, onTap: () => widget.onPlace(place))
                     else if (SharedTheme.parse(text) case final shared?)
                       ThemeCard(shared, color: ink, mine: m.mine)
+                    else if (widget.game case final game?)
+                      game(ink)
                     else if (gif != null)
                       GifView(gif)
                     else if (poll != null)
@@ -1991,6 +2011,11 @@ class _ComposerState extends ConsumerState<_Composer> {
     if (await askPoll(context) case final poll?) client.send(chat, poll.message);
   }
 
+  Future<void> _game() async {
+    final chat = widget.chat, open = ref.read(openGameProvider.notifier);
+    if (await newGame(context, widget.client, chat) case final id?) open.open(chat, id);
+  }
+
   bool _recording = false;
 
   Future<void> _record() async {
@@ -2184,6 +2209,12 @@ class _ComposerState extends ConsumerState<_Composer> {
                       leadingIcon: const Icon(Icons.poll_outlined),
                       onPressed: _poll,
                       child: const Text('Poll'),
+                    ),
+                  if (!widget.client.isBot(widget.chat))
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.sports_esports_outlined),
+                      onPressed: _game,
+                      child: const Text('Game'),
                     ),
                 ],
                 builder: (_, menu, _) => IconButton(

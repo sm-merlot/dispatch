@@ -12,6 +12,7 @@ import '../calls/note.dart';
 import '../location/location.dart';
 import '../files/backup.dart';
 import '../files/kept.dart';
+import '../games/game.dart' show GameMessage;
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
 import '../voice/voice.dart' show isPicture, isSound, isVideo;
@@ -684,7 +685,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   static bool _isText(ChatMessage m) =>
-      m.mine && !m.retracted && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && Gif.parse(m.body) == null && SharedTheme.parse(m.body) == null && CallNote.parse(m.body) == null;
+      m.mine && !m.retracted && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && Gif.parse(m.body) == null && SharedTheme.parse(m.body) == null && GameMessage.parse(m.body) == null && CallNote.parse(m.body) == null;
   bool canDelete(String chat, ChatMessage m) => m.mine && !m.retracted && !isAgent(chat);
 
   /// The message whose text is being changed in the message box, and what was
@@ -1625,6 +1626,7 @@ String quotable(ChatMessage m) {
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
   if (SharedTheme.parse(text) case final theme?) return theme.line;
+  if (GameMessage.parse(text) != null) return text.split('\n').first;
   if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';

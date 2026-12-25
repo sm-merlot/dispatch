@@ -1,0 +1,276 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../../chat/client.dart';
+import '../../games/game.dart';
+import '../../games/guessing.dart';
+import '../../games/play.dart';
+import '../../games/position.dart';
+import '../../games/rows.dart';
+import 'boards.dart';
+import 'guess_views.dart';
+
+/// Asks which game, and for what it needs. Returns the id of the game that was
+/// begun in [chat], or null.
+Future<String?> newGame(BuildContext context, ChatClient client, String chat) async {
+  final navigator = Navigator.of(context);
+  final kind = await showModalBottomSheet<GameKind>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    constraints: const BoxConstraints(maxWidth: 480),
+    builder: (context) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(bottom: 12),
+        children: [
+          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Play a game', style: Theme.of(context).textTheme.titleLarge)),
+          // An agent has no eyes for a drawing, and could read the word.
+          for (final kind in GameKind.values)
+            if (!kind.guessing || !client.isAgent(chat))
+              ListTile(
+                leading: SizedBox(width: 48, height: 48, child: ExcludeSemantics(child: _Sample(kind))),
+                title: Text(kind.title),
+                subtitle: Text(switch (kind) {
+                  GameKind.ticTacToe => 'Three in a row wins',
+                  GameKind.fourInARow => 'Drop them in, four in a row wins',
+                  GameKind.chess => 'Take your time, days if you like',
+                  GameKind.hangman => 'Think of a word for the others',
+                  GameKind.drawing => 'Draw something for the others',
+                }),
+                onTap: () => Navigator.of(context).pop(kind),
+              ),
+        ],
+      ),
+    ),
+  );
+  if (kind == null || !navigator.mounted) return null;
+  switch (kind) {
+    case GameKind.hangman:
+      final word = await showDialog<String>(context: navigator.context, builder: (_) => const _WordDialog());
+      return word == null ? null : client.startGame(chat, kind, word: word);
+    case GameKind.drawing:
+      final made = await navigator.push(MaterialPageRoute<({String word, Sketch sketch})>(fullscreenDialog: true, builder: (_) => const DrawPage()));
+      return made == null ? null : client.startGame(chat, kind, word: made.word, sketch: made.sketch);
+    case _:
+      return client.startGame(chat, kind);
+  }
+}
+
+/// A game in small.
+class _Sample extends StatelessWidget {
+  const _Sample(this.kind);
+  final GameKind kind;
+
+  static Position _after(Position p, String moves) => moves.split(' ').fold(p, (p, m) => p.play(m)!);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return switch (kind) {
+      GameKind.ticTacToe => Board(_after(TicTacToe(), '5 1 3 7')),
+      GameKind.fourInARow => Center(child: Board(_after(FourInARow(), 'd d c e e c b'))),
+      GameKind.chess => Board(GameKind.chess.start),
+      GameKind.hangman => CustomPaint(painter: GallowsPainter(5, scheme.onSurface, scheme.error)),
+      GameKind.drawing => Icon(Icons.draw_outlined, size: 34, color: scheme.primary),
+    };
+  }
+}
+
+class _WordDialog extends StatefulWidget {
+  const _WordDialog();
+
+  @override
+  State<_WordDialog> createState() => _WordDialogState();
+}
+
+class _WordDialogState extends State<_WordDialog> {
+  final _word = TextEditingController();
+
+  @override
+  void dispose() {
+    _word.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final word = _word.text.trim(), fits = Hangman.fits(word);
+    void done() => Navigator.of(context).pop(word);
+    return AlertDialog(
+      title: const Text('Your word'),
+      content: TextField(
+        controller: _word,
+        autofocus: true,
+        maxLength: Hangman.longest,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (_) => setState(() {}),
+        onSubmitted: fits ? (_) => done() : null,
+        decoration: InputDecoration(
+          hintText: 'A word, or a few',
+          errorText: word.length > 1 && !fits ? 'Only letters and spaces' : null,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(onPressed: fits ? done : null, child: const Text('Start')),
+      ],
+    );
+  }
+}
+
+/// Somewhere to draw, with a word to draw. Gives both back.
+class DrawPage extends StatefulWidget {
+  const DrawPage({super.key});
+
+  @override
+  State<DrawPage> createState() => _DrawPageState();
+}
+
+class _DrawPageState extends State<DrawPage> {
+  final _word = TextEditingController(text: _any());
+  final _strokes = <Stroke>[];
+  int _colour = 0, _width = 1;
+
+  static String _any() => thingsToDraw[Random().nextInt(thingsToDraw.length)];
+
+  bool get _full => Sketch(_strokes).points >= Sketch.most;
+
+  @override
+  void dispose() {
+    _word.dispose();
+    super.dispose();
+  }
+
+  Point<int> _at(Offset at, double size) => Point((at.dx / size * 255).round().clamp(0, 255), (at.dy / size * 255).round().clamp(0, 255));
+
+  void _begin(Offset at, double size) {
+    if (_full) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _strokes.add(Stroke(_colour, _width, [_at(at, size)])));
+  }
+
+  void _move(Offset at, double size) {
+    if (_strokes.isEmpty || _full) return;
+    final p = _at(at, size), points = _strokes.last.points;
+    // Closer together they only make the message longer.
+    if (points.last.squaredDistanceTo(p) < 5) return;
+    setState(() => points.add(p));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final word = _word.text.trim();
+    final ready = _strokes.isNotEmpty && word.isNotEmpty;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Draw'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton(onPressed: ready ? () => Navigator.of(context).pop((word: word, sketch: Sketch([..._strokes]))) : null, child: const Text('Send')),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                spacing: 12,
+                children: [
+                  TextField(
+                    controller: _word,
+                    maxLength: Drawing.longest,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'What you draw',
+                      counterText: '',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(onPressed: () => setState(() => _word.text = _any()), tooltip: 'Something else', icon: const Icon(Icons.casino_outlined)),
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: LayoutBuilder(
+                          builder: (context, box) => Listener(
+                            // Not a gesture: nothing on this page is to take it away.
+                            onPointerDown: (e) => _begin(e.localPosition, box.maxWidth),
+                            onPointerMove: (e) => _move(e.localPosition, box.maxWidth),
+                            child: DecoratedBox(
+                              position: DecorationPosition.foreground,
+                              decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: scheme.outlineVariant)),
+                              child: SketchView(Sketch(_strokes)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_full) const Text('That is as much as fits.'),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      for (final (i, c) in Sketch.colours.indexed)
+                        Semantics(
+                          button: true,
+                          selected: i == _colour,
+                          label: const ['Black', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Brown', 'White'][i],
+                          child: InkResponse(
+                            onTap: () => setState(() => _colour = i),
+                            radius: 22,
+                            child: Container(
+                              width: 30,
+                              height: 30,
+                              margin: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: Color(c),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: i == _colour ? scheme.primary : scheme.outlineVariant, width: i == _colour ? 4 : 1),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (final (i, name) in const ['Thin', 'Medium', 'Thick'].indexed)
+                        IconButton(
+                          onPressed: () => setState(() => _width = i),
+                          isSelected: i == _width,
+                          tooltip: name,
+                          style: IconButton.styleFrom(backgroundColor: i == _width ? scheme.secondaryContainer : null),
+                          icon: Icon(Icons.circle, size: 7.0 + 7 * i),
+                        ),
+                      const SizedBox(width: 24),
+                      IconButton(
+                        onPressed: _strokes.isEmpty ? null : () => setState(_strokes.removeLast),
+                        tooltip: 'Undo',
+                        icon: const Icon(Icons.undo),
+                      ),
+                      IconButton(
+                        onPressed: _strokes.isEmpty ? null : () => setState(_strokes.clear),
+                        tooltip: 'Start again',
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
