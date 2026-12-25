@@ -19,6 +19,9 @@ import 'words.dart';
 
 const _gap = 12.0;
 
+/// How wide the list has to be for two columns.
+const twoColumns = 2 * 308 + _gap + 2 * 16;
+
 /// How faint those are that can't be picked, while others are.
 const _notToPick = 0.4;
 
@@ -61,7 +64,7 @@ class SessionsView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(chatProvider);
     return LayoutBuilder(builder: (context, box) {
-      final two = box.maxWidth >= 2 * 308 + _gap + 2 * 16;
+      final two = box.maxWidth >= twoColumns;
       return client == null
           ? _board(context, ref, null, two)
           : ListenableBuilder(listenable: client, builder: (context, _) => _board(context, ref, client, two));

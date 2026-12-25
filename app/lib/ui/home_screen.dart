@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -215,10 +216,16 @@ class _ListPage extends ConsumerWidget {
     // Both keep the room they need, also when the window gets smaller.
     const least = 300.0;
     final most = math.max(least, width - 360);
-    final alone = (ref.watch(listWidthProvider) ?? (width * 0.4).clamp(least, 380.0)).clamp(least, most);
+    // A Mac's window has any size, so the line can be dragged there. Elsewhere
+    // the agents have both columns where a chat fits beside them.
+    final drags = defaultTargetPlatform == TargetPlatform.macOS;
+    final both = !drags && bar && ref.watch(tabProvider) == HomeTab.agents && width >= twoColumns + 380;
+    final alone = both
+        ? twoColumns
+        : ((drags ? ref.watch(listWidthProvider) : null) ?? (width * 0.4).clamp(least, 380.0)).clamp(least, most);
     final watched = ref.watch(watchedProvider);
     final steps = switch (open) { AgentPeer(:final session) when session.name == watched?.agent => watched, _ => null };
-    final (list: list, steps: side) = steps == null ? (list: alone, steps: 0.0) : stepsColumns(width, alone);
+    final (list: list, steps: side) = steps == null ? (list: alone, steps: 0.0) : stepsColumns(width, math.min(alone, drags ? alone : 360));
     return PopScope(
       canPop: open == null && ref.watch(pickedProvider).isEmpty,
       onPopInvokedWithResult: (popped, _) {
@@ -286,7 +293,7 @@ class _ListPage extends ConsumerWidget {
             ],
           ),
           // Mostly on the side of the chat, clear of the list's scroll bar.
-          if (open != null && steps == null)
+          if (drags && open != null && steps == null)
             Positioned(
               left: edge + list - 4,
               width: 20,

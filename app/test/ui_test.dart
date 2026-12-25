@@ -1500,7 +1500,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('No messages yet.'), findsOneWidget);
     expect(find.byType(SessionsView), findsOneWidget);
-    expect(t.getSize(find.byType(SessionsView)).width, 380);
+    expect(t.getSize(find.byType(SessionsView)).width, twoColumns);
     await t.enterText(messageField, 'half a thought');
 
     // Another chat from the list, and back: what was typed is still there.
@@ -3279,6 +3279,7 @@ void main() {
 
   for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
     testWidgets('the list beside a chat can be made wider, up to two columns, by ${kind.name}', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: FakeLink());
       await send(t, feed, board());
       await t.pumpAndSettle();
@@ -3309,6 +3310,32 @@ void main() {
       await t.tap(find.byTooltip('Close chat'));
       await t.pumpAndSettle();
       expect(find.byType(ChatScreen), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+      await close(t);
+    });
+  }
+
+  for (final (size, list) in const [(Size(1180, 820), twoColumns), (Size(1133, 744), twoColumns), (Size(1024, 1366), 377.2), (Size(834, 1194), 301.2)]) {
+    testWidgets('a tablet of ${size.width} has a fixed list', (t) async {
+      // Not even what was kept.
+      final feed = await open(t, size: size, account: MemoryAccount(signedIn), link: FakeLink(), watch: _Watch(), kept: {'list_width': 500.0});
+      await send(t, feed, board(canWatch: true));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      double width() => t.getSize(find.byType(SessionsView)).width;
+      expect(width(), closeTo(list, 0.1));
+      expect(find.text('Active'), list == twoColumns ? findsOneWidget : findsNothing);
+      await t.dragFrom(Offset(81 + list + 4, 400), const Offset(-80, 0));
+      await t.pumpAndSettle();
+      expect(width(), closeTo(list, 0.1));
+      if (size.width >= 1000) {
+        await t.tap(find.byType(StepsLine));
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        expect((width() <= 360, find.text('Active').evaluate().length, find.byType(StepsView).evaluate().length), (true, 0, 1));
+      }
       await close(t);
     });
   }
@@ -3599,7 +3626,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('Working on your message…'), findsNothing);
         // Done just now, which shows for a while.
-        expect(find.textContaining('Idle for'), findsNWidgets(where == 'phone' ? 1 : 2)); // the card is beside the chat
+        expect(find.textContaining('Idle for'), findsNWidgets(where == 'phone' ? 1 : 3)); // its card is beside the chat, and General's
         expect(find.text(bot), findsNothing);
         // It can't be removed: nothing would show the way back.
         await t.tap(find.byTooltip('More'));
