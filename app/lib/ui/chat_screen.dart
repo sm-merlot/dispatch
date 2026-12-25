@@ -20,7 +20,7 @@ import '../calls/calls.dart';
 import '../calls/note.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
-import '../chat/picture_menu.dart' show PicturePrompt;
+import '../chat/picture_menu.dart' show PictureOptions, PicturePrompt;
 import '../chat/poll.dart';
 import '../chat/previews.dart' show LinkPreview;
 import '../chat/state.dart';
@@ -1840,12 +1840,12 @@ class _ComposerState extends ConsumerState<_Composer> {
       return;
     }
     try {
-      final kind = client.nextPicture(chat);
+      final kind = client.kindOfPrompt(chat, _written);
       final options = client.takesOptions(chat) ? client.pictureOptions(chat, kind) : null;
       final sent = options?.addTo(_written) ?? _written;
       await client.sendWithFiles(chat, sent);
       // For one time only, and only now is it gone.
-      if (options?.seed != null && sent != _written) client.setPictureOptions(chat, kind, options!.withSeed(null));
+      if (options?.seed != null && sent != _written && PictureOptions.takesSeed(_written)) client.setPictureOptions(chat, kind, options!.withSeed(null));
       if (mounted) _text.clear();
     } on LinkError catch (e) {
       if (messenger.mounted) messenger.showSnackBar(_notice(Text(e.message)));

@@ -33,10 +33,24 @@ void main() {
     expect(const PictureOptions().addTo('a café'), 'a café');
     // What is written counts.
     expect(const PictureOptions(model: 'krea', steps: 12).addTo('a café --steps 4'), 'a café --steps 4 --model krea');
-    for (final order in ['again', 'Again.', 'loras', 'cancel', 'again --steps 3', '', '--steps 3']) {
+    for (final order in ['loras', 'cancel', 'Update.', '', '--steps 3', 'https://civitai.com/models/12?modelVersionId=3',
+        'add https://civitai.com/models/12/x', 'Add LoRAs: https://www.civitai.red/models/1 https://civitai.com/models/2']) {
       expect(all.addTo(order), order);
     }
+    expect(all.addTo('add a hat'), 'add a hat $end');
     expect(all.addTo('again and again'), startsWith('again and again --model'));
+    // The bot does it with these, and not with the earlier ones.
+    expect(all.addTo('Again.'), 'Again. $end');
+    expect(all.addTo('again --steps 3'), 'again --steps 3 --model krea --lora film:0.8, grain:1 --size 1024x768 --seed 7 --preview 2');
+    expect(const PictureOptions().addTo('again'), 'again');
+    for (final same in ['again same seed', 'Again, with the same seed.', 'same seed', 'The same seed again!']) {
+      expect(all.addTo(same), '$same ${end.replaceFirst('--seed 7 ', '')}');
+      expect(PictureOptions.isAgain(same), isTrue);
+    }
+    for (final prompt in ['same seed, but a car', 'again the same seedling']) {
+      expect(all.addTo(prompt), '$prompt $end');
+      expect(PictureOptions.isAgain(prompt), isFalse);
+    }
     expect(PictureOptions.fromJson(all.toJson()).addTo('x'), 'x $end');
   });
 

@@ -3524,6 +3524,77 @@ void main() {
       await close(t);
     });
 
+    testWidgets('"again" goes with the options for what it repeats', (t) async {
+      const bot = 'images@chat.merlot.family';
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":['
+          '{"name":"krea","makes":["new"],"usual":["new"],"loras":[]},'
+          '{"name":"both","makes":["new","edit"],"usual":[],"loras":[]},'
+          '{"name":"qwen","makes":["edit"],"usual":["edit"],"loras":[]}]}');
+      const fresh = PictureKind.fresh, edit = PictureKind.edit;
+      var n = 0;
+      final start = DateTime.now().toUtc().subtract(const Duration(hours: 1));
+      Quote about(String id, {bool mine = false}) => Quote(id: id, mine: mine, text: '');
+      void add(String id, String body, {bool mine = false, bool picture = false, Quote? quote, int after = 60}) {
+        n += after;
+        client.store.addAll([
+          Incoming(chat: bot, mine: mine, at: start.add(Duration(seconds: n)), id: id, body: body,
+              urls: [if (picture) body], quote: quote, secrecy: Secrecy.encrypted),
+        ]);
+      }
+
+      PictureKind again([Quote? quote]) {
+        client.answerTo(bot, quote == null ? null : client.store.messages(bot, limit: 99).firstWhere((m) => (m.mine, m.id) == (quote.mine, quote.id)));
+        return client.kindOfPrompt(bot, 'again');
+      }
+
+      String png(String name) => 'aesgcm://f.example.org/$name.png#k';
+      expect(again(), fresh);
+      add('p1', 'a boat --model krea', mine: true);
+      add('s1', 'Done with krea in 9 s, seed 1');
+      add('i1', png('i1'), picture: true);
+      expect([again(), again(about('s1')), again(about('i1'))], [fresh, fresh, fresh]);
+      expect(client.kindOfPrompt(bot, 'bluer'), edit); // an answer to it that is a prompt
+      add('p2', 'bluer', mine: true, quote: about('i1'));
+      add('s2', 'Done with both in 9 s, seed 2');
+      add('i2', png('i2'), picture: true);
+      expect([again(), again(about('i2')), again(about('s1'))], [edit, edit, fresh]);
+      // Through an earlier one, and orders are no jobs.
+      add('p3', 'again same seed --model krea', mine: true, quote: about('i1'));
+      add('p4', 'loras', mine: true);
+      add('s4', 'krea: none');
+      expect(again(), fresh);
+      add('p5', 'Again.', mine: true, quote: about('s2'));
+      add('p6', 'again', mine: true);
+      expect(again(), edit);
+      add('p7', 'a car', mine: true);
+      expect(again(), fresh);
+      // With a picture of its own, right behind it or before it.
+      add('p8', 'a hat on it', mine: true);
+      add('f8', png('f8'), mine: true, picture: true, after: 0);
+      expect(again(), edit);
+      add('p9', 'a tree', mine: true);
+      expect(again(), fresh);
+      add('f10', png('f10'), mine: true, picture: true);
+      add('p10', 'greener', mine: true);
+      expect(again(), edit);
+
+      // The options of that kind are sent, and the seed is left for later.
+      client.answerTo(bot, null);
+      client.setPictureOptions(bot, fresh, const PictureOptions(model: 'krea'));
+      client.setPictureOptions(bot, edit, const PictureOptions(model: 'qwen', seed: 7));
+      expect(client.withPictureOptions(bot, 'again same seed'), 'again same seed --model qwen');
+      expect(client.pictureOptions(bot, edit).seed, 7);
+      expect(client.withPictureOptions(bot, 'again'), 'again --model qwen --seed 7');
+      expect(client.pictureOptions(bot, edit).seed, isNull);
+      await close(t);
+    });
+
     testWidgets('many LoRAs are searched and chosen in a list of their own', (t) async {
       debugDisableShadows = shots == null;
       if (shots != null) await _fonts(t);

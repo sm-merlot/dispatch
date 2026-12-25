@@ -192,7 +192,7 @@ class PictureOptions {
   String addTo(String prompt) {
     final text = prompt.trimRight();
     final said = PicturePrompt.parse(text);
-    if (isEmpty || said.prompt.isEmpty || _orders.hasMatch(said.prompt)) return prompt;
+    if (isEmpty || said.prompt.isEmpty || isOrder(text)) return prompt;
     bool open(String name) => !said.names.contains(name);
     return [
       text,
@@ -200,12 +200,23 @@ class PictureOptions {
       if (loras.isNotEmpty && open('lora')) '--lora ${[for (final l in loras.entries) '${l.key}:${strengthWords(l.value)}'].join(', ')}',
       if (steps != null && open('steps')) '--steps $steps',
       if (size case (final w, final h) when open('size')) '--size ${w}x$h',
-      if (seed != null && open('seed')) '--seed $seed',
+      if (seed != null && open('seed') && takesSeed(text)) '--seed $seed',
       if (preview != null && open('preview')) '--preview $preview',
     ].join(' ');
   }
 
-  static final _orders = RegExp(r'^(again|cancel|loras)[.! ]*$', caseSensitive: false);
+  // As the bot reads them (imagebot/bot.py).
+  static final _orders = RegExp(r'^((cancel|loras|update)[.! ]*|(add\b(\s+loras?\b)?:?\s*)?(https?://(www\.)?civitai\.(com|red|green)/\S*\s*)+)$', caseSensitive: false);
+  static final _again = RegExp(r'^(?:(again,? (?:with )?(?:the )?same seed|(?:the )?same seed(?: again)?)|again)[.! ]*$', caseSensitive: false);
+
+  /// Something to tell the bot, and no picture to make.
+  static bool isOrder(String text) => _orders.hasMatch(PicturePrompt.parse(text).prompt);
+
+  /// The same prompt once more, with the options behind it.
+  static bool isAgain(String text) => _again.hasMatch(PicturePrompt.parse(text).prompt);
+
+  /// Not "again same seed": one of its own would win.
+  static bool takesSeed(String text) => _again.firstMatch(PicturePrompt.parse(text).prompt)?[1] == null;
 
   Map<String, Object> toJson() => {
         'model': ?model,
