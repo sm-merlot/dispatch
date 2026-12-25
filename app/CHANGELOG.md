@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.35.0
+
+### Minor Changes
+
+- 57f9009: Themes: Aurora, Paper, Terminal and Sunset beside the Classic look, each light and dark. Choose one under "Look" in the settings, where you can also set light or dark yourself.
+
 ## 0.34.0
 
 ### Minor Changes
