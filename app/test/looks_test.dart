@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:client/chat/shared_theme.dart';
 import 'package:client/ui/looks.dart';
+import 'package:client/ui/matches.dart';
 import 'package:client/ui/theme.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
@@ -66,6 +67,15 @@ void main() {
           }
         }
       }
+    }
+  });
+
+  test('colours that go well together', () {
+    expect(backdropsFor(Tint.sky), [Look.ocean, Scene.blue, Scene.waves, Look.nordic]);
+    expect(bubblesFor(Scene.zigzag).take(3), [Tint.lavender, Tint.grape, Tint.berry]);
+    // A ready theme's own come first.
+    for (final look in Look.values) {
+      expect((backdropsFor(look).first, bubblesFor(look).first), (look, look));
     }
   });
 

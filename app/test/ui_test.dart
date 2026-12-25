@@ -4818,7 +4818,8 @@ void main() {
       final part = find.widgetWithText(ChoiceChip, row);
       if (part.evaluate().isNotEmpty) await t.tap(part);
       await t.pumpAndSettle();
-      final it = find.descendant(of: find.byType(ListView).last, matching: find.text(tile));
+      // Those that go well with the rest are there twice.
+      final it = find.descendant(of: find.byType(ListView).last, matching: find.text(tile)).last;
       await t.ensureVisible(it);
       await t.pumpAndSettle();
       await t.tap(it);
@@ -4834,6 +4835,10 @@ void main() {
     await t.enterText(find.byType(TextField), 'Beach');
     await choose('Bubbles', 'Candy');
     await choose('Shape', 'Square');
+    await t.tap(find.text('Background'));
+    await t.pumpAndSettle();
+    expect(find.text('Goes well with the bubbles'), findsOneWidget);
+    if (shots != null) await _shoot(t, 'look-suits');
     await choose('Background', 'Forest');
     await choose('Motif', 'Paw prints');
     await choose('Font', 'Rounded');
@@ -4995,6 +5000,7 @@ void main() {
     Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.notes, lettering: Lettering.rounded),
     Style(bubbles: Tint.royal, background: Scene.northern, motif: Pattern.birds),
     Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.cats),
+    Style(bubbles: Tint.royal, background: Scene.blue),
     Style(bubbles: Look.sunset, background: Scene.dawn, motif: Pattern.film),
     Style(bubbles: Look.nordic, background: Scene.northern, motif: Pattern.cameras),
     Style(bubbles: Tint.rainbow, background: Scene.dawn, motif: Pattern.paint),

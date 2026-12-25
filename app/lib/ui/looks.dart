@@ -67,6 +67,7 @@ enum Tint implements BubbleColours {
 enum Scene implements Backdrop {
   hearts('Blush', [0xFFFFECF0, 0xFFFFE0EA], [0xFF2E1820, 0xFF26131F], Pattern.hearts),
   stars('Night sky', [0xFFEDF0FF, 0xFFE2E6FB], [0xFF10132B, 0xFF1B1433], Pattern.stars),
+  blue('Blue sky', [0xFFCFE3FF, 0xFFE3EFFF], [0xFF0B2148, 0xFF0C1833], Pattern.clouds),
   waves('Lagoon', [0xFFE6F6FB, 0xFFD6EEF5], [0xFF0D2530, 0xFF0A1D29], Pattern.waves),
   confetti('Cream', [0xFFFFFBF0], [0xFF1F1E24], Pattern.confetti),
   honeycomb('Honey', [0xFFFFF4D6, 0xFFFFECC2], [0xFF2A2110, 0xFF22190B], Pattern.honeycomb),
