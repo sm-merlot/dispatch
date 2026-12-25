@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.58.0
+
+### Minor Changes
+
+- 9ab1268: On the iPad, drag pictures and files from another app into a chat to add them to your message.
+
+### Patch Changes
+
+- aeaf4c2: The questions of an agent have the colours of the chat's theme.
+
 ## 0.57.0
 
 ### Minor Changes
