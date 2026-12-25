@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -202,6 +203,14 @@ func (d fakeDoer) Seen(_ context.Context, name string, since int64) ([]string, e
 	return []string{fmt.Sprint(name, " ", since)}, *d.refusal
 }
 func (d fakeDoer) Halt(_ context.Context, name string) error { *d.asked = name; return *d.refusal }
+func (d fakeDoer) PutQuestions(_ context.Context, q agents.Asking) (agents.Outcome, error) {
+	return agents.Outcome{Answers: map[string]string{q.Questions[0].Text: "Red"}}, *d.refusal
+}
+func (fakeDoer) Asked(string) *agents.Asking { return nil }
+func (d fakeDoer) Reply(name, id string, _ map[string]string) error {
+	*d.asked = name + " " + id
+	return *d.refusal
+}
 func (fakeDoer) Exchanged() map[string]agents.Exchange {
 	return map[string]agents.Exchange{"demo": {Sent: 2, Received: 1}, "gone": {Received: 1}}
 }
@@ -245,10 +254,18 @@ func TestSocket(t *testing.T) {
 		defer r.Body.Close()
 		return r.StatusCode
 	}
-	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/open": 200, "/v1/close": 200, "/v1/claim": 200, "/v1/remove": 200, "/v1/list": 200, "/v1/line": 200, "/v1/title": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/open": 404, "/v1/agents/demo/seen": 404, "/v1/agents/demo/wrapup": 404} {
+	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/open": 200, "/v1/close": 200, "/v1/claim": 200, "/v1/remove": 200, "/v1/list": 200, "/v1/line": 200, "/v1/title": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/open": 404, "/v1/agents/demo/seen": 404, "/v1/agents/demo/wrapup": 404, "/v1/agents/demo/reply": 404} {
 		if got := post(path); got != want {
 			t.Errorf("%s: %d", path, got)
 		}
+	}
+	r, err := c.Post("http://agents/v1/ask", "application/json", strings.NewReader(`{"id":"q1","pane":"%1","questions":[{"question":"Which?","options":[{"label":"Red"}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	if b, _ := io.ReadAll(r.Body); r.StatusCode != 200 || strings.TrimSpace(string(b)) != `{"answers":{"Which?":"Red"}}` {
+		t.Errorf("ask: %d %s", r.StatusCode, b)
 	}
 	refusal = agents.Refusal("that is you")
 	if got := post("/v1/send"); got != 422 {

@@ -40,8 +40,10 @@ type Timers struct {
 	Notify func(ctx context.Context, text string) error // tells Scott
 	// Question puts one that an agent shows to Scott, in the agent's chat.
 	Question func(ctx context.Context, name, text string) error
-	Log      *slog.Logger
-	Sleep    func(time.Duration)
+	// Say tells Scott something in an agent's chat.
+	Say   func(ctx context.Context, name, text string) error
+	Log   *slog.Logger
+	Sleep func(time.Duration)
 	// Brake is how many messages two agents may send each other within an hour
 	// without one from Scott; 0 is 10.
 	Brake int
@@ -51,6 +53,7 @@ type Timers struct {
 	// Claude is the program to start; "" is the usual one.
 	Claude string
 
+	asks     asks
 	claiming sync.Mutex
 
 	counting  sync.Mutex          // guards exchanged

@@ -79,7 +79,7 @@ func run(log *slog.Logger) error {
 	mux := board.Handler(hub, token, 20*time.Second)
 	if agentURL != "" {
 		pass := board.RequireToken(token, &board.AgentProxy{URL: agentURL, Token: agentToken, Client: &http.Client{Timeout: 15 * time.Second}, Log: log, Done: hub.Refresh})
-		for _, what := range []string{"POST /v1/agents/{name}/wrapup", "POST /v1/agents/{name}/stop", "GET /v1/agents/{name}/steps", "GET /v1/agents/{name}/steps/{id}"} {
+		for _, what := range []string{"POST /v1/agents/{name}/wrapup", "POST /v1/agents/{name}/stop", "POST /v1/agents/{name}/reply", "GET /v1/agents/{name}/steps", "GET /v1/agents/{name}/steps/{id}"} {
 			mux.Handle(what, pass)
 		}
 		hub.CanWrapUp, hub.CanWatch = true, true

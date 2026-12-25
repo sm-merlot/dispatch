@@ -432,6 +432,7 @@ func (t *Timers) Halt(ctx context.Context, name string) error {
 	if err := t.Pod.Key(ctx, c.pane, "Escape"); err != nil {
 		return err
 	}
+	t.callOff(name)
 	t.Log.Info("stopped by Scott", "agent", name)
 	return nil
 }

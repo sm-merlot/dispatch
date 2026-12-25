@@ -8,6 +8,7 @@
 //	POST /v1/agents/<name>/messages  a message from Scott
 //	POST /v1/agents/<name>/open      the same, for one that need not be registered yet
 //	POST /v1/agents/<name>/answer    his answer to a question that it shows
+//	POST /v1/agents/<name>/reply     his answers to the form it has open
 //	POST /v1/agents/<name>/wrapup    it is to wrap up now
 //	GET  /v1/agents/<name>/seen      what it has taken in ?since= that second
 //
@@ -89,7 +90,7 @@ func run(log *slog.Logger) error {
 	if err != nil || brake < 1 {
 		return errors.New("AGENT_BRAKE must be a number from 1")
 	}
-	t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Question: reader.Question, Log: log, Sleep: time.Sleep, Brake: brake,
+	t := &agents.Timers{Reader: reader, Pod: tmux, Notify: reader.Notify, Question: reader.Question, Say: reader.Say, Log: log, Sleep: time.Sleep, Brake: brake,
 		Scratch: cmp.Or(os.Getenv("AGENT_SCRATCH"), "/data/workspace/.scratch")}
 	wake := make(chan struct{}, 1)
 	does := waker{t, wake}
@@ -122,6 +123,7 @@ func run(log *slog.Logger) error {
 	closed := make(chan struct{})
 	context.AfterFunc(ctx, func() {
 		defer close(closed)
+		t.DropQuestions()
 		// A message that is being typed gets to its end too.
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
@@ -282,6 +284,9 @@ type doer interface {
 	Begin(ctx context.Context, name, text string) (string, error)
 	Seen(ctx context.Context, name string, since int64) ([]string, error)
 	Halt(ctx context.Context, name string) error
+	PutQuestions(ctx context.Context, q agents.Asking) (agents.Outcome, error)
+	Asked(name string) *agents.Asking
+	Reply(name, id string, answers map[string]string) error
 	Settle(ctx context.Context) error
 	List(ctx context.Context) (string, error)
 	SetLine(ctx context.Context, n agents.Note) (string, error)
@@ -349,6 +354,9 @@ func handler(reader *agents.Reader, watch *watch, does doer, token string, log *
 			http.Error(w, "the agents cannot be read", http.StatusBadGateway)
 			return
 		}
+		for i := range b.Agents {
+			b.Agents[i].Asking = does.Asked(b.Agents[i].Name)
+		}
 		b.Version = version
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(b)
@@ -370,6 +378,21 @@ func handler(reader *agents.Reader, watch *watch, does doer, token string, log *
 		name := r.PathValue("name")
 		if err := does.Halt(ctx, name); err != nil {
 			refuse(w, log, "stop", name, err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	})))
+	mux.Handle("POST /v1/agents/{name}/reply", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ID      string            `json:"id"`
+			Answers map[string]string `json:"answers"`
+		}
+		if !body(w, r, &in) {
+			return
+		}
+		name := r.PathValue("name")
+		if err := does.Reply(name, in.ID, in.Answers); err != nil {
+			refuse(w, log, "reply", name, err)
 			return
 		}
 		w.WriteHeader(http.StatusAccepted)
@@ -470,6 +493,24 @@ func between(does doer, log *slog.Logger) http.Handler {
 		line, err := does.Send(r.Context(), l)
 		answer(w, log, "message between agents", l.To, line, err)
 	})
+	// Answered once Scott has filled the form in, which can take hours.
+	mux.HandleFunc("POST /v1/ask", func(w http.ResponseWriter, r *http.Request) {
+		var q agents.Asking
+		if !body(w, r, &q) {
+			return
+		}
+		io.Copy(io.Discard, r.Body) // only then the server sees the caller go
+		out, err := does.PutQuestions(r.Context(), q)
+		if r.Context().Err() != nil {
+			return // nobody waits any more
+		}
+		if err != nil {
+			refuse(w, log, "ask", "", err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(out)
+	})
 	on(mux, log, "wrapped", func(ctx context.Context, l agents.Leaving) (string, error) { return does.Wrapped(ctx, l) })
 	on(mux, log, "open", func(ctx context.Context, o agents.Opening) (string, error) { return does.Open(ctx, o) })
 	on(mux, log, "close", func(ctx context.Context, l agents.Removal) (string, error) { return does.Shut(ctx, l.Name) })
@@ -522,7 +563,7 @@ func refuse(w http.ResponseWriter, log *slog.Logger, what, name string, err erro
 	switch {
 	case errors.Is(err, agents.ErrUnknown), errors.Is(err, agents.ErrNoStep):
 		status, text = http.StatusNotFound, err.Error()
-	case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork), errors.Is(err, agents.ErrNoPrompt), errors.Is(err, agents.ErrHalfTyped), errors.Is(err, agents.ErrNotWorking):
+	case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork), errors.Is(err, agents.ErrNoPrompt), errors.Is(err, agents.ErrHalfTyped), errors.Is(err, agents.ErrNotWorking), errors.Is(err, agents.ErrNoQuestion), errors.Is(err, agents.ErrUnanswered):
 		status, text = http.StatusConflict, err.Error()
 	case errors.As(err, &none), errors.As(err, &refusal):
 		status, text = http.StatusUnprocessableEntity, err.Error()

@@ -74,6 +74,7 @@ func (t *Timers) Deliver(ctx context.Context, name, text string) (string, error)
 			t.Log.Warn("scott_at", "agent", name, "err", err)
 		}
 	}
+	t.callOff(name)
 	line, _, err := t.pass(ctx, queued{Name: name, Text: text})
 	switch {
 	case errors.Is(err, errHalf):

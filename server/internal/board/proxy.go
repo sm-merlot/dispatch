@@ -23,7 +23,7 @@ func (p *AgentProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if sub := r.URL.Query().Get("sub"); sub != "" {
 		to += "?sub=" + url.QueryEscape(sub)
 	}
-	req, err := http.NewRequestWithContext(r.Context(), r.Method, to, nil)
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, to, http.MaxBytesReader(w, r.Body, 1<<16))
 	if err != nil {
 		http.Error(w, "not an agent's name", http.StatusBadRequest)
 		return
