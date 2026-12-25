@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.42.0
+
+### Minor Changes
+
+- 0ad8765: Video calls. Start one with the camera button above a chat, or turn the camera on during any call. The button on your own picture switches to the other camera, and a tap on theirs hides the buttons.
+
+### Patch Changes
+
+- 4a5ed94: Notifications stay when you open the app, until you open the chat they are about.
+
 ## 0.41.0
 
 ### Minor Changes
