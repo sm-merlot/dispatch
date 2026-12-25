@@ -43,6 +43,7 @@ import 'package:client/ui/sealed_file.dart';
 import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/home_screen.dart';
+import 'package:client/ui/host_window.dart';
 import 'package:client/ui/people_view.dart';
 import 'package:client/ui/picture_options.dart';
 import 'package:client/ui/preview_card.dart';
@@ -104,6 +105,29 @@ class FakePush implements PushDevice {
   Future<bool?> start() async => allowed;
   @override
   Future<void> showing(String? session) async => shown.add(session);
+}
+
+/// A Mac's window, on a screen with room.
+class _Window implements HostWindow {
+  _Window(this.t);
+  final WidgetTester t;
+  final asked = <double>[];
+  Size? _before;
+  double get width => t.view.physicalSize.width / t.view.devicePixelRatio;
+  @override
+  Future<double> widen(double width) async {
+    asked.add(width);
+    if (this.width < width) {
+      _before = t.view.physicalSize;
+      t.view.physicalSize = Size(width * t.view.devicePixelRatio, _before!.height);
+    }
+    return this.width;
+  }
+
+  @override
+  Future<void> restore() async {
+    if (_before case final before?) t.view.physicalSize = before;
+  }
 }
 
 class _Watch implements AgentWatch {
@@ -181,7 +205,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, HostWindow? window, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -200,6 +224,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       pushRegistrarProvider.overrideWithValue(registrar ?? (_, _, _) async => 204),
       linkProvider.overrideWithValue((_) => link ?? FakeLink()),
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
+      hostWindowProvider.overrideWithValue(window),
       if (watch != null) agentWatchProvider.overrideWithValue(watch),
       if (wrapUp != null) wrapUpProvider.overrideWithValue(wrapUp),
       if (recorder != null) voiceRecorderProvider.overrideWithValue(recorder),
@@ -1046,6 +1071,82 @@ void main() {
     await close(t);
   });
 
+  group('the details beside a chat', () {
+    Future<void> settle(WidgetTester t) async {
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<_Window?> start(WidgetTester t, double width, {bool mac = false}) async {
+      if (shots != null) await _fonts(t);
+      final link = FakeLink(), watch = _Watch(), window = mac ? _Window(t) : null;
+      watch.now = Steps(steps: [AgentStep(id: 'e', kind: StepKind.did, title: 'Read the changelog', at: ago(2), running: true)], subagents: const []);
+      final feed = await open(t, size: Size(width, 820), account: MemoryAccount(signedIn), link: link, watch: watch, window: window);
+      await send(t, feed, board(canWatch: true));
+      await t.pump();
+      link.online();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Home'));
+      await settle(t);
+      await t.tap(find.byType(StepsLine));
+      await settle(t);
+      return window;
+    }
+
+    double wide(WidgetTester t, Type what) => t.getSize(find.byType(what)).width;
+
+    for (final (width, list) in [(1366.0, true), (1240.0, true), (1180.0, true), (1100.0, true), (1024.0, true), (834.0, false), (744.0, false)]) {
+      testWidgets('are there at $width', (t) async {
+        await start(t, width);
+        expect(find.byType(StepsPage), findsNothing);
+        expect(wide(t, StepsView), greaterThanOrEqualTo(318));
+        expect(wide(t, ChatScreen), greaterThanOrEqualTo(338));
+        expect(find.byType(SessionsView), list ? findsOneWidget : findsNothing);
+        if (shots != null) {
+          final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+          await t.runAsync(() async {
+            final png = await (await box.toImage()).toByteData(format: ui.ImageByteFormat.png);
+            await File('$shots/details-${width.round()}.png').writeAsBytes(png!.buffer.asUint8List());
+          });
+        }
+        await t.tap(find.byType(StepsLine));
+        await settle(t);
+        expect((find.byType(StepsView).evaluate().length, find.byType(SessionsView).evaluate().length), (0, 1));
+      });
+    }
+
+    testWidgets('make room for the list when a tab is tapped', (t) async {
+      await start(t, 834);
+      await t.tap(find.text('Agents'));
+      await settle(t);
+      expect((find.byType(StepsView).evaluate().length, find.byType(SessionsView).evaluate().length, find.byType(ChatScreen).evaluate().length), (0, 1, 1));
+    });
+
+    for (final narrow in [600.0, 900.0]) {
+      testWidgets('get a window of $narrow wider, and back', (t) async {
+        final window = (await start(t, narrow, mac: true))!;
+        expect((window.width, window.asked.join()), (1180, '1180.0'));
+        expect((find.byType(StepsView).evaluate().length, find.byType(StepsPage).evaluate().length, find.byType(SessionsView).evaluate().length), (1, 0, 1));
+        await t.tap(find.byTooltip('Close'));
+        await settle(t);
+        expect((window.width, find.byType(StepsView).evaluate().length, find.byType(ChatScreen).evaluate().length), (narrow, 0, 1));
+      });
+    }
+
+    testWidgets('go with the chat', (t) async {
+      final window = (await start(t, 900, mac: true))!;
+      final container = ProviderScope.containerOf(t.element(find.byType(ChatScreen)));
+      container.read(openChatProvider.notifier).open(AgentPeer(container.read(boardProvider).board!.sessions.firstWhere((s) => s.name != 'home' && s.state != SessionState.offline)));
+      await settle(t);
+      expect(container.read(watchedProvider)?.agent, isNot('home'));
+      expect(find.byType(StepsView), findsOneWidget);
+      container.read(openChatProvider.notifier).close();
+      await settle(t);
+      expect((find.byType(StepsView).evaluate().length, window.width, window.asked.length), (0, 900, 1));
+    });
+  });
+
   for (final wide in [false, true]) {
     testWidgets('shows what an agent does, ${wide ? 'beside the chat' : 'on a page'}', (t) async {
       if (shots != null) await _fonts(t);
@@ -1082,7 +1183,7 @@ void main() {
       await t.tap(find.byType(StepsLine));
       await settle();
       expect(find.byType(StepsLine), wide ? findsOneWidget : findsNothing);
-      expect(find.text('What Home does'), findsOneWidget);
+      expect(find.text('Details'), findsOneWidget);
       expect(watch.asked, ['home']);
       expect(find.text('In the background'), findsOneWidget);
       expect(find.text('4 min'), findsOneWidget);
@@ -1120,7 +1221,7 @@ void main() {
       expect((find.text('Look for it').evaluate().length, watch.asked.last, find.byTooltip('Stop').evaluate().length), (1, 'home s1', 0));
       await t.binding.handlePopRoute();
       await settle();
-      expect(find.text('What Home does'), findsOneWidget);
+      expect(find.text('Details'), findsOneWidget);
       await t.binding.handlePopRoute();
       await settle();
       expect(find.byType(StepsView), findsNothing);

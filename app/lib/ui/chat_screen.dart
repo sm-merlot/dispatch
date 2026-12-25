@@ -52,6 +52,7 @@ import 'map_view.dart';
 import 'people_view.dart';
 import 'forward_screen.dart';
 import 'group_screen.dart';
+import 'host_window.dart';
 import 'location_view.dart';
 import 'marks.dart';
 import 'patience.dart';
@@ -307,14 +308,24 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     }
   }
 
-  /// Shows what the agent does: beside the chat where there is room.
-  void _watch(BuildContext context, Session agent) {
-    if (widget.onClose == null || MediaQuery.sizeOf(context).width < stepsRoom + 300) {
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StepsPage(agent.name, title: agent.title)));
+  /// Shows what the agent does, or hides it: beside the chat where there is
+  /// room, or can be.
+  Future<void> _watch(BuildContext context, Session agent) async {
+    final navigator = Navigator.of(context);
+    final watched = ref.read(watchedProvider.notifier);
+    if (widget.onClose != null && ref.read(watchedProvider)?.agent == agent.name) return watched.close();
+    var beside = widget.onClose != null;
+    if (ref.read(hostWindowProvider) case final window?) {
+      final height = MediaQuery.sizeOf(context).height;
+      final width = await window.widen(stepsWindow);
+      beside = beside || roomy(Size(width, height));
+    }
+    if (!beside) {
+      if (!navigator.mounted) return;
+      await navigator.push(MaterialPageRoute<void>(builder: (_) => StepsPage(agent.name, title: agent.title)));
       return;
     }
-    final watched = ref.read(watchedProvider.notifier);
-    ref.read(watchedProvider)?.agent == agent.name ? watched.close() : watched.show(agent.name);
+    watched.show(agent.name);
   }
 
   /// The agent saves its notes and closes, once its turn is over.
@@ -434,7 +445,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
               tooltip: 'More',
               itemBuilder: (_) => [
                 if (watch)
-                  PopupMenuItem(onTap: () => _watch(context, state!), child: const Text('What it does')),
+                  PopupMenuItem(onTap: () => _watch(context, state!), child: const Text('Details')),
                 PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: const Text('Clear chat')),
                 if (ref.read(boardProvider).board?.canWrapUp ?? false)
                   PopupMenuItem(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,8 +29,21 @@ class WatchedNotifier extends Notifier<Watched?> {
   }
 }
 
-/// How wide the steps are beside a chat, and what the chat needs then.
-const stepsWidth = 360.0, stepsRoom = stepsWidth + 420;
+/// Room for a chat beside the list: a tablet or a Mac, not a phone on its side.
+bool roomy(Size size) => size.width >= 740 && size.height >= 500;
+
+/// How wide a window has to be for the list, a chat and the details.
+const stepsWindow = 1180.0;
+
+/// How wide the list and the details are, of [width] for them and the chat. The
+/// list is [list] wide without details. It gives way to them first, and all of
+/// it when there is no room for three. Then it is 0.
+({double list, double steps}) stepsColumns(double width, double list) {
+  const most = 360.0, chat = 340.0, least = 240.0;
+  if (width < least + chat + 320) return (list: 0, steps: math.min(most, width - chat));
+  final left = math.max(least, math.min(list, width - most - 420));
+  return (list: left, steps: math.min(most, width - left - chat));
+}
 
 /// Above where a message is typed, while the agent works: what it does now.
 class StepsLine extends StatelessWidget {
@@ -245,7 +259,7 @@ class _StepsViewState extends ConsumerState<StepsView> {
           icon: Icon(widget.beside && sub == null ? Icons.close : Icons.arrow_back),
         ),
         titleSpacing: 0,
-        title: Text(sub == null ? 'What ${widget.title} does' : sub.title.isEmpty ? sub.kind : sub.title,
+        title: Text(sub == null ? 'Details' : sub.title.isEmpty ? sub.kind : sub.title,
             maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
         actions: [
           if (busy && sub == null)
