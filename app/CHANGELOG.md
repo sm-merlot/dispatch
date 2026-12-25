@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.44.0
+
+### Minor Changes
+
+- aa20050: Your devices have names, such as "Google Pixel 8", and say when they were last used. A tap renames one. Only your own devices see this.
+- c26a435: Links to people and groups come with a preview: the page's title and picture. The sender's device looks at the page and sends it along encrypted, so reading a message contacts no site. It can be taken away before and after sending, and switched off in the settings.
+
 ## 0.43.0
 
 ### Minor Changes
