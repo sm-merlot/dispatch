@@ -19,6 +19,9 @@ import 'package:client/location/location.dart';
 import 'package:client/omemo/files.dart';
 import 'package:client/push/push.dart';
 import 'package:client/state.dart';
+import 'package:client/emoji/big.dart';
+import 'package:client/ui/big_emoji.dart';
+import 'package:client/ui/celebration.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/app_lock.dart';
 import 'package:client/ui/board_view.dart';
@@ -3765,6 +3768,104 @@ void main() {
       }, skip: shots == null);
     }
   }
+
+  testWidgets('confetti for a party, once, and reactions pop', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink();
+    final feed = await open(t, link: link, account: MemoryAccount(signedIn));
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    void say(String id, String inside) =>
+        link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='$id'>$inside</message>");
+    say('a1', '<body>Are you there?</body>');
+    await t.pump();
+    await t.tap(find.text('Chats').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    Finder falling() => find.descendant(of: find.byType(Celebration), matching: find.byType(CustomPaint));
+    expect(falling(), findsNothing);
+    say('a2', '<body>We got the house 🎉</body>');
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 1200));
+    expect(falling(), findsOneWidget);
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/confetti.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+    await t.pumpAndSettle();
+    expect(falling(), findsNothing);
+
+    await t.enterText(find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').startsWith('Message')), 'Wow');
+    await t.pump();
+    await t.tap(find.byTooltip('Send'));
+    await t.pumpAndSettle();
+    final id = link.sent.lastWhere((m) => m.firstTag('body')?.innerText() == 'Wow').id!;
+    link.listener.onConfirmed(id);
+    say('r1', "<reactions id='$id' xmlns='urn:xmpp:reactions:0'><reaction>👍</reaction></reactions>");
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 50));
+    expect(find.byType(Pop), findsOneWidget);
+    expect(t.hasRunningAnimations, isTrue);
+    await t.pumpAndSettle();
+    await close(t);
+  });
+
+  testWidgets('an emoji that is held is sent big', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink();
+    final feed = await open(t, link: link, account: MemoryAccount(signedIn));
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='a1'><body>It is done!</body></message>");
+    await t.pump();
+    await t.tap(find.text('Chats').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    Iterable<String?> sent() => link.sent.map((m) => m.firstTag('body')?.innerText());
+    Future<TestGesture> hold() async {
+      await t.tap(find.byTooltip('Emoji'));
+      await t.pumpAndSettle();
+      final g = await t.startGesture(t.getCenter(find.text('😀')));
+      await t.pump(const Duration(milliseconds: 600));
+      await t.pump(const Duration(milliseconds: 2000));
+      return g;
+    }
+
+    // Sliding away cancels.
+    var g = await hold();
+    expect(find.text('😀'), findsNWidgets(2));
+    await g.moveBy(const Offset(0, -200));
+    await t.pump();
+    expect(find.text('😀'), findsOneWidget);
+    await g.up();
+    await t.pumpAndSettle();
+    expect(sent().where((b) => b?.startsWith('😀') ?? false), isEmpty);
+    await t.tapAt(const Offset(10, 60)); // closes the picker
+    await t.pumpAndSettle();
+
+    g = await hold();
+    await g.up();
+    await t.pumpAndSettle();
+    expect(find.text('Hold one to send it big'), findsNothing);
+    expect(sent().last, const BigEmoji('😀', BigEmoji.most).message);
+    expect(t.widget<BigEmojiView>(find.byType(BigEmojiView)).emoji.size, BigEmoji.most);
+    await t.tap(find.byType(BigEmojiView));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(t.hasRunningAnimations, isTrue);
+    await t.pumpAndSettle();
+    await close(t);
+  });
 
   testWidgets('pictures: alone', (t) async {
     await t.runAsync(() async {
