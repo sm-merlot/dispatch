@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../chat/shared_theme.dart';
 import 'code.dart' show codeStyle;
 
 /// Whose colours bubbles can have: a theme's, or some of their own.
@@ -159,6 +160,11 @@ class Style {
         shape: shape ?? this.shape,
         lettering: lettering ?? this.lettering,
       );
+
+  static Style fromShared(SharedTheme theme) => fromJson({'look': theme.parts['theme'], ...theme.parts});
+  SharedTheme shared(String name) => SharedTheme(name, {
+        for (final MapEntry(:key, :value) in toJson().entries) key == 'look' ? 'theme' : key: value,
+      });
 
   /// One of the ready themes, as it is.
   bool get ready => this == Style(look: look);
@@ -768,12 +774,13 @@ class ChosenLook extends AsyncNotifier<Chosen> {
       ? (style: style ?? const Style(), mode: was.mode, chats: was.chats, own: was.own)
       : (style: was.style, mode: was.mode, chats: {...was.chats, chat: ?style}..removeWhere((c, _) => c == chat && style == null), own: was.own);
 
-  /// Keeps a new theme and chooses it, for [chat] or for all.
-  Future<void> add(OwnTheme theme, {String? chat}) async {
+  /// Keeps a new theme and chooses it, for [chat] or for all, unless [choose] is false.
+  Future<void> add(OwnTheme theme, {String? chat, bool choose = true}) async {
     final was = await future;
     // The same once more only gets another name.
     final own = [...was.own.where((o) => o.style != theme.style), theme];
-    await _keep(_with((style: was.style, mode: was.mode, chats: was.chats, own: own), theme.style, chat));
+    final now = (style: was.style, mode: was.mode, chats: was.chats, own: own);
+    await _keep(choose ? _with(now, theme.style, chat) : now);
   }
 
   /// Changes one of the user's, wherever it is used.

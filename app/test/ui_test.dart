@@ -4647,8 +4647,57 @@ void main() {
     await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
     expect(find.text('My theme 2'), findsOneWidget);
-    expect(find.text('Edit'), findsOneWidget);
-    expect(Theme.of(t.element(find.text('Edit'))).extension<ChatLook>()!.mine, hasLength(2));
+    expect(find.byTooltip('Edit'), findsOneWidget);
+    expect(Theme.of(t.element(find.byTooltip('Edit'))).extension<ChatLook>()!.mine, hasLength(2));
+    await close(t);
+  });
+
+  testWidgets('a theme is sent to someone, and one that came is used here', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, kept: {
+      'look_style': '{"look":"ocean","motif":"fish"}',
+      'look_own': '[{"name":"Beach","style":{"look":"ocean","motif":"fish"}}]',
+    });
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Theme'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Share'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana').last);
+    await t.pumpAndSettle();
+    expect(clientOf(t).store.messages('ana@example.net').single.body, '🎨 Beach\ntheme: ocean, motif: fish');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+
+    const home = 'home@agents.example.org';
+    link.receive("<message from='$home/x' to='me@example.org' type='chat' id='t1'><body>🎨 Beach\ntheme: Forest, bubbles: mint, motif: paws, font: rounded</body></message>");
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    ChatLook look() => Theme.of(t.element(find.text('🎨 Beach'))).extension<ChatLook>()!;
+    expect(look().pattern, Pattern.fish);
+    if (shots != null) await _shoot(t, 'theme-card');
+    await t.tap(find.text('Add to my themes'));
+    await t.pumpAndSettle();
+    expect(find.text('In your themes'), findsOneWidget);
+    expect(look().pattern, Pattern.fish);
+    await t.tap(find.text('Use here'));
+    await t.pumpAndSettle();
+    expect(find.text('Used here'), findsOneWidget);
+    expect((look().pattern, look().lettering), (Pattern.paws, Lettering.rounded));
+    if (shots != null) await _shoot(t, 'theme-used');
+    final kept = jsonDecode((await SharedPreferences.getInstance()).getString('look_own')!) as List;
+    expect([for (final o in kept) (o as Map)['name']], ['Beach', 'Beach 2']);
     await close(t);
   });
 
@@ -4719,7 +4768,7 @@ void main() {
     await choose('Themes', 'Ocean');
     // The ready ones stay as they are.
     expect(find.text('Bubble shape'), findsNothing);
-    expect(find.text('Edit'), findsNothing);
+    expect(find.byTooltip('Edit'), findsNothing);
     await choose('Themes', 'New');
     // It begins as the one that was chosen.
     await t.enterText(find.byType(TextField), 'Beach');
@@ -4738,7 +4787,7 @@ void main() {
     expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
     if (shots != null) await _shoot(t, 'look-chat');
     // Changed, it changes where it is used.
-    await t.tap(find.text('Edit'));
+    await t.tap(find.byTooltip('Edit'));
     await t.pumpAndSettle();
     await choose('Buttons and bars', 'Mono');
     await t.tap(find.text('Save'));
@@ -4768,9 +4817,9 @@ void main() {
     await t.pumpAndSettle();
     // It is there for all others still, until it is deleted.
     await choose('Themes', 'Beach');
-    await t.tap(find.text('Delete'));
+    await t.tap(find.byTooltip('Delete'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Delete').last);
+    await t.tap(find.text('Delete'));
     await t.pumpAndSettle();
     expect(kept('look_chats'), {'home': {'look': 'mono'}});
     expect(kept('look_own'), isEmpty);

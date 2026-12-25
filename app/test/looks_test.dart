@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:client/chat/shared_theme.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -86,6 +87,18 @@ void main() {
       expect({for (final v in all) v.name}, hasLength(all.length));
     }
     expect((style.ready, const Style(look: Look.mono).ready), (false, true));
+  });
+
+  test('a theme in a message', () {
+    const style = Style(look: Look.ocean, bubbles: Tint.berry, background: Scene.dawn, motif: Pattern.fish, shape: Shape.tailed, lettering: Lettering.serif);
+    final text = style.shared('Beach').message;
+    expect(text, '🎨 Beach\ntheme: ocean, bubbles: berry, background: dawn, motif: fish, shape: tailed, font: serif');
+    expect(Style.fromShared(SharedTheme.parse(text)!), style);
+    // What this version doesn't know is the theme's own.
+    expect(Style.fromShared(SharedTheme.parse('🎨 X\nTheme: Paper , motif:unicorns')!), const Style(look: Look.paper));
+    for (final no in ['🎨 Beach', '🎨 I painted\nthe wall, today', '🎨 X\nmotif: fish', '🎨 X\ntheme: ocean, price: 3', '🎨 X\ntheme: ocean\nmore', 'theme: ocean', '🎨 \ntheme: ocean']) {
+      expect(SharedTheme.parse(no), isNull, reason: no);
+    }
   });
 
   test('a tail sticks out on its own side only', () {
