@@ -17,6 +17,7 @@ import '../voice/voice.dart' show isPicture, isSound, isVideo;
 import '../xmpp/archive.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
+import '../xmpp/map_server.dart';
 import '../xmpp/relays.dart';
 import 'groups.dart';
 import '../device_model.dart';
@@ -827,6 +828,25 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       return _relays;
     } catch (_) {
       return const [];
+    }
+  }
+
+  MapServer? _mapServer;
+
+  /// Where a map comes from. Null when the chat server knows of none, or can't
+  /// be reached.
+  Future<MapServer?> mapServer() async {
+    final known = _mapServer;
+    if (known != null && (known.until?.isAfter(DateTime.now().add(const Duration(hours: 1))) ?? false)) return known;
+    try {
+      final reply = await _link
+          .request(Stanza.iq(to: account.split('@').last, type: 'get', children: [
+            XMLNode.xmlns(tag: 'services', xmlns: relaysNs, attributes: {'type': 'tiles'}),
+          ]))
+          .timeout(const Duration(seconds: 3));
+      return _mapServer = MapServer.read(reply);
+    } catch (_) {
+      return null;
     }
   }
 

@@ -48,6 +48,7 @@ import 'emoji_panel.dart';
 import 'emoji_picker.dart';
 import 'encryption_screen.dart';
 import 'looks.dart';
+import 'map_view.dart';
 import 'people_view.dart';
 import 'forward_screen.dart';
 import 'group_screen.dart';
@@ -500,6 +501,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   options: client.takesOptions(chat),
                                   nameOf: (address) => nameOf(client, address),
                                   onQuote: _goTo,
+                                  onPlace: (place) => openPlace(context, client, chat, m, place),
                                   // Not a prompt: it has its own answers.
                                   onReply: m.retracted || asks && promptText(m.body) != null ? null : () => client.answerTo(chat, m),
                                   close: before != null && _together(before, first),
@@ -867,6 +869,7 @@ class _Bubble extends StatefulWidget {
     this.find,
     required this.onRetry,
     required this.onQuote,
+    required this.onPlace,
     required this.onVote,
     required this.onReactions,
     this.onReact,
@@ -907,6 +910,7 @@ class _Bubble extends StatefulWidget {
   final bool lit;
   final Find? find;
   final void Function(Quote) onQuote;
+  final void Function(Place) onPlace;
   final VoidCallback? onReply;
   final ChatMessage message;
 
@@ -1111,7 +1115,7 @@ class _BubbleState extends State<_Bubble> {
                     if (big != null)
                       BigEmojiView(big, fresh: DateTime.now().difference(m.at).inSeconds.abs() < 10)
                     else if (Place.parse(text) case final place?)
-                      PlaceCard(place, color: ink, mine: m.mine)
+                      PlaceCard(place, color: ink, mine: m.mine, onTap: () => widget.onPlace(place))
                     else if (poll != null)
                       PollCard(poll, votes: m.reactions, mine: m.myReaction, color: ink, onVote: widget.onVote)
                     else if (text.isNotEmpty)

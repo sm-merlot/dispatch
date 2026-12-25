@@ -117,6 +117,8 @@ class FakeLink implements ChatLink {
     ].join()}</query>");
   }
 
+  bool hasMap = false;
+
   @override
   Future<XMLNode> request(Stanza iq) async {
     if (_room(iq) case final reply?) return reply;
@@ -133,6 +135,10 @@ class FakeLink implements ChatLink {
       receive("<message from='me@example.org' to='me@example.org' type='chat'><cleared xmlns='$clearNs' "
           "with='${clear.attributes['with']}' stamp='${DateTime.now().toUtc().toIso8601String()}'/></message>");
       return XMLNode(tag: 'iq');
+    }
+    if (iq.firstTag('services', xmlns: 'urn:xmpp:extdisco:2') != null && hasMap) {
+      return XMLNode.fromString("<iq type='result'><services xmlns='urn:xmpp:extdisco:2'>"
+          "<service type='tiles' host='map.example.org' port='443' username='17' password='pw'/></services></iq>");
     }
     // The account's own devices: this server doesn't answer.
     if (iq.to == null) throw const LinkError('No answer from the server.');
