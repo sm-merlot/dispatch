@@ -52,7 +52,7 @@ class Session {
 }
 
 /// Those in [state], in the order they came; the offline ones with the last to
-/// close first, and those with no known time at the end.
+/// close, or to be heard of, first, and those with no known time at the end.
 List<Session> inState(Iterable<Session> sessions, SessionState state) {
   final found = [...sessions.where((s) => s.state == state)];
   if (state != SessionState.offline) return found;
