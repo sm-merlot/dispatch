@@ -19,6 +19,8 @@ import '../xmpp/link.dart';
 import '../xmpp/message.dart';
 import '../xmpp/relays.dart';
 import 'groups.dart';
+import '../device_model.dart';
+import 'own_devices.dart';
 import 'picture_menu.dart';
 import 'previews.dart';
 import 'poll.dart';
@@ -41,7 +43,7 @@ class Attachment {
 /// store in step with the server and sends what is written. Notifies when anything a screen
 /// shows has changed.
 class ChatClient extends ChangeNotifier implements LinkListener {
-  ChatClient({required this.account, required this.domain, required this.store, required this._link, this._fetchPreview = fetchPreview}) {
+  ChatClient({required this.account, required this.domain, required this.store, required this._link, this._fetchPreview = fetchPreview, this._model = deviceModel}) {
     for (final c in store.contacts()) {
       _contacts[c.address] = c;
     }
@@ -57,6 +59,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final String domain;
   final ChatStore store;
   final Future<LinkPreview?> Function(String url) _fetchPreview;
+  final Future<String> Function() _model;
+  late final devices = OwnDevices(link: _link, id: () => _closed ? null : store.keys.id, model: _model);
   late final omemo = Omemo(account: account, keys: store.keys, link: _link, changed: _changed);
   final ChatLink _link;
   late final groups = Groups(account: account, store: store, link: _link, read: _readGroup, changed: _changed,
@@ -190,7 +194,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _here.clear();
       _underway.clear();
       _stream++;
-      unawaited(omemo.online());
+      unawaited(omemo.online().then((_) => _used()));
       // Who still asks was said again, before this or after it.
       _asking.removeAll(_askedBefore);
       unawaited(_fetchContacts(run));
@@ -438,7 +442,13 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (_closed || active == _active) return;
     _active = active;
     if (!active) _telling.keys.toList().forEach(_stopTyping);
+    _used();
     if (!store.hidesOnline) _link.setAway(!active);
+  }
+
+  /// Not when it only got something in the background.
+  void _used() {
+    if (_active && !_closed && _state == LinkState.online) unawaited(devices.used());
   }
 
   /// Whether contacts see that this account is online and typing.
@@ -1035,6 +1045,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void send(String chat, String text) {
     final body = text.trim();
     if (body.isEmpty) return;
+    _used();
     _stopTyping(chat, quietly: true);
     final id = _newId();
     store.addWaiting(chat, id, body, _after(chat), quote: _answering.remove(chat), encrypted: encryptsTo(chat));

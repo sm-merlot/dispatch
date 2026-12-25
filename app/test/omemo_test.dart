@@ -7,6 +7,7 @@ import 'package:client/calls/calls.dart';
 import 'package:client/calls/media.dart';
 import 'package:client/calls/note.dart';
 import 'package:client/chat/client.dart';
+import 'package:client/chat/own_devices.dart';
 import 'package:client/chat/previews.dart';
 import 'package:client/chat/picture_menu.dart';
 import 'package:client/chat/store.dart';
@@ -18,6 +19,10 @@ import 'package:client/xmpp/archive.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:client/xmpp/message.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:client/chat/state.dart';
+import 'package:client/ui/encryption_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:sqlite3/sqlite3.dart';
@@ -31,6 +36,9 @@ class Hub {
   final ends = <HubLink>[];
   final archive = <(String, XMLNode)>[]; // whose, what
   final log = <String>[];
+
+  /// What accounts say of their devices.
+  final devices = <String, Map<String, XMLNode>>{};
   int _n = 0;
 
   void publish(String owner, String node, XMLNode content) {
@@ -128,6 +136,15 @@ class HubLink implements ChatLink {
     }
     final pubsub = iq.firstTag('pubsub');
     if (pubsub == null) throw const LinkError('service-unavailable');
+    final list = [for (final t in ['publish', 'retract', 'items']) ?pubsub.firstTag(t)].firstOrNull;
+    if (list?.attributes['node'] == 'urn:dispatch:devices:0') {
+      if (iq.to != null) throw const LinkError('forbidden');
+      final all = hub.devices[address] ??= {};
+      for (final i in list!.findTags('item')) {
+        list.tag == 'publish' ? all['${i.attributes['id']}'] = i : all.remove('${i.attributes['id']}');
+      }
+      return XMLNode(tag: 'iq', children: [XMLNode(tag: 'pubsub', children: [XMLNode(tag: 'items', children: [...all.values])])]);
+    }
     if (pubsub.firstTag('publish') case final p?) {
       hub.publish(address, p.attributes['node']! as String, p.firstTag('item')!.children.first);
       return XMLNode(tag: 'iq');
@@ -172,7 +189,7 @@ const alice = 'alice@example.org', bob = 'bob@example.org';
 class User {
   User(Hub hub, String address, String other, [Database? db]) : db = db ?? sqlite3.openInMemory() {
     link = HubLink(hub, address, [other]);
-    client = ChatClient(account: address, domain: 'agents.example.org', store: ChatStore(this.db), link: link, fetchPreview: (url) async {
+    client = ChatClient(account: address, domain: 'agents.example.org', store: ChatStore(this.db), link: link, model: () async => 'Phone', fetchPreview: (url) async {
       looked.add(url);
       return url.contains('nothing') ? null : LinkPreview(url: url, title: 'Cake & tea', picture: Uint8List.fromList([1, 2]));
     });
@@ -610,6 +627,61 @@ void main() {
     await a.client.setOwnPicture(null);
     await until(() => b.client.picture(alice) == null, 'gone');
     expect(a.client.picture(alice), isNull);
+  });
+
+  test('devices have names and say when they were used, to their account only', () async {
+    final a = await user(alice), mac = await user(alice);
+    await until(() => hub.devices[alice]?.length == 2, 'both');
+    final (one, two) = (a.client.store.keys.id!, mac.client.store.keys.id!);
+    var all = await mac.client.devices.all();
+    expect((all[one]!.name, all[one]!.renamed, DateTime.now().difference(all[one]!.at).inMinutes), ('Phone', false, 0));
+    // Named by the other one, and it keeps that name.
+    await mac.client.devices.rename(one, all[one]!, ' Kitchen ');
+    await OwnDevices(link: a.link, id: () => one, model: () async => 'Phone').used();
+    all = await a.client.devices.all();
+    expect((all[one]!.name, all[two]!.name), ('Kitchen', 'Phone'));
+    await mac.client.omemo.removeOwn({one});
+    await mac.client.devices.forget([one]);
+    expect((await mac.client.devices.all()).keys, [two]);
+    // Not in the list that everyone sees.
+    expect(hub.items.values.any((x) => x.toXml().contains('Phone')), isFalse);
+  });
+
+  testWidgets('the list of devices', (t) async {
+    final (a, mac) = (await t.runAsync(() async {
+      final a = await user(alice), mac = await user(alice);
+      await until(() => hub.devices[alice]?.length == 2, 'both');
+      final id = mac.client.store.keys.id!;
+      await OwnDevices(link: mac.link, id: () => id, model: () async => '').rename(
+          id, OwnDevice(name: '', renamed: true, at: DateTime.now().toUtc().subtract(const Duration(days: 3, hours: 1))), 'Mac in the kitchen');
+      return (a, mac);
+    }))!;
+    await t.pumpWidget(ProviderScope(
+      overrides: [chatProvider.overrideWithValue(a.client)],
+      child: const MaterialApp(home: EncryptionScreen.mine()),
+    ));
+    Future<void> settle() async {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await t.pumpAndSettle();
+    }
+
+    await settle();
+    expect(find.text('Phone'), findsOneWidget);
+    expect(find.text('This device'), findsOneWidget);
+    expect(find.text('Last used 3 d ago'), findsOneWidget);
+    await t.tap(find.text('Phone'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'My Pixel');
+    await t.tap(find.text('Save'));
+    await settle();
+    expect(find.text('My Pixel'), findsOneWidget);
+    await t.tap(find.text('Remove'));
+    await t.pumpAndSettle();
+    expect(find.text('Remove Mac in the kitchen?'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await settle();
+    expect(hub.devices[alice]!.keys, isNot(contains('${mac.client.store.keys.id}')));
+    await t.pumpWidget(const SizedBox());
   });
 
   test('a link goes with its preview, encrypted, until that is taken away', () async {
