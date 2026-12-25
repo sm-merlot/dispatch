@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.47.0
+
+### Minor Changes
+
+- f6f4e45: "again" to the picture bot goes with the options chosen now, those for new pictures or for changes as the repeated picture needs. "again same seed" leaves out a chosen seed.
+- b15751b: In a call you choose what to hear, speak and film with: on a phone or tablet the headset, the phone or the speaker, on a Mac also the microphone and the camera, which it keeps for the next call.
+
 ## 0.46.0
 
 ### Minor Changes
