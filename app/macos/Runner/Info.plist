@@ -4,6 +4,8 @@
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>To connect a call straight to a device near you.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>For video calls.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>To record a voice message, and for calls.</string>
 	<key>NSLocationUsageDescription</key>

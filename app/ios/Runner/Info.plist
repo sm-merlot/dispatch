@@ -5,7 +5,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>To open the app, when you turned on its lock.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>To take a photo or video for a chat.</string>
+	<string>To take a photo or video for a chat, and for video calls.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>To record a voice message or a video, and for calls.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

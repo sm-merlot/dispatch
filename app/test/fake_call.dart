@@ -1,5 +1,6 @@
 import 'package:client/calls/media.dart';
 import 'package:client/calls/system.dart';
+import 'package:flutter/widgets.dart';
 
 class FakeSound extends CallMedia {
   /// What the other side said.
@@ -23,7 +24,22 @@ class FakeSound extends CallMedia {
   @override
   void mute(bool on) => muted = on;
   @override
-  Future<void> speaker(bool on) async => loud = on;
+  Future<void> speaker(bool on, {bool unlessHeadset = false}) async => loud = on;
+
+  /// The camera may not be used.
+  bool blind = false;
+  bool films = false;
+  int flips = 0;
+  @override
+  Future<void> camera(bool on) async {
+    if (on && blind) throw NoCamera();
+    films = on;
+  }
+
+  @override
+  Future<void> flip() async => flips++;
+  @override
+  Widget picture({required bool mine}) => ColoredBox(color: mine ? const Color(0xFF557799) : const Color(0xFF997755), child: Center(child: Text(mine ? 'my picture' : 'their picture')));
   @override
   Future<void> close() async => closed = true;
 }

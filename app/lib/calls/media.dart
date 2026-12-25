@@ -14,7 +14,10 @@ enum MediaState { connected, interrupted, failed }
 /// The microphone can't be used.
 class NoMicrophone implements Exception {}
 
-/// The sound of one call, straight between two devices.
+/// The camera can't be used.
+class NoCamera implements Exception {}
+
+/// The sound and pictures of one call, straight between two devices.
 abstract class CallMedia {
   /// Set before anything else.
   late void Function(MediaState state) onState;
@@ -29,7 +32,18 @@ abstract class CallMedia {
   Future<void> accept(String answer);
 
   void mute(bool on);
-  Future<void> speaker(bool on);
+
+  /// With [unlessHeadset] a headset stays in use.
+  Future<void> speaker(bool on, {bool unlessHeadset = false});
+
+  /// Once there is an offer or an answer. Throws [NoCamera].
+  Future<void> camera(bool on);
+
+  /// To the other camera of this device.
+  Future<void> flip();
+
+  /// Our picture, or theirs.
+  Widget picture({required bool mine});
 
   /// At any moment, also while one of the above is still busy.
   Future<void> close();
@@ -40,7 +54,17 @@ final callMediaProvider = Provider<CallMedia Function()>((_) => _WebRtc.new);
 class _WebRtc extends CallMedia {
   RTCPeerConnection? _peer;
   MediaStream? _mic;
-  bool _closed = false;
+  bool _closed = false, _gone = false;
+
+  /// Sends the picture. It is there in every call, without one: so the camera
+  /// can be turned on later without a new offer.
+  RTCRtpSender? _sender;
+  MediaStream? _camera;
+  bool _front = true;
+  final _mine = RTCVideoRenderer(), _theirs = RTCVideoRenderer();
+
+  /// One change of the camera after the other.
+  Future<void> _turning = Future.value();
 
   Future<RTCPeerConnection> _open() async {
     // Without a server to ask, only addresses of the device itself are found:
@@ -60,6 +84,13 @@ class _WebRtc extends CallMedia {
         default:
       }
     };
+    peer.onTrack = (event) async {
+      if (event.track.kind != 'video') return;
+      if (!_offered.isCompleted) _offered.complete(event.transceiver);
+      if (event.streams.isEmpty) return;
+      await _theirs.initialize();
+      if (!_closed) await _theirs.setSrcObject(stream: event.streams.first);
+    };
     final MediaStream mic;
     try {
       mic = await navigator.mediaDevices.getUserMedia({
@@ -77,6 +108,9 @@ class _WebRtc extends CallMedia {
     }
     return peer;
   }
+
+  /// The place for pictures in the other side's offer.
+  final _offered = Completer<RTCRtpTransceiver?>();
 
   /// Closed in the meantime: lets go of what was opened since.
   Future<void> _check() async {
@@ -100,6 +134,11 @@ class _WebRtc extends CallMedia {
   @override
   Future<String> offer() async {
     final peer = await _open();
+    final pictures = await peer.addTransceiver(
+      kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+      init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv, streams: [_mic!]),
+    );
+    _sender = pictures.sender;
     return _describe(peer, await peer.createOffer());
   }
 
@@ -107,6 +146,16 @@ class _WebRtc extends CallMedia {
   Future<String> answer(String offer) async {
     final peer = await _open();
     await peer.setRemoteDescription(RTCSessionDescription(offer, 'offer'));
+    // An app before 0.42 offers none.
+    if (offer.contains('m=video')) {
+      final pictures = await _offered.future.timeout(const Duration(seconds: 2), onTimeout: () => null);
+      await _check();
+      if (pictures != null) {
+        await pictures.setDirection(TransceiverDirection.SendRecv);
+        await pictures.sender.setStreams([_mic!]);
+        _sender = pictures.sender;
+      }
+    }
     return _describe(peer, await peer.createAnswer());
   }
 
@@ -121,7 +170,84 @@ class _WebRtc extends CallMedia {
   }
 
   @override
-  Future<void> speaker(bool on) => Helper.setSpeakerphoneOn(on);
+  Future<void> speaker(bool on, {bool unlessHeadset = false}) async {
+    if (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS) return;
+    await (on && unlessHeadset ? Helper.setSpeakerphoneOnButPreferBluetooth() : Helper.setSpeakerphoneOn(on));
+  }
+
+  @override
+  Future<void> camera(bool on) {
+    final done = _turning.then((_) => on ? _film() : _stopFilming());
+    _turning = done.catchError((_) {});
+    return done;
+  }
+
+  Future<void> _film() async {
+    if (_closed || _camera != null) return;
+    final sender = _sender;
+    if (sender == null) throw NoCamera();
+    final MediaStream camera;
+    try {
+      camera = await navigator.mediaDevices.getUserMedia({
+        'audio': false,
+        'video': {'facingMode': _front ? 'user' : 'environment', 'width': 1280, 'height': 720, 'frameRate': 30},
+      });
+    } catch (_) {
+      throw NoCamera();
+    }
+    _camera = camera;
+    if (_closed) return _stopFilming();
+    await _mine.initialize();
+    if (_closed) return _stopFilming();
+    await _mine.setSrcObject(stream: camera);
+    await sender.replaceTrack(camera.getVideoTracks().first);
+  }
+
+  Future<void> _stopFilming() async {
+    final camera = _camera;
+    if (camera == null) return;
+    _camera = null;
+    if (!_closed) {
+      await _sender?.replaceTrack(null);
+      await _mine.setSrcObject();
+    }
+    for (final track in camera.getTracks()) {
+      await track.stop();
+    }
+    await camera.dispose();
+  }
+
+  @override
+  Future<void> flip() => _turning = _turning.then((_) async {
+        final track = _camera?.getVideoTracks().firstOrNull;
+        if (track == null || _closed) return;
+        try {
+          await Helper.switchCamera(track);
+          _front = !_front;
+          _flipped.value++;
+        } catch (_) {
+          // It has only one.
+        }
+      });
+
+  final _flipped = ValueNotifier(0);
+
+  @override
+  Widget picture({required bool mine}) {
+    final from = mine ? _mine : _theirs;
+    return ListenableBuilder(
+      listenable: Listenable.merge([from, _flipped]),
+      builder: (context, _) => LayoutBuilder(builder: (context, box) {
+        // An upright picture fills an upright screen. Else none of it is cut off.
+        final alike = (from.value.aspectRatio < 1) == (box.maxWidth < box.maxHeight);
+        return RTCVideoView(
+          from,
+          mirror: mine && _front,
+          objectFit: mine || alike ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+        );
+      }),
+    );
+  }
 
   @override
   Future<void> close() async {
@@ -140,8 +266,15 @@ class _WebRtc extends CallMedia {
       }
       await mic.dispose();
     }
+    await _turning;
+    await _stopFilming();
     await peer?.close();
     await peer?.dispose();
+    // A call that ends while it opens comes here twice.
+    if (_gone) return;
+    _gone = true;
+    await _mine.dispose();
+    await _theirs.dispose();
     await _usualSound();
   }
 }
