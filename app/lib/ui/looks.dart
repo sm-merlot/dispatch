@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -59,16 +61,17 @@ enum Tint implements BubbleColours {
   final bool darkInk;
 }
 
-/// Backgrounds that no theme has, from top to bottom.
+/// Backgrounds that no theme has: the colours from top to bottom, and the motif
+/// when no other is chosen.
 enum Scene implements Backdrop {
-  hearts('Hearts', [0xFFFFECF0, 0xFFFFE0EA], [0xFF2E1820, 0xFF26131F], Pattern.hearts),
-  stars('Stars', [0xFFEDF0FF, 0xFFE2E6FB], [0xFF10132B, 0xFF1B1433], Pattern.stars),
-  waves('Waves', [0xFFE6F6FB, 0xFFD6EEF5], [0xFF0D2530, 0xFF0A1D29], Pattern.waves),
-  confetti('Confetti', [0xFFFFFBF0], [0xFF1F1E24], Pattern.confetti),
-  honeycomb('Honeycomb', [0xFFFFF4D6, 0xFFFFECC2], [0xFF2A2110, 0xFF22190B], Pattern.honeycomb),
-  bubbles('Bubbles', [0xFFE4FAF4, 0xFFDDF1FC], [0xFF0F2824, 0xFF0F2230], Pattern.rings),
-  stripes('Stripes', [0xFFF4F1EC], [0xFF23211F], Pattern.stripes),
-  zigzag('Zigzag', [0xFFF1EBFF, 0xFFE9E0FC], [0xFF211A33, 0xFF1A1529], Pattern.zigzag),
+  hearts('Blush', [0xFFFFECF0, 0xFFFFE0EA], [0xFF2E1820, 0xFF26131F], Pattern.hearts),
+  stars('Night sky', [0xFFEDF0FF, 0xFFE2E6FB], [0xFF10132B, 0xFF1B1433], Pattern.stars),
+  waves('Lagoon', [0xFFE6F6FB, 0xFFD6EEF5], [0xFF0D2530, 0xFF0A1D29], Pattern.waves),
+  confetti('Cream', [0xFFFFFBF0], [0xFF1F1E24], Pattern.confetti),
+  honeycomb('Honey', [0xFFFFF4D6, 0xFFFFECC2], [0xFF2A2110, 0xFF22190B], Pattern.honeycomb),
+  bubbles('Seafoam', [0xFFE4FAF4, 0xFFDDF1FC], [0xFF0F2824, 0xFF0F2230], Pattern.rings),
+  stripes('Linen', [0xFFF4F1EC], [0xFF23211F], Pattern.stripes),
+  zigzag('Lilac', [0xFFF1EBFF, 0xFFE9E0FC], [0xFF211A33, 0xFF1A1529], Pattern.zigzag),
   dawn('Dawn', [0xFFFFF0E0, 0xFFFFE3EC, 0xFFE8E4FF], [0xFF2E1D18, 0xFF2A1826, 0xFF1A1833], Pattern.none),
   northern('Northern lights', [0xFFE0F8EC, 0xFFE0F0FF, 0xFFF0E6FF], [0xFF0C2A22, 0xFF0F2036, 0xFF20153A], Pattern.none);
 
@@ -93,7 +96,32 @@ enum Lettering {
   final double size;
 }
 
-enum Pattern { none, rules, grid, dots, hearts, stars, waves, confetti, honeycomb, rings, stripes, zigzag }
+/// The motif on a background. Kept by name.
+enum Pattern {
+  none('None'),
+  trees('Trees'),
+  leaves('Leaves'),
+  flowers('Flowers'),
+  hearts('Hearts'),
+  stars('Stars'),
+  moons('Moons'),
+  clouds('Clouds'),
+  snow('Snowflakes'),
+  paws('Paw prints'),
+  fish('Fish'),
+  waves('Waves'),
+  rings('Bubbles'),
+  confetti('Confetti'),
+  dots('Dots'),
+  honeycomb('Honeycomb'),
+  zigzag('Zigzag'),
+  stripes('Stripes'),
+  rules('Lines'),
+  grid('Grid');
+
+  const Pattern(this.title);
+  final String title;
+}
 
 /// The shapes that bubbles can have in any theme. Kept by name too.
 enum Shape {
@@ -111,20 +139,23 @@ enum Shape {
 /// How chats look: a theme, and what is taken from elsewhere instead.
 @immutable
 class Style {
-  const Style({this.look = Look.classic, this.bubbles, this.background, this.shape, this.lettering});
+  const Style({this.look = Look.classic, this.bubbles, this.background, this.motif, this.shape, this.lettering});
   final Look look;
 
   /// Whose colours the bubbles have, and whose background is behind them. Null
-  /// for the theme's own, as with [shape] and [lettering].
+  /// for the theme's own, as with [shape] and [lettering]. Without a [motif]
+  /// there is the one that belongs to the background.
   final BubbleColours? bubbles;
   final Backdrop? background;
+  final Pattern? motif;
   final Shape? shape;
   final Lettering? lettering;
 
-  Style copyWith({Look? look, BubbleColours? bubbles, Backdrop? background, Shape? shape, Lettering? lettering}) => Style(
+  Style copyWith({Look? look, BubbleColours? bubbles, Backdrop? background, Pattern? motif, Shape? shape, Lettering? lettering}) => Style(
         look: look ?? this.look,
         bubbles: bubbles ?? this.bubbles,
         background: background ?? this.background,
+        motif: motif ?? this.motif,
         shape: shape ?? this.shape,
         lettering: lettering ?? this.lettering,
       );
@@ -132,7 +163,7 @@ class Style {
   /// One of the ready themes, as it is.
   bool get ready => this == Style(look: look);
 
-  Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'shape': ?shape?.name, 'font': ?lettering?.name};
+  Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'motif': ?motif?.name, 'shape': ?shape?.name, 'font': ?lettering?.name};
 
   /// What this version doesn't know is the theme's own.
   static Style fromJson(Object? json) {
@@ -142,6 +173,7 @@ class Style {
       look: looks[json['look']] ?? Look.classic,
       bubbles: looks[json['bubbles']] ?? Tint.values.asNameMap()[json['bubbles']],
       background: looks[json['background']] ?? Scene.values.asNameMap()[json['background']],
+      motif: Pattern.values.asNameMap()[json['motif']],
       shape: Shape.values.asNameMap()[json['shape']],
       lettering: Lettering.values.asNameMap()[json['font']],
     );
@@ -149,9 +181,9 @@ class Style {
 
   @override
   bool operator ==(Object other) =>
-      other is Style && other.look == look && other.bubbles == bubbles && other.background == background && other.shape == shape && other.lettering == lettering;
+      other is Style && other.look == look && other.bubbles == bubbles && other.background == background && other.motif == motif && other.shape == shape && other.lettering == lettering;
   @override
-  int get hashCode => Object.hash(look, bubbles, background, shape, lettering);
+  int get hashCode => Object.hash(look, bubbles, background, motif, shape, lettering);
 }
 
 /// From 1, the same, to 21, black on white.
@@ -202,7 +234,7 @@ class ChatLook extends ThemeExtension<ChatLook> {
 
   /// This one, with parts of others. [surface] is behind the messages when the
   /// background is nothing special.
-  ChatLook mixed({required ChatLook bubbles, required (List<Color>, Pattern) background, required Color surface, Shape? shape, Lettering? lettering}) {
+  ChatLook mixed({required ChatLook bubbles, required (List<Color>, Pattern) background, required Color surface, Pattern? motif, Shape? shape, Lettering? lettering}) {
     final (colours, pattern) = background;
     final behind = colours.isEmpty ? [surface] : colours;
     // A line around bubbles that would be lost on it.
@@ -219,7 +251,7 @@ class ChatLook extends ThemeExtension<ChatLook> {
         radius: shape?.radius ?? radius,
         tail: shape?.tail ?? tail,
         background: colours,
-        pattern: pattern,
+        pattern: motif ?? pattern,
         lettering: lettering ?? this.lettering,
       );
   }
@@ -326,9 +358,9 @@ class ChatBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = ChatLook.of(context);
-    if (look.background.isEmpty) return child;
+    if (look.background.isEmpty && look.pattern == Pattern.none) return child;
     return CustomPaint(
-      painter: _Background(look.background, look.pattern, Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.045)),
+      painter: _Background(look.background.isEmpty ? [Theme.of(context).colorScheme.surface] : look.background, look.pattern, Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.045)),
       child: child,
     );
   }
@@ -423,6 +455,100 @@ class _Background extends CustomPainter {
                 ..close(),
               full);
         },
+      Pattern.trees => (canvas, i) {
+          canvas.scale(i % 3 == 0 ? 1.25 : 0.85);
+          // Firs, and here and there a round one.
+          final path = Path()..addRect(const Rect.fromLTRB(-1.6, 9, 1.6, 14));
+          if (i % 4 == 1) {
+            path.addOval(const Rect.fromLTRB(-9, -11, 9, 9.5));
+          } else {
+            for (final (top, wide) in const [(-14.0, 6.0), (-8.0, 8.5), (-1.5, 11.0)]) {
+              path.addPolygon([Offset(0, top), Offset(wide, top + 11), Offset(-wide, top + 11)], true);
+            }
+          }
+          canvas.drawPath(path, full);
+        },
+      Pattern.leaves => (canvas, i) {
+          canvas
+            ..rotate(i * 1.9)
+            ..scale(i % 3 == 0 ? 1.2 : 0.85)
+            ..drawPath(
+                Path()
+                  ..moveTo(0, -12)
+                  ..quadraticBezierTo(11, -2, 0, 11)
+                  ..quadraticBezierTo(-11, -2, 0, -12),
+                full)
+            ..drawLine(const Offset(0, -6), const Offset(0, 15), thin);
+        },
+      Pattern.flowers => (canvas, i) {
+          canvas
+            ..rotate(i * 0.7)
+            ..scale(i % 3 == 0 ? 1.2 : 0.8);
+          for (var p = 0; p < 5; p++) {
+            canvas
+              ..drawOval(const Rect.fromLTRB(-3.6, -12, 3.6, -3.6), full)
+              ..rotate(math.pi * 2 / 5);
+          }
+          canvas.drawCircle(Offset.zero, 2.6, full);
+        },
+      Pattern.moons => (canvas, i) {
+          if (i % 3 != 0) return canvas.drawCircle(Offset.zero, i.isEven ? 1.6 : 2.4, full);
+          canvas
+            ..rotate(-0.4)
+            ..drawPath(
+                Path.combine(PathOperation.difference, Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 10)),
+                    Path()..addOval(Rect.fromCircle(center: const Offset(5, -2), radius: 8.5))),
+                full);
+        },
+      Pattern.clouds => (canvas, i) => canvas
+        ..scale(i % 3 == 0 ? 1.25 : 0.85)
+        ..drawPath(
+            Path()
+              ..addOval(const Rect.fromLTRB(-14, -3, -3, 7))
+              ..addOval(const Rect.fromLTRB(-8, -9, 6, 6))
+              ..addOval(const Rect.fromLTRB(2, -4, 14, 7))
+              ..addRect(const Rect.fromLTRB(-9, 0, 9, 7)),
+            full),
+      Pattern.snow => (canvas, i) {
+          canvas
+            ..rotate(i * 0.4)
+            ..scale(i % 3 == 0 ? 1.2 : 0.75);
+          for (var arm = 0; arm < 6; arm++) {
+            canvas
+              ..drawPath(
+                  Path()
+                    ..moveTo(0, -1.5)
+                    ..lineTo(0, -12)
+                    ..moveTo(-3.5, -11)
+                    ..lineTo(0, -7.5)
+                    ..lineTo(3.5, -11),
+                  thin)
+              ..rotate(math.pi / 3);
+          }
+        },
+      Pattern.paws => (canvas, i) => canvas
+        ..rotate(i.isEven ? 0.35 : -0.25)
+        ..scale(i % 3 == 0 ? 1.15 : 0.85)
+        ..drawPath(
+            Path()
+              ..addOval(const Rect.fromLTRB(-6.5, -1, 6.5, 9))
+              ..addOval(const Rect.fromLTRB(-11, -5, -6, 2))
+              ..addOval(const Rect.fromLTRB(-5.8, -10, -0.8, -2.5))
+              ..addOval(const Rect.fromLTRB(0.8, -10, 5.8, -2.5))
+              ..addOval(const Rect.fromLTRB(6, -5, 11, 2)),
+            full),
+      Pattern.fish => (canvas, i) => canvas
+        ..scale(i % 4 < 2 ? 1 : -1, 1)
+        ..scale(i % 3 == 0 ? 1.2 : 0.85)
+        ..drawPath(
+            Path()
+              ..moveTo(-12, 0)
+              ..quadraticBezierTo(-3, -9, 6, 0)
+              ..lineTo(12, -5)
+              ..lineTo(12, 5)
+              ..lineTo(6, 0)
+              ..quadraticBezierTo(-3, 9, -12, 0),
+            full),
       Pattern.confetti => (canvas, i) {
           final paint = Paint()..color = const [Color(0xFFE8506A), Color(0xFF2F9BE0), Color(0xFFE5A100), Color(0xFF35A26B), Color(0xFF8B5CF6)][i % 5].withValues(alpha: 0.3);
           canvas.rotate(i * 1.3);
@@ -493,7 +619,7 @@ class _Background extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Background old) => old.colors != colors || old.pattern != pattern || old.line != line;
+  bool shouldRepaint(_Background old) => !listEquals(old.colors, colors) || old.pattern != pattern || old.line != line;
 }
 
 /// A theme that the user made.

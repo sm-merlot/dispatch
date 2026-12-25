@@ -136,6 +136,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
       look: s.look,
       bubbles: s.bubbles ?? s.look,
       background: s.background ?? s.look,
+      motif: look.pattern,
       shape: s.shape ?? (look.tail ? Shape.tailed : Shape.values.where((x) => !x.tail).reduce((a, b) => off(b) < off(a) ? b : a)),
       lettering: s.lettering ?? look.lettering,
     );
@@ -191,10 +192,11 @@ class _ThemeEditorState extends State<ThemeEditor> {
                         for (final BubbleColours c in [...Look.values, ...Tint.values]) tile(c.title, _style.copyWith(bubbles: c)),
                       ]),
                       _Row('Bubble shape', [for (final s in Shape.values) tile(s.title, _style.copyWith(shape: s))]),
-                      _Row('Background', [
+                      _Row('Background colours', [
                         // Classic has none.
                         for (final Backdrop d in [...Look.values, ...Scene.values]) tile(d == Look.classic ? 'Plain' : d.title, _style.copyWith(background: d)),
                       ]),
+                      _Row('Motif', [for (final p in Pattern.values) tile(p.title, _style.copyWith(motif: p))]),
                       _Row('Font', [for (final f in Lettering.values) tile(f.title, _style.copyWith(lettering: f), letters: true)]),
                       _Row('Buttons and bars', [for (final l in Look.values) tile(l.title, _style.copyWith(look: l), bars: true)]),
                     ],

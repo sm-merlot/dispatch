@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -75,6 +76,8 @@ void main() {
     expect(Style.fromJson({'look': 'none', 'shape': 'star', 'font': 'x', 'bubbles': 'hearts', 'background': 'mint'}), const Style());
     const more = Style(bubbles: Tint.rainbow, background: Scene.hearts, lettering: Lettering.serif);
     expect(Style.fromJson(jsonDecode(jsonEncode(more))), more);
+    final trees = more.copyWith(motif: Pattern.trees);
+    expect((Style.fromJson(jsonDecode(jsonEncode(trees))), of(trees).pattern, listEquals(of(trees).background, of(more).background)), (trees, Pattern.trees, true));
     expect((of(more).pattern, of(more).mine.length, of(more).text(Colors.black).fontFamily), (Pattern.hearts, 5, 'Lora'));
     // They are kept by name, in the same place.
     for (final all in [[...Look.values, ...Tint.values], [...Look.values, ...Scene.values]]) {
