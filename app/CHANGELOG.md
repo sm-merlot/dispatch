@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.43.0
+
+### Minor Changes
+
+- 1b5ceda: Android: a video call stays in a small window while you use another app.
+- 5f1f985: Groups can have a picture. Whoever made the group sets it under "People in the group".
+
 ## 0.42.1
 
 ### Patch Changes
