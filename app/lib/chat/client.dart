@@ -20,6 +20,7 @@ import '../xmpp/message.dart';
 import '../xmpp/relays.dart';
 import 'groups.dart';
 import 'picture_menu.dart';
+import 'previews.dart';
 import 'poll.dart';
 import 'store.dart';
 
@@ -40,7 +41,7 @@ class Attachment {
 /// store in step with the server and sends what is written. Notifies when anything a screen
 /// shows has changed.
 class ChatClient extends ChangeNotifier implements LinkListener {
-  ChatClient({required this.account, required this.domain, required this.store, required this._link}) {
+  ChatClient({required this.account, required this.domain, required this.store, required this._link, this._fetchPreview = fetchPreview}) {
     for (final c in store.contacts()) {
       _contacts[c.address] = c;
     }
@@ -55,6 +56,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// is a person.
   final String domain;
   final ChatStore store;
+  final Future<LinkPreview?> Function(String url) _fetchPreview;
   late final omemo = Omemo(account: account, keys: store.keys, link: _link, changed: _changed);
   final ChatLink _link;
   late final groups = Groups(account: account, store: store, link: _link, read: _readGroup, changed: _changed,
@@ -119,6 +121,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     await _link.stop();
     for (final t in _typing.values.followedBy(_telling.values)) {
       t.cancel();
+    }
+    for (final l in _links.values) {
+      l.timer.cancel();
     }
     store.close();
     super.dispose();
@@ -251,7 +256,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// on the way.
   Future<List<Incoming>> _read(ArchivePage page, void Function(List<Incoming> read, void Function()? and) save,
       {bool old = false, String? room}) async {
-    Incoming? parse(ArchivedMessage m, {({String text, Secrecy secrecy})? opened}) =>
+    Incoming? parse(ArchivedMessage m, {Opened? opened}) =>
         Incoming.parse(m.message, account: account, archiveId: m.id, archivedAt: m.at, opened: opened, room: room);
     final all = [
       for (final m in page.messages)
@@ -275,12 +280,15 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// Decrypts a message. Null when there is nothing to show.
-  Future<Incoming?> _open(Incoming m, Incoming? Function(({String text, Secrecy secrecy})) again, {bool old = false}) async {
+  Future<Incoming?> _open(Incoming m, Incoming? Function(Opened) again, {bool old = false}) async {
     if (isAgent(m.chat)) return m; // they don't
     // It can be decrypted only once.
     if (_isChat(m.chat) && store.has(m)) return null;
-    final opened = await omemo.open(m.sealed!, m.mine ? account : m.sender ?? m.chat, old: old);
-    return opened == null ? null : again(opened);
+    final by = m.mine ? account : m.sender ?? m.chat;
+    final opened = await omemo.open(m.sealed!, by, old: old);
+    if (opened == null) return null;
+    final about = m.sealedPreview == null ? null : await omemo.open(m.sealedPreview!, by, old: true);
+    return again((text: opened.text, secrecy: opened.secrecy, preview: about?.secrecy == Secrecy.encrypted ? about!.text : null));
   }
 
   /// Who may learn that this device is there.
@@ -624,10 +632,21 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       if (sealed == null && m.urls.any(isSealedFile)) throw const SealError('They can\'t open encrypted files');
       store.setEncrypted(m.chat, m.id, encrypted: sealed != null);
       _changed();
+      XMLNode? about;
+      if (sealed != null) {
+        if (store.preview(m.chat, m.id, mine: true) case final json? when json.isNotEmpty) {
+          try {
+            about = await omemo.seal(m.chat, json, members: others);
+          } on SealError {
+            // The message goes without.
+          }
+          if (!current()) return;
+        }
+      }
       await _sendWaiting(
           m.id,
           textMessage(m.chat, m.id, sealed == null ? m.body : omemoFallback,
-              urls: m.urls, quote: sealed == null ? m.quote : quote, account: account, sealed: sealed, timer: m.timer));
+              urls: m.urls, quote: sealed == null ? m.quote : quote, account: account, sealed: sealed, preview: about, timer: m.timer));
     } on SealError catch (e) {
       _notSent(m, current(), e.message);
     } on LinkError {
@@ -1017,9 +1036,81 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     final body = text.trim();
     if (body.isEmpty) return;
     _stopTyping(chat, quietly: true);
-    store.addWaiting(chat, _newId(), body, _after(chat), quote: _answering.remove(chat), encrypted: encryptsTo(chat));
+    final id = _newId();
+    store.addWaiting(chat, id, body, _after(chat), quote: _answering.remove(chat), encrypted: encryptsTo(chat));
+    if (newPreview(chat) case final about? when links(body).contains(about.url)) store.setPreview(chat, id, about.toJson(), mine: true);
+    lookAt(chat, '');
     _changed();
     _flush();
+  }
+
+  // ------------------------------------------------------------ link previews
+
+  /// The link in what is being written in a chat, and what its page says.
+  final _links = <String, ({String url, Timer timer, LinkPreview? about})>{};
+  LinkPreview? newPreview(String chat) => _links[chat]?.about;
+
+  /// The user doesn't want them for these.
+  final _bareLinks = <(String, String)>{};
+
+  /// [text] is being written in a chat: looks at the first link in it, once
+  /// nothing was typed for a moment. Only where it can be sent encrypted.
+  void lookAt(String chat, String text) {
+    if (_closed) return;
+    final url = store.noPreviews || isAgent(chat) || isBot(chat) || !encryptsTo(chat)
+        ? null
+        : links(text).where((l) => !_bareLinks.contains((chat, l))).firstOrNull;
+    final before = _links[chat];
+    if (before?.url == url) return;
+    before?.timer.cancel();
+    if (url == null) {
+      _links.remove(chat);
+    } else {
+      _links[chat] = (url: url, about: null, timer: Timer(const Duration(milliseconds: 700), () => unawaited(_look(chat, url))));
+    }
+    if (before?.about != null) _changed();
+  }
+
+  Future<void> _look(String chat, String url) async {
+    final about = await _fetchPreview(url);
+    final now = _links[chat];
+    if (_closed || about == null || now == null || now.url != url) return;
+    _links[chat] = (url: url, about: about, timer: now.timer);
+    _changed();
+  }
+
+  /// This link goes without.
+  void dropPreview(String chat) {
+    final url = _links[chat]?.url;
+    if (url == null) return;
+    _bareLinks.add((chat, url));
+    lookAt(chat, '');
+  }
+
+  void setPreviews(bool on) {
+    store.noPreviews = !on;
+    if (!on) _links.keys.toList().forEach((c) => lookAt(c, ''));
+    _changed();
+  }
+
+  /// What came with a link in a message. Kept: a picture that is decoded again
+  /// each time flickers.
+  LinkPreview? previewOf(String chat, ChatMessage m) {
+    if (m.retracted || !m.body.contains('https://')) return null;
+    final json = store.preview(chat, m.id, mine: m.mine) ?? '';
+    if (json.isEmpty) return null;
+    if (_previews.length > 200) _previews.clear();
+    return _previews.putIfAbsent((json, m.body), () => LinkPreview.parse(json, body: m.body));
+  }
+
+  final _previews = <(String, String), LinkPreview?>{};
+
+  /// Of one's own message it goes for everyone, of another only here.
+  void removePreview(String chat, ChatMessage m) {
+    if (_closed) return;
+    store.dropPreview(chat, m.id, mine: m.mine);
+    if (canEdit(chat, m)) _change(chat, m.id, m.body);
+    _changed();
   }
 
   /// Sends a text that has nothing to do with the message box. Returns its id.
@@ -1119,6 +1210,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     endEdit(chat);
     final draft = drafts[chat] ?? '';
     drafts[chat] = draft.trim().isEmpty ? text : '${draft.trimRight()}\n$text';
+    lookAt(chat, drafts[chat]!);
     _changed();
   }
 
@@ -1166,6 +1258,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       }
       _attached.remove(chat);
       drafts.remove(chat);
+      lookAt(chat, '');
     } finally {
       _sending.remove(chat);
       _changed();

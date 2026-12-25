@@ -41,6 +41,7 @@ import 'package:client/ui/code.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/people_view.dart';
 import 'package:client/ui/picture_options.dart';
+import 'package:client/ui/preview_card.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/ui/unread.dart';
 import 'package:client/xmpp/link.dart';
@@ -628,7 +629,7 @@ void main() {
       t.view.physicalSize = Size(size.width, 1200) * 2; // all of the settings
       await t.tap(find.byTooltip('Settings'));
       await t.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsNWidgets(4)); // people, what they write, and what they see: two
+      expect(find.byType(SwitchListTile), findsNWidgets(5)); // people, what they write, and what they see: three
       await t.tap(find.text('People'));
       await t.pumpAndSettle();
       expect(link.notified.last, {'id': id});
@@ -2259,6 +2260,32 @@ void main() {
       expect(find.text('bo'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Message, encrypted'), findsOneWidget);
       await shoot?.call('chat');
+      final photo = base64Encode((await t.runAsync(() async {
+        final drawing = ui.PictureRecorder();
+        ui.Canvas(drawing).drawRect(const Rect.fromLTWH(0, 0, 480, 252),
+            Paint()..shader = const LinearGradient(colors: [Colors.orange, Colors.pink]).createShader(const Rect.fromLTWH(0, 0, 480, 252)));
+        return (await (await drawing.endRecording().toImage(480, 252)).toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+      }))!);
+      client.store.addAll([
+        Incoming(
+          chat: room, mine: false, sender: 'ana@example.net', at: DateTime.now().toUtc(), id: 'g5', secrecy: Secrecy.encrypted,
+          body: 'This one? https://cakes.example.org/lemon',
+          preview: jsonEncode({'url': 'https://cakes.example.org/lemon', 'title': 'Lemon cake in 40 minutes', 'words': 'Fresh, quick, and hard to get wrong.', 'picture': photo}),
+        ),
+      ]);
+      client.write(room, '');
+      await t.pumpAndSettle();
+      expect(find.text('cakes.example.org'), findsOneWidget);
+      if (shoot != null) {
+        await t.runAsync(() => precacheImage(MemoryImage(base64Decode(photo)), t.element(find.byType(PreviewCard))));
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+        await t.pumpAndSettle();
+        await shoot('preview');
+      }
+      await t.tap(find.byTooltip('Remove the preview'));
+      await t.pumpAndSettle();
+      expect(find.byType(PreviewCard), findsNothing);
+      expect(find.textContaining('This one?'), findsOneWidget);
 
       await t.tap(find.byTooltip('More'));
       await t.pumpAndSettle();
