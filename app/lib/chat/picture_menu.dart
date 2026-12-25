@@ -80,6 +80,17 @@ class PictureModel {
   String get label => title.isEmpty ? name : title;
 }
 
+/// The ways to have a picture made once more, and what the bot calls them.
+enum Repeat {
+  again('again', 'Again'),
+  seed('again same seed', 'Same seed'),
+  settings('again same settings', 'Same settings');
+
+  const Repeat(this.order, this.label);
+  final String order;
+  final String label;
+}
+
 /// The models and LoRAs there are. The names can be private: not for logs.
 class PictureMenu {
   const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.models = const []});
@@ -192,7 +203,7 @@ class PictureOptions {
   String addTo(String prompt) {
     final text = prompt.trimRight();
     final said = PicturePrompt.parse(text);
-    if (isEmpty || said.prompt.isEmpty || isOrder(text)) return prompt;
+    if (isEmpty || said.prompt.isEmpty || isOrder(text) || keepsSettings(text)) return prompt;
     bool open(String name) => !said.names.contains(name);
     return [
       text,
@@ -207,7 +218,7 @@ class PictureOptions {
 
   // As the bot reads them (imagebot/bot.py).
   static final _orders = RegExp(r'^((cancel|loras|update)[.! ]*|(add\b(\s+loras?\b)?:?\s*)?(https?://(www\.)?civitai\.(com|red|green)/\S*\s*)+)$', caseSensitive: false);
-  static final _again = RegExp(r'^(?:(again,? (?:with )?(?:the )?same seed|(?:the )?same seed(?: again)?)|again)[.! ]*$', caseSensitive: false);
+  static final _again = RegExp(r'^(?:again|(?:again,? (?:with )?)?(?:the )?same (seed|settings)(?: again)?)[.! ]*$', caseSensitive: false);
 
   /// Something to tell the bot, and no picture to make.
   static bool isOrder(String text) => _orders.hasMatch(PicturePrompt.parse(text).prompt);
@@ -216,7 +227,12 @@ class PictureOptions {
   static bool isAgain(String text) => _again.hasMatch(PicturePrompt.parse(text).prompt);
 
   /// Not "again same seed": one of its own would win.
-  static bool takesSeed(String text) => _again.firstMatch(PicturePrompt.parse(text).prompt)?[1] == null;
+  static bool takesSeed(String text) => _same(text) == null;
+
+  /// "again same settings": the bot has them, and these would change them.
+  static bool keepsSettings(String text) => _same(text) == 'settings';
+
+  static String? _same(String text) => _again.firstMatch(PicturePrompt.parse(text).prompt)?[1]?.toLowerCase();
 
   Map<String, Object> toJson() => {
         'model': ?model,

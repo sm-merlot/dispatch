@@ -3836,6 +3836,58 @@ void main() {
       await close(t);
     });
 
+    testWidgets('a finished picture is repeated with a button', (t) async {
+      if (shots != null) await _fonts(t);
+      const bot = 'images@chat.merlot.family';
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, files: (_) async => png);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[]},'
+          '{"name":"qwen","makes":["edit"],"usual":["edit"],"loras":[]}]}');
+      String address(String n) => 'aesgcm://files.example.org/$n.png#${'ab' * 44}';
+      Incoming one(String id, String body, int at, {bool mine = false, bool picture = false}) => Incoming(
+          chat: bot, mine: mine, at: ago(at), id: id, body: body, urls: [if (picture) body.split('\n').last], secrecy: Secrecy.encrypted);
+      client.store.addAll([
+        one('m0', address('mine'), 9, mine: true, picture: true),
+        one('p1', 'a boat', 8, mine: true),
+        one('s1', 'Done with krea in 9 s, seed 1', 7),
+        one('i1', address('i1'), 6, picture: true),
+        one('v', 'Step 2/8\n${address('v')}', 1, picture: true),
+      ]);
+      client
+        ..setPictureOptions(bot, PictureKind.fresh, const PictureOptions(model: 'krea', seed: 7))
+        ..setPictureOptions(bot, PictureKind.edit, const PictureOptions(model: 'qwen'));
+      await t.tap(find.text('Images'));
+      await t.pumpAndSettle();
+      // Not for one's own, nor for one that is not finished.
+      expect(find.text('Same seed'), findsOneWidget);
+      if (shots != null) {
+        final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+        await t.runAsync(() async {
+          final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+          await File('$shots/repeat.png').writeAsBytes(png!.buffer.asUint8List());
+        });
+      }
+      client.answerTo(bot, client.store.messages(bot).firstWhere((m) => m.id == 's1'));
+      await t.enterText(messageOrPerson, 'half a thought');
+      await t.pumpAndSettle();
+      for (final how in ['Same settings', 'Same seed', 'Again']) {
+        await t.ensureVisible(find.text(how));
+        await t.tap(find.text(how));
+        await t.pumpAndSettle();
+      }
+      final sent = client.store.messages(bot).where((m) => m.mine && m.quote != null).toList().reversed;
+      expect([for (final m in sent) (m.body, m.quote!.id)],
+          [('again same settings', 'i1'), ('again same seed --model krea', 'i1'), ('again --model krea --seed 7', 'i1')]);
+      expect(client.pictureOptions(bot, PictureKind.fresh).seed, isNull);
+      expect((t.widget<TextField>(messageOrPerson).controller!.text, client.answering(bot)!.id), ('half a thought', 's1'));
+      await close(t);
+    });
+
     testWidgets('many LoRAs are searched and chosen in a list of their own', (t) async {
       debugDisableShadows = shots == null;
       if (shots != null) await _fonts(t);
