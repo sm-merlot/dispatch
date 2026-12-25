@@ -19,6 +19,7 @@ import 'package:client/location/location.dart';
 import 'package:client/omemo/files.dart';
 import 'package:client/push/push.dart';
 import 'package:client/state.dart';
+import 'package:client/ui/looks.dart';
 import 'package:client/ui/app_lock.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
@@ -547,6 +548,7 @@ void main() {
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
 
+      t.view.physicalSize = Size(size.width, 1200) * 2; // all of the settings
       await t.tap(find.byTooltip('Settings'));
       await t.pumpAndSettle();
       expect(find.byType(SwitchListTile), findsNWidgets(4)); // people, what they write, and what they see: two
@@ -3506,7 +3508,7 @@ void main() {
   });
 
   testWidgets('no chats when the server does not say where they are', (t) async {
-    final feed = await open(t);
+    final feed = await open(t, size: const Size(390, 1200));
     await send(t, feed, Board(now: DateTime.now().toUtc(), sessionsSource: Source(at: ago(0)), sessions: const [
       Session(name: 'home', title: 'Home', state: SessionState.idle),
     ]));
@@ -3689,6 +3691,79 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
       await close(t);
     }, skip: shots == null);
+  }
+
+  testWidgets('the look is chosen in the settings, and kept', (t) async {
+    await open(t, account: MemoryAccount(signedIn));
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Look'));
+    await t.pumpAndSettle();
+    ThemeData theme() => Theme.of(t.element(find.text('Light')));
+    expect(theme().brightness, Brightness.light);
+    await t.tap(find.text('Dark'));
+    await t.pumpAndSettle();
+    expect(theme().brightness, Brightness.dark);
+    await t.tap(find.text('Aurora'));
+    await t.pumpAndSettle();
+    expect(theme().extension<ChatLook>()!.tail, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect((prefs.getString('look'), prefs.getString('look_mode')), ('aurora', 'dark'));
+    await close(t);
+  });
+
+  for (final look in Look.values) {
+    for (final mode in ['light', 'dark']) {
+      testWidgets('pictures: look ${look.name} $mode', (t) async {
+        await _fonts(t);
+        debugDisableShadows = false;
+        final link = FakeLink();
+        final feed = await open(t, link: link, account: MemoryAccount(signedIn), kept: {'look': look.name, 'look_mode': mode});
+        await send(t, feed, board());
+        await t.pump();
+        link.online();
+        await t.pump();
+        link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+        await t.pump();
+        final client = clientOf(t);
+        final at = DateTime.now().toUtc().subtract(const Duration(minutes: 30));
+        client.store.addAll([
+          for (final (i, (min, mine, text)) in [
+            (0, false, 'Are we still on for Friday?'),
+            (1, false, 'I found a place by the river, they have live music from nine'),
+            (6, true, 'Yes! Sounds perfect'),
+            (7, true, 'Shall I book a table for four?'),
+            (12, false, 'Please do. Max is coming too, so make it five 🎉'),
+            (15, true, 'Done, eight o\'clock. The menu is at https://example.org/menu'),
+            (18, false, 'You are the best'),
+          ].indexed)
+            Incoming(chat: 'ana@example.net', mine: mine, at: at.add(Duration(minutes: min)), id: 'l$i', body: text, secrecy: Secrecy.encrypted),
+        ]);
+        client.write('ana@example.net', '');
+        await t.pump();
+        await t.tap(find.text('Chats').last);
+        await t.pumpAndSettle();
+        await t.tap(find.text('Ana'));
+        await t.pumpAndSettle();
+        final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+        Future<void> shoot(String name) => t.runAsync(() async {
+              final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+              await File('$shots/$name.png').writeAsBytes(png!.buffer.asUint8List());
+            });
+        await shoot('look-${look.name}-$mode');
+        if (look == Look.classic) {
+          await t.pageBack();
+          await t.pumpAndSettle();
+          await t.tap(find.byTooltip('Settings'));
+          await t.pumpAndSettle();
+          await t.tap(find.text('Look'));
+          await t.pumpAndSettle();
+          await shoot('look-page-$mode');
+        }
+        debugDisableShadows = true;
+        await close(t);
+      }, skip: shots == null);
+    }
   }
 
   testWidgets('pictures: alone', (t) async {

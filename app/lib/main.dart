@@ -11,11 +11,16 @@ import 'ui/account_screen.dart';
 import 'ui/app_lock.dart';
 import 'ui/editing_shortcuts.dart';
 import 'ui/home_screen.dart';
+import 'ui/looks.dart';
 import 'ui/theme.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(['gemoji'], emojiLicense)));
-  runApp(const ProviderScope(child: ClientApp()));
+  final container = ProviderContainer();
+  // First, or the app would open in the wrong colours.
+  await container.read(lookProvider.future).then((_) {}, onError: (_) {});
+  runApp(UncontrolledProviderScope(container: container, child: const ClientApp()));
 }
 
 /// Started by Android, for a notification while the app isn't running.
@@ -26,11 +31,14 @@ class ClientApp extends ConsumerWidget {
   const ClientApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:look, :mode) = ref.watch(lookProvider).value ?? (look: Look.classic, mode: ThemeMode.system);
+    return MaterialApp(
         title: appName,
         debugShowCheckedModeBanner: false,
-        theme: appTheme(Brightness.light),
-        darkTheme: appTheme(Brightness.dark),
+        theme: appTheme(look, Brightness.light),
+        darkTheme: appTheme(look, Brightness.dark),
+        themeMode: mode,
         builder: (_, child) => EditingShortcuts(child: LockGate(child: child!)),
         home: switch (ref.watch(configProvider)) {
           // Either will do: a board server, or an account to chat with.
@@ -43,4 +51,5 @@ class ClientApp extends ConsumerWidget {
           _ => const Scaffold(),
         },
       );
+  }
 }

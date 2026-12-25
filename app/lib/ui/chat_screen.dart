@@ -40,6 +40,7 @@ import 'chat_options.dart';
 import 'code.dart';
 import 'emoji_picker.dart';
 import 'encryption_screen.dart';
+import 'looks.dart';
 import 'people_view.dart';
 import 'forward_screen.dart';
 import 'group_screen.dart';
@@ -404,7 +405,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             ),
         ],
       ),
-      body: _DropZone(
+      body: ChatBackground(child: _DropZone(
         onFiles: (files) => addFiles(ScaffoldMessenger.of(context), client, chat, files),
         child: SafeArea(
         child: Center(
@@ -428,6 +429,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                             if (isFromBefore(m, since)) return _FromBefore(key: ValueKey((first.mine, first.id)), client: client);
                             final gone = [for (final p in rows[i]) if (client.canDelete(chat, p)) p];
                             final before = i + 1 < rows.length ? rows[i + 1].first : null;
+                            final after = i > 0 ? rows[i - 1].last : null;
                             final goal = _goal != null && rows[i].any((m) => _goal == (m.mine, m.id));
                             final here = goal && hit != null && rows[i].any((m) => m.mine == hit.message.mine && m.id == hit.message.id);
                             final canReact = !(m.mine || m.retracted || !agent && Poll.parse(m.body) != null || asks && promptText(m.body) != null);
@@ -459,7 +461,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onQuote: _goTo,
                                   // Not a prompt: it has its own answers.
                                   onReply: m.retracted || asks && promptText(m.body) != null ? null : () => client.answerTo(chat, m),
-                                  close: before != null && before.mine == m.mine && before.sender == m.sender && first.at.difference(before.at).inMinutes < 3,
+                                  close: before != null && _together(before, first),
+                                  last: after == null || !_together(m, after),
                                   onRetry: () => client.retry(chat, m.id),
                                   onEdit: rows[i].length == 1 && client.canEdit(chat, m) ? () => client.startEdit(chat, m) : null,
                                   onDelete: agent ? null : () => _delete(context, client, chat, peer.title, rows[i], gone),
@@ -512,7 +515,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
           ),
         ),
       ),
-      ),
+      )),
       ),
     );
   }
@@ -695,6 +698,10 @@ class _Added extends StatelessWidget {
       );
 }
 
+/// Whether [b] came right after [a], from the same side.
+bool _together(ChatMessage a, ChatMessage b) =>
+    a.mine == b.mine && a.sender == b.sender && b.at.difference(a.at).inMinutes < 3;
+
 class _Day extends StatelessWidget {
   const _Day(this.at);
   final DateTime at;
@@ -751,6 +758,7 @@ class _Bubble extends StatefulWidget {
     required this.agent,
     required this.asks,
     required this.close,
+    required this.last,
     required this.lit,
     this.find,
     required this.onRetry,
@@ -794,6 +802,9 @@ class _Bubble extends StatefulWidget {
 
   /// Right after another one from the same side.
   final bool close;
+
+  /// None from the same side comes right after it.
+  final bool last;
   final VoidCallback onRetry;
 
   /// Sets the reaction, or takes it away with null.
@@ -870,7 +881,8 @@ class _BubbleState extends State<_Bubble> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final m = message;
-    final ink = m.mine ? scheme.onPrimaryContainer : scheme.onSurface;
+    final look = ChatLook.of(context);
+    final ink = look.ink(mine: m.mine);
     final small = theme.textTheme.labelSmall?.copyWith(color: ink.withValues(alpha: 0.75));
     final time = MaterialLocalizations.of(context).formatTimeOfDay(
       TimeOfDay.fromDateTime(m.at.toLocal()),
@@ -936,13 +948,7 @@ class _BubbleState extends State<_Bubble> {
               margin: EdgeInsets.only(top: close ? 3 : 10),
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
               constraints: BoxConstraints(maxWidth: min(box.maxWidth * 0.86, box.maxWidth - beside)),
-              decoration: BoxDecoration(
-                color: m.mine ? scheme.primaryContainer : scheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(16),
-                border: widget.lit
-                    ? Border.all(color: scheme.primary, width: 2, strokeAlign: BorderSide.strokeAlignOutside)
-                    : null,
-              ),
+              decoration: look.bubble(mine: m.mine, last: widget.last, lit: widget.lit ? scheme.primary : null),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -982,7 +988,7 @@ class _BubbleState extends State<_Bubble> {
                         piece.isCode
                             // It scrolls sideways itself.
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
-                            : _Linked(piece.text, TextStyle(color: ink, fontSize: 15, height: 1.35), agent: widget.agent, find: find),
+                            : _Linked(piece.text, look.text(ink), agent: widget.agent, find: find),
                     if (prompt != null && prompt.options.isNotEmpty) SentOptions(prompt.words, color: ink),
                   ],
                   const SizedBox(height: 2),
@@ -1916,6 +1922,8 @@ class _ComposerState extends ConsumerState<_Composer> {
                     decoration: InputDecoration(
                       hintText: widget.agent ? 'Message' : widget.client.encryptsTo(widget.chat) ? 'Message, encrypted' : 'Message, not encrypted',
                       isDense: true,
+                      filled: ChatLook.of(context).background.isNotEmpty,
+                      fillColor: Theme.of(context).colorScheme.surface,
                       suffixIcon: IconButton(
                         onPressed: sending ? null : _pick,
                         tooltip: 'Emoji',
