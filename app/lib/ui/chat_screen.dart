@@ -395,6 +395,12 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
         actions: [
           if (client.canCall(chat))
             IconButton(
+              onPressed: client.state == LinkState.online ? () => unawaited(ref.read(callsProvider)?.start(chat, video: true)) : null,
+              tooltip: 'Video call',
+              icon: const Icon(Icons.videocam_outlined),
+            ),
+          if (client.canCall(chat))
+            IconButton(
               onPressed: client.state == LinkState.online ? () => unawaited(ref.read(callsProvider)?.start(chat)) : null,
               tooltip: 'Call',
               icon: const Icon(Icons.call_outlined),

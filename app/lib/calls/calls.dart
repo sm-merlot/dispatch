@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -55,7 +55,24 @@ class Call {
   bool interrupted = false;
   bool muted = false;
   bool speaker = false;
+
+  /// The speaker was switched by hand: pictures don't change it any more.
+  bool _chose = false;
   DateTime? since;
+
+  /// Called with the camera on.
+  bool video = false;
+
+  /// Our camera is on, and theirs.
+  bool camera = false, theirCamera = false;
+
+  /// False once it is known that their app shows no pictures.
+  bool canVideo = true;
+
+  /// What went wrong without ending the call.
+  String? problem;
+
+  bool get _pictures => camera || theirCamera;
 
   /// Nobody picked up: a message can be left instead.
   bool canLeave = false;
@@ -69,16 +86,18 @@ class Call {
   bool get isOver => phase == CallPhase.over;
 }
 
-/// One call at a time, with sound, between two devices that have the app open.
+/// One call at a time, with sound and maybe pictures, between two devices that have the app open.
 ///
 /// What they tell each other goes through the chat server, encrypted like a
 /// message, to all devices of both accounts:
 /// - `call` with an offer, by the one who calls
 /// - `ring`: this device rings
 /// - `answer`, by the device that picks up. The others stop ringing.
+/// - `camera`: it was turned `on` or off
 /// - `end` with the reason. With `for` it is meant for that device only.
 ///
-/// `by` is the device that writes.
+/// `by` is the device that writes. `sees` in a call or answer: it can show
+/// pictures. `video` in a call: the camera is on.
 class Calls extends ChangeNotifier {
   Calls({required this._client, required this._media, required this._ringer, required this._system}) {
     _client.onCall = _heard;
@@ -149,14 +168,13 @@ class Calls extends ChangeNotifier {
         case MediaState.connected:
           _patience?.cancel();
           if (call.since == null) {
-            unawaited(_system.awake(false));
             unawaited(_system.talking(_client.person(call.chat)?.title ?? call.chat));
-            unawaited(_system.near(!call.speaker));
           }
           call
             ..phase = CallPhase.talking
             ..interrupted = false
             ..since ??= DateTime.now();
+          _adapt(call);
         case MediaState.interrupted:
           call.interrupted = true;
         case MediaState.failed:
@@ -171,9 +189,74 @@ class Calls extends ChangeNotifier {
 
   bool _is(Call call) => !_disposed && identical(_call, call) && !call.isOver;
 
-  Future<void> start(String chat) async {
+  /// With pictures the phone is not at the ear: the speaker, and the screen
+  /// stays on.
+  void _adapt(Call call) {
+    if (call.since == null) return;
+    if (!call._chose && call.speaker != call._pictures) {
+      call.speaker = call._pictures;
+      unawaited(_sound?.speaker(call.speaker, unlessHeadset: true));
+    }
+    unawaited(_system.awake(call._pictures));
+    unawaited(_system.near(!call.speaker && !call._pictures));
+  }
+
+  /// The app can't be seen, and phones don't let it film then.
+  bool _hidden = false;
+  void hidden(bool on) {
+    if (_hidden == on) return;
+    _hidden = on;
+    final call = _call;
+    if (call != null && call.camera && _is(call)) unawaited(_film(call));
+  }
+
+  void toggleCamera() {
+    final call = _call;
+    if (call == null || call.isOver || !call.canVideo) return;
+    unawaited(_setCamera(call, !call.camera));
+  }
+
+  Widget picture({required bool mine}) => _sound?.picture(mine: mine) ?? const SizedBox();
+
+  void flip() => unawaited(_sound?.flip());
+
+  Future<void> _setCamera(Call call, bool on) async {
+    call
+      ..camera = on
+      ..problem = null;
+    _adapt(call);
+    notifyListeners();
+    await _film(call);
+  }
+
+  /// Turns the camera on or off as the call has it, and tells the other side.
+  Future<void> _film(Call call) async {
+    final sound = _sound;
+    if (sound == null) return;
+    try {
+      await sound.camera(call.camera && !_hidden);
+    } catch (_) {
+      if (!_is(call)) return;
+      call
+        ..camera = false
+        ..problem = 'The camera can\'t be used. Dispatch may need to be allowed to in the device\'s settings.';
+      _adapt(call);
+      notifyListeners();
+    }
+    if (_is(call)) _tellCamera(call);
+  }
+
+  void _tellCamera(Call call) {
+    if (call.phase != CallPhase.connecting && call.phase != CallPhase.talking || !call.canVideo) return;
+    unawaited(_tell(call, 'camera', {'on': '${call.camera && !_hidden}', 'for': ?_peer}));
+  }
+
+  /// With [video] the camera is on from the start.
+  Future<void> start(String chat, {bool video = false}) async {
     if (_disposed || busy) return;
-    final call = _begin(const Uuid().v4(), chat, CallPhase.calling);
+    final call = _begin(const Uuid().v4(), chat, CallPhase.calling)
+      ..video = video
+      ..camera = video;
     _patience = Timer(patience, () => _finish(call, 'No answer', tell: 'missed'));
     notifyListeners();
     final String offer;
@@ -186,13 +269,15 @@ class Calls extends ChangeNotifier {
     }
     if (!_is(call)) return;
     _sound?.mute(call.muted);
+    if (call.camera) unawaited(_film(call));
+    final what = {'sdp': offer, 'sees': 'true', if (video) 'video': 'true'};
     // From here on it may ring there.
     call._went = true;
-    if (await _tell(call, 'call', {'sdp': offer}, true)) {
+    if (await _tell(call, 'call', what, true)) {
       if (!_is(call)) return;
       _again = Timer.periodic(again, (timer) {
         if (!_is(call) || call.phase != CallPhase.calling) return timer.cancel();
-        unawaited(_tell(call, 'call', {'sdp': offer}));
+        unawaited(_tell(call, 'call', what));
       });
       return;
     }
@@ -223,7 +308,8 @@ class Calls extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> pickUp() async {
+  /// With [video] our camera goes on too.
+  Future<void> pickUp({bool video = false}) async {
     final call = _call;
     final offer = _offer;
     if (call == null || call.phase != CallPhase.ringing || offer == null) return;
@@ -242,7 +328,8 @@ class Calls extends ChangeNotifier {
     }
     if (!_is(call)) return;
     _sound?.mute(call.muted);
-    if (!await _tell(call, 'answer', {'sdp': answer})) _finish(call, 'The connection was lost');
+    if (!await _tell(call, 'answer', {'sdp': answer, 'sees': 'true'})) return _finish(call, 'The connection was lost');
+    if (video && _is(call) && call.canVideo) await _setCamera(call, true);
   }
 
   void _connectSoon(Call call) {
@@ -282,9 +369,11 @@ class Calls extends ChangeNotifier {
   void toggleSpeaker() {
     final call = _call;
     if (call == null || call.isOver) return;
-    call.speaker = !call.speaker;
+    call
+      .._chose = true
+      ..speaker = !call.speaker;
     unawaited(_sound?.speaker(call.speaker));
-    if (call.since != null) unawaited(_system.near(!call.speaker));
+    _adapt(call);
     notifyListeners();
   }
 
@@ -318,9 +407,10 @@ class Calls extends ChangeNotifier {
       ..phase = CallPhase.over
       ..why = why;
     _release();
+    // The pictures go before what draws them.
+    notifyListeners();
     if (why == null) return unawaited(_close());
     _goodbye = Timer(Duration(seconds: call.canLeave ? 30 : 6), _close);
-    notifyListeners();
   }
 
   void _release() {
@@ -358,7 +448,7 @@ class Calls extends ChangeNotifier {
         final late = at == null || DateTime.now().difference(at).abs() > const Duration(minutes: 1);
         final expected = id == call?.id && call?.phase == CallPhase.arriving;
         if (mine && !toSelf || late || id == call?.id && !expected || _past.contains(id)) return;
-        if (said['sdp'] case final String offer) _ring(id, chat, by, offer, expected ? call : null);
+        if (said['sdp'] case final String offer) _ring(id, chat, by, offer, sees: said['sees'] == 'true', video: said['video'] == 'true', expected: expected ? call : null);
         return;
       }
       if (call == null || call.isOver || call.id != id || call.chat != chat) return;
@@ -371,12 +461,22 @@ class Calls extends ChangeNotifier {
             _peer = by;
             call.phase = CallPhase.connecting;
             _connectSoon(call);
+            if (said['sees'] == 'true') {
+              if (call.video || call.camera) _tellCamera(call);
+            } else {
+              call.canVideo = false;
+              if (call.camera) unawaited(_setCamera(call, false));
+            }
             notifyListeners();
             unawaited(_accept(call, answer));
           }
         // A second device picked up just after the first.
         case ('answer', CallPhase.connecting || CallPhase.talking) when _sound != null && by != _peer && (!mine || toSelf):
           unawaited(_tell(call, 'end', {'why': 'elsewhere', 'for': by}));
+        case ('camera', CallPhase.connecting || CallPhase.talking) when by == _peer && (said['for'] ?? _me) == _me:
+          call.theirCamera = said['on'] == 'true';
+          _adapt(call);
+          notifyListeners();
         case ('answer', CallPhase.ringing):
           _finish(call, 'Answered on another device');
         case ('end', final phase):
@@ -398,7 +498,7 @@ class Calls extends ChangeNotifier {
   }
 
   /// [expected]: the app was opened for it.
-  void _ring(String id, String chat, String by, String offer, [Call? expected]) {
+  void _ring(String id, String chat, String by, String offer, {required bool sees, required bool video, Call? expected}) {
     if (busy && expected == null) {
       _past.add(id);
       // For all: the account's other devices need not ring either.
@@ -406,7 +506,11 @@ class Calls extends ChangeNotifier {
       return;
     }
     _patience?.cancel();
-    final call = _begin(id, chat, CallPhase.ringing)..locked = expected?.locked ?? false;
+    final call = _begin(id, chat, CallPhase.ringing)
+      ..locked = expected?.locked ?? false
+      ..canVideo = sees
+      ..video = video
+      ..theirCamera = video;
     _peer = by;
     _offer = offer;
     // In case the end of it never comes.

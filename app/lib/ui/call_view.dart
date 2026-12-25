@@ -34,6 +34,25 @@ class _CallCoverState extends ConsumerState<CallCover> {
   /// The call that Android was told covers the app.
   String? _covered;
 
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    // A computer's camera goes on when the window can't be seen.
+    void hidden(bool on) {
+      if (_phone) ref.read(callsProvider)?.hidden(on);
+    }
+
+    _life = AppLifecycleListener(onHide: () => hidden(true), onShow: () => hidden(false));
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final calls = ref.watch(callsProvider);
@@ -85,12 +104,14 @@ class _CallCoverState extends ConsumerState<CallCover> {
       );
 }
 
+bool get _phone => defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
+
 String _nameOf(ChatClient client, Call call) =>
     call.chat == client.account ? 'Your other device' : client.person(call.chat)?.title ?? call.chat;
 
 String _words(Call call, bool toSelf) => switch (call.phase) {
       CallPhase.calling => call.rings ? 'Ringing…' : 'Calling…',
-      CallPhase.ringing => toSelf ? 'Calls this device' : 'Calls you',
+      CallPhase.ringing => '${toSelf ? 'Calls this device' : 'Calls you'}${call.video ? ' with video' : ''}',
       CallPhase.connecting || CallPhase.arriving => 'Connecting…',
       CallPhase.talking when call.interrupted => 'Connecting again…',
       CallPhase.talking => clock(DateTime.now().difference(call.since!)),
@@ -143,7 +164,7 @@ class _CallBar extends StatelessWidget {
               child: Row(
                 spacing: 8,
                 children: [
-                  Icon(call.muted ? Icons.mic_off : Icons.call, size: 18, color: Colors.white),
+                  Icon(call.muted ? Icons.mic_off : call.camera || call.theirCamera ? Icons.videocam : Icons.call, size: 18, color: Colors.white),
                   Expanded(
                     child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                   ),
@@ -156,7 +177,7 @@ class _CallBar extends StatelessWidget {
       );
 }
 
-class _CallScreen extends StatelessWidget {
+class _CallScreen extends StatefulWidget {
   const _CallScreen(this.call, {required this.calls, required this.client, required this.onSmaller});
   final Call call;
   final Calls calls;
@@ -164,12 +185,98 @@ class _CallScreen extends StatelessWidget {
   final VoidCallback onSmaller;
 
   @override
+  State<_CallScreen> createState() => _CallScreenState();
+}
+
+class _CallScreenState extends State<_CallScreen> {
+  /// Only their picture, without the buttons.
+  bool _bare = false;
+
+  @override
   Widget build(BuildContext context) {
+    final call = widget.call, calls = widget.calls;
+    final theirs = call.phase == CallPhase.talking && call.theirCamera;
+    // To check how one looks before they pick up.
+    final own = call.camera && (call.phase == CallPhase.calling || call.phase == CallPhase.connecting);
+    if (!theirs && !own) {
+      return Stack(
+        children: [
+          Positioned.fill(child: _panel(context, picture: false)),
+          if (call.camera && call.phase == CallPhase.talking) _ownPicture(calls),
+        ],
+      );
+    }
+    final bare = _bare && theirs;
+    return Theme(
+      data: ThemeData(brightness: Brightness.dark, fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily),
+      child: Builder(
+        builder: (context) => ColoredBox(
+          color: Colors.black,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _bare = !_bare),
+                  child: calls.picture(mine: !theirs),
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: bare,
+                  child: AnimatedOpacity(opacity: bare ? 0 : 1, duration: const Duration(milliseconds: 200), child: _panel(context, picture: true)),
+                ),
+              ),
+              if (theirs && call.camera) _ownPicture(calls),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _ownPicture(Calls calls) => SafeArea(
+        child: Align(
+          alignment: AlignmentDirectional.topEnd,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 108,
+                height: 152,
+                child: Material(
+                  color: Colors.black,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: calls.picture(mine: true)),
+                      if (_phone)
+                        Align(
+                          alignment: Alignment.bottomRight,
+                          child: IconButton(
+                            onPressed: calls.flip,
+                            icon: const Icon(Icons.cameraswitch, color: Colors.white, semanticLabel: 'Other camera', shadows: [Shadow(blurRadius: 6)]),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  /// Who it is with, and the buttons: over a [picture], or on their own.
+  Widget _panel(BuildContext context, {required bool picture}) {
     final theme = Theme.of(context);
+    final call = widget.call, calls = widget.calls, client = widget.client, onSmaller = widget.onSmaller;
     final toSelf = call.chat == client.account;
-    final phone = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
+    // To be read on any picture.
+    final shadows = picture ? const [Shadow(blurRadius: 8)] : null;
     return Material(
-      color: theme.colorScheme.surface,
+      type: picture ? MaterialType.transparency : MaterialType.canvas,
+      color: picture ? null : theme.colorScheme.surface,
       child: SafeArea(
         child: Column(
           children: [
@@ -185,47 +292,58 @@ class _CallScreen extends StatelessWidget {
                       ),
                     ),
             ),
-            const Spacer(),
-            _Rings(
+            if (!picture) const Spacer(),
+            if (!picture) _Rings(
               on: call.phase == CallPhase.ringing || call.phase == CallPhase.calling,
               child: PersonIcon(client.person(call.chat) ?? Contact(address: call.chat), client: client, size: 128),
             ),
-            const SizedBox(height: 28),
+            if (!picture) const SizedBox(height: 28),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(_nameOf(client, call), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.headlineMedium),
+              child: Text(_nameOf(client, call), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: (picture ? theme.textTheme.titleLarge : theme.textTheme.headlineMedium)?.copyWith(shadows: shadows)),
             ),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: _Ticking((_) => Text(_words(call, toSelf), textAlign: TextAlign.center, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant))),
+              child: _Ticking((_) => Text(_words(call, toSelf), textAlign: TextAlign.center, style: theme.textTheme.titleMedium?.copyWith(color: picture ? null : theme.colorScheme.onSurfaceVariant, shadows: shadows))),
             ),
+            if (call.problem case final problem? when !call.isOver)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
+                child: Text(problem, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
+              ),
             const Spacer(flex: 2),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 24,
-                children: switch (call.phase) {
-                  CallPhase.over when call.leaving => [Expanded(child: _Leave(call.chat, client: client, onDone: calls.end))],
-                  CallPhase.over => [
-                      _Round(Icons.close, 'Close', onPressed: calls.end),
-                      if (call.canLeave) _Round(Icons.voicemail, 'Leave a message', color: _green, onPressed: calls.leaveMessage),
-                    ],
-                  CallPhase.arriving => [_Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end)],
-                  CallPhase.ringing => [
-                      _Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end),
-                      const SizedBox(width: 40),
-                      _Round(Icons.call, 'Pick up', color: _green, onPressed: calls.pickUp),
-                    ],
-                  _ => [
-                      _Round(call.muted ? Icons.mic_off : Icons.mic, 'Mute', on: call.muted, onPressed: calls.toggleMute),
-                      _Round(Icons.call_end, 'Hang up', color: _red, onPressed: calls.end),
-                      if (phone) _Round(Icons.volume_up, 'Speaker', on: call.speaker, onPressed: calls.toggleSpeaker),
-                    ],
-                },
-              ),
+              child: call.leaving
+                  ? _Leave(call.chat, client: client, onDone: calls.end)
+                  // Large text has to fit too.
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 20,
+                        children: switch (call.phase) {
+                          CallPhase.over => [
+                              _Round(Icons.close, 'Close', onPressed: calls.end),
+                              if (call.canLeave) _Round(Icons.voicemail, 'Leave a message', color: _green, onPressed: calls.leaveMessage),
+                            ],
+                          CallPhase.arriving => [_Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end)],
+                          CallPhase.ringing => [
+                              _Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end),
+                              if (!call.video) const SizedBox(width: 48),
+                              _Round(Icons.call, 'Pick up', color: _green, onPressed: calls.pickUp),
+                              if (call.video) _Round(Icons.videocam, 'With video', color: _green, onPressed: () => calls.pickUp(video: true)),
+                            ],
+                          _ => [
+                              _Round(call.muted ? Icons.mic_off : Icons.mic, 'Mute', on: call.muted, onPressed: calls.toggleMute),
+                              if (call.canVideo) _Round(Icons.videocam, 'Camera', on: call.camera, onPressed: calls.toggleCamera),
+                              if (_phone) _Round(Icons.volume_up, 'Speaker', on: call.speaker, onPressed: calls.toggleSpeaker),
+                              _Round(Icons.call_end, 'Hang up', color: _red, onPressed: calls.end),
+                            ],
+                        },
+                      ),
+                    ),
             ),
           ],
         ),

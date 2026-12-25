@@ -30,6 +30,7 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
   }
 
   func attach(_ messenger: FlutterBinaryMessenger) {
+    Screen.shared.attach(messenger)
     let channel = FlutterMethodChannel(name: "dispatch/push", binaryMessenger: messenger)
     self.channel = channel
     channel.setMethodCallHandler { [weak self] call, result in
@@ -137,6 +138,38 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     DispatchQueue.main.async {
       if self.started { self.channel?.invokeMethod("tapped", arguments: tap) } else { self.tap = tap }
       done()
+    }
+  }
+}
+
+/// The screen during a call. Talks to lib/calls/system.dart.
+final class Screen {
+  static let shared = Screen()
+  #if os(macOS)
+    private var awake: NSObjectProtocol?
+  #endif
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "dispatch/call", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      let on = call.arguments as? Bool ?? false
+      switch call.method {
+      case "awake":
+        #if os(iOS)
+          UIApplication.shared.isIdleTimerDisabled = on
+        #else
+          if let awake = self.awake { ProcessInfo.processInfo.endActivity(awake) }
+          self.awake = on ? ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "A call") : nil
+        #endif
+        result(nil)
+      #if os(iOS)
+        case "near":
+          // Off at the ear.
+          UIDevice.current.isProximityMonitoringEnabled = on
+          result(nil)
+      #endif
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
   }
 }

@@ -41,7 +41,7 @@ class CallSystem {
   /// The call covers all of the app: it may be seen on a locked phone.
   Future<void> covered() => _tell('covered');
 
-  /// Keeps the screen on.
+  /// Keeps the screen on. Also on Apple's: Push.swift.
   Future<void> awake(bool on) => _tell('awake', on);
 
   /// Picked up: the microphone is needed until it is over.

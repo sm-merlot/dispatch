@@ -84,7 +84,8 @@ object Ring {
                     "awake" -> {
                         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                         if (call.arguments == true) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
-                        Update.inCall = call.arguments == true
+                        // Until it is over, also with the screen off.
+                        if (call.arguments == true) Update.inCall = true
                         result.success(null)
                     }
                     "talking" -> {

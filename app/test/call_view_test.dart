@@ -162,7 +162,7 @@ void main() {
     sound.onState(MediaState.connected);
     await t.pump();
     expect(find.byIcon(Icons.keyboard_arrow_down), findsNothing);
-    expect(system.did, containsAllInOrder(['awake false', 'talking Ana', 'near true']));
+    expect(system.did, containsAllInOrder(['talking Ana', 'awake false', 'near true']));
     await t.tap(find.byIcon(Icons.call_end));
     await t.pump();
     await t.pump();
@@ -190,6 +190,97 @@ void main() {
     await t.pump(const Duration(seconds: 21));
     expect(find.text('The call is over'), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
+
+    // With video: one's own picture first, then theirs with one's own in it.
+    int seen(String what) => find.text(what).evaluate().length;
+    sent.clear();
+    system.did.clear();
+    await calls.start(_ana, video: true);
+    await t.pump();
+    expect((sent.single['video'], sent.single['sees'], sound.films), ('true', 'true', true));
+    expect((seen('my picture'), seen('their picture')), (1, 0));
+    await picture('video-calling');
+    answer('answer', {'sdp': 'their answer', 'sees': 'true'});
+    sound.onState(MediaState.connected);
+    await t.pump();
+    expect((sent.last['what'], sent.last['on'], sent.last['for']), ('camera', 'true', 'phone'));
+    expect((sound.loud, system.did.contains('awake false'), system.did.last), (true, false, 'near false'));
+    answer('camera', {'on': 'true', 'for': 'another device'});
+    await t.pump();
+    expect(seen('their picture'), 0);
+    answer('camera', {'on': 'true'});
+    await t.pump();
+    expect((seen('my picture'), seen('their picture')), (1, 1));
+    await t.tap(find.byIcon(Icons.cameraswitch));
+    expect(sound.flips, 1);
+    await t.pump(const Duration(milliseconds: 400));
+    await picture('video-talking');
+    // Without the buttons, and with them again.
+    double shown() => t.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity;
+    await t.tap(find.text('their picture'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(shown(), 0);
+    await t.tap(find.text('their picture'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(shown(), 1);
+    // Another app in front: no filming, and they know.
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await t.pump();
+    expect((sound.films, sent.last['on']), (false, 'false'));
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect((sound.films, sent.last['on']), (true, 'true'));
+    // Both off: a call like any other.
+    answer('camera', {'on': 'false'});
+    await t.pump();
+    await picture('video-only-mine');
+    await t.tap(find.byIcon(Icons.videocam));
+    await t.pump();
+    expect((sound.films, sound.loud, seen('my picture'), system.did.last), (false, false, 0, 'near true'));
+    // The camera may not be used.
+    sound.blind = true;
+    await t.tap(find.byIcon(Icons.videocam));
+    await t.pump();
+    await t.pump();
+    expect((find.textContaining('camera can\'t be used').evaluate().length, sent.last['on']), (1, 'false'));
+    sound.blind = false;
+    await t.tap(find.byIcon(Icons.call_end));
+    await t.pump();
+
+    // Their app is older: only sound.
+    sent.clear();
+    await calls.start(_ana, video: true);
+    answer('answer', {'sdp': 'their answer'});
+    sound.onState(MediaState.connected);
+    await t.pump();
+    await t.pump();
+    expect((sound.films, find.byIcon(Icons.videocam).evaluate().length, [for (final s in sent) s['what']].contains('camera')), (false, 0, false));
+    await t.tap(find.byIcon(Icons.call_end));
+    await t.pump();
+
+    // They call with video: picked up with or without the own camera.
+    for (final mine in [true, false]) {
+      final id = 'v$mine';
+      say('call', {'id': id, 'sdp': 'their offer', 'sees': 'true', 'video': 'true'});
+      await t.pump();
+      expect(find.text('Calls you with video'), findsOneWidget);
+      if (mine) await picture('video-ringing');
+      await t.tap(find.byIcon(mine ? Icons.videocam : Icons.call));
+      await t.pump();
+      await t.pump();
+      sound.onState(MediaState.connected);
+      await t.pump();
+      expect((sound.films, seen('my picture'), seen('their picture')), (mine, mine ? 1 : 0, 1));
+      say('end', {'id': id, 'why': 'over'});
+      await t.pump();
+      expect((seen('their picture'), find.text('Call ended').evaluate().length), (0, 1));
+      await t.pump(const Duration(seconds: 7));
+      sound.films = false;
+    }
 
     // Without the microphone there is no call.
     sound.refused = true;
