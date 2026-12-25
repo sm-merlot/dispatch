@@ -1,5 +1,11 @@
 # board-server
 
+## 0.14.0
+
+### Minor Changes
+
+- c1d3228: Prometheus can see which versions of the app and the servers are in use.
+
 ## 0.13.0
 
 ### Minor Changes

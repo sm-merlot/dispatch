@@ -1,5 +1,11 @@
 # agent-server
 
+## 0.11.1
+
+### Patch Changes
+
+- c1d3228: Prometheus can see which versions of the app and the servers are in use.
+
 ## 0.11.0
 
 ### Minor Changes

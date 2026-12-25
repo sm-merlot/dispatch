@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.42.1
+
+### Patch Changes
+
+- 7481872: A forgotten call ends by itself after 12 hours.
+- cbde566: Calls can use a relay that the chat server names, for networks that block direct connections.
+- c1d3228: Prometheus can see which versions of the app and the servers are in use.
+
 ## 0.42.0
 
 ### Minor Changes
