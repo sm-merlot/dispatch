@@ -27,6 +27,7 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/big.dart';
 import '../emoji/emoji.dart';
+import '../gifs/gifs.dart';
 import '../omemo/files.dart';
 import '../files/shrink.dart';
 import '../location/live.dart';
@@ -45,6 +46,7 @@ import 'celebration.dart';
 import 'chat_options.dart';
 import 'code.dart';
 import 'emoji_panel.dart';
+import 'gif_view.dart';
 import 'emoji_picker.dart';
 import 'encryption_screen.dart';
 import 'looks.dart';
@@ -616,7 +618,7 @@ String _textOf(ChatMessage m, bool asks) => (asks ? promptText(m.body) : null) ?
 /// How often [words] are in what a message shows.
 int _placesIn(ChatMessage m, String words, {required bool agent, required bool asks}) {
   final text = _textOf(m, asks && !m.mine);
-  if (Place.parse(text) != null || !agent && Poll.parse(text) != null) return 0;
+  if (Place.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
   return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : shownText(p.text, agent: agent)).length].fold(0, (a, b) => a + b);
 }
 
@@ -1077,6 +1079,8 @@ class _BubbleState extends State<_Bubble> {
     }
     final pictures = m.urls.where(isPicture).toList();
     final poll = widget.agent || m.retracted ? null : Poll.parse(text);
+    // Without encryption it is one of the files too.
+    final gif = widget.agent ? null : Gif.parse(m.body);
     final reactions = [for (final r in [...m.reactions, ?m.myReaction]) if (poll?.voted(r) == null) r];
     final react = onReact;
     final change = widget.onEdit ?? widget.onDelete ?? widget.onForward ?? widget.onStar;
@@ -1139,7 +1143,7 @@ class _BubbleState extends State<_Bubble> {
                     Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
                   else ...[
                     if (pictures.length > 1) PictureGrid(pictures),
-                    for (final url in m.urls)
+                    for (final url in gif == null ? m.urls : const <String>[])
                       if (isSound(url))
                         VoiceView(url, color: ink)
                       else if (isVideo(url))
@@ -1152,6 +1156,8 @@ class _BubbleState extends State<_Bubble> {
                       BigEmojiView(big, fresh: DateTime.now().difference(m.at).inSeconds.abs() < 10)
                     else if (Place.parse(text) case final place?)
                       PlaceCard(place, color: ink, mine: m.mine, onTap: () => widget.onPlace(place))
+                    else if (gif != null)
+                      GifView(gif)
                     else if (poll != null)
                       PollCard(poll, votes: m.reactions, mine: m.myReaction, color: ink, onVote: widget.onVote)
                     else if (text.isNotEmpty)
@@ -2239,6 +2245,7 @@ class _ComposerState extends ConsumerState<_Composer> {
               onDelete: _delete,
               // An agent gets text typed in, a picture bot a prompt.
               onHeld: widget.agent || widget.client.takesOptions(widget.chat) ? null : _held,
+              onGif: widget.agent || widget.client.takesOptions(widget.chat) ? null : (gif) => widget.client.send(widget.chat, gif.url),
             ),
           ),
         ],

@@ -8,7 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../chat/state.dart';
 import '../emoji/big.dart';
 import '../emoji/emoji.dart';
+import '../gifs/gifs.dart';
 import 'emoji_picker.dart';
+import 'gif_view.dart';
 
 enum EmojiPlace {
   closed,
@@ -41,9 +43,12 @@ final emojiPlaceProvider = NotifierProvider.autoDispose<EmojiPlaceNotifier, Emoj
 /// The emojis in the place of the keyboard, and as high as that: so the text
 /// field stays where it is when one makes way for the other.
 class EmojiPanel extends ConsumerStatefulWidget {
-  const EmojiPanel({super.key, required this.onPick, required this.onDelete, this.onHeld});
+  const EmojiPanel({super.key, required this.onPick, required this.onDelete, this.onHeld, this.onGif});
   final void Function(String emoji) onPick;
   final VoidCallback onDelete;
+
+  /// Null where none can be sent.
+  final void Function(Gif)? onGif;
 
   /// One that is held grows, and this gets it.
   final void Function(BigEmoji)? onHeld;
@@ -59,6 +64,10 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
   double _inset = 0, _edge = 0;
   bool _searching = false;
   String _search = '';
+
+  /// The GIFs are shown, those for [_gifWords] or trending.
+  bool _gifs = false;
+  String _gifWords = '';
   Timer? _gone, _still;
 
   @override
@@ -114,6 +123,11 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
     if (place == EmojiPlace.open) return;
     _searching = false;
     _search = '';
+    // Trending is asked for only by who goes there.
+    if (place == EmojiPlace.closed) {
+      _gifs = false;
+      _gifWords = '';
+    }
     if (place == EmojiPlace.leaving) {
       // Should none come.
       _gone = Timer(const Duration(seconds: 1), () => ref.read(emojiPlaceProvider.notifier).close());
@@ -131,7 +145,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
       child: Material(
         color: Colors.transparent,
         child: _searching
-            ? _finding()
+            ? _gifs ? _findingGifs() : _finding()
             : SizedBox(
                 height: max(0.0, room),
                 child: ClipRect(
@@ -139,13 +153,86 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
                     alignment: Alignment.topCenter,
                     minHeight: full - _edge,
                     maxHeight: full - _edge,
-                    child: _all(),
+                    child: widget.onGif == null || ref.watch(gifKeyProvider).isEmpty ? _all() : _tabs(),
                   ),
                 ),
               ),
       ),
     );
   }
+
+  Widget _tabs() {
+    final scheme = Theme.of(context).colorScheme;
+    Widget tab(String name, bool gifs) => Semantics(
+          button: true,
+          selected: _gifs == gifs,
+          child: InkWell(
+            // The text field keeps the cursor.
+            canRequestFocus: false,
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => setState(() => _gifs = gifs),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              decoration: BoxDecoration(color: _gifs == gifs ? scheme.secondaryContainer : null, borderRadius: BorderRadius.circular(16)),
+              child: Text(name,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: _gifs == gifs ? scheme.onSecondaryContainer : scheme.onSurfaceVariant)),
+            ),
+          ),
+        );
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [tab('Emojis', false), tab('GIFs', true)]),
+        ),
+        Expanded(
+          child: _gifs
+              ? GifPicker(
+                  words: _gifWords,
+                  onPick: widget.onGif!,
+                  onSearch: () => setState(() => _searching = true),
+                  onAll: () => setState(() => _gifWords = ''),
+                )
+              : _all(),
+        ),
+      ],
+    );
+  }
+
+  /// Back from searching. The keyboard goes: without this the text field above
+  /// would get the cursor, and bring it back.
+  void _found() {
+    if (defaultTargetPlatform != TargetPlatform.macOS) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _searching = false;
+      _search = '';
+    });
+  }
+
+  /// Asked for with Enter only: there are 100 requests an hour for all.
+  Widget _findingGifs() => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          children: [
+            IconButton(onPressed: _found, tooltip: 'All GIFs', icon: const Icon(Icons.arrow_back)),
+            Expanded(
+              child: TextField(
+                autofocus: true,
+                onSubmitted: (text) {
+                  _gifWords = text.trim();
+                  _found();
+                },
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Search GIPHY',
+                  isDense: true,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 
   Widget _all() => EmojiList(
         onPick: widget.onPick,
@@ -180,10 +267,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
         Row(
           children: [
             IconButton(
-              onPressed: () => setState(() {
-                _searching = false;
-                _search = '';
-              }),
+              onPressed: _found,
               tooltip: 'All emojis',
               icon: const Icon(Icons.arrow_back),
             ),

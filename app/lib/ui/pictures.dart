@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../chat/store.dart';
+import '../gifs/gifs.dart';
 import '../omemo/files.dart';
 import '../voice/voice.dart' show isPicture;
 import '../xmpp/message.dart' show Secrecy;
@@ -38,6 +39,7 @@ bool isFromBefore(ChatMessage m, DateTime? since) =>
 bool _only(ChatMessage m) =>
     m.urls.isNotEmpty &&
     m.urls.every(isPicture) &&
+    Gif.parse(m.body) == null &&
     !m.retracted &&
     m.delivery != Delivery.failed && // has a button of its own
     textWithoutFiles(m).isEmpty;

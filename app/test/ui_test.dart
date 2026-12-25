@@ -22,6 +22,7 @@ import 'package:client/omemo/files.dart';
 import 'package:client/push/push.dart';
 import 'package:client/state.dart';
 import 'package:client/emoji/big.dart';
+import 'package:client/gifs/gifs.dart';
 import 'package:client/ui/big_emoji.dart';
 import 'package:client/ui/celebration.dart';
 import 'package:client/ui/looks.dart';
@@ -44,6 +45,7 @@ import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/changes_screen.dart';
 import 'package:client/ui/form_card.dart';
+import 'package:client/ui/gif_view.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/host_window.dart';
 import 'package:client/ui/people_view.dart';
@@ -61,6 +63,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show IdentityKey, SignalProtocolAddress;
 import 'package:moxxmpp/moxxmpp.dart' show XMLNode;
@@ -214,7 +217,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, HostWindow? window, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, HostWindow? window, Future<String?> Function(ServerConfig, String)? wrapUp, http.Client? gifs}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -234,6 +237,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       linkProvider.overrideWithValue((_) => link ?? FakeLink()),
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
       hostWindowProvider.overrideWithValue(window),
+      if (gifs != null) ...[gifKeyProvider.overrideWithValue('k'), gifClientProvider.overrideWithValue(() => gifs)],
       if (watch != null) agentWatchProvider.overrideWithValue(watch),
       if (wrapUp != null) wrapUpProvider.overrideWithValue(wrapUp),
       if (recorder != null) voiceRecorderProvider.overrideWithValue(recorder),
@@ -3262,6 +3266,108 @@ void main() {
     await t.pumpAndSettle();
     expect((find.byTooltip('Emoji').evaluate().length, messageField.evaluate().length), (1, 1));
     expect(t.getRect(messageField).bottom, greaterThan(field));
+    await close(t);
+  });
+
+  testWidgets('GIFs: trending, searched for with Enter, held and sent', (t) async {
+    if (shots != null) await _fonts(t);
+    final asked = <String>[];
+    var limit = false;
+    String url(String id) => 'https://media1.giphy.com/media/v1.a/${id.replaceAll(' ', '-')}/giphy-downsized.gif?cid=1&rid=giphy-downsized.gif';
+    final web = MockClient((r) async {
+      asked.add('${r.url.path} ${r.url.queryParameters['q'] ?? ''} ${r.url.queryParameters['offset']}');
+      expect((r.url.host, r.url.queryParameters['api_key'], r.url.queryParameters['rating']), ('api.giphy.com', 'k', 'pg-13'));
+      if (limit) return http.Response('{}', 429);
+      final word = r.url.queryParameters['q'] ?? 'trend';
+      final from = int.parse(r.url.queryParameters['offset']!);
+      return http.Response(jsonEncode({
+        'data': [
+          for (var i = from; i < (from == 0 ? 30 : 40); i++)
+            {
+              'title': '$word $i',
+              'images': {
+                'downsized': {'url': url('$word$i')},
+                'fixed_height': {'webp': 'https://media1.giphy.com/$word$i/200.webp', 'width': '${200 + i % 3 * 60}', 'height': '200'},
+              },
+            },
+        ],
+      }), 200);
+    });
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, gifs: web);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    await t.pumpAndSettle();
+    // An agent has no use for them.
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Emoji'));
+    await t.pumpAndSettle();
+    expect((find.text('Recent').evaluate().length + find.text('Smileys').evaluate().length > 0, find.text('GIFs').evaluate().length), (true, 0));
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Chats').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Emoji'));
+    await t.pumpAndSettle();
+    expect(asked, isEmpty);
+    await t.tap(find.text('GIFs'));
+    await t.pumpAndSettle();
+    expect(asked, ['/v1/gifs/trending  0']);
+    expect(find.text('Powered by GIPHY'), findsOneWidget);
+    if (shots != null) await _shoot(t, 'gifs');
+    // The next page comes by scrolling, and then there is no more.
+    await t.drag(find.byType(GifPicker), const Offset(0, -3000));
+    await t.pumpAndSettle();
+    await t.drag(find.byType(GifPicker), const Offset(0, -3000));
+    await t.pumpAndSettle();
+    expect(asked, ['/v1/gifs/trending  0', '/v1/gifs/trending  30']);
+
+    await t.tap(find.text('Search GIPHY'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Search GIPHY'), 'happy cat');
+    await t.pumpAndSettle();
+    expect(asked, hasLength(2));
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pumpAndSettle();
+    expect(asked.last, '/v1/gifs/search happy cat 0');
+    // The text field does not bring the keyboard back.
+    expect(t.testTextInput.isVisible, isFalse);
+
+    final first = find.bySemanticsLabel('happy cat 0');
+    final hold = await t.startGesture(t.getCenter(first));
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pump();
+    final large = find.byWidgetPredicate((w) => w is PictureView && w.url.endsWith('/happy cat0/200.webp'));
+    expect(large, findsNWidgets(2));
+    await hold.up();
+    await t.pumpAndSettle();
+    expect(large, findsOneWidget);
+    final before = link.sent.length;
+    await t.tap(first);
+    await t.pumpAndSettle();
+    expect(link.sent.length, before + 1);
+    expect(t.widget<GifView>(find.byType(GifView)).url, url('happy cat0'));
+    expect(find.textContaining('giphy.com'), findsNothing);
+
+    await t.tap(find.byTooltip('Trending'));
+    limit = true;
+    await t.pumpAndSettle();
+    expect(find.textContaining('Try again later'), findsOneWidget);
+    await t.tap(find.text('Emojis'));
+    await t.pumpAndSettle();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.textContaining(RegExp(r'GIF$')), findsOneWidget);
     await close(t);
   });
 
