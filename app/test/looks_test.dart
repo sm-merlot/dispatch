@@ -71,7 +71,7 @@ void main() {
   });
 
   test('colours that go well together', () {
-    expect(backdropsFor(Tint.sky), [Look.ocean, Scene.waves, Look.nordic, Scene.bubbles]);
+    expect(backdropsFor(Tint.sky), [Look.ocean, Scene.blue, Scene.waves, Look.nordic]);
     expect(bubblesFor(Scene.zigzag).take(3), [Tint.lavender, Tint.grape, Tint.berry]);
     // A ready theme's own come first.
     for (final look in Look.values) {
