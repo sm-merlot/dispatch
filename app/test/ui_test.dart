@@ -4620,7 +4620,7 @@ void main() {
     await open(t, account: MemoryAccount(signedIn));
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Look'));
+    await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
     ThemeData theme() => Theme.of(t.element(find.text('Light')));
     expect(theme().brightness, Brightness.light);
@@ -4635,7 +4635,24 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a ready theme that was changed before becomes one of the user\'s own', (t) async {
+    await open(t, account: MemoryAccount(signedIn), kept: {
+      'look_style': '{"look":"aurora","bubbles":"candy"}',
+      'look_chats': '{"home":{"look":"paper","shape":"soft"},"general":{"look":"aurora","bubbles":"candy"}}',
+    });
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    expect(find.text('My theme'), findsOneWidget);
+    await t.tap(find.text('Theme'));
+    await t.pumpAndSettle();
+    expect(find.text('My theme 2'), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(Theme.of(t.element(find.text('Edit'))).extension<ChatLook>()!.mine, hasLength(2));
+    await close(t);
+  });
+
   testWidgets('a chat has a look of its own, made of parts', (t) async {
+    if (shots != null) await _fonts(t);
     // From before there were parts.
     final feed = await open(t, account: MemoryAccount(signedIn), kept: {'look': 'paper'});
     await send(t, feed, board());
@@ -4647,9 +4664,9 @@ void main() {
     expect(paper.pattern, Pattern.rules);
     await t.tap(find.byTooltip('More'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Look'));
+    await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
-    expect(find.text('Look with Home'), findsOneWidget);
+    expect(find.text('Theme with Home'), findsOneWidget);
     expect(find.text('Dark'), findsNothing);
     Future<void> choose(String row, String tile) async {
       final group = find.ancestor(of: find.text(row), matching: find.byType(Column)).first;
@@ -4660,15 +4677,34 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    await choose('Theme', 'Ocean');
+    await choose('Themes', 'Ocean');
+    // The ready ones stay as they are.
+    expect(find.text('Bubble shape'), findsNothing);
+    expect(find.text('Edit'), findsNothing);
+    await choose('Themes', 'New');
+    // It begins as the one that was chosen.
+    await t.enterText(find.byType(TextField), 'Beach');
     await choose('Bubble shape', 'Square');
     await choose('Bubble colours', 'Candy');
     await choose('Background', 'Forest');
+    await choose('Font', 'Rounded');
+    if (shots != null) await _shoot(t, 'look-edit');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
-    expect(jsonDecode(prefs.getString('look_chats')!), {
-      'home': {'look': 'ocean', 'bubbles': 'candy', 'background': 'forest', 'shape': 'square'},
-    });
+    Object? kept(String key) => jsonDecode(prefs.getString(key)!);
+    final beach = {'look': 'ocean', 'bubbles': 'candy', 'background': 'forest', 'shape': 'square', 'font': 'rounded'};
+    expect(kept('look_chats'), {'home': beach});
+    expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
     if (shots != null) await _shoot(t, 'look-chat');
+    // Changed, it changes where it is used.
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    await choose('Buttons and bars', 'Mono');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': {...beach, 'look': 'mono'}});
+    expect(kept('look_own'), [{'name': 'Beach', 'style': {...beach, 'look': 'mono'}}]);
     await t.pageBack();
     await t.pumpAndSettle();
     final own = look(ChatScreen);
@@ -4686,9 +4722,19 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('More'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Look'));
+    await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
-    await t.tap(find.text('A look of its own'));
+    await t.tap(find.text('A theme of its own'));
+    await t.pumpAndSettle();
+    // It is there for all others still, until it is deleted.
+    await choose('Themes', 'Beach');
+    await t.tap(find.text('Delete'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Delete').last);
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': {'look': 'mono'}});
+    expect(kept('look_own'), isEmpty);
+    await t.tap(find.text('A theme of its own'));
     await t.pumpAndSettle();
     await t.pageBack();
     await t.pumpAndSettle();
@@ -4740,7 +4786,7 @@ void main() {
           await t.pumpAndSettle();
           await t.tap(find.byTooltip('Settings'));
           await t.pumpAndSettle();
-          await t.tap(find.text('Look'));
+          await t.tap(find.text('Theme'));
           await t.pumpAndSettle();
           await shoot('look-page-$mode');
         }

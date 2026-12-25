@@ -494,7 +494,7 @@ class PersonMenu extends ConsumerWidget {
           PopupMenuItem(
             value: () => Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => LookScreen(chat: (key: person.address, title: person.title)))),
-            child: const Text('Look'),
+            child: const Text('Theme'),
           ),
           for (final o in chatOptions(context, client, person)) PopupMenuItem(value: o.act, child: Text(o.label)),
           if (client.isBot(person.address))

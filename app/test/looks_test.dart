@@ -80,7 +80,7 @@ void main() {
     for (final all in [[...Look.values, ...Tint.values], [...Look.values, ...Scene.values]]) {
       expect({for (final v in all) v.name}, hasLength(all.length));
     }
-    expect((style.title, const Style(look: Look.mono).title), ('Terminal, changed', 'Mono'));
+    expect((style.ready, const Style(look: Look.mono).ready), (false, true));
   });
 
   test('a tail sticks out on its own side only', () {

@@ -2,4 +2,4 @@
 "dispatch-app": minor
 ---
 
-More to choose from under Look: fourteen bubble colours, ten backgrounds, and five fonts for messages, for all chats or for one.
+"Look" is now called "Theme", and you can make themes of your own there, with a name, for all chats or for one. There are fourteen more bubble colours, ten more backgrounds, and five fonts for messages to make them from.

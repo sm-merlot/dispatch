@@ -121,13 +121,16 @@ class Style {
   final Shape? shape;
   final Lettering? lettering;
 
-  Style withBubbles(BubbleColours? bubbles) => Style(look: look, bubbles: bubbles, background: background, shape: shape, lettering: lettering);
-  Style withBackground(Backdrop? background) => Style(look: look, bubbles: bubbles, background: background, shape: shape, lettering: lettering);
-  Style withShape(Shape? shape) => Style(look: look, bubbles: bubbles, background: background, shape: shape, lettering: lettering);
-  Style withLettering(Lettering? lettering) => Style(look: look, bubbles: bubbles, background: background, shape: shape, lettering: lettering);
+  Style copyWith({Look? look, BubbleColours? bubbles, Backdrop? background, Shape? shape, Lettering? lettering}) => Style(
+        look: look ?? this.look,
+        bubbles: bubbles ?? this.bubbles,
+        background: background ?? this.background,
+        shape: shape ?? this.shape,
+        lettering: lettering ?? this.lettering,
+      );
 
-  /// 'Aurora', or 'Aurora, changed'.
-  String get title => this == Style(look: look) ? look.title : '${look.title}, changed';
+  /// One of the ready themes, as it is.
+  bool get ready => this == Style(look: look);
 
   Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'shape': ?shape?.name, 'font': ?lettering?.name};
 
@@ -493,28 +496,42 @@ class _Background extends CustomPainter {
   bool shouldRepaint(_Background old) => old.colors != colors || old.pattern != pattern || old.line != line;
 }
 
+/// A theme that the user made.
+typedef OwnTheme = ({String name, Style style});
+
 /// What was chosen on this device: for all chats, and for some their own, by
-/// the key of who they are with.
-typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats});
+/// the key of who they are with. [own] has every style in use that isn't a
+/// ready theme.
+typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats, List<OwnTheme> own});
+
+/// 'Aurora', or what the user called it.
+String themeName(Chosen chosen, Style style) => chosen.own.where((o) => o.style == style).firstOrNull?.name ?? style.look.title;
 
 class ChosenLook extends AsyncNotifier<Chosen> {
   // The first is from when there were only whole themes.
-  static const _look = 'look', _mode = 'look_mode', _style = 'look_style', _chats = 'look_chats';
+  static const _look = 'look', _mode = 'look_mode', _style = 'look_style', _chats = 'look_chats', _own = 'look_own';
 
   @override
   Future<Chosen> build() async {
     final prefs = await SharedPreferences.getInstance();
-    return (
-      style: switch (_read(prefs.getString(_style))) {
-        null => Style(look: Look.values.asNameMap()[prefs.getString(_look)] ?? Look.classic),
-        final json => Style.fromJson(json),
-      },
-      mode: ThemeMode.values.asNameMap()[prefs.getString(_mode)] ?? ThemeMode.system,
-      chats: {
-        if (_read(prefs.getString(_chats)) case final Map all)
-          for (final MapEntry(:key, :value) in all.entries) '$key': Style.fromJson(value),
-      },
-    );
+    final style = switch (_read(prefs.getString(_style))) {
+      null => Style(look: Look.values.asNameMap()[prefs.getString(_look)] ?? Look.classic),
+      final json => Style.fromJson(json),
+    };
+    final chats = {
+      if (_read(prefs.getString(_chats)) case final Map all)
+        for (final MapEntry(:key, :value) in all.entries) '$key': Style.fromJson(value),
+    };
+    final own = <OwnTheme>[
+      if (_read(prefs.getString(_own)) case final List all)
+        for (final o in all)
+          if (o case {'name': final String name, 'style': final Object style}) (name: name, style: Style.fromJson(style)),
+    ];
+    // Mixed when parts of a ready theme could be changed.
+    for (final s in {style, ...chats.values}) {
+      if (!s.ready && !own.any((o) => o.style == s)) own.add((name: freeName(own), style: s));
+    }
+    return (style: style, mode: ThemeMode.values.asNameMap()[prefs.getString(_mode)] ?? ThemeMode.system, chats: chats, own: own);
   }
 
   static Object? _read(String? kept) {
@@ -525,27 +542,66 @@ class ChosenLook extends AsyncNotifier<Chosen> {
     }
   }
 
+  /// 'My theme', or 'My theme 2' when there is one.
+  static String freeName(List<OwnTheme> own) {
+    final taken = {for (final o in own) o.name};
+    for (var i = 1;; i++) {
+      final name = i == 1 ? 'My theme' : 'My theme $i';
+      if (!taken.contains(name)) return name;
+    }
+  }
+
+  Future<void> _keep(Chosen now) async {
+    state = AsyncData(now);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_mode, now.mode.name);
+    await prefs.setString(_style, jsonEncode(now.style));
+    await prefs.setString(_chats, jsonEncode(now.chats));
+    await prefs.setString(_own, jsonEncode([for (final o in now.own) {'name': o.name, 'style': o.style}]));
+  }
+
   Future<void> setMode(ThemeMode mode) async {
     final was = await future;
-    state = AsyncData((style: was.style, mode: mode, chats: was.chats));
-    await (await SharedPreferences.getInstance()).setString(_mode, mode.name);
+    await _keep((style: was.style, mode: mode, chats: was.chats, own: was.own));
   }
 
   /// For [chat], or for all without one of their own. A chat goes back to that
   /// with null.
   Future<void> set(Style? style, {String? chat}) async {
     final was = await future;
-    final prefs = await SharedPreferences.getInstance();
-    if (chat == null) {
-      final now = style ?? const Style();
-      state = AsyncData((style: now, mode: was.mode, chats: was.chats));
-      await prefs.setString(_style, jsonEncode(now));
-      return;
-    }
-    final chats = {...was.chats}..remove(chat);
-    if (style != null) chats[chat] = style;
-    state = AsyncData((style: was.style, mode: was.mode, chats: chats));
-    await prefs.setString(_chats, jsonEncode(chats));
+    await _keep(_with(was, style, chat));
+  }
+
+  static Chosen _with(Chosen was, Style? style, String? chat) => chat == null
+      ? (style: style ?? const Style(), mode: was.mode, chats: was.chats, own: was.own)
+      : (style: was.style, mode: was.mode, chats: {...was.chats, chat: ?style}..removeWhere((c, _) => c == chat && style == null), own: was.own);
+
+  /// Keeps a new theme and chooses it, for [chat] or for all.
+  Future<void> add(OwnTheme theme, {String? chat}) async {
+    final was = await future;
+    // The same once more only gets another name.
+    final own = [...was.own.where((o) => o.style != theme.style), theme];
+    await _keep(_with((style: was.style, mode: was.mode, chats: was.chats, own: own), theme.style, chat));
+  }
+
+  /// Changes one of the user's, wherever it is used.
+  Future<void> change(OwnTheme from, OwnTheme to) async {
+    final was = await future;
+    await _keep(_instead(was, from.style, to.style, [
+      for (final o in was.own)
+        if (o == from) to else if (o.style != to.style) o,
+    ]));
+  }
+
+  /// Where it was used, the ready theme that it began with comes back.
+  Future<void> remove(OwnTheme theme) async {
+    final was = await future;
+    await _keep(_instead(was, theme.style, Style(look: theme.style.look), [...was.own.where((o) => o != theme)]));
+  }
+
+  static Chosen _instead(Chosen was, Style from, Style to, List<OwnTheme> own) {
+    Style now(Style s) => s == from ? to : s;
+    return (style: now(was.style), mode: was.mode, chats: was.chats.map((c, s) => MapEntry(c, now(s))), own: own);
   }
 }
 
