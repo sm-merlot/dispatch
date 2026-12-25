@@ -74,6 +74,9 @@ class FakeLink implements ChatLink {
   /// The groups, at groups.example.org. Null: this server has none.
   Map<String, ({String name, Map<String, String> members})>? rooms;
 
+  /// Their pictures: a hash and the picture in base64. Null: they can't have any.
+  Map<String, (String, String)>? roomPictures;
+
   XMLNode? _room(Stanza iq) {
     final rooms = this.rooms;
     if (rooms == null) return null;
@@ -82,7 +85,17 @@ class FakeLink implements ChatLink {
       return reply("<query><item jid='groups.example.org'/></query>");
     }
     if (iq.firstTag('query', xmlns: 'http://jabber.org/protocol/disco#info') != null) {
-      return reply("<query><identity category='conference' type='text' name='${rooms[iq.to]?.name ?? 'Rooms'}'/></query>");
+      final hash = roomPictures?[iq.to]?.$1;
+      return reply("<query><identity category='conference' type='text' name='${rooms[iq.to]?.name ?? 'Rooms'}'/>"
+          "${roomPictures == null ? '' : "<feature var='vcard-temp'/>"}"
+          "<x xmlns='jabber:x:data'>${hash == null ? '' : "<field var='muc#roominfo_avatarhash'><value>$hash</value></field>"}</x></query>");
+    }
+    if (iq.firstTag('vCard', xmlns: 'vcard-temp') case final card? when roomPictures != null) {
+      if (iq.type == 'set') {
+        final data = card.firstTag('PHOTO')?.firstTag('BINVAL')?.innerText();
+        data == null ? roomPictures!.remove(iq.to) : roomPictures![iq.to!] = ('set', data);
+      }
+      return reply("<vCard xmlns='vcard-temp'>${switch (roomPictures![iq.to]) { null => '', final p => '<PHOTO><BINVAL>${p.$2}</BINVAL></PHOTO>' }}</vCard>");
     }
     if (iq.firstTag('pubsub')?.firstTag('items')?.attributes['node'] == 'urn:xmpp:bookmarks:1') {
       return reply("<pubsub><items>${[

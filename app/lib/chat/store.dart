@@ -894,7 +894,10 @@ class ChatStore {
         _db.execute('UPDATE chats SET complete = 1 WHERE chat = ?', [g.address]);
       });
 
-  void removeGroup(String address) => _db.execute('DELETE FROM groups WHERE address = ?', [address]);
+  void removeGroup(String address) {
+    _db.execute('DELETE FROM groups WHERE address = ?', [address]);
+    removePicture(address);
+  }
 
   /// The last of a group's archive that is here, and when that was.
   ({String? upTo, DateTime since}) groupUpTo(String address) {

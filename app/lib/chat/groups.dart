@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
@@ -12,6 +14,7 @@ const _muc = 'http://jabber.org/protocol/muc';
 const _pubsub = 'http://jabber.org/protocol/pubsub';
 const _bookmarks = 'urn:xmpp:bookmarks:1';
 const _disco = 'http://jabber.org/protocol/disco';
+const _vcard = 'vcard-temp';
 
 /// The account's groups: rooms (XEP-0045) for members only on our own server,
 /// where every member sees who is who. All messages in them are encrypted for
@@ -21,7 +24,7 @@ const _disco = 'http://jabber.org/protocol/disco';
 /// comes live. The server notes in it who sent what, and nothing is missed or
 /// comes twice.
 class Groups {
-  Groups({required this.account, required this._store, required this._link, required this._read, required this._changed}) {
+  Groups({required this.account, required this._store, required this._link, required this._read, required this._changed, required this._pictured}) {
     for (final g in _store.groups()) {
       _all[g.address] = g;
     }
@@ -34,6 +37,15 @@ class Groups {
   /// Takes in a page of a room's archive.
   final Future<void> Function(String room, ArchivePage page) _read;
   final void Function() _changed;
+
+  /// Which picture a room has now, by its hash, or null for none.
+  final void Function(String room, String? hash) _pictured;
+
+  /// Rooms that can have a picture: not every server lets them.
+  final _canPicture = <String>{};
+
+  /// Whether this account may give the group a picture.
+  bool canPicture(String room) => _canPicture.contains(room) && (_all[room]?.accepted ?? false) && _all[room]?.members[account] == 'owner';
 
   final _all = <String, Group>{};
   Iterable<Group> get all => _all.values;
@@ -226,9 +238,16 @@ class Groups {
       return;
     }
     final info = await _link.request(Stanza.iq(to: room, type: 'get', children: [XMLNode.xmlns(tag: 'query', xmlns: '$_disco#info')]));
-    final name = info.firstTag('query')?.firstTag('identity')?.attributes['name'] as String?;
+    final about = info.firstTag('query');
+    final name = about?.firstTag('identity')?.attributes['name'] as String?;
     if (_closed || !_all.containsKey(room)) return;
     _put(g.copyWith(name: name, accepted: true, members: members));
+    if (about?.findTags('feature').any((f) => f.attributes['var'] == _vcard) ?? false) {
+      _canPicture.add(room);
+      final field = about!.firstTag('x', xmlns: 'jabber:x:data')?.findTags('field').where((f) => f.attributes['var'] == 'muc#roominfo_avatarhash').firstOrNull;
+      final hash = field?.firstTag('value')?.innerText().trim() ?? '';
+      _pictured(room, hash.isEmpty ? null : hash);
+    }
     _changed();
   }
 
@@ -377,6 +396,25 @@ class Groups {
     await _list(room, name.trim());
     await refresh(room);
   }
+
+  /// A room's picture (XEP-0486), or null without one. Throws [LinkError].
+  Future<Uint8List?> picture(String room) async {
+    final reply = await _link.request(Stanza.iq(to: room, type: 'get', children: [XMLNode.xmlns(tag: 'vCard', xmlns: _vcard)]));
+    final data = reply.firstTag('vCard')?.firstTag('PHOTO')?.firstTag('BINVAL')?.innerText();
+    try {
+      return data == null ? null : base64Decode(data.replaceAll(RegExp(r'\s'), ''));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// With null it has none any more. Throws [LinkError].
+  Future<void> setPicture(String room, Uint8List? png) => _link.request(Stanza.iq(to: room, type: 'set', children: [
+        XMLNode.xmlns(tag: 'vCard', xmlns: _vcard, children: [
+          if (png != null)
+            XMLNode(tag: 'PHOTO', children: [XMLNode(tag: 'TYPE', text: 'image/png'), XMLNode(tag: 'BINVAL', text: base64Encode(png))]),
+        ]),
+      ]));
 
   /// Throws [LinkError].
   Future<void> leave(String room) async {
