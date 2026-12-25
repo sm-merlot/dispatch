@@ -153,9 +153,7 @@ func (t *Timers) Begin(ctx context.Context, name, text string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := t.Reader.set(ctx, name, map[string]string{"scott_at": strconv.FormatInt(t.Reader.Now().Unix(), 10)}); err != nil {
-		t.Log.Warn("scott_at", "agent", name, "err", err)
-	}
+	t.noteScott(ctx, name)
 	return "→ " + how, nil
 }
 

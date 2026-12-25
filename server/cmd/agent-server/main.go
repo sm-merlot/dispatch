@@ -276,6 +276,7 @@ func usageMetrics(w io.Writer, used []agents.Used) {
 type doer interface {
 	Ask(ctx context.Context, name string) error
 	Deliver(ctx context.Context, name, text string) (string, error)
+	Edit(ctx context.Context, name string, c agents.Correction) (string, error)
 	Press(ctx context.Context, name, answer string) (string, error)
 	Send(ctx context.Context, l agents.Letter) (string, error)
 	Wrapped(ctx context.Context, l agents.Leaving) (string, error)
@@ -439,6 +440,15 @@ func handler(reader *agents.Reader, watch *watch, does doer, token string, log *
 			answer(w, log, what, name, line, err)
 		})))
 	}
+	mux.Handle("POST /v1/agents/{name}/edit", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var c agents.Correction
+		if !body(w, r, &c) {
+			return
+		}
+		name := r.PathValue("name")
+		line, err := does.Edit(r.Context(), name, c)
+		answer(w, log, "edit", name, line, err)
+	})))
 	mux.Handle("GET /v1/agents/{name}/seen", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		since, err := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 		if err != nil {
@@ -566,7 +576,7 @@ func refuse(w http.ResponseWriter, log *slog.Logger, what, name string, err erro
 	switch {
 	case errors.Is(err, agents.ErrUnknown), errors.Is(err, agents.ErrNoStep):
 		status, text = http.StatusNotFound, err.Error()
-	case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork), errors.Is(err, agents.ErrNoPrompt), errors.Is(err, agents.ErrHalfTyped), errors.Is(err, agents.ErrNotWorking), errors.Is(err, agents.ErrNoQuestion), errors.Is(err, agents.ErrUnanswered):
+	case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrDone), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork), errors.Is(err, agents.ErrNoPrompt), errors.Is(err, agents.ErrHalfTyped), errors.Is(err, agents.ErrNotWorking), errors.Is(err, agents.ErrNoQuestion), errors.Is(err, agents.ErrUnanswered):
 		status, text = http.StatusConflict, err.Error()
 	case errors.As(err, &none), errors.As(err, &refusal):
 		status, text = http.StatusUnprocessableEntity, err.Error()

@@ -68,12 +68,14 @@ func (t *Timers) Deliver(ctx context.Context, name, text string) (string, error)
 		return "", ErrUnknown
 	}
 	t.inbound()
-	// This lets go of the brake between agents.
 	if _, ok := reg[name]; ok {
-		if err := r.set(ctx, name, map[string]string{"scott_at": strconv.FormatInt(r.Now().Unix(), 10)}); err != nil {
-			t.Log.Warn("scott_at", "agent", name, "err", err)
-		}
+		t.noteScott(ctx, name)
 	}
+	return t.give(ctx, name, text)
+}
+
+// give passes on what Scott wrote, and has the line for him.
+func (t *Timers) give(ctx context.Context, name, text string) (string, error) {
 	t.callOff(name)
 	line, _, err := t.pass(ctx, queued{Name: name, Text: text})
 	switch {
