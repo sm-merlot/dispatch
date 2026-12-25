@@ -17,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
 import '../calls/calls.dart';
+import '../calls/note.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/picture_menu.dart' show PicturePrompt;
@@ -462,7 +463,19 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                 if (added.where((a) => a.isBefore(m.at) && (before == null ? complete : !a.isBefore(before.at))).length
                                     case final n when n > 0)
                                   _Added((peer as PersonPeer).contact, n),
-                                _Bubble(
+                                if (CallNote.parse(m.body) case final note? when !agent && !m.retracted)
+                                  _CallLine(
+                                    note,
+                                    key: goal ? _target : null,
+                                    mine: m.mine,
+                                    toSelf: chat == client.account,
+                                    at: m.at,
+                                    onTap: client.canCall(chat) && client.state == LinkState.online
+                                        ? () => unawaited(ref.read(callsProvider)?.start(chat))
+                                        : null,
+                                    onDelete: () => _delete(context, client, chat, peer.title, rows[i], gone),
+                                  )
+                                else _Bubble(
                                   key: goal ? _target : null,
                                   // A word that was found stands out itself.
                                   lit: goal && !(here && hit.nth != null),
@@ -703,6 +716,59 @@ String textWithoutFiles(ChatMessage m) =>
     m.urls.isEmpty ? m.body : m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n').trim();
 
 bool _sameDay(DateTime a, DateTime b) => DateUtils.isSameDay(a.toLocal(), b.toLocal());
+
+/// A call that is over. Tapped, it calls again.
+class _CallLine extends StatelessWidget {
+  const _CallLine(this.note, {super.key, required this.mine, required this.toSelf, required this.at, required this.onTap, required this.onDelete});
+  final CallNote note;
+  final bool mine, toSelf;
+  final DateTime at;
+  final VoidCallback? onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final missed = !mine && note.outcome == CallOutcome.missed;
+    final color = missed ? theme.colorScheme.error : theme.colorScheme.onSurfaceVariant;
+    final time = MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal()), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Material(
+          color: theme.colorScheme.surfaceContainerHigh,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onDelete,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  Icon(
+                    switch (note.outcome) {
+                      CallOutcome.talked when toSelf => Icons.call,
+                      CallOutcome.talked => mine ? Icons.call_made : Icons.call_received,
+                      _ => mine ? Icons.call_missed_outgoing : Icons.call_missed,
+                    },
+                    size: 16,
+                    color: color,
+                  ),
+                  Flexible(child: Text(note.words(mine: mine, toSelf: toSelf), style: theme.textTheme.bodyMedium?.copyWith(color: color))),
+                  Text(time, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// They have more devices than before, which get what is written too.
 class _Added extends StatelessWidget {

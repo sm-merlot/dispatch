@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
 
+import '../calls/note.dart';
 import '../location/location.dart';
 import '../files/backup.dart';
 import '../files/kept.dart';
@@ -548,6 +549,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     store.addAll([m], caughtUpTo: upTo, and: and);
     _confirmReceipt(m);
     _checkInvite(m);
+    if (!m.mine && (CallNote.parse(m.body)?.known ?? false) && unread()[m.chat] == 1) markRead(m.chat);
     if (!m.mine && m.typing != null) _setTyping(m.chat, m.typing!);
     _changed();
   }
@@ -657,7 +659,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Text this account wrote to a person can be changed. An agent has already
   /// acted on what it got.
   bool canEdit(String chat, ChatMessage m) =>
-      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null;
+      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && CallNote.parse(m.body) == null;
   bool canDelete(String chat, ChatMessage m) => m.mine && !m.retracted && !isAgent(chat);
 
   /// The message whose text is being changed in the message box, and what was

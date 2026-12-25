@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
 import 'media.dart';
+import 'note.dart';
 
 enum CallPhase {
   /// We called, and nobody picked up yet.
@@ -32,6 +33,10 @@ class Call {
   /// with another device of it.
   final String chat;
   CallPhase phase;
+
+  /// Our call went out: the chat gets a line about it.
+  bool _went = false;
+  bool _declined = false;
 
   /// Their device rings.
   bool rings = false;
@@ -151,7 +156,11 @@ class Calls extends ChangeNotifier {
     }
     if (!_is(call)) return;
     _sound?.mute(call.muted);
-    if (!await _tell(call, 'call', {'sdp': offer})) _finish(call, 'The call didn\'t get through');
+    // From here on it may ring there.
+    call._went = true;
+    if (await _tell(call, 'call', {'sdp': offer})) return;
+    call._went = false;
+    _finish(call, 'The call didn\'t get through');
   }
 
   static const _noMicrophone = 'Dispatch may not use the microphone. You can allow it in the device\'s settings.';
@@ -217,6 +226,21 @@ class Calls extends ChangeNotifier {
     if (!_is(call)) return;
     // The account's other devices stop ringing too when it is declined.
     if (tell != null) unawaited(_tell(call, 'end', {'why': tell, if (tell != 'declined') 'for': ?_peer}));
+    if (call._went) {
+      final since = call.since;
+      _client.sendAside(
+          call.chat,
+          CallNote(
+            since != null
+                ? CallOutcome.talked
+                : call._declined
+                    ? CallOutcome.declined
+                    : call.phase == CallPhase.connecting
+                        ? CallOutcome.failed
+                        : CallOutcome.missed,
+            since == null ? Duration.zero : DateTime.now().difference(since),
+          ).message);
+    }
     _patience?.cancel();
     call
       ..phase = CallPhase.over
@@ -279,6 +303,7 @@ class Calls extends ChangeNotifier {
           if (to != null && to != _me) return;
           // Another device can decline for all, until it is picked up.
           if (_peer != null && by != _peer && phase != CallPhase.ringing) return;
+          call._declined = said['why'] == 'declined';
           _finish(call, switch (said['why']) {
             _ when phase == CallPhase.ringing => null,
             'declined' => 'Declined',

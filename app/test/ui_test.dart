@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:client/api/board_client.dart';
 import 'package:client/api/models.dart';
+import 'package:client/calls/note.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/peer.dart';
 import 'package:client/chat/poll.dart';
@@ -441,6 +442,32 @@ void main() {
     await t.pumpAndSettle(const Duration(seconds: 5));
     expect(find.text('This is the newest version.'), findsOneWidget);
     expect(asked, ['on', 'set', 'set', 'now']);
+    await close(t);
+  });
+
+  testWidgets('a line for each call, and only an answered one counts as read', (t) async {
+    final link = FakeLink()..roster['ana@example.org'] = {'name': 'Ana', 'subscription': 'both'};
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    link.online();
+    await t.pumpAndSettle();
+    void say(String id, CallNote note) =>
+        link.receive("<message from='ana@example.org/x' to='me@example.org' type='chat' id='$id'><body>${note.message}</body></message>");
+    say('1', const CallNote(CallOutcome.talked, Duration(minutes: 5, seconds: 3)));
+    await t.pumpAndSettle();
+    expect(clientOf(t).unread()['ana@example.org'] ?? 0, 0);
+    say('2', const CallNote(CallOutcome.missed));
+    await t.pumpAndSettle();
+    expect(clientOf(t).unread()['ana@example.org'], 1);
+    await t.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Chats')));
+    await t.pumpAndSettle();
+    expect(find.text('📞 Missed call'), findsOneWidget);
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    expect(find.text('Incoming call · 5:03'), findsOneWidget);
+    expect(find.text('Missed call'), findsOneWidget);
+    // Typed, it is just a text.
+    expect(CallNote.parse('📞 Missed call'), isNull);
     await close(t);
   });
 

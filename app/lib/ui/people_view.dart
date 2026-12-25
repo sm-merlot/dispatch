@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../calls/note.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/poll.dart';
@@ -266,7 +267,7 @@ class _PersonRow extends StatelessWidget {
       leading: PersonIcon(person, client: client),
       title: Text(person.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        client.isTyping(person.address) ? 'Typing…' : last == null ? personWords(person) : '${person.isMe ? '' : last.mine ? 'You: ' : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
+        client.isTyping(person.address) ? 'Typing…' : last == null ? personWords(person) : '${person.isMe ? '' : last.mine && CallNote.parse(last.body) == null ? 'You: ' : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -300,6 +301,7 @@ String personWords(Contact person) => switch (person) {
 /// One line of a message.
 String preview(ChatMessage m) {
   if (m.retracted) return 'Message deleted';
+  if (CallNote.parse(m.body) case final call?) return '📞 ${call.words(mine: m.mine)}';
   if (Poll.parse(m.body) case final poll?) return '📊 ${poll.question}';
   final body = textWithoutFiles(m);
   final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
