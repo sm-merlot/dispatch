@@ -16,6 +16,7 @@ import 'ui/editing_shortcuts.dart';
 import 'ui/home_screen.dart';
 import 'ui/looks.dart';
 import 'ui/theme.dart';
+import 'ui/theme_sync.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +43,7 @@ class ClientApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(themeSyncProvider, (_, _) {});
     final style = ref.watch(lookProvider.select((l) => l.value?.style)) ?? const Style();
     final mode = ref.watch(lookProvider.select((l) => l.value?.mode)) ?? ThemeMode.system;
     return MaterialApp(

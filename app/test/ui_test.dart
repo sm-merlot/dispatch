@@ -4652,6 +4652,41 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a theme chosen here is on the other devices, and the other way round', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    expect(link.themesPut, 0);
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Theme'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Aurora'));
+    await t.pumpAndSettle();
+    expect(jsonDecode(link.themes!), {'style': {'look': 'aurora'}, 'chats': {}, 'own': []});
+    expect(link.themesPrivate, isTrue);
+    ChatLook look() => Theme.of(t.element(find.text('Aurora'))).extension<ChatLook>()!;
+    expect(look().pattern, Pattern.stars);
+    link.changeThemes('{"style":{"look":"forest"},"chats":{},"own":[{"name":"A & <b>","style":{"look":"forest","motif":"fish"}}]}');
+    await t.pumpAndSettle();
+    expect((look().pattern, link.themesPut), (Pattern.trees, 1)); // and not said again
+    // Offline it waits.
+    link.down = true;
+    await t.tap(find.text('Paper'));
+    await t.pumpAndSettle();
+    expect(link.themes, contains('forest'));
+    link
+      ..down = false
+      ..online(resumed: true);
+    await t.pumpAndSettle();
+    expect(jsonDecode(link.themes!), containsPair('style', {'look': 'paper'}));
+    expect(link.themes, contains('A & <b>'));
+    await close(t);
+  });
+
   testWidgets('a chat has a look of its own, made of parts', (t) async {
     if (shots != null) await _fonts(t);
     // From before there were parts.

@@ -36,6 +36,9 @@ const previewNs = 'urn:dispatch:preview:0';
 const omemoNs = 'eu.siacs.conversations.axolotl';
 const devicesNode = '$omemoNs.devicelist';
 
+/// Where an account keeps its themes, for its own devices.
+const themesNode = 'urn:dispatch:themes:0';
+
 /// How private a message was on its way.
 enum Secrecy {
   plain,

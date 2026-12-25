@@ -21,6 +21,7 @@ import '../xmpp/message.dart';
 import '../xmpp/map_server.dart';
 import '../xmpp/relays.dart';
 import 'groups.dart';
+import 'shared_note.dart';
 import '../device_model.dart';
 import 'own_devices.dart';
 import 'picture_menu.dart';
@@ -67,6 +68,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final ChatLink _link;
   late final groups = Groups(account: account, store: store, link: _link, read: _readGroup, changed: _changed,
       pictured: (room, hash) => unawaited(_groupPictured(room, hash)));
+
+  /// The themes the user made and chose, as looks.dart writes them.
+  late final themes = SharedNote(themesNode, account: account, link: _link);
 
   Future<void> _readGroup(String room, ArchivePage page) async {
     await _read(
@@ -174,6 +178,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _asking.removeAll(_askedBefore);
       unawaited(_fetchContacts(run));
     }
+    themes.onNews?.call();
     _askedBefore.clear();
     _checkAsking();
     unawaited(_catchUp(run));
@@ -510,7 +515,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void onMessage(XMLNode message) {
     if (_closed) return;
     _heardPicture(message);
-    if (groups.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
+    if (groups.heard(message) || themes.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
     if (m.sealed == null && _opening == 0) return _take(m, caughtUp: _caughtUp);
