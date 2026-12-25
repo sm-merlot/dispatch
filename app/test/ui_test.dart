@@ -254,6 +254,14 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
   return feed;
 }
 
+Future<void> _shoot(WidgetTester t, String name) {
+  final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+  return t.runAsync(() async {
+    final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+    await File('$shots/$name.png').writeAsBytes(png!.buffer.asUint8List());
+  });
+}
+
 Future<void> send(WidgetTester t, StreamController<Board> feed, Board b) async {
   feed.add(b);
   await t.pump();
@@ -4471,11 +4479,72 @@ void main() {
     await t.tap(find.text('Dark'));
     await t.pumpAndSettle();
     expect(theme().brightness, Brightness.dark);
-    await t.tap(find.text('Aurora'));
+    await t.tap(find.text('Aurora').first);
     await t.pumpAndSettle();
     expect(theme().extension<ChatLook>()!.tail, isTrue);
     final prefs = await SharedPreferences.getInstance();
-    expect((prefs.getString('look'), prefs.getString('look_mode')), ('aurora', 'dark'));
+    expect((prefs.getString('look_style'), prefs.getString('look_mode')), ('{"look":"aurora"}', 'dark'));
+    await close(t);
+  });
+
+  testWidgets('a chat has a look of its own, made of parts', (t) async {
+    // From before there were parts.
+    final feed = await open(t, account: MemoryAccount(signedIn), kept: {'look': 'paper'});
+    await send(t, feed, board());
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    ChatLook look(Type inside) => Theme.of(t.element(find.byType(inside).first)).extension<ChatLook>()!;
+    final paper = look(ChatScreen);
+    expect(paper.pattern, Pattern.rules);
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Look'));
+    await t.pumpAndSettle();
+    expect(find.text('Look with Home'), findsOneWidget);
+    expect(find.text('Dark'), findsNothing);
+    Future<void> choose(String row, String tile) async {
+      final group = find.ancestor(of: find.text(row), matching: find.byType(Column)).first;
+      final it = find.descendant(of: group, matching: find.text(tile));
+      await t.ensureVisible(it);
+      await t.pumpAndSettle();
+      await t.tap(it);
+      await t.pumpAndSettle();
+    }
+
+    await choose('Theme', 'Ocean');
+    await choose('Bubble shape', 'Square');
+    await choose('Bubble colours', 'Candy');
+    await choose('Background', 'Forest');
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString('look_chats')!), {
+      'home': {'look': 'ocean', 'bubbles': 'candy', 'background': 'forest', 'shape': 'square'},
+    });
+    if (shots != null) await _shoot(t, 'look-chat');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    final own = look(ChatScreen);
+    expect((own.radius, own.pattern, own.mine.length), (2, Pattern.dots, 2));
+    await t.pageBack();
+    await t.pumpAndSettle();
+    // Not the rest of the app, nor other chats.
+    expect(look(SessionsView).pattern, Pattern.rules);
+    await t.tap(find.text('General'));
+    await t.pumpAndSettle();
+    expect(look(ChatScreen).pattern, Pattern.rules);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Look'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('A look of its own'));
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect((look(ChatScreen).pattern, prefs.getString('look_chats')), (Pattern.rules, '{}'));
     await close(t);
   });
 

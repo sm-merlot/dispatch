@@ -19,6 +19,7 @@ import 'alerts_view.dart';
 import 'board_view.dart';
 import 'chat_screen.dart';
 import 'emoji_panel.dart';
+import 'looks.dart';
 import 'patience.dart';
 import 'group_screen.dart';
 import 'host_window.dart';
@@ -27,6 +28,7 @@ import 'settings_screen.dart';
 import 'setup_screen.dart';
 import 'steps_view.dart';
 import 'share_screen.dart';
+import 'theme.dart';
 import 'words.dart';
 
 bool _roomy(BuildContext context) => roomy(MediaQuery.sizeOf(context));
@@ -128,7 +130,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         pages: [
           const MaterialPage(key: ValueKey('list'), child: _ListPage()),
           if (open != null && !roomy)
-            MaterialPage(key: ValueKey(open.key), name: open.key, child: ChatScreen(peer: open)),
+            MaterialPage(key: ValueKey(open.key), name: open.key, child: _Dressed(open, child: ChatScreen(peer: open))),
         ],
         // Back from the chat. When the window grew, the chat is still open.
         onDidRemovePage: (page) {
@@ -138,6 +140,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         },
       ),
     );
+  }
+}
+
+/// A chat in its own look, where it has one.
+class _Dressed extends ConsumerWidget {
+  const _Dressed(this.peer, {required this.child});
+  final Peer peer;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(lookProvider.select((l) => l.value?.chats[peer.key]));
+    final theme = Theme.of(context);
+    return Theme(data: style == null ? theme : appTheme(style, theme.brightness), child: child);
   }
 }
 
@@ -265,7 +281,7 @@ class _ListPage extends ConsumerWidget {
                     removeLeft: true,
                     removeRight: steps != null,
                     // Its own messages at the bottom, not on the list too.
-                    child: ScaffoldMessenger(child: ChatScreen(key: ValueKey(open.key), peer: open, onClose: close)),
+                    child: _Dressed(open, child: ScaffoldMessenger(child: ChatScreen(key: ValueKey(open.key), peer: open, onClose: close))),
                   ),
                 ),
                 if (steps != null) ...[

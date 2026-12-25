@@ -18,27 +18,41 @@ final _dark = ColorScheme.fromSeed(seedColor: _seed, brightness: Brightness.dark
   surfaceBright: const Color(0xFF454651),
 );
 
-ThemeData appTheme(Look look, Brightness b) {
-  final (scheme, chat) = _looks(look, dark: b == Brightness.dark);
-  return ThemeData(
-    colorScheme: scheme,
-    cardTheme: const CardThemeData(elevation: 0, margin: EdgeInsets.zero),
-    extensions: [chat],
-  );
-}
+final _made = <(Style, Brightness), ThemeData>{};
+
+/// Kept: working out the colours takes a while, and chats can each have their own.
+ThemeData appTheme(Style style, Brightness b) => _made[(style, b)] ??= () {
+      final dark = b == Brightness.dark;
+      final (scheme, chat) = _looks(style.look, dark: dark);
+      return ThemeData(
+        colorScheme: scheme,
+        cardTheme: const CardThemeData(elevation: 0, margin: EdgeInsets.zero),
+        extensions: [
+          chat.mixed(
+            bubbles: style.bubbles == null ? chat : _looks(style.bubbles!, dark: dark).$2,
+            background: style.background == null ? chat : _looks(style.background!, dark: dark).$2,
+            surface: scheme.surface,
+            shape: style.shape,
+          ),
+        ],
+      );
+    }();
 
 (ColorScheme, ChatLook) _looks(Look look, {required bool dark}) {
+  Color pick(int light, int night) => Color(dark ? night : light);
   switch (look) {
     case Look.classic:
       final s = dark ? _dark : ColorScheme.fromSeed(seedColor: _seed);
       return (
         s,
-        ChatLook(mine: [s.primaryContainer], onMine: s.onPrimaryContainer, theirs: s.surfaceContainerHigh, onTheirs: s.onSurface),
+        ChatLook(mine: [s.primaryContainer], onMine: s.onPrimaryContainer, theirs: s.surfaceContainerHigh, onTheirs: s.onSurface, accent: s.primary),
       );
     case Look.aurora:
+      final s = _scheme(const Color(0xFF6F4BE0), dark ? const Color(0xFF17152B) : const Color(0xFFFAF8FF), dark: dark);
       return (
-        _scheme(const Color(0xFF6F4BE0), dark ? const Color(0xFF17152B) : const Color(0xFFFAF8FF), dark: dark),
+        s,
         ChatLook(
+          accent: s.primary,
           mine: const [Color(0xFF6A3FD6), Color(0xFF0F7480)],
           onMine: Colors.white,
           theirs: dark ? const Color(0xFF2C2A4A) : Colors.white,
@@ -49,9 +63,11 @@ ThemeData appTheme(Look look, Brightness b) {
         ),
       );
     case Look.paper:
+      final s = _scheme(const Color(0xFF8A5A2B), dark ? const Color(0xFF221E18) : const Color(0xFFFAF4E6), dark: dark);
       return (
-        _scheme(const Color(0xFF8A5A2B), dark ? const Color(0xFF221E18) : const Color(0xFFFAF4E6), dark: dark),
+        s,
         ChatLook(
+          accent: s.primary,
           mine: [dark ? const Color(0xFF4A3D28) : const Color(0xFFEADDBE)],
           onMine: dark ? const Color(0xFFF3E9D5) : const Color(0xFF2E2618),
           mineEdge: dark ? const Color(0xFF75633F) : const Color(0xFFB9A376),
@@ -64,9 +80,11 @@ ThemeData appTheme(Look look, Brightness b) {
         ),
       );
     case Look.terminal:
+      final s = _scheme(const Color(0xFF2FBF71), dark ? const Color(0xFF0B0F0C) : const Color(0xFFF4F7F3), dark: dark);
       return (
-        _scheme(const Color(0xFF2FBF71), dark ? const Color(0xFF0B0F0C) : const Color(0xFFF4F7F3), dark: dark),
+        s,
         ChatLook(
+          accent: s.primary,
           mine: [dark ? const Color(0xFF10301C) : const Color(0xFFDDF2E1)],
           onMine: dark ? const Color(0xFFB8F5CB) : const Color(0xFF0F3D22),
           mineEdge: dark ? const Color(0xFF2FBF71) : const Color(0xFF2E8B57),
@@ -80,9 +98,11 @@ ThemeData appTheme(Look look, Brightness b) {
         ),
       );
     case Look.sunset:
+      final s = _scheme(const Color(0xFFE8506A), dark ? const Color(0xFF241619) : const Color(0xFFFFF7F4), dark: dark);
       return (
-        _scheme(const Color(0xFFE8506A), dark ? const Color(0xFF241619) : const Color(0xFFFFF7F4), dark: dark),
+        s,
         ChatLook(
+          accent: s.primary,
           mine: const [Color(0xFFC2452B), Color(0xFFB02A6B)],
           onMine: Colors.white,
           theirs: dark ? const Color(0xFF42292F) : Colors.white,
@@ -91,12 +111,85 @@ ThemeData appTheme(Look look, Brightness b) {
           background: dark ? const [Color(0xFF331C16), Color(0xFF2C1426)] : const [Color(0xFFFFE6D3), Color(0xFFFFD6E3)],
         ),
       );
+    case Look.ocean:
+      final s = _scheme(const Color(0xFF1273B8), pick(0xFFF3F9FD, 0xFF0E1B26), dark: dark);
+      return (
+        s,
+        ChatLook(
+          accent: s.primary,
+          mine: const [Color(0xFF1565A8), Color(0xFF0B7285)],
+          onMine: Colors.white,
+          theirs: pick(0xFFFFFFFF, 0xFF1C3344),
+          onTheirs: pick(0xFF10293A, 0xFFDCEDF8),
+          radius: 18,
+          tail: true,
+          background: [pick(0xFFDDF0FA, 0xFF0C2233), pick(0xFFC9E6EE, 0xFF08262B)],
+        ),
+      );
+    case Look.forest:
+      final s = _scheme(const Color(0xFF3F7D3A), pick(0xFFF6F8F0, 0xFF161C14), dark: dark);
+      return (
+        s,
+        ChatLook(
+          accent: s.primary,
+          mine: [pick(0xFF2F6B3C, 0xFF2C5C37)],
+          onMine: Colors.white,
+          theirs: pick(0xFFFFFFFF, 0xFF283325),
+          onTheirs: pick(0xFF1C2A18, 0xFFE3EBDD),
+          radius: 12,
+          background: [pick(0xFFE9F0DD, 0xFF1A2317), pick(0xFFDBE8D0, 0xFF12200F)],
+          pattern: Pattern.dots,
+        ),
+      );
+    case Look.nordic:
+      final s = _scheme(const Color(0xFF5E81AC), pick(0xFFF3F5F9, 0xFF2B303B), dark: dark);
+      return (
+        s,
+        ChatLook(
+          accent: s.primary,
+          mine: [pick(0xFF486A94, 0xFF45618A)],
+          onMine: Colors.white,
+          theirs: pick(0xFFFFFFFF, 0xFF3B4252),
+          onTheirs: pick(0xFF2E3440, 0xFFECEFF4),
+          radius: 10,
+          background: [pick(0xFFE5E9F0, 0xFF2B303B)],
+        ),
+      );
+    case Look.candy:
+      final s = _scheme(const Color(0xFFD6409F), pick(0xFFFFF7FC, 0xFF24172A), dark: dark);
+      return (
+        s,
+        ChatLook(
+          accent: s.primary,
+          mine: [pick(0xFFFFC4E4, 0xFF8C2F73), pick(0xFFD9CCFF, 0xFF5B3FA3)],
+          onMine: pick(0xFF43143A, 0xFFFFFFFF),
+          theirs: pick(0xFFFFFFFF, 0xFF3A2844),
+          onTheirs: pick(0xFF38183A, 0xFFF9E6F7),
+          radius: 24,
+          background: [pick(0xFFFFE9F5, 0xFF2D1A34), pick(0xFFE8F3FF, 0xFF1B1C38)],
+          pattern: Pattern.dots,
+        ),
+      );
+    case Look.mono:
+      final s = _scheme(const Color(0xFF6B6B6B), pick(0xFFFFFFFF, 0xFF000000), dark: dark, variant: DynamicSchemeVariant.monochrome);
+      return (
+        s,
+        ChatLook(
+          accent: s.primary,
+          mine: [pick(0xFF111111, 0xFFF2F2F2)],
+          onMine: pick(0xFFFFFFFF, 0xFF000000),
+          theirs: pick(0xFFF1F1F1, 0xFF1C1C1C),
+          onTheirs: pick(0xFF000000, 0xFFFFFFFF),
+          radius: 18,
+          background: [pick(0xFFFFFFFF, 0xFF000000)],
+        ),
+      );
   }
 }
 
 /// Material's colours for [seed], on our own [surface].
-ColorScheme _scheme(Color seed, Color surface, {required bool dark}) {
-  final s = ColorScheme.fromSeed(seedColor: seed, brightness: dark ? Brightness.dark : Brightness.light);
+ColorScheme _scheme(Color seed, Color surface, {required bool dark, DynamicSchemeVariant variant = DynamicSchemeVariant.tonalSpot}) {
+  final s = ColorScheme.fromSeed(seedColor: seed, dynamicSchemeVariant: variant, brightness: dark ? Brightness.dark : Brightness.light);
   Color up(double by) => Color.lerp(surface, s.onSurface, by)!;
   return s.copyWith(
     surface: surface,

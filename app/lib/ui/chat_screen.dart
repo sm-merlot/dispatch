@@ -55,6 +55,7 @@ import 'forward_screen.dart';
 import 'group_screen.dart';
 import 'host_window.dart';
 import 'location_view.dart';
+import 'look_screen.dart';
 import 'marks.dart';
 import 'patience.dart';
 import 'picture_options.dart';
@@ -447,6 +448,10 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
               itemBuilder: (_) => [
                 if (watch)
                   PopupMenuItem(onTap: () => _watch(context, state!), child: const Text('Details')),
+                PopupMenuItem(
+                  onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LookScreen(chat: (key: peer.key, title: peer.title))))),
+                  child: const Text('Look'),
+                ),
                 PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: const Text('Clear chat')),
                 if (ref.read(boardProvider).board?.canWrapUp ?? false)
                   PopupMenuItem(
@@ -1120,7 +1125,7 @@ class _BubbleState extends State<_Bubble> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: Text(widget.nameOf(sender),
-                          style: theme.textTheme.labelMedium?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600)),
+                          style: theme.textTheme.labelMedium?.copyWith(color: look.accent, fontWeight: FontWeight.w600)),
                     ),
                   if (m.quote case final quote? when !m.retracted)
                     Padding(

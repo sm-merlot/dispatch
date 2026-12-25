@@ -36,12 +36,13 @@ class ClientApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (:look, :mode) = ref.watch(lookProvider).value ?? (look: Look.classic, mode: ThemeMode.system);
+    final style = ref.watch(lookProvider.select((l) => l.value?.style)) ?? const Style();
+    final mode = ref.watch(lookProvider.select((l) => l.value?.mode)) ?? ThemeMode.system;
     return MaterialApp(
         title: appName,
         debugShowCheckedModeBanner: false,
-        theme: appTheme(look, Brightness.light),
-        darkTheme: appTheme(look, Brightness.dark),
+        theme: appTheme(style, Brightness.light),
+        darkTheme: appTheme(style, Brightness.dark),
         themeMode: mode,
         builder: (_, child) => EditingShortcuts(child: CallCover(child: LockGate(child: child!))),
         home: switch (ref.watch(configProvider)) {

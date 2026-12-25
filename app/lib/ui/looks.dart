@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,13 +12,76 @@ enum Look {
   aurora('Aurora'),
   paper('Paper'),
   terminal('Terminal'),
-  sunset('Sunset');
+  sunset('Sunset'),
+  ocean('Ocean'),
+  forest('Forest'),
+  nordic('Nordic'),
+  candy('Candy'),
+  mono('Mono');
 
   const Look(this.title);
   final String title;
 }
 
-enum Pattern { none, rules, grid }
+enum Pattern { none, rules, grid, dots }
+
+/// The shapes that bubbles can have in any theme. Kept by name too.
+enum Shape {
+  round('Round', 20),
+  tailed('With a tail', 18, tail: true),
+  soft('Soft', 10),
+  square('Square', 2);
+
+  const Shape(this.title, this.radius, {this.tail = false});
+  final String title;
+  final double radius;
+  final bool tail;
+}
+
+/// How chats look: a theme, and what is taken from elsewhere instead.
+@immutable
+class Style {
+  const Style({this.look = Look.classic, this.bubbles, this.background, this.shape});
+  final Look look;
+
+  /// Whose colours the bubbles have, and whose background is behind them. Null
+  /// for the theme's own, as with [shape].
+  final Look? bubbles, background;
+  final Shape? shape;
+
+  Style withBubbles(Look? bubbles) => Style(look: look, bubbles: bubbles, background: background, shape: shape);
+  Style withBackground(Look? background) => Style(look: look, bubbles: bubbles, background: background, shape: shape);
+  Style withShape(Shape? shape) => Style(look: look, bubbles: bubbles, background: background, shape: shape);
+
+  /// 'Aurora', or 'Aurora, changed'.
+  String get title => bubbles == null && background == null && shape == null ? look.title : '${look.title}, changed';
+
+  Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'shape': ?shape?.name};
+
+  /// What this version doesn't know is the theme's own.
+  static Style fromJson(Object? json) {
+    if (json is! Map) return const Style();
+    final looks = Look.values.asNameMap();
+    return Style(
+      look: looks[json['look']] ?? Look.classic,
+      bubbles: looks[json['bubbles']],
+      background: looks[json['background']],
+      shape: Shape.values.asNameMap()[json['shape']],
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Style && other.look == look && other.bubbles == bubbles && other.background == background && other.shape == shape;
+  @override
+  int get hashCode => Object.hash(look, bubbles, background, shape);
+}
+
+/// From 1, the same, to 21, black on white.
+double contrast(Color a, Color b) {
+  final (x, y) = (a.computeLuminance() + 0.05, b.computeLuminance() + 0.05);
+  return x > y ? x / y : y / x;
+}
 
 /// How chats look: what a colour scheme has no words for.
 @immutable
@@ -26,6 +91,7 @@ class ChatLook extends ThemeExtension<ChatLook> {
     required this.onMine,
     required this.theirs,
     required this.onTheirs,
+    required this.accent,
     this.mineEdge,
     this.theirsEdge,
     this.radius = 16,
@@ -40,6 +106,9 @@ class ChatLook extends ThemeExtension<ChatLook> {
   final Color onMine;
   final Color theirs;
   final Color onTheirs;
+
+  /// Names and the like, on theirs.
+  final Color accent;
   final Color? mineEdge;
   final Color? theirsEdge;
   final double radius;
@@ -51,6 +120,29 @@ class ChatLook extends ThemeExtension<ChatLook> {
   final List<Color> background;
   final Pattern pattern;
   final bool fixedWidth;
+
+  /// This one, with parts of others. [surface] is behind the messages when the
+  /// background is nothing special.
+  ChatLook mixed({required ChatLook bubbles, required ChatLook background, required Color surface, Shape? shape}) {
+    final behind = background.background.isEmpty ? [surface] : background.background;
+    // A line around bubbles that would be lost on it.
+    Color? edge(Color? own, List<Color> colors, Color ink) =>
+        own ?? (colors.any((c) => behind.any((b) => contrast(c, b) < 1.06)) ? ink.withValues(alpha: 0.25) : null);
+    return ChatLook(
+        mine: bubbles.mine,
+        onMine: bubbles.onMine,
+        theirs: bubbles.theirs,
+        onTheirs: bubbles.onTheirs,
+        accent: bubbles.accent,
+        mineEdge: edge(bubbles.mineEdge, bubbles.mine, bubbles.onMine),
+        theirsEdge: edge(bubbles.theirsEdge, [bubbles.theirs], bubbles.onTheirs),
+        radius: shape?.radius ?? radius,
+        tail: shape?.tail ?? tail,
+        background: background.background,
+        pattern: background.pattern,
+        fixedWidth: fixedWidth,
+      );
+  }
 
   static ChatLook of(BuildContext context) => Theme.of(context).extension<ChatLook>()!;
 
@@ -181,6 +273,15 @@ class _Background extends CustomPainter {
     if (pattern == Pattern.none) return;
     final paint = Paint()..color = line;
     const step = 28.0;
+    if (pattern == Pattern.dots) {
+      final dot = Paint()..color = line.withValues(alpha: line.a * 2);
+      for (var y = step / 2; y < size.height; y += step) {
+        for (var x = step / 2; x < size.width; x += step) {
+          canvas.drawCircle(Offset(x, y), 1.5, dot);
+        }
+      }
+      return;
+    }
     for (var y = step; y < size.height; y += step) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
@@ -194,28 +295,59 @@ class _Background extends CustomPainter {
   bool shouldRepaint(_Background old) => old.colors != colors || old.pattern != pattern || old.line != line;
 }
 
-/// What was chosen on this device.
-typedef Chosen = ({Look look, ThemeMode mode});
+/// What was chosen on this device: for all chats, and for some their own, by
+/// the key of who they are with.
+typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats});
 
 class ChosenLook extends AsyncNotifier<Chosen> {
-  static const _look = 'look', _mode = 'look_mode';
+  // The first is from when there were only whole themes.
+  static const _look = 'look', _mode = 'look_mode', _style = 'look_style', _chats = 'look_chats';
 
   @override
   Future<Chosen> build() async {
     final prefs = await SharedPreferences.getInstance();
     return (
-      look: Look.values.asNameMap()[prefs.getString(_look)] ?? Look.classic,
+      style: switch (_read(prefs.getString(_style))) {
+        null => Style(look: Look.values.asNameMap()[prefs.getString(_look)] ?? Look.classic),
+        final json => Style.fromJson(json),
+      },
       mode: ThemeMode.values.asNameMap()[prefs.getString(_mode)] ?? ThemeMode.system,
+      chats: {
+        if (_read(prefs.getString(_chats)) case final Map all)
+          for (final MapEntry(:key, :value) in all.entries) '$key': Style.fromJson(value),
+      },
     );
   }
 
-  Future<void> set({Look? look, ThemeMode? mode}) async {
+  static Object? _read(String? kept) {
+    try {
+      return kept == null ? null : jsonDecode(kept);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> setMode(ThemeMode mode) async {
     final was = await future;
-    final now = (look: look ?? was.look, mode: mode ?? was.mode);
-    state = AsyncData(now);
+    state = AsyncData((style: was.style, mode: mode, chats: was.chats));
+    await (await SharedPreferences.getInstance()).setString(_mode, mode.name);
+  }
+
+  /// For [chat], or for all without one of their own. A chat goes back to that
+  /// with null.
+  Future<void> set(Style? style, {String? chat}) async {
+    final was = await future;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_look, now.look.name);
-    await prefs.setString(_mode, now.mode.name);
+    if (chat == null) {
+      final now = style ?? const Style();
+      state = AsyncData((style: now, mode: was.mode, chats: was.chats));
+      await prefs.setString(_style, jsonEncode(now));
+      return;
+    }
+    final chats = {...was.chats}..remove(chat);
+    if (style != null) chats[chat] = style;
+    state = AsyncData((style: was.style, mode: was.mode, chats: chats));
+    await prefs.setString(_chats, jsonEncode(chats));
   }
 }
 
