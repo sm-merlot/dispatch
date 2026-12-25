@@ -84,6 +84,7 @@ class FakePush implements PushDevice {
   @override
   late Future<String?> Function(String what, Map<String, String> about) reader;
   final token = StreamController<String>.broadcast(sync: true);
+  final ringToken = StreamController<String>.broadcast(sync: true);
   final tap = StreamController<PushTap>.broadcast(sync: true);
   final shown = <String?>[];
   bool? allowed = true;
@@ -91,6 +92,8 @@ class FakePush implements PushDevice {
   Stream<String> get tokens => token.stream;
   @override
   Stream<PushTap> get taps => tap.stream;
+  @override
+  Stream<String> get ringTokens => ringToken.stream;
   @override
   Future<bool?> start() async => allowed;
   @override
@@ -2580,6 +2583,10 @@ void main() {
     expect(asked, hasLength(2));
     await t.pump(const Duration(minutes: 10));
     expect(asked, hasLength(2));
+    push.ringToken.add('V1');
+    await t.pump();
+    await t.pump();
+    expect((asked.length, asked.last.$2!['voip']), (3, 'V1'));
 
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();

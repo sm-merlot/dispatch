@@ -1312,7 +1312,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         XMLNode.xmlns(tag: 'device', xmlns: 'urn:dispatch:push:0', attributes: {
           'id': device,
           if (wants != null)
-            for (final k in const ['platform', 'token', 'system', 'version']) k: '${wants[k]}',
+            for (final k in const ['platform', 'token', 'voip', 'system', 'version'])
+              if (wants[k] case final value?) k: '$value',
         }),
       ]));
       return true;

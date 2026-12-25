@@ -29,6 +29,9 @@ abstract interface class PushDevice {
   Stream<String> get tokens;
   Stream<PushTap> get taps;
 
+  /// Another one from Apple, for calls. Empty when there is none any more.
+  Stream<String> get ringTokens;
+
   /// Asks the user if need be. False when they don't want notifications, null
   /// where there are none.
   Future<bool?> start();
@@ -47,6 +50,8 @@ class ChannelPush implements PushDevice {
       switch (call.method) {
         case 'token':
           _tokens.add(call.arguments as String);
+        case 'ringToken':
+          _ringTokens.add(call.arguments as String);
         case 'tapped':
           final about = (call.arguments as Map).cast<String, String>();
           _taps.add((kind: about['kind'] ?? '', session: about['session'] ?? ''));
@@ -59,6 +64,7 @@ class ChannelPush implements PushDevice {
 
   static const _channel = MethodChannel('dispatch/push');
   final _tokens = StreamController<String>.broadcast();
+  final _ringTokens = StreamController<String>.broadcast();
   final _taps = StreamController<PushTap>.broadcast();
 
   Future<String?> Function(String what, Map<String, String> about)? _read;
@@ -69,6 +75,8 @@ class ChannelPush implements PushDevice {
   Stream<String> get tokens => _tokens.stream;
   @override
   Stream<PushTap> get taps => _taps.stream;
+  @override
+  Stream<String> get ringTokens => _ringTokens.stream;
 
   @override
   Future<bool?> start() async {
@@ -133,6 +141,7 @@ class PushNotifier extends Notifier<PushSettings> {
   static const _id = 'push_device', _sessions = 'push_sessions', _alerts = 'push_alerts', _people = 'push_people';
 
   String? _token;
+  String _ringToken = '';
   Timer? _retry;
   int _tries = 0;
 
@@ -148,6 +157,10 @@ class PushNotifier extends Notifier<PushSettings> {
       _token = t;
       unawaited(_register());
     });
+    final ringTokens = device.ringTokens.listen((t) {
+      _ringToken = t;
+      unawaited(_register());
+    });
     final taps = device.taps.listen(_tapped);
     final life = AppLifecycleListener(onResume: () {
       // Allowed in the system's settings meanwhile, or the server is back.
@@ -161,6 +174,7 @@ class PushNotifier extends Notifier<PushSettings> {
         _client?.removeListener(_changed);
         life.dispose();
         unawaited(tokens.cancel());
+        unawaited(ringTokens.cancel());
         unawaited(taps.cancel());
       })
       ..listen(configProvider, (_, _) => unawaited(_start()))
@@ -244,6 +258,8 @@ class PushNotifier extends Notifier<PushSettings> {
           ? {
               'platform': defaultTargetPlatform == TargetPlatform.android ? 'android' : 'apple',
               'token': token,
+              // A server that knows it rings by it: Ring.swift.
+              if (_ringToken.isNotEmpty) 'voip': _ringToken,
               'sessions': state.sessions,
               'alerts': state.alerts,
               'people': state.people,

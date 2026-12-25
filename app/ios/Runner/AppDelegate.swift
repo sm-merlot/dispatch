@@ -2,24 +2,26 @@ import Flutter
 import UIKit
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate {
+  /// Runs from the start, and not only once there is a screen: iOS also starts
+  /// the app for a call on a locked phone.
+  let engine = FlutterEngine(name: "dispatch")
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    engine.run()
+    GeneratedPluginRegistrant.register(with: engine)
+    Push.shared.attach(engine.binaryMessenger)
+    Video.attach(engine.binaryMessenger)
+    Lock.attach(engine.binaryMessenger)
     let ok = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     Push.shared.launch()
     NotificationCenter.default.addObserver(
       forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
     ) { _ in Push.shared.active() }
     return ok
-  }
-
-  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    Push.shared.attach(engineBridge.applicationRegistrar.messenger())
-    Video.attach(engineBridge.applicationRegistrar.messenger())
-    Lock.attach(engineBridge.applicationRegistrar.messenger())
   }
 
   override func application(

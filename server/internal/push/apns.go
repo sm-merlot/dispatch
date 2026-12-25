@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -97,24 +98,42 @@ func applePayload(n Note) ([]byte, string) {
 	return raw, kind
 }
 
+// Send rings for a call where the app can. An app that gets such a push has to
+// show a call at once, so nothing else may go that way.
 func (a *APNs) Send(ctx context.Context, d Device, n Note) error {
+	body, kind := applePayload(n)
+	if d.VoIP != "" && n.rings() {
+		err := a.post(ctx, d.Sandbox, d.VoIP, "voip", body)
+		if err == nil {
+			return nil
+		}
+		// An ordinary notification is better than none.
+		slog.Warn("push: can't ring", "device", d.ID, "err", err)
+	}
+	return a.post(ctx, d.Sandbox, d.Token, kind, body)
+}
+
+func (a *APNs) post(ctx context.Context, sandbox bool, device, kind string, body []byte) error {
 	token, err := a.bearer()
 	if err != nil {
 		return err
 	}
-	body, kind := applePayload(n)
 	host := a.host
-	if d.Sandbox {
+	if sandbox {
 		host = a.sandbox
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/3/device/"+d.Token, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/3/device/"+device, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "bearer "+token)
-	req.Header.Set("apns-topic", a.Topic)
+	topic, until := a.Topic, fmt.Sprint(time.Now().Add(24*time.Hour).Unix())
+	if kind == "voip" {
+		topic, until = a.Topic+".voip", "0" // now or never
+	}
+	req.Header.Set("apns-topic", topic)
 	req.Header.Set("apns-push-type", kind)
-	req.Header.Set("apns-expiration", fmt.Sprint(time.Now().Add(24*time.Hour).Unix()))
+	req.Header.Set("apns-expiration", until)
 	if kind == "background" {
 		req.Header.Set("apns-priority", "5") // the only one allowed
 	} else {

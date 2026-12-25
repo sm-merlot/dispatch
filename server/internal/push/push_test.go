@@ -228,6 +228,22 @@ func TestAPNs(t *testing.T) {
 		got.Header.Get("apns-push-type") != "alert" || aps["category"] != "prompt" || aps["thread-id"] != "home" || body["id"] != "7" {
 		t.Error(got.URL, got.Header, body)
 	}
+	// It rings, by a token of its own.
+	d.VoIP = "def456"
+	call := Note{Kind: Person, Session: "ana@x", ID: "call-7", Title: "Ana", Body: "Is calling you"}
+	if err := a.Send(t.Context(), d, call); err != nil {
+		t.Fatal(err)
+	}
+	if got.URL.Path != "/3/device/def456" || got.Header.Get("apns-topic") != "com.example.app.voip" ||
+		got.Header.Get("apns-push-type") != "voip" || got.Header.Get("apns-expiration") != "0" ||
+		got.Header.Get("apns-priority") != "10" || body["id"] != "call-7" || body["title"] != nil {
+		t.Error(got.URL, got.Header, body)
+	}
+	// Only a call does.
+	call.ID = "callend-7-x"
+	if err := a.Send(t.Context(), d, call); err != nil || got.URL.Path != "/3/device/abc123" {
+		t.Error(err, got.URL)
+	}
 	d.Sandbox = true
 	if err := a.Send(t.Context(), d, Note{Kind: Clear, Session: "home"}); err != nil {
 		t.Fatal(err)
