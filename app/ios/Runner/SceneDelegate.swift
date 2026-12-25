@@ -34,12 +34,14 @@ final class Drops: NSObject, UIDropInteractionDelegate {
     channel = FlutterMethodChannel(name: "dispatch/drops", binaryMessenger: messenger)
   }
 
-  /// What to load of an item: null for a link or a piece of text, which are no files.
+  /// What to load of an item: nil for a link or a piece of text, which are no
+  /// files. The best type comes first; a link has its address as text as well.
   private static func file(_ item: UIDragItem) -> UTType? {
     let from = item.itemProvider
-    return from.registeredTypeIdentifiers.lazy.compactMap { UTType($0) }.first {
-      $0.conforms(to: .data) && !$0.conforms(to: .url) && !($0.conforms(to: .text) && from.suggestedName == nil)
-    }
+    guard let type = from.registeredTypeIdentifiers.lazy.compactMap({ UTType($0) }).first(where: { $0.conforms(to: .data) && $0 != .fileURL }),
+      !type.conforms(to: .url)
+    else { return nil }
+    return type.conforms(to: .text) && type != .vCard && from.suggestedName == nil ? nil : type
   }
 
   func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
