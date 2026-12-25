@@ -1,5 +1,36 @@
 # dispatch-app
 
+## 0.46.0
+
+### Minor Changes
+
+- d7ee142: Places open on a map in the app: a live location moves on it, with the picture of whoever shares it, and so do all others in that chat. The map is OpenStreetMap's, fetched through the board server, which keeps the pieces: so OpenStreetMap sees none of the devices.
+
+## 0.45.0
+
+### Minor Changes
+
+- f20de87: iPhones and iPads ring for a call with the system's own call screen, also when they are locked or the app is closed. This needs the board server of the same release.
+- a769dc3: The emojis open in the place of the keyboard: the chat and the text field stay in sight, several can be chosen, and there are a delete button and a row of kinds to go to. One that is held grows on its way to its place in the chat, and slides in when it is let go.
+
+### Patch Changes
+
+- a769dc3: Fixed: a big emoji could vanish once it stopped wiggling.
+
+## 0.44.0
+
+### Minor Changes
+
+- aa20050: Your devices have names, such as "Google Pixel 8", and say when they were last used. A tap renames one. Only your own devices see this.
+- c26a435: Links to people and groups come with a preview: the page's title and picture. The sender's device looks at the page and sends it along encrypted, so reading a message contacts no site. It can be taken away before and after sending, and switched off in the settings.
+
+## 0.43.0
+
+### Minor Changes
+
+- 1b5ceda: Android: a video call stays in a small window while you use another app.
+- 5f1f985: Groups can have a picture. Whoever made the group sets it under "People in the group".
+
 ## 0.42.1
 
 ### Patch Changes

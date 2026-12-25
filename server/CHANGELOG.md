@@ -1,5 +1,17 @@
 # board-server
 
+## 0.16.0
+
+### Minor Changes
+
+- d7ee142: Places open on a map in the app: a live location moves on it, with the picture of whoever shares it, and so do all others in that chat. The map is OpenStreetMap's, fetched through the board server, which keeps the pieces: so OpenStreetMap sees none of the devices.
+
+## 0.15.0
+
+### Minor Changes
+
+- f20de87: iPhones and iPads ring for a call with the system's own call screen, also when they are locked or the app is closed. This needs the board server of the same release.
+
 ## 0.14.0
 
 ### Minor Changes

@@ -22,6 +22,7 @@ import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/picture_menu.dart' show PicturePrompt;
 import '../chat/poll.dart';
+import '../chat/previews.dart' show LinkPreview;
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/big.dart';
@@ -43,9 +44,11 @@ import 'board_view.dart';
 import 'celebration.dart';
 import 'chat_options.dart';
 import 'code.dart';
+import 'emoji_panel.dart';
 import 'emoji_picker.dart';
 import 'encryption_screen.dart';
 import 'looks.dart';
+import 'map_view.dart';
 import 'people_view.dart';
 import 'forward_screen.dart';
 import 'group_screen.dart';
@@ -53,6 +56,7 @@ import 'location_view.dart';
 import 'marks.dart';
 import 'patience.dart';
 import 'picture_options.dart';
+import 'preview_card.dart';
 import 'picture_editor.dart';
 import 'pictures.dart';
 import 'video_editor.dart';
@@ -344,10 +348,14 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     }
     final words = _words;
     final hit = _hit < _hits.length ? _hits[_hit] : null;
+    // Next to the list, that sees to it (home_screen).
+    final emojis = ref.watch(emojiPlaceProvider) == EmojiPlace.open && widget.onClose == null;
     return PopScope(
-      canPop: !_finding,
+      canPop: !_finding && !emojis,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && _finding) _endFind();
+        if (popped) return;
+        if (_finding) return _endFind();
+        if (emojis) ref.read(emojiPlaceProvider.notifier).close();
       },
       child: Scaffold(
       appBar: _finding ? FindBar(
@@ -493,6 +501,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   options: client.takesOptions(chat),
                                   nameOf: (address) => nameOf(client, address),
                                   onQuote: _goTo,
+                                  onPlace: (place) => openPlace(context, client, chat, m, place),
                                   // Not a prompt: it has its own answers.
                                   onReply: m.retracted || asks && promptText(m.body) != null ? null : () => client.answerTo(chat, m),
                                   close: before != null && _together(before, first),
@@ -504,6 +513,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null
                                       ? null
                                       : () => forward(context, client, [...rows[i].reversed]),
+                                  preview: client.previewOf(chat, m),
+                                  onBare: () => client.removePreview(chat, m),
                                   onStar: agent || m.retracted || m.secrecy == Secrecy.unreadable ? null : () => client.star(chat, rows[i], !rows[i].any((m) => m.starred)),
                                   starred: rows[i].any((m) => m.starred),
                                   onVote: (emoji) {
@@ -858,6 +869,7 @@ class _Bubble extends StatefulWidget {
     this.find,
     required this.onRetry,
     required this.onQuote,
+    required this.onPlace,
     required this.onVote,
     required this.onReactions,
     this.onReact,
@@ -866,6 +878,8 @@ class _Bubble extends StatefulWidget {
     this.onDelete,
     this.onForward,
     this.onStar,
+    this.preview,
+    this.onBare,
     this.starred = false,
     this.options = false,
     required this.nameOf,
@@ -877,6 +891,10 @@ class _Bubble extends StatefulWidget {
   final VoidCallback? onDelete;
   final VoidCallback? onForward;
   final VoidCallback? onStar;
+
+  /// About a link in it, and how to take that away.
+  final LinkPreview? preview;
+  final VoidCallback? onBare;
   final bool starred;
   final String session;
 
@@ -892,6 +910,7 @@ class _Bubble extends StatefulWidget {
   final bool lit;
   final Find? find;
   final void Function(Quote) onQuote;
+  final void Function(Place) onPlace;
   final VoidCallback? onReply;
   final ChatMessage message;
 
@@ -1096,7 +1115,7 @@ class _BubbleState extends State<_Bubble> {
                     if (big != null)
                       BigEmojiView(big, fresh: DateTime.now().difference(m.at).inSeconds.abs() < 10)
                     else if (Place.parse(text) case final place?)
-                      PlaceCard(place, color: ink, mine: m.mine)
+                      PlaceCard(place, color: ink, mine: m.mine, onTap: () => widget.onPlace(place))
                     else if (poll != null)
                       PollCard(poll, votes: m.reactions, mine: m.myReaction, color: ink, onVote: widget.onVote)
                     else if (text.isNotEmpty)
@@ -1105,6 +1124,7 @@ class _BubbleState extends State<_Bubble> {
                             // It scrolls sideways itself.
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
                             : _Linked(piece.text, look.text(ink), agent: widget.agent, find: find),
+                    if (widget.preview case final preview?) PreviewCard(preview, color: ink, onRemove: widget.onBare!),
                     if (prompt != null && prompt.options.isNotEmpty) SentOptions(prompt.words, color: ink),
                   ],
                   const SizedBox(height: 2),
@@ -1613,6 +1633,7 @@ class _Composer extends ConsumerStatefulWidget {
 class _ComposerState extends ConsumerState<_Composer> {
   final _overlay = OverlayPortalController()..show();
   final _aboveField = LayerLink();
+  final _box = GlobalKey();
   late final _text = TextEditingController(text: widget.client.drafts[widget.chat]);
   final _focus = FocusNode();
   late Quote? _quote = widget.client.answering(widget.chat);
@@ -1669,7 +1690,8 @@ class _ComposerState extends ConsumerState<_Composer> {
     final TextEditingValue(:text, :selection) = _text.value;
     widget.client
       ..drafts[widget.chat] = text
-      ..typed(widget.chat, text);
+      ..typed(widget.chat, text)
+      ..lookAt(widget.chat, text);
     final cursor = selection.isCollapsed ? selection.baseOffset : -1;
     final longer = text.length == _before.length + 1;
     final (before, smiley) = (_before, _smiley);
@@ -1735,21 +1757,34 @@ class _ComposerState extends ConsumerState<_Composer> {
     if (typed != null) _put(typed.start, emoji.text);
   }
 
-  Future<void> _pick() async {
-    final (:client, :chat) = (client: widget.client, chat: widget.chat);
-    final emoji = await pickEmoji(
-      context,
-      // An agent gets text typed in, a picture bot a prompt.
-      onHeld: widget.agent || client.takesOptions(chat)
-          ? null
-          : (big) {
-              client.send(chat, big.message);
-              unawaited(ref.read(recentEmojisProvider.notifier).used(big.text));
-            },
-    );
-    if (!mounted) return;
-    if (emoji != null) _put(null, emoji);
-    _focus.requestFocus();
+  /// From the keyboard to the emojis, and back.
+  void _switch() {
+    final place = ref.read(emojiPlaceProvider.notifier);
+    if (ref.read(emojiPlaceProvider) != EmojiPlace.open) {
+      place.open();
+      // Only the keyboard goes: the cursor stays.
+      if (_focus.hasFocus) unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide'));
+      return;
+    }
+    place.leave();
+    if (_focus.hasFocus) {
+      unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
+    } else {
+      _focus.requestFocus();
+    }
+  }
+
+  void _held(BigEmoji big) {
+    widget.client.send(widget.chat, big.message);
+    unawaited(ref.read(recentEmojisProvider.notifier).used(big.text));
+  }
+
+  /// Takes away what is selected, or the character before the cursor.
+  void _delete() {
+    final TextEditingValue(:text, :selection) = _text.value;
+    final at = selection.isValid ? selection : TextSelection.collapsed(offset: text.length);
+    final from = at.isCollapsed ? text.substring(0, at.start).characters.skipLast(1).string.length : at.start;
+    _text.value = TextEditingValue(text: text.replaceRange(from, at.end, ''), selection: TextSelection.collapsed(offset: from));
   }
 
   Future<void> _edit(Attachment f) async {
@@ -1837,6 +1872,10 @@ class _ComposerState extends ConsumerState<_Composer> {
           return KeyEventResult.handled;
       }
     }
+    if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape && ref.read(emojiPlaceProvider) == EmojiPlace.open) {
+      ref.read(emojiPlaceProvider.notifier).close();
+      return KeyEventResult.handled;
+    }
     if (defaultTargetPlatform != TargetPlatform.macOS ||
         e is! KeyDownEvent ||
         e.logicalKey != LogicalKeyboardKey.enter ||
@@ -1877,7 +1916,9 @@ class _ComposerState extends ConsumerState<_Composer> {
   Future<void> _record() async {
     // It would be heard in the recording.
     await ref.read(playingProvider.notifier).stop();
-    if (mounted) setState(() => _recording = true);
+    if (!mounted) return;
+    ref.read(emojiPlaceProvider.notifier).close();
+    setState(() => _recording = true);
   }
 
   Future<void> _recorded(Uint8List? bytes, {String? problem}) async {
@@ -1911,7 +1952,9 @@ class _ComposerState extends ConsumerState<_Composer> {
     final files = widget.client.attached(widget.chat);
     final sending = widget.client.isSending(widget.chat);
     final photo = ref.watch(photoOfferProvider);
+    final emojis = ref.watch(emojiPlaceProvider) == EmojiPlace.open;
     return Padding(
+      key: _box,
       padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1967,6 +2010,12 @@ class _ComposerState extends ConsumerState<_Composer> {
                   deleteButtonTooltipMessage: 'Not this photo',
                 ),
               ),
+            ),
+          if (widget.client.newPreview(widget.chat) case final preview? when files.isEmpty && widget.client.editing(widget.chat) == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 0, 4),
+              child: PreviewCard(preview,
+                  color: Theme.of(context).colorScheme.onSurface, small: true, onRemove: () => widget.client.dropPreview(widget.chat)),
             ),
           if (files.isNotEmpty)
             ConstrainedBox(
@@ -2076,6 +2125,9 @@ class _ComposerState extends ConsumerState<_Composer> {
                     controller: _text,
                     focusNode: _focus,
                     readOnly: sending,
+                    onTap: () {
+                      if (ref.read(emojiPlaceProvider) == EmojiPlace.open) ref.read(emojiPlaceProvider.notifier).leave();
+                    },
                     minLines: 1,
                     maxLines: 6,
                     textCapitalization: TextCapitalization.sentences,
@@ -2090,9 +2142,9 @@ class _ComposerState extends ConsumerState<_Composer> {
                       filled: ChatLook.of(context).background.isNotEmpty,
                       fillColor: Theme.of(context).colorScheme.surface,
                       suffixIcon: IconButton(
-                        onPressed: sending ? null : _pick,
-                        tooltip: 'Emoji',
-                        icon: const Icon(Icons.emoji_emotions_outlined),
+                        onPressed: sending ? null : _switch,
+                        tooltip: emojis ? 'Keyboard' : 'Emoji',
+                        icon: Icon(emojis ? Icons.keyboard_outlined : Icons.emoji_emotions_outlined),
                       ),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
                     ),
@@ -2113,6 +2165,15 @@ class _ComposerState extends ConsumerState<_Composer> {
                         : IconButton.filled(onPressed: sending ? null : _send, tooltip: 'Send', icon: const Icon(Icons.arrow_upward)),
               ),
             ],
+          ),
+          EmojiLanding(
+            above: _box,
+            child: EmojiPanel(
+              onPick: (emoji) => _put(null, emoji),
+              onDelete: _delete,
+              // An agent gets text typed in, a picture bot a prompt.
+              onHeld: widget.agent || widget.client.takesOptions(widget.chat) ? null : _held,
+            ),
           ),
         ],
       ),

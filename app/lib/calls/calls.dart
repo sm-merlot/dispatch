@@ -103,7 +103,10 @@ class Calls extends ChangeNotifier {
     _client.onCall = _heard;
     _system
       ..onOpened = (() => unawaited(_opened()))
-      ..onHangUp = end;
+      ..onHangUp = end
+      ..onMute = ((on) {
+        if (on != _call?.muted) toggleMute();
+      });
     unawaited(_opened());
   }
 
@@ -300,20 +303,39 @@ class Calls extends ChangeNotifier {
   Future<void> _opened() async {
     final it = await _system.take();
     if (it == null || _disposed) return;
+    _client.wake();
     final now = _call;
+    if (it.declined) return _decline(it.id, it.chat);
     if (now != null && now.id == it.id && !now.isOver) {
-      now.locked = it.locked;
+      now
+        ..locked = it.locked
+        .._answer = it.answer;
       notifyListeners();
       if (it.answer) await pickUp();
       return;
     }
-    if (busy) return;
-    if (_past.contains(it.id)) return _system.over();
+    if (busy || _past.contains(it.id)) {
+      await _system.ended(it.id);
+      if (!busy) await _system.over();
+      return;
+    }
     final call = _begin(it.id, it.chat, CallPhase.arriving)
       ..locked = it.locked
       .._answer = it.answer;
-    _patience = Timer(const Duration(seconds: 20), () => _finish(call, 'The call is over'));
+    // A connection from before can take half a minute to turn out dead.
+    _patience = Timer(const Duration(seconds: 40), () => _finish(call, 'The call is over'));
     notifyListeners();
+  }
+
+  /// Declined on the system's screen. The chat server may not be reached yet.
+  Future<void> _decline(String id, String chat) async {
+    _past.add(id);
+    final call = _call;
+    if (call != null && call.id == id) _finish(call, null);
+    for (var i = 0; i < 40 && !_disposed; i++) {
+      if (await _client.declineCall(chat, id)) return;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
   }
 
   /// With [video] our camera goes on too.
@@ -324,6 +346,7 @@ class Calls extends ChangeNotifier {
     call.phase = CallPhase.connecting;
     _connectSoon(call);
     notifyListeners();
+    unawaited(_system.answering(call.id));
     await _ringer.stop();
     if (!_is(call)) return;
     final String answer;
@@ -371,6 +394,7 @@ class Calls extends ChangeNotifier {
     if (call == null || call.isOver) return;
     call.muted = !call.muted;
     _sound?.mute(call.muted);
+    unawaited(_system.muted(call.muted));
     notifyListeners();
   }
 
@@ -410,6 +434,7 @@ class Calls extends ChangeNotifier {
     _patience?.cancel();
     _again?.cancel();
     _past.add(call.id);
+    unawaited(_system.ended(call.id));
     call
       ..canLeave = call._went && call.since == null && call.phase == CallPhase.calling && why != null && call.chat != _client.account
       ..phase = CallPhase.over
@@ -511,6 +536,7 @@ class Calls extends ChangeNotifier {
   void _ring(String id, String chat, String by, String offer, {required bool sees, required bool video, Call? expected}) {
     if (busy && expected == null) {
       _past.add(id);
+      unawaited(_system.ended(id));
       // For all: the account's other devices need not ring either.
       unawaited(_say(chat, id, 'end', {'why': 'busy'}));
       return;
@@ -529,9 +555,15 @@ class Calls extends ChangeNotifier {
     if (expected?._answer ?? false) {
       unawaited(pickUp());
     } else {
-      unawaited(_ringer.start());
+      unawaited(_ringFor(call));
     }
     notifyListeners();
+  }
+
+  Future<void> _ringFor(Call call) async {
+    final name = call.chat == _client.account ? 'Your other device' : _client.person(call.chat)?.title ?? call.chat;
+    final rings = await _system.rings(call.id, call.chat, name, video: call.video);
+    if (!rings && _is(call) && call.phase == CallPhase.ringing) await _ringer.start();
   }
 
   Future<void> _accept(Call call, String answer) async {
@@ -546,6 +578,7 @@ class Calls extends ChangeNotifier {
   void dispose() {
     if (busy) {
       unawaited(_tell(_call!, 'end', {'why': 'over', 'for': ?_peer}));
+      unawaited(_system.ended(_call!.id));
       _release();
     }
     _patience?.cancel();
@@ -554,7 +587,8 @@ class Calls extends ChangeNotifier {
     _client.onCall = null;
     _system
       ..onOpened = null
-      ..onHangUp = null;
+      ..onHangUp = null
+      ..onMute = null;
     _disposed = true;
     super.dispose();
   }

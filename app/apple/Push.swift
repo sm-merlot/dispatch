@@ -18,8 +18,15 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
   /// Dart is listening. What came before waits in [token] and [tap].
   private var started = false
   private var token: String?
+  /// The token for calls: see Ring.swift.
+  private var ringToken: String?
   private var tap: [String: Any]?
   private var showing: String?
+
+  func rings(_ token: String) {
+    ringToken = token
+    if started { channel?.invokeMethod("ringToken", arguments: token) }
+  }
 
   /// Before the launch ends, or the tap that started the app is lost.
   func launch() {
@@ -65,6 +72,7 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
           #endif
         }
         result(granted)
+        if let ringToken = self.ringToken { self.channel?.invokeMethod("ringToken", arguments: ringToken) }
         if let token = self.token { self.channel?.invokeMethod("token", arguments: token) }
         if let tap = self.tap {
           self.tap = nil
@@ -101,6 +109,13 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
   /// A push without anything to show: a chat was read on another device.
   func silent(_ info: [AnyHashable: Any], done: @escaping () -> Void) {
     guard info["kind"] as? String == "clear", let session = info["session"] as? String else { return done() }
+    #if os(iOS)
+      // "callend-<the call>-<any>", or "callend-missed-<the call>".
+      if let id = info["id"] as? String, id.hasPrefix("callend-") {
+        let rest = id.dropFirst(8)
+        Ring.shared.stopped(String((rest.hasPrefix("missed-") ? rest.dropFirst(7) : rest).prefix(36)))
+      }
+    #endif
     center.getDeliveredNotifications { all in
       // With the id of a call only that is over: see client.dart.
       let id = info["id"] as? String ?? ""
@@ -150,7 +165,14 @@ final class Screen {
   #endif
 
   func attach(_ messenger: FlutterBinaryMessenger) {
-    FlutterMethodChannel(name: "dispatch/call", binaryMessenger: messenger).setMethodCallHandler { call, result in
+    let channel = FlutterMethodChannel(name: "dispatch/call", binaryMessenger: messenger)
+    #if os(iOS)
+      Ring.shared.launch(channel)
+    #endif
+    channel.setMethodCallHandler { call, result in
+      #if os(iOS)
+        if Ring.shared.handle(call, result) { return }
+      #endif
       let on = call.arguments as? Bool ?? false
       switch call.method {
       case "awake":

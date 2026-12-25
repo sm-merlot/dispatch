@@ -61,6 +61,23 @@ class FakeSystem implements CallSystem {
   @override
   void Function()? onHangUp;
   @override
+  void Function(bool on)? onMute;
+
+  /// Calls that the system rings for, when it does.
+  List<String>? rung;
+  @override
+  Future<bool> rings(String id, String chat, String name, {required bool video}) async {
+    rung?.add('$id $name $video');
+    return rung != null;
+  }
+
+  @override
+  Future<void> answering(String id) async => did.add('answering $id');
+  @override
+  Future<void> ended(String id) async => did.add('ended $id');
+  @override
+  Future<void> muted(bool on) async => did.add('muted $on');
+  @override
   final floating = ValueNotifier(false);
   bool floatsNow = false;
   @override

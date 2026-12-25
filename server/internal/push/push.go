@@ -63,6 +63,8 @@ type Device struct {
 	Account  string   `json:"account,omitempty"`
 	Platform Platform `json:"platform"`
 	Token    string   `json:"token"`
+	// VoIP is a second token of an iPhone or iPad that rings for calls.
+	VoIP string `json:"voip,omitempty"`
 	// Sandbox is set by a build run from Xcode: Apple keeps those apart.
 	Sandbox  bool `json:"sandbox,omitempty"`
 	Sessions bool `json:"sessions"`
@@ -87,6 +89,10 @@ func (d Device) wants(n Note) bool {
 	}
 	return d.Sessions
 }
+
+// rings says whether the note is about somebody who is calling now: the chat
+// server gives it the id of the message, and the app starts that so.
+func (n Note) rings() bool { return n.Kind == Person && strings.HasPrefix(n.ID, "call-") }
 
 // ErrGone means the app was removed from the device, or its token replaced.
 var ErrGone = errors.New("the device's token is no longer valid")
@@ -217,8 +223,9 @@ func (d Device) check() error {
 	if len(d.Version) > 40 || len(d.System) > 20 {
 		return errors.New("that is no version")
 	}
-	if d.Platform == Apple && strings.Trim(d.Token, "0123456789abcdefABCDEF") != "" {
-		return errors.New("an Apple token is hexadecimal") // it becomes part of a URL
+	// They become part of a URL.
+	if d.Platform == Apple && strings.Trim(d.Token+d.VoIP, "0123456789abcdefABCDEF") != "" || len(d.VoIP) > 4096 {
+		return errors.New("an Apple token is hexadecimal")
 	}
 	return nil
 }

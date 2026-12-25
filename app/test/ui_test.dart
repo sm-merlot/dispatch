@@ -30,6 +30,9 @@ import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/location_view.dart';
+import 'package:client/ui/map_view.dart';
+import 'package:client/ui/session_icon.dart' show PersonIcon;
+import 'package:client/xmpp/map_server.dart';
 import 'package:client/ui/own_picture.dart';
 import 'package:client/ui/pictures.dart';
 import 'package:client/ui/video_view.dart';
@@ -41,6 +44,7 @@ import 'package:client/ui/code.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/people_view.dart';
 import 'package:client/ui/picture_options.dart';
+import 'package:client/ui/preview_card.dart';
 import 'package:client/ui/status_sheet.dart';
 import 'package:client/ui/unread.dart';
 import 'package:client/xmpp/link.dart';
@@ -50,6 +54,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show IdentityKey, SignalProtocolAddress;
@@ -83,6 +88,7 @@ class FakePush implements PushDevice {
   @override
   late Future<String?> Function(String what, Map<String, String> about) reader;
   final token = StreamController<String>.broadcast(sync: true);
+  final ringToken = StreamController<String>.broadcast(sync: true);
   final tap = StreamController<PushTap>.broadcast(sync: true);
   final shown = <String?>[];
   bool? allowed = true;
@@ -91,9 +97,17 @@ class FakePush implements PushDevice {
   @override
   Stream<PushTap> get taps => tap.stream;
   @override
+  Stream<String> get ringTokens => ringToken.stream;
+  @override
   Future<bool?> start() async => allowed;
   @override
   Future<void> showing(String? session) async => shown.add(session);
+}
+
+/// Pieces of a map with nothing on them.
+class _Paper extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) => MemoryImage(TileProvider.transparentImage);
 }
 
 /// Where a message is typed; the list has a search field.
@@ -141,7 +155,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -165,6 +179,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       if (player != null) voicePlayerProvider.overrideWithValue(player),
       if (plain != null) plainFileProvider.overrideWithValue(plain),
       if (sounds != null) soundFetcherProvider.overrideWithValue(sounds),
+      if (tiles != null) tilesProvider.overrideWithValue(tiles),
       if (places != null) placesProvider.overrideWithValue(places),
       if (locator != null) locatorProvider.overrideWithValue(locator),
       if (locationSettings != null) locationSettingsProvider.overrideWithValue(locationSettings),
@@ -628,7 +643,7 @@ void main() {
       t.view.physicalSize = Size(size.width, 1200) * 2; // all of the settings
       await t.tap(find.byTooltip('Settings'));
       await t.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsNWidgets(4)); // people, what they write, and what they see: two
+      expect(find.byType(SwitchListTile), findsNWidgets(5)); // people, what they write, and what they see: three
       await t.tap(find.text('People'));
       await t.pumpAndSettle();
       expect(link.notified.last, {'id': id});
@@ -1839,6 +1854,76 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a live location moves on the map, until the map is moved', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink()..hasMap = true;
+    MapServer? asked;
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        locator: () async => const Place(48.112, 7.1, within: 15),
+        tiles: (server) {
+          asked = server;
+          return _Paper();
+        });
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    final soon = DateTime.now().add(const Duration(minutes: 10));
+    String at(double latitude) => Place(latitude, 7.1, within: 60).live(until: soon, seen: DateTime.now()).message;
+    addSealed(clientOf(t), 'ana@example.net', [at(48.109)]);
+    var n = 0;
+    void moves(double latitude) {
+      clientOf(t).store.addAll([
+        Incoming(chat: 'ana@example.net', mine: false, at: DateTime.now().toUtc(), id: 'm${n++}', replaces: 's0', body: at(latitude), secrecy: Secrecy.encrypted),
+      ]);
+      clientOf(t).write('ana@example.net', '');
+    }
+
+    await t.pumpAndSettle();
+    await t.tap(find.text('Show on a map'));
+    await t.pumpAndSettle();
+    expect((asked!.tiles, asked!.authorization), ('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic MTc6cHc='));
+    expect(find.text('© OpenStreetMap contributors').hitTestable(), findsOneWidget);
+    expect(find.textContaining('Updated just now'), findsOneWidget);
+    Offset face() => t.getCenter(find.descendant(of: find.byType(MapScreen), matching: find.byType(PersonIcon)));
+    MapCamera camera() => MapController.of(t.element(find.byType(TileLayer))).camera;
+    final middle = face();
+    moves(48.111);
+    await t.pump();
+    await t.pumpAndSettle();
+    expect(camera().center.latitude, closeTo(48.111, 1e-6));
+    expect((face() - middle).distance, lessThan(1));
+
+    // Moved by hand, it stays, and the face moves on it.
+    await t.drag(find.byType(FlutterMap), const Offset(0, 90));
+    await t.pumpAndSettle();
+    final before = face();
+    moves(48.112);
+    await t.pump();
+    await t.pumpAndSettle();
+    expect(face().dy, lessThan(before.dy - 5));
+    await t.tap(find.byTooltip('Follow Ana'));
+    await t.pumpAndSettle();
+    expect((face() - middle).distance, lessThan(1));
+    moves(48.109);
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Where I am'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('330 m from you'), findsOneWidget);
+    expect(find.bySemanticsLabel('You are here').hitTestable(), findsOneWidget);
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/map.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+    await close(t);
+  });
+
   test('a live location is a place to other apps, and is sent again as it moves', () async {
     final p = const Place(48.1, 7.1, within: 5).live(until: DateTime.fromMillisecondsSinceEpoch(1766500000000), seen: DateTime.fromMillisecondsSinceEpoch(1766499000000));
     expect(p.message, 'geo:48.100000,7.100000;u=5;until=1766500000;seen=1766499000');
@@ -2259,6 +2344,32 @@ void main() {
       expect(find.text('bo'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Message, encrypted'), findsOneWidget);
       await shoot?.call('chat');
+      final photo = base64Encode((await t.runAsync(() async {
+        final drawing = ui.PictureRecorder();
+        ui.Canvas(drawing).drawRect(const Rect.fromLTWH(0, 0, 480, 252),
+            Paint()..shader = const LinearGradient(colors: [Colors.orange, Colors.pink]).createShader(const Rect.fromLTWH(0, 0, 480, 252)));
+        return (await (await drawing.endRecording().toImage(480, 252)).toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+      }))!);
+      client.store.addAll([
+        Incoming(
+          chat: room, mine: false, sender: 'ana@example.net', at: DateTime.now().toUtc(), id: 'g5', secrecy: Secrecy.encrypted,
+          body: 'This one? https://cakes.example.org/lemon',
+          preview: jsonEncode({'url': 'https://cakes.example.org/lemon', 'title': 'Lemon cake in 40 minutes', 'words': 'Fresh, quick, and hard to get wrong.', 'picture': photo}),
+        ),
+      ]);
+      client.write(room, '');
+      await t.pumpAndSettle();
+      expect(find.text('cakes.example.org'), findsOneWidget);
+      if (shoot != null) {
+        await t.runAsync(() => precacheImage(MemoryImage(base64Decode(photo)), t.element(find.byType(PreviewCard))));
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+        await t.pumpAndSettle();
+        await shoot('preview');
+      }
+      await t.tap(find.byTooltip('Remove the preview'));
+      await t.pumpAndSettle();
+      expect(find.byType(PreviewCard), findsNothing);
+      expect(find.textContaining('This one?'), findsOneWidget);
 
       await t.tap(find.byTooltip('More'));
       await t.pumpAndSettle();
@@ -2553,6 +2664,10 @@ void main() {
     expect(asked, hasLength(2));
     await t.pump(const Duration(minutes: 10));
     expect(asked, hasLength(2));
+    push.ringToken.add('V1');
+    await t.pump();
+    await t.pump();
+    expect((asked.length, asked.last.$2!['voip']), (3, 'V1'));
 
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
@@ -2736,11 +2851,46 @@ void main() {
     await t.tap(find.byTooltip('Emoji'));
     await t.pumpAndSettle();
     expect(find.text('Recent'), findsOneWidget);
+    // The chat stays in sight, and the panel open.
+    expect(messageField.hitTestable(), findsOneWidget);
+    await t.tap(find.byTooltip('Search emojis'));
+    await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'Search emojis'), 'thumbs');
     await t.pumpAndSettle();
     await t.tap(find.text('👍'));
     await t.pumpAndSettle();
     expect(typed(), 'Nice👍 🎉 🚀');
+    await t.tap(find.byTooltip('All emojis'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Flags'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('🏁'));
+    await t.pumpAndSettle();
+    expect(typed(), 'Nice👍🏁 🎉 🚀');
+    await t.tap(find.bySemanticsLabel('Delete'));
+    await t.tap(find.bySemanticsLabel('Delete'));
+    await t.pumpAndSettle();
+    expect(typed(), 'Nice 🎉 🚀');
+
+    // The keyboard takes its place, at the same height.
+    final field = t.getRect(messageField).bottom;
+    await t.tap(find.byTooltip('Keyboard'));
+    t.view.viewInsets = FakeViewPadding(bottom: 300 * t.view.devicePixelRatio);
+    addTearDown(t.view.resetViewInsets);
+    await t.pump();
+    expect(t.getRect(messageField).bottom, field);
+    await t.pumpAndSettle(const Duration(milliseconds: 700));
+    expect(find.byTooltip('Emoji'), findsOneWidget);
+    expect(t.getRect(messageField).bottom, field);
+    await t.tap(find.byTooltip('Emoji'));
+    t.view.viewInsets = FakeViewPadding.zero;
+    await t.pumpAndSettle();
+    expect(t.getRect(messageField).bottom, field);
+    // The back button closes it before the chat.
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect((find.byTooltip('Emoji').evaluate().length, messageField.evaluate().length), (1, 1));
+    expect(t.getRect(messageField).bottom, greaterThan(field));
     await close(t);
   });
 
@@ -4006,9 +4156,9 @@ void main() {
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
     Iterable<String?> sent() => link.sent.map((m) => m.firstTag('body')?.innerText());
+    await t.tap(find.byTooltip('Emoji'));
+    await t.pumpAndSettle();
     Future<TestGesture> hold() async {
-      await t.tap(find.byTooltip('Emoji'));
-      await t.pumpAndSettle();
       final g = await t.startGesture(t.getCenter(find.text('😀')));
       await t.pump(const Duration(milliseconds: 600));
       await t.pump(const Duration(milliseconds: 2000));
@@ -4017,22 +4167,43 @@ void main() {
 
     // Sliding away cancels.
     var g = await hold();
-    expect(find.text('😀'), findsNWidgets(2));
+    expect(find.byType(DrawnEmoji), findsOneWidget);
     await g.moveBy(const Offset(0, -200));
     await t.pump();
-    expect(find.text('😀'), findsOneWidget);
+    expect(find.byType(DrawnEmoji), findsNothing);
     await g.up();
     await t.pumpAndSettle();
     expect(sent().where((b) => b?.startsWith('😀') ?? false), isEmpty);
-    await t.tapAt(const Offset(10, 60)); // closes the picker
-    await t.pumpAndSettle();
 
     g = await hold();
+    // On its way to its place, and then there.
+    final flying = find.byType(DrawnEmoji);
+    final held = t.getCenter(flying);
     await g.up();
+    await t.pump();
+    await t.pump();
+    expect(t.widget<Visibility>(find.descendant(of: find.byType(BigEmojiView), matching: find.byType(Visibility))).visible, isFalse);
+    await t.pump(const Duration(milliseconds: 339));
+    final place = t.getCenter(find.byType(BigEmojiView));
+    expect((t.getCenter(flying.last) - place).distance, lessThan(3));
+    expect((held - place).distance, greaterThan(20));
     await t.pumpAndSettle();
-    expect(find.text('Hold one to send it big'), findsNothing);
+    expect(flying, findsOneWidget);
     expect(sent().last, const BigEmoji('😀', BigEmoji.most).message);
     expect(t.widget<BigEmojiView>(find.byType(BigEmojiView)).emoji.size, BigEmoji.most);
+    // It stays open for the next one, and what moves is a picture.
+    expect(find.byTooltip('Keyboard'), findsOneWidget);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pump();
+    expect(find.descendant(of: find.byType(BigEmojiView), matching: find.byType(RawImage)), findsOneWidget);
+    if (shots != null) {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/emoji-panel.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
     await t.tap(find.byType(BigEmojiView));
     await t.pump(const Duration(milliseconds: 100));
     expect(t.hasRunningAnimations, isTrue);

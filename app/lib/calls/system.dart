@@ -4,11 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// A call for which the phone opened the app.
-typedef OpenedFor = ({String id, String chat, bool answer, bool locked});
+/// A call for which the phone opened the app. [declined]: only to say so.
+typedef OpenedFor = ({String id, String chat, bool answer, bool locked, bool declined});
 
 /// How Android rings while the app isn't in front, and shows it on a locked
-/// phone: Ring.kt. Elsewhere all of this does nothing.
+/// phone: Ring.kt. An iPhone rings with the system's own screen for calls:
+/// Ring.swift. Elsewhere all of this does nothing.
 class CallSystem {
   CallSystem() {
     _channel.setMethodCallHandler((call) async {
@@ -19,6 +20,8 @@ class CallSystem {
           floating.value = call.arguments == true;
         case 'hangUp':
           onHangUp?.call();
+        case 'mute':
+          onMute?.call(call.arguments == true);
       }
     });
   }
@@ -31,8 +34,11 @@ class CallSystem {
   /// The app is a small window over other apps, just large enough for a picture.
   final floating = ValueNotifier(false);
 
-  /// Said in that window.
+  /// Said in that window, or on the system's screen.
   void Function()? onHangUp;
+
+  /// The microphone was turned off or on there.
+  void Function(bool on)? onMute;
 
   Future<T?> _tell<T>(String what, [Object? about]) async {
     try {
@@ -44,10 +50,22 @@ class CallSystem {
 
   /// The call the app was opened for, once.
   Future<OpenedFor?> take() async => switch (await _tell<Map<Object?, Object?>>('take')) {
-        {'id': final String id, 'chat': final String chat, 'answer': final bool answer, 'locked': final bool locked} =>
-          (id: id, chat: chat, answer: answer, locked: locked),
+        {'id': final String id, 'chat': final String chat, 'answer': final bool answer, 'locked': final bool locked} && final all =>
+          (id: id, chat: chat, answer: answer, locked: locked, declined: all['declined'] == true),
         _ => null,
       };
+
+  /// True when the system rings for this call, or keeps it silent for the user:
+  /// then the app must not ring.
+  Future<bool> rings(String id, String chat, String name, {required bool video}) async =>
+      await _tell<bool>('rings', {'id': id, 'chat': chat, 'name': name, 'video': video}) ?? false;
+
+  /// Picked up in the app.
+  Future<void> answering(String id) => _tell('answering', id);
+
+  /// Over, or never to ring.
+  Future<void> ended(String id) => _tell('ended', id);
+  Future<void> muted(bool on) => _tell('muted', on);
 
   /// The app rings, so the notification need not.
   Future<void> ringing() => _tell('ringing');
