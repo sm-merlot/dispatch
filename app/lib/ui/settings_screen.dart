@@ -9,6 +9,7 @@ import '../photos/photos.dart';
 import '../push/push.dart';
 import '../push/reader.dart';
 import '../state.dart';
+import '../update/update.dart';
 import 'account_screen.dart';
 import 'app_lock.dart';
 import 'board_view.dart';
@@ -158,6 +159,7 @@ class SettingsScreen extends ConsumerWidget {
                 ],
                 const _Header('Versions'),
                 _Version('App', ref.watch(appVersionProvider).value ?? '', latest: board?.appLatest),
+                if (ref.watch(selfUpdateProvider).value != null) const _SelfUpdate(),
                 if (!alone) _Version('Board server', switch (board) {
                   null => 'Not connected',
                   final b when b.serverVersion.isEmpty => 'Unknown',
@@ -210,6 +212,51 @@ String? newsOf(String version, String latest) {
     if (newest[i] != mine[i]) return newest[i] > mine[i] ? '$latest is out' : 'up to date';
   }
   return 'up to date';
+}
+
+class _SelfUpdate extends ConsumerStatefulWidget {
+  const _SelfUpdate();
+
+  @override
+  ConsumerState<_SelfUpdate> createState() => _SelfUpdateState();
+}
+
+class _SelfUpdateState extends ConsumerState<_SelfUpdate> {
+  bool _busy = false;
+
+  Future<void> _now() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    final said = await ref.read(selfUpdateProvider.notifier).now();
+    if (mounted) setState(() => _busy = false);
+    if (said != null) messenger.showSnackBar(SnackBar(content: Text(said)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = ref.watch(selfUpdateProvider).value ?? false;
+    return Column(
+      children: [
+        SwitchListTile(
+          title: const Text('Update by itself'),
+          subtitle: const Text('Over Wi-Fi, while you aren\'t using it. Android asks once whether $appName may install apps.'),
+          value: on,
+          onChanged: (on) async {
+            final messenger = ScaffoldMessenger.of(context);
+            if (await ref.read(selfUpdateProvider.notifier).set(on)) return;
+            messenger.showSnackBar(const SnackBar(content: Text('To use this, let $appName install apps, in this device\'s settings.')));
+          },
+        ),
+        if (on)
+          ListTile(
+            title: const Text('Update now'),
+            subtitle: _busy ? const LinearProgressIndicator() : null,
+            enabled: !_busy,
+            onTap: _now,
+          ),
+      ],
+    );
+  }
 }
 
 class _Version extends StatelessWidget {

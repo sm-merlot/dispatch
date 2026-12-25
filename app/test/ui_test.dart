@@ -417,6 +417,33 @@ void main() {
     await close(t);
   });
 
+  testWidgets('the app updates itself, where it can and once it may', (t) async {
+    var allowed = false;
+    final asked = <String>[];
+    const channel = MethodChannel('dispatch/update');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      asked.add(call.method);
+      return switch (call.method) { 'on' => false, 'set' => allowed && call.arguments == true, _ => 'newest' };
+    });
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    await open(t, size: const Size(390, 2400));
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    expect(find.text('Update now'), findsNothing);
+    await t.tap(find.text('Update by itself'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('let Dispatch install apps'), findsOneWidget);
+    expect(find.text('Update now'), findsNothing);
+    allowed = true;
+    await t.tap(find.text('Update by itself'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Update now'));
+    await t.pumpAndSettle(const Duration(seconds: 5));
+    expect(find.text('This is the newest version.'), findsOneWidget);
+    expect(asked, ['on', 'set', 'set', 'now']);
+    await close(t);
+  });
+
   testWidgets('alerts tab: worst first, details on tap, empty state', (t) async {
     final feed = await open(t);
     await send(t, feed, board());
