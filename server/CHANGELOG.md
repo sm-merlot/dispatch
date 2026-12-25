@@ -1,5 +1,11 @@
 # board-server
 
+## 0.18.1
+
+### Patch Changes
+
+- 170895c: New versions are noticed within ten minutes, not an hour.
+
 ## 0.18.0
 
 ### Minor Changes
