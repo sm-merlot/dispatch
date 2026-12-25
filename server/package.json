@@ -1,6 +1,6 @@
 {
   "name": "board-server",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "private": true,
   "description": "Dispatch board server. Versioned by changesets; server-image.yml passes the version in at build time."
 }
