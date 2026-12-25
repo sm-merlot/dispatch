@@ -10,6 +10,7 @@ import '../chat/state.dart';
 import '../state.dart';
 import 'forward_screen.dart';
 import 'looks.dart';
+import 'matches.dart';
 import 'theme.dart';
 
 /// The ready themes and the user's own, with a few messages to see one in. For
@@ -288,11 +289,19 @@ class _ThemeEditorState extends State<ThemeEditor> {
           onTap: () => setState(() => _style = style),
           child: letters ? _Letters(style, b) : bars ? _Bars(style, b) : _Mini(style, b),
         );
+    Widget bubbles(BubbleColours c) => tile(c.title, _style.copyWith(bubbles: c));
+    // Classic has no background.
+    Widget background(Backdrop d) => tile(d == Look.classic ? 'Plain' : d.title, _style.copyWith(background: d));
+    // What suits the other colours, for the two parts with colours.
+    final suits = switch (_part) {
+      'Bubbles' => bubblesFor(_style.background!).map(bubbles),
+      'Background' => backdropsFor(_style.bubbles!).map(background),
+      _ => const <Widget>[],
+    };
     final parts = <String, List<Widget> Function()>{
-      'Bubbles': () => [for (final BubbleColours c in [...Look.values, ...Tint.values]) tile(c.title, _style.copyWith(bubbles: c))],
+      'Bubbles': () => [...Look.values.map(bubbles), ...Tint.values.map(bubbles)],
       'Shape': () => [for (final x in Shape.values) tile(x.title, _style.copyWith(shape: x))],
-      // Classic has no background.
-      'Background': () => [for (final Backdrop d in [...Look.values, ...Scene.values]) tile(d == Look.classic ? 'Plain' : d.title, _style.copyWith(background: d))],
+      'Background': () => [...Look.values.map(background), ...Scene.values.map(background)],
       'Motif': () => [for (final p in Pattern.values) tile(p.title, _style.copyWith(motif: p))],
       'Font': () => [for (final f in Lettering.values) tile(f.title, _style.copyWith(lettering: f), letters: true)],
       'Buttons and bars': () => [for (final l in Look.values) tile(l.title, _style.copyWith(look: l), bars: true)],
@@ -336,7 +345,10 @@ class _ThemeEditorState extends State<ThemeEditor> {
                     // Each begins at the top.
                     key: ValueKey(_part),
                     padding: const EdgeInsets.only(top: 8, bottom: 24),
-                    children: [_Grid(parts[_part]!())],
+                    children: [
+                      if (suits.isNotEmpty) _Grid(title: _part == 'Bubbles' ? 'Goes well with the background' : 'Goes well with the bubbles', [...suits]),
+                      _Grid(title: suits.isEmpty ? null : 'All', parts[_part]!()),
+                    ],
                   ),
                 ),
               ],
