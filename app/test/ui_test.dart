@@ -4815,11 +4815,10 @@ void main() {
     expect(find.text('Theme with Home'), findsOneWidget);
     expect(find.text('Dark'), findsNothing);
     Future<void> choose(String row, String tile) async {
-      // Those far down are not there yet.
-      await t.dragUntilVisible(find.text(row), find.byType(ListView).last, const Offset(0, -80));
+      final part = find.widgetWithText(ChoiceChip, row);
+      if (part.evaluate().isNotEmpty) await t.tap(part);
       await t.pumpAndSettle();
-      final group = find.ancestor(of: find.text(row), matching: find.byType(Column)).first;
-      final it = find.descendant(of: group, matching: find.text(tile));
+      final it = find.descendant(of: find.byType(ListView).last, matching: find.text(tile));
       await t.ensureVisible(it);
       await t.pumpAndSettle();
       await t.tap(it);
@@ -4828,14 +4827,14 @@ void main() {
 
     await choose('Ready themes', 'Ocean');
     // The ready ones stay as they are.
-    expect(find.text('Bubble shape'), findsNothing);
+    expect(find.text('Background'), findsNothing);
     expect(find.byTooltip('Edit'), findsNothing);
     await choose('My themes', 'New');
     // It begins as the one that was chosen.
     await t.enterText(find.byType(TextField), 'Beach');
-    await choose('Bubble colours', 'Candy');
-    await choose('Bubble shape', 'Square');
-    await choose('Background colours', 'Forest');
+    await choose('Bubbles', 'Candy');
+    await choose('Shape', 'Square');
+    await choose('Background', 'Forest');
     await choose('Motif', 'Paw prints');
     await choose('Font', 'Rounded');
     if (shots != null) await _shoot(t, 'look-edit');
@@ -4995,6 +4994,7 @@ void main() {
     Style(bubbles: Tint.berry, background: Scene.hearts, motif: Pattern.trees),
     Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.notes, lettering: Lettering.rounded),
     Style(bubbles: Tint.royal, background: Scene.northern, motif: Pattern.birds),
+    Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.cats),
     Style(bubbles: Look.sunset, background: Scene.dawn, motif: Pattern.film),
     Style(bubbles: Look.nordic, background: Scene.northern, motif: Pattern.cameras),
     Style(bubbles: Tint.rainbow, background: Scene.dawn, motif: Pattern.paint),

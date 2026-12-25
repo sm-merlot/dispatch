@@ -110,6 +110,7 @@ enum Pattern {
   snow('Snowflakes'),
   paws('Paw prints'),
   fish('Fish'),
+  cats('Cats'),
   birds('Birds'),
   notes('Music notes'),
   film('Film'),
@@ -594,6 +595,41 @@ class _Background extends CustomPainter {
             }
           }
           canvas.drawPath(stems, full);
+        },
+      Pattern.cats => (canvas, i) {
+          canvas.scale(i % 4 < 2 ? 1 : -1, 1);
+          Path head(Offset at, double r) => Path()
+            ..addOval(Rect.fromCenter(center: at, width: r * 2.2, height: r * 1.9))
+            ..addPolygon([at + Offset(-r * 1.08, 0), at + Offset(-r * 1.02, -r * 1.55), at + Offset(-r * 0.1, -r * 0.8)], true)
+            ..addPolygon([at + Offset(r * 0.1, -r * 0.8), at + Offset(r * 1.02, -r * 1.55), at + Offset(r * 1.08, 0)], true);
+          if (i.isEven) {
+            // One that sits, seen from behind.
+            final body = Path()
+              ..moveTo(-3.5, -4)
+              ..cubicTo(-7, 0, -9, 5, -8, 12)
+              ..lineTo(8, 12)
+              ..cubicTo(9, 5, 7, 0, 3.5, -4)
+              ..close();
+            canvas
+              ..drawPath(Path.combine(PathOperation.union, head(const Offset(0, -7), 5), body), full)
+              ..drawPath(
+                  Path()
+                    ..moveTo(7, 10.6)
+                    ..cubicTo(15, 11, 15, 4, 12, 0),
+                  thin);
+          } else {
+            // A face.
+            final eyes = Path()
+              ..addOval(const Rect.fromLTRB(-5, -1.5, -2.4, 2))
+              ..addOval(const Rect.fromLTRB(2.4, -1.5, 5, 2))
+              ..addPolygon(const [Offset(-1.4, 3.4), Offset(1.4, 3.4), Offset(0, 5)], true);
+            canvas.drawPath(Path.combine(PathOperation.difference, head(const Offset(0, 1.5), 8), eyes), full);
+            for (final side in const [-1.0, 1.0]) {
+              canvas
+                ..drawLine(Offset(side * 10.5, 2.5), Offset(side * 14, 1.5), thin)
+                ..drawLine(Offset(side * 10.2, 5), Offset(side * 13.6, 5.8), thin);
+            }
+          }
         },
       Pattern.birds => (canvas, i) => canvas
         ..scale(i % 4 < 2 ? 1 : -1, 1)
