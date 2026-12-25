@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:client/api/board_client.dart';
 import 'package:client/api/models.dart';
 import 'package:client/calls/note.dart';
+import 'package:client/calls/system.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/peer.dart';
 import 'package:client/chat/poll.dart';
@@ -1710,6 +1711,19 @@ void main() {
     await t.tap(find.text('Unlock'));
     await t.pumpAndSettle();
     expect(cover, findsNothing);
+    // A call in a small window is never hidden, but the user was away.
+    final floating = ProviderScope.containerOf(t.element(find.byType(LockGate))).read(callSystemProvider).floating;
+    int asks() => asked.where((a) => a == 'ask').length;
+    final before = asks();
+    go([AppLifecycleState.inactive]);
+    floating.value = true;
+    await t.pumpAndSettle();
+    expect(cover, findsNothing);
+    floating.value = false;
+    go([AppLifecycleState.resumed]);
+    await t.pump();
+    await t.pumpAndSettle();
+    expect(asks(), before + 1);
     expect(find.byType(SettingsScreen), findsOneWidget); // where it was
 
     expect((await SharedPreferences.getInstance()).getBool('app_lock'), isTrue);

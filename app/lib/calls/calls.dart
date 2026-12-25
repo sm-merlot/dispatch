@@ -101,7 +101,9 @@ class Call {
 class Calls extends ChangeNotifier {
   Calls({required this._client, required this._media, required this._ringer, required this._system}) {
     _client.onCall = _heard;
-    _system.onOpened = () => unawaited(_opened());
+    _system
+      ..onOpened = (() => unawaited(_opened()))
+      ..onHangUp = end;
     unawaited(_opened());
   }
 
@@ -203,6 +205,8 @@ class Calls extends ChangeNotifier {
     }
     unawaited(_system.awake(call._pictures));
     unawaited(_system.near(!call.speaker && !call._pictures));
+    // Not from the lock screen.
+    unawaited(_system.floats(call._pictures && !call.locked));
   }
 
   /// The app can't be seen, and phones don't let it film then.
@@ -423,6 +427,7 @@ class Calls extends ChangeNotifier {
     unawaited(_sound?.close());
     _sound = null;
     unawaited(_system.awake(false));
+    unawaited(_system.floats(false));
   }
 
   Future<void> _close() async {
@@ -547,7 +552,9 @@ class Calls extends ChangeNotifier {
     _again?.cancel();
     _goodbye?.cancel();
     _client.onCall = null;
-    _system.onOpened = null;
+    _system
+      ..onOpened = null
+      ..onHangUp = null;
     _disposed = true;
     super.dispose();
   }

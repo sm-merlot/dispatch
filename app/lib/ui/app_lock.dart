@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_name.dart';
+import '../calls/system.dart';
 
 const _channel = MethodChannel('dispatch/lock');
 
@@ -74,12 +75,19 @@ class _LockGateState extends ConsumerState<LockGate> {
   late final AppLifecycleListener _life;
   DateTime? _away;
 
+  /// A call in a small window: the app can be seen, but nobody is in it.
+  late final _floating = ref.read(callSystemProvider).floating;
+  void _floated() {
+    if (_floating.value) _away ??= DateTime.now();
+  }
+
   /// iOS takes a picture of the app for the list of recent ones.
   bool _veiled = false;
 
   @override
   void initState() {
     super.initState();
+    _floating.addListener(_floated);
     _life = AppLifecycleListener(
       onInactive: () {
         if (defaultTargetPlatform == TargetPlatform.iOS) setState(() => _veiled = true);
@@ -102,6 +110,7 @@ class _LockGateState extends ConsumerState<LockGate> {
 
   @override
   void dispose() {
+    _floating.removeListener(_floated);
     _life.dispose();
     super.dispose();
   }

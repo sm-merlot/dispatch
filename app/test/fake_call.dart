@@ -59,6 +59,13 @@ class FakeSystem implements CallSystem {
   @override
   void Function()? onOpened;
   @override
+  void Function()? onHangUp;
+  @override
+  final floating = ValueNotifier(false);
+  bool floatsNow = false;
+  @override
+  Future<void> floats(bool on) async => floatsNow = on;
+  @override
   Future<OpenedFor?> take() async {
     final it = opened;
     opened = null;

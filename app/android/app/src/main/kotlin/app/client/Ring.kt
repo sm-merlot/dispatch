@@ -7,12 +7,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
@@ -22,6 +25,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Rational
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -94,6 +98,10 @@ object Ring {
                     }
                     "near" -> {
                         near(activity, call.arguments == true)
+                        result.success(null)
+                    }
+                    "floats" -> {
+                        floats(activity, call.arguments == true)
                         result.success(null)
                     }
                     "over" -> {
@@ -267,6 +275,8 @@ object Ring {
         } else {
             over(activity, false)
             uncover()
+            // The small window goes.
+            if (Build.VERSION.SDK_INT >= 26 && activity.isInPictureInPictureMode) activity.moveTaskToBack(true)
         }
     }
 
@@ -301,6 +311,33 @@ object Ring {
             near?.takeIf { it.isHeld }?.release()
             near = null
         }
+    }
+
+    /** Whether the app becomes a small window over other apps when the user leaves it. */
+    private fun floats(activity: Activity, on: Boolean) {
+        // Before Android 12 the app has to do it itself, and also would for a question about a permission.
+        if (Build.VERSION.SDK_INT < 31) return
+        val hangUp = PendingIntent.getBroadcast(activity, 2, Intent(activity, HangUpReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val icon = Icon.createWithResource(activity, android.R.drawable.ic_menu_close_clear_cancel)
+        try {
+            activity.setPictureInPictureParams(
+                PictureInPictureParams.Builder()
+                    .setAutoEnterEnabled(on)
+                    .setAspectRatio(Rational(9, 16))
+                    .setActions(listOf(RemoteAction(icon, "Hang up", "Hang up", hangUp)))
+                    .build(),
+            )
+        } catch (_: IllegalStateException) {
+            // This device has no small windows.
+        }
+    }
+
+    fun floating(on: Boolean) {
+        channel?.invokeMethod("floating", on)
+    }
+
+    fun hangUp() {
+        channel?.invokeMethod("hangUp", null)
     }
 
     fun ongoing(context: Context, with: String): Notification {
@@ -343,6 +380,11 @@ class DeclineReceiver : BroadcastReceiver() {
         }
         Handler(Looper.getMainLooper()).postDelayed(done, 9_000)
     }
+}
+
+/** "Hang up" on the small window. */
+class HangUpReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = Ring.hangUp()
 }
 
 class CallService : Service() {
