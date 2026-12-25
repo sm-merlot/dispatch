@@ -161,7 +161,7 @@ class Calls extends ChangeNotifier {
   }
 
   CallMedia _openSound(Call call) {
-    final sound = _sound = _media();
+    final sound = _sound = _media()..relays = _client.relays();
     sound.onState = (state) {
       if (!_is(call)) return;
       switch (state) {
@@ -185,7 +185,7 @@ class Calls extends ChangeNotifier {
     return sound;
   }
 
-  static const _noWay = 'Couldn\'t connect. For now, both devices must be on the same network.';
+  static const _noWay = 'Couldn\'t connect. One of the two networks may not let calls through.';
 
   bool _is(Call call) => !_disposed && identical(_call, call) && !call.isOver;
 

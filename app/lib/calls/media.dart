@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../xmpp/relays.dart';
 import 'system.dart';
 
 enum MediaState { connected, interrupted, failed }
@@ -21,6 +22,9 @@ class NoCamera implements Exception {}
 abstract class CallMedia {
   /// Set before anything else.
   late void Function(MediaState state) onState;
+
+  /// What helps to connect. Set before anything else too, and never fails.
+  late Future<List<Relay>> relays;
 
   /// What the other side needs to know to connect. Throws [NoMicrophone].
   Future<String> offer();
@@ -67,9 +71,24 @@ class _WebRtc extends CallMedia {
   Future<void> _turning = Future.value();
 
   Future<RTCPeerConnection> _open() async {
-    // Without a server to ask, only addresses of the device itself are found:
-    // enough within one network.
-    final peer = await createPeerConnection({'sdpSemantics': 'unified-plan', 'iceServers': <Object>[]});
+    // Without any, only addresses of the device itself are found: enough within
+    // one network, and where both have an address of their own.
+    final relays = await this.relays;
+    await _check();
+    Future<RTCPeerConnection> connect(List<Relay> relays) => createPeerConnection({
+          'sdpSemantics': 'unified-plan',
+          'iceServers': [
+            for (final r in relays) {'urls': r.url, 'username': ?r.username, 'credential': ?r.password},
+          ],
+        });
+    RTCPeerConnection peer;
+    try {
+      peer = await connect(relays);
+    } catch (_) {
+      if (relays.isEmpty) rethrow;
+      // One that WebRTC doesn't take must not stop the call.
+      peer = await connect(const []);
+    }
     _peer = peer;
     await _check();
     peer.onConnectionState = (state) {
@@ -126,7 +145,7 @@ class _WebRtc extends CallMedia {
       if (state == RTCIceGatheringState.RTCIceGatheringStateComplete && !gathered.isCompleted) gathered.complete();
     };
     await peer.setLocalDescription(description);
-    await gathered.future.timeout(const Duration(seconds: 2), onTimeout: () {});
+    await gathered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
     await _check();
     return (await peer.getLocalDescription())!.sdp!;
   }
