@@ -79,7 +79,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 ListTile(
                   title: const Text('Look'),
-                  subtitle: Text(ref.watch(lookProvider).value?.look.title ?? ''),
+                  subtitle: Text(ref.watch(lookProvider).value?.style.title ?? ''),
                   onTap: () => go(const LookScreen()),
                 ),
                 if (account != null && defaultTargetPlatform == TargetPlatform.macOS)

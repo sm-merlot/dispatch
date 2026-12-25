@@ -129,7 +129,7 @@ void main() {
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: appTheme(Look.classic, Brightness.light),
+        theme: appTheme(const Style(), Brightness.light),
         builder: (_, child) => CallCover(child: child!),
         home: _Home(() => starts++),
       ),

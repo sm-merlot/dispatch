@@ -17,6 +17,7 @@ import 'chat_screen.dart';
 import '../voice/voice.dart';
 import 'location_view.dart' show LiveNotice;
 import 'encryption_screen.dart';
+import 'look_screen.dart';
 import 'marks.dart';
 import 'session_icon.dart';
 import 'group_screen.dart';
@@ -487,6 +488,11 @@ class PersonMenu extends ConsumerWidget {
             value: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => person.isMe ? const EncryptionScreen.mine() : EncryptionScreen.of(person.address, name: person.title))),
             child: const Text('Encryption'),
+          ),
+          PopupMenuItem(
+            value: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => LookScreen(chat: (key: person.address, title: person.title)))),
+            child: const Text('Look'),
           ),
           for (final o in chatOptions(context, client, person)) PopupMenuItem(value: o.act, child: Text(o.label)),
           if (client.isBot(person.address))
