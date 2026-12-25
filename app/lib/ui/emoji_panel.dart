@@ -141,22 +141,26 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
     final full = min(max(220.0, _keyboard), max(220.0, MediaQuery.sizeOf(context).height * 0.5));
     // What the keyboard, or without it the edge of the screen, takes already.
     final room = full - max(_inset, _edge);
-    return TextFieldTapRegion(
-      child: Material(
-        color: Colors.transparent,
-        child: _searching
-            ? _gifs ? _findingGifs() : _finding()
-            : SizedBox(
-                height: max(0.0, room),
-                child: ClipRect(
-                  child: OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minHeight: full - _edge,
-                    maxHeight: full - _edge,
-                    child: widget.onGif == null || ref.watch(gifKeyProvider).isEmpty ? _all() : _tabs(),
+    // The bar at the top would take its scrolling for the chat's, and change its colour.
+    return NotificationListener<Notification>(
+      onNotification: (n) => n is ScrollNotification || n is ScrollMetricsNotification,
+      child: TextFieldTapRegion(
+        child: Material(
+          color: Colors.transparent,
+          child: _searching
+              ? _gifs ? _findingGifs() : _finding()
+              : SizedBox(
+                  height: max(0.0, room),
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minHeight: full - _edge,
+                      maxHeight: full - _edge,
+                      child: widget.onGif == null || ref.watch(gifKeyProvider).isEmpty ? _all() : _tabs(),
+                    ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }
