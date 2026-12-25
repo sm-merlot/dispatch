@@ -61,10 +61,10 @@ class LookScreen extends ConsumerWidget {
                           _Tile(look.title, chosen: style.look == look, onTap: () => set(Style(look: look)), child: _Mini(Style(look: look), b)),
                       ]),
                       _Row('Bubble colours', [
-                        _own(style.bubbles == null, () => set(style.withBubbles(null)), _Mini(Style(look: style.look, shape: style.shape), b)),
-                        for (final look in Look.values)
-                          if (look != style.look)
-                            _Tile(look.title, chosen: style.bubbles == look, onTap: () => set(style.withBubbles(look)), child: _Mini(style.withBubbles(look), b)),
+                        _own(style.bubbles == null, () => set(style.withBubbles(null)), _Mini(style.withBubbles(null).withBackground(null), b)),
+                        for (final BubbleColours c in [...Tint.values, ...Look.values])
+                          if (c != style.look)
+                            _Tile(c.title, chosen: style.bubbles == c, onTap: () => set(style.withBubbles(c)), child: _Mini(style.withBubbles(c), b)),
                       ]),
                       _Row('Bubble shape', [
                         _own(style.shape == null, () => set(style.withShape(null)), _Mini(style.withShape(null), b)),
@@ -73,11 +73,16 @@ class LookScreen extends ConsumerWidget {
                       ]),
                       _Row('Background', [
                         _own(style.background == null, () => set(style.withBackground(null)), _Mini(style.withBackground(null), b)),
-                        for (final look in Look.values)
-                          if (look != style.look)
+                        for (final Backdrop d in [...Scene.values, ...Look.values])
+                          if (d != style.look)
                             // Classic has none.
-                            _Tile(look == Look.classic ? 'Plain' : look.title,
-                                chosen: style.background == look, onTap: () => set(style.withBackground(look)), child: _Mini(style.withBackground(look), b)),
+                            _Tile(d == Look.classic ? 'Plain' : d.title,
+                                chosen: style.background == d, onTap: () => set(style.withBackground(d)), child: _Mini(style.withBackground(d), b)),
+                      ]),
+                      _Row('Font', [
+                        _own(style.lettering == null, () => set(style.withLettering(null)), _Letters(style.withLettering(null), b)),
+                        for (final font in Lettering.values)
+                          _Tile(font.title, chosen: style.lettering == font, onTap: () => set(style.withLettering(font)), child: _Letters(style.withLettering(font), b)),
                       ]),
                     ],
                   ),
@@ -195,6 +200,21 @@ class _Mini extends StatelessWidget {
               ),
             ),
           );
+        }),
+      );
+}
+
+class _Letters extends StatelessWidget {
+  const _Letters(this.style, this.brightness);
+  final Style style;
+  final Brightness brightness;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+        data: appTheme(style, brightness),
+        child: Builder(builder: (context) {
+          final chat = ChatLook.of(context);
+          return ColoredBox(color: chat.theirs, child: Center(child: Text('Aa', style: chat.text(chat.onTheirs).copyWith(fontSize: 26))));
         }),
       );
 }

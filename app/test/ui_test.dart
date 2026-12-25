@@ -26,6 +26,7 @@ import 'package:client/gifs/gifs.dart';
 import 'package:client/ui/big_emoji.dart';
 import 'package:client/ui/celebration.dart';
 import 'package:client/ui/looks.dart';
+import 'package:client/ui/theme.dart';
 import 'package:client/ui/app_lock.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
@@ -424,6 +425,9 @@ Future<void> _fonts(WidgetTester t) async {
     // MONO=<a fixed-width .ttf>, or code shows as bars.
     if (Platform.environment['MONO'] case final mono?) {
       await (FontLoader('Menlo')..addFont(File(mono).readAsBytes().then(ByteData.sublistView))).load();
+    }
+    for (final (family, file) in [('Nunito', 'Nunito'), ('Lora', 'Lora'), ('PatrickHand', 'PatrickHand-Regular')]) {
+      await (FontLoader(family)..addFont(File('assets/fonts/$file.ttf').readAsBytes().then(ByteData.sublistView))).load();
     }
     await (FontLoader('MaterialIcons')
           ..addFont(File('$fonts/MaterialIcons-Regular.otf').readAsBytes().then(ByteData.sublistView)))
@@ -4744,6 +4748,60 @@ void main() {
         await close(t);
       }, skip: shots == null);
     }
+  }
+
+  for (final (i, style) in const [
+    Style(bubbles: Tint.cherry, background: Scene.hearts, lettering: Lettering.rounded, shape: Shape.tailed),
+    Style(bubbles: Tint.sky, background: Scene.waves, lettering: Lettering.serif),
+    Style(bubbles: Tint.rainbow, background: Scene.confetti, lettering: Lettering.handwritten, shape: Shape.round),
+    Style(bubbles: Tint.berry, background: Scene.stars),
+    Style(bubbles: Tint.sunflower, background: Scene.honeycomb, lettering: Lettering.rounded),
+    Style(bubbles: Tint.mint, background: Scene.bubbles, lettering: Lettering.handwritten),
+    Style(bubbles: Tint.grape, background: Scene.zigzag),
+    Style(bubbles: Tint.cocoa, background: Scene.stripes, lettering: Lettering.serif),
+    Style(bubbles: Tint.coral, background: Scene.dawn, lettering: Lettering.typewriter),
+    Style(bubbles: Tint.teal, background: Scene.northern, shape: Shape.tailed),
+  ].indexed) {
+    testWidgets('pictures: parts $i', (t) async {
+      await _fonts(t);
+      t.view
+        ..physicalSize = const Size(800, 480)
+        ..devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      Widget half(Brightness b) => Theme(
+            data: appTheme(style, b),
+            child: Builder(builder: (context) {
+              final chat = ChatLook.of(context);
+              Widget said(String text, {bool mine = false}) => Align(
+                    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.all(5),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: chat.bubble(mine: mine, last: true),
+                      child: Text(text, style: chat.text(chat.ink(mine: mine))),
+                    ),
+                  );
+              return Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: ChatBackground(
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    said('Are we on for Friday?'),
+                    said('Yes! Sounds perfect', mine: true),
+                    said('You are the best'),
+                  ]),
+                ),
+              );
+            }),
+          );
+      await t.pumpWidget(RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: Row(children: [for (final b in Brightness.values.reversed) Expanded(child: half(b))]),
+        ),
+      ));
+      await t.pumpAndSettle();
+      await _shoot(t, 'parts-$i');
+    }, skip: shots == null);
   }
 
   testWidgets('confetti for a party, once, and reactions pop', (t) async {

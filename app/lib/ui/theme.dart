@@ -29,14 +29,35 @@ ThemeData appTheme(Style style, Brightness b) => _made[(style, b)] ??= () {
         cardTheme: const CardThemeData(elevation: 0, margin: EdgeInsets.zero),
         extensions: [
           chat.mixed(
-            bubbles: style.bubbles == null ? chat : _looks(style.bubbles!, dark: dark).$2,
-            background: style.background == null ? chat : _looks(style.background!, dark: dark).$2,
+            bubbles: switch (style.bubbles) {
+              null => chat,
+              final Look l => _looks(l, dark: dark).$2,
+              final Tint t => _tinted(t, dark: dark),
+            },
+            background: switch (style.background) {
+              null => chat.behind,
+              final Look l => _looks(l, dark: dark).$2.behind,
+              final Scene s => ([for (final c in dark ? s.dark : s.light) Color(c)], s.pattern),
+            },
             surface: scheme.surface,
             shape: style.shape,
+            lettering: style.lettering,
           ),
         ],
       );
     }();
+
+/// Bubbles of a colour: the others' have a hint of it.
+ChatLook _tinted(Tint tint, {required bool dark}) {
+  final mine = [for (final c in tint.colours) Color(c)];
+  return ChatLook(
+    mine: mine,
+    onMine: tint.darkInk ? const Color(0xFF1D1B20) : Colors.white,
+    theirs: Color.lerp(dark ? const Color(0xFF2B2B31) : Colors.white, mine.first, dark ? 0.1 : 0.04)!,
+    onTheirs: dark ? const Color(0xFFF0EEF2) : const Color(0xFF1D1B20),
+    accent: ColorScheme.fromSeed(seedColor: mine.first, brightness: dark ? Brightness.dark : Brightness.light).primary,
+  );
+}
 
 (ColorScheme, ChatLook) _looks(Look look, {required bool dark}) {
   Color pick(int light, int night) => Color(dark ? night : light);
@@ -94,7 +115,7 @@ ThemeData appTheme(Style style, Brightness b) => _made[(style, b)] ??= () {
           radius: 2,
           background: [dark ? const Color(0xFF0B0F0C) : const Color(0xFFF4F7F3)],
           pattern: Pattern.grid,
-          fixedWidth: true,
+          lettering: Lettering.typewriter,
         ),
       );
     case Look.sunset:

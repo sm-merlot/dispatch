@@ -52,3 +52,11 @@ flutter:
     - assets/ring.wav
     - assets/beep.wav
     - CHANGELOG.md
+    - assets/fonts/
+  fonts:
+    - family: Nunito
+      fonts: [{asset: assets/fonts/Nunito.ttf}]
+    - family: Lora
+      fonts: [{asset: assets/fonts/Lora.ttf}]
+    - family: PatrickHand
+      fonts: [{asset: assets/fonts/PatrickHand-Regular.ttf}]
