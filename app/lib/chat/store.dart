@@ -66,21 +66,18 @@ typedef FoundMessage = ({String chat, ChatMessage message});
 
 /// How a chat is kept in the list, on this device.
 class ChatSettings {
-  const ChatSettings({this.pinned = false, this.archived = false, this.mutedUntil, this.vanishAfter = Duration.zero});
+  const ChatSettings({this.pinned = false, this.archived = false, this.mutedUntil});
   final bool pinned, archived;
   final DateTime? mutedUntil;
 
-  /// How long after they were sent new messages disappear, for everyone. Zero:
-  /// they stay.
-  final Duration vanishAfter;
   bool get muted => mutedUntil?.isAfter(DateTime.now()) ?? false;
 }
 
 /// An edit or a deletion that is still to be sent: [body] is null for the
 /// latter.
-typedef WaitingChange = ({String chat, String id, String target, String? body, Quote? quote, int? timer});
+typedef WaitingChange = ({String chat, String id, String target, String? body, Quote? quote});
 
-typedef WaitingMessage = ({String chat, String id, String body, List<String> urls, Quote? quote, int? timer});
+typedef WaitingMessage = ({String chat, String id, String body, List<String> urls, Quote? quote});
 
 /// A person on the account's contact list.
 class Contact {
@@ -254,8 +251,7 @@ class ChatStore {
       ''');
     }
     if (version < 9) {
-      // Messages that disappear, seconds after they were sent. For a chat:
-      // what was agreed last, and when. Null: nobody ever chose.
+      // For messages that disappeared, until version 13.
       _db.execute('''
         BEGIN;
         ALTER TABLE messages ADD COLUMN timer INTEGER;
@@ -294,8 +290,17 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 13) {
+      _db.execute('''
+        BEGIN;
+        ALTER TABLE messages DROP COLUMN timer;
+        ALTER TABLE chats DROP COLUMN timer;
+        ALTER TABLE chats DROP COLUMN timer_at;
+        PRAGMA user_version = 13;
+        COMMIT;
+      ''');
+    }
     keys.forgetUsed(DateTime.now());
-    _findNext();
   }
 
   final Database _db;
@@ -315,33 +320,6 @@ class ChatStore {
     }
   }
 
-  /// When the next message disappears.
-  DateTime? get nextVanishes => _nextVanishes;
-  DateTime? _nextVanishes;
-
-  static const _vanishes = 'timer > 0 AND delivery <> 0'; // not while it is waiting to be sent
-
-  void _findNext() {
-    final at = _db.select('SELECT min(at + timer * 1000) AS at FROM messages WHERE $_vanishes').first['at'] as int?;
-    _nextVanishes = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
-  }
-
-  /// Removes the messages whose time is over. Returns their files.
-  List<String> sweep(DateTime now) => _together(() {
-        final over = 'FROM messages WHERE $_vanishes AND at + timer * 1000 <= ${now.millisecondsSinceEpoch}';
-        final urls = [for (final r in _db.select('SELECT url $over AND url IS NOT NULL')) ..._split(r['url'])];
-        _db.execute('DELETE $over');
-        _findNext();
-        return urls;
-      });
-
-  /// Sets how long new messages in a chat stay, as of [at]. What was chosen
-  /// later wins.
-  void setVanishAfter(String chat, int seconds, DateTime at) {
-    _chat(chat);
-    _db.execute('UPDATE chats SET timer = ?, timer_at = ? WHERE chat = ? AND timer_at < ? AND timer IS NOT ?',
-        [seconds, at.millisecondsSinceEpoch, chat, at.millisecondsSinceEpoch, seconds]);
-  }
   late final keys = KeyStore(_db);
 
   void close() => _db.close();
@@ -403,7 +381,6 @@ class ChatStore {
   /// is saved together with them.
   void addAll(Iterable<Incoming> messages, {String? caughtUpTo, void Function()? and}) => _together(() {
         messages.forEach(_add);
-        _findNext();
         and?.call();
         if (caughtUpTo != null) _setMeta('caught_up_to', caughtUpTo);
       });
@@ -411,7 +388,6 @@ class ChatStore {
   /// Takes in a page of a chat's older messages.
   void addOlder(String chat, Iterable<Incoming> messages, {String? from, required bool complete, void Function()? and}) => _together(() {
         messages.forEach(_add);
-        _findNext();
         and?.call();
         _chat(chat);
         _db.execute('UPDATE chats SET older_from = coalesce(?, older_from), complete = ? WHERE chat = ?',
@@ -488,7 +464,6 @@ class ChatStore {
       return;
     }
     if (id == null || m.body.isEmpty && m.urls.isEmpty && m.secrecy != Secrecy.unreadable) return;
-    if (m.timer case final timer? when m.replaces == null) setVanishAfter(m.chat, timer, m.at);
     if (m.replaces case final target?) {
       if (m.secrecy == Secrecy.unreadable) return; // rather the text it had
       final had = _db.select('SELECT url FROM messages WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0 AND sender IS ? AND url IS NOT NULL',
@@ -572,24 +547,24 @@ class ChatStore {
       return;
     }
     _db.execute(
-      'INSERT INTO messages(chat, mine, id, archive_id, at, body, url, delivery, edited, quote_id, quote_mine, quote_text, quote_sender, secrecy, sender, timer) '
-      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      'INSERT INTO messages(chat, mine, id, archive_id, at, body, url, delivery, edited, quote_id, quote_mine, quote_text, quote_sender, secrecy, sender) '
+      'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
       'ON CONFLICT(chat, mine, id) DO UPDATE SET archive_id = coalesce(archive_id, excluded.archive_id), '
       'at = CASE WHEN excluded.archive_id IS NULL THEN at ELSE excluded.at END, '
       'delivery = CASE WHEN delivery = ${Delivery.waiting.index} THEN excluded.delivery ELSE delivery END',
       [
         m.chat, m.mine ? 1 : 0, id, edited ? null : m.archiveId, at, m.body, _lines(m.urls),
         (early ? Delivery.delivered : Delivery.sent).index, edited ? 1 : 0,
-        ..._quoted(m.quote), m.secrecy.index, m.sender, m.timer,
+        ..._quoted(m.quote), m.secrecy.index, m.sender,
       ],
     );
   }
 
   /// A message written here.
   void addWaiting(String chat, String id, String body, DateTime at, {List<String> urls = const [], Quote? quote, bool encrypted = false}) => _db.execute(
-        'INSERT INTO messages(chat, mine, id, at, body, url, delivery, quote_id, quote_mine, quote_text, quote_sender, secrecy, timer) '
-        'VALUES(?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT timer FROM chats WHERE chat = ?))',
-        [chat, id, at.millisecondsSinceEpoch, body, _lines(urls), Delivery.waiting.index, ..._quoted(quote), (encrypted ? Secrecy.encrypted : Secrecy.plain).index, chat],
+        'INSERT INTO messages(chat, mine, id, at, body, url, delivery, quote_id, quote_mine, quote_text, quote_sender, secrecy) '
+        'VALUES(?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [chat, id, at.millisecondsSinceEpoch, body, _lines(urls), Delivery.waiting.index, ..._quoted(quote), (encrypted ? Secrecy.encrypted : Secrecy.plain).index],
       );
 
   static List<Object?> _quoted(Quote? q) => q == null ? const [null, null, null, null] : [q.id, q.mine ? 1 : 0, q.text, q.sender];
@@ -609,7 +584,7 @@ class ChatStore {
 
   List<WaitingMessage> waiting() => [
         for (final r in _db.select('SELECT * FROM messages WHERE delivery = ? AND retracted = 0 ORDER BY seq', [Delivery.waiting.index]))
-          (chat: r['chat'] as String, id: r['id'] as String, body: r['body'] as String, urls: _split(r['url']), quote: _quote(r), timer: r['timer'] as int?),
+          (chat: r['chat'] as String, id: r['id'] as String, body: r['body'] as String, urls: _split(r['url']), quote: _quote(r)),
       ];
 
   /// Changes a message written here, or with null takes it back. The others
@@ -636,11 +611,11 @@ class ChatStore {
     'quote_id', 'quote_mine', 'quote_text', 'secrecy', 'starred', 'sender', 'quote_sender',
   ];
 
-  /// What a backup holds of the chats. Not what is to disappear, nor what still has to be sent: it
-  /// would go out twice.
+  /// What a backup holds of the chats. Not what still has to be sent: it would
+  /// go out twice.
   Map<String, Object?> export() => {
         'messages': [
-          for (final r in _db.select('SELECT ${_columns.join(', ')} FROM messages WHERE delivery NOT IN (?, ?) AND secrecy <> ? AND coalesce(timer, 0) = 0',
+          for (final r in _db.select('SELECT ${_columns.join(', ')} FROM messages WHERE delivery NOT IN (?, ?) AND secrecy <> ?',
               [Delivery.waiting.index, Delivery.failed.index, Secrecy.unreadable.index]))
             r.values,
         ],
@@ -692,12 +667,11 @@ class ChatStore {
 
   /// For the chats that differ from the usual.
   Map<String, ChatSettings> settings() => {
-        for (final r in _db.select('SELECT * FROM chats WHERE pinned = 1 OR archived = 1 OR muted_until > 0 OR timer > 0'))
+        for (final r in _db.select('SELECT * FROM chats WHERE pinned = 1 OR archived = 1 OR muted_until > 0'))
           r['chat'] as String: ChatSettings(
             pinned: r['pinned'] == 1,
             archived: r['archived'] == 1,
             mutedUntil: r['muted_until'] == 0 ? null : DateTime.fromMillisecondsSinceEpoch(r['muted_until'] as int),
-            vanishAfter: Duration(seconds: r['timer'] as int? ?? 0),
           ),
       };
 
@@ -774,9 +748,9 @@ class ChatStore {
       _db.execute('DELETE FROM messages WHERE chat = ? AND mine = 1 AND id = ?', [chat, id]);
 
   List<WaitingChange> changes() => [
-        for (final r in _db.select('SELECT c.*, m.quote_id, m.quote_mine, m.quote_text, m.quote_sender, m.timer FROM changes c '
+        for (final r in _db.select('SELECT c.*, m.quote_id, m.quote_mine, m.quote_text, m.quote_sender FROM changes c '
             'LEFT JOIN messages m ON m.chat = c.chat AND m.id = c.target AND m.mine = 1 ORDER BY c.rowid'))
-          (chat: r['chat'] as String, id: r['id'] as String, target: r['target'] as String, body: r['body'] as String?, quote: _quote(r), timer: r['timer'] as int?),
+          (chat: r['chat'] as String, id: r['id'] as String, target: r['target'] as String, body: r['body'] as String?, quote: _quote(r)),
       ];
 
   /// How a message written here goes out.
@@ -799,7 +773,6 @@ class ChatStore {
     _db.execute('UPDATE messages SET delivery = ? WHERE id = ? AND mine = 1 AND delivery = ?',
         [Delivery.sent.index, id, Delivery.waiting.index]);
     if (_db.updatedRows > 0) {
-      _findNext();
       return true;
     }
     _db.execute('DELETE FROM changes WHERE id = ?', [id]);

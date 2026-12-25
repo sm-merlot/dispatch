@@ -121,7 +121,6 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   Future<void> _close() async {
     _closed = true;
-    _sweeping?.cancel();
     omemo.close();
     groups.close();
     await _link.stop();
@@ -137,40 +136,14 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   void _changed() {
     if (_closed) return;
-    _sweep();
-    notifyListeners();
-  }
-
-  /// Messages that are to disappear do so when their time has come.
-  void _sweep() {
-    _sweeping?.cancel();
     _forgetFiles(store.takeDropped());
-    final next = store.nextVanishes;
-    if (next == null) return;
-    final wait = next.difference(DateTime.now());
-    if (wait > Duration.zero) {
-      // Not longer than a day: a timer can't count far on every platform.
-      const day = Duration(days: 1);
-      _sweeping = Timer(wait < day ? wait : day, _changed);
-      return;
-    }
-    _forgetFiles(store.sweep(DateTime.now()));
-    _sweep();
+    notifyListeners();
   }
 
   void _forgetFiles(Iterable<String> urls) {
     for (final url in urls) {
       if (isSealedFile(url)) unawaited(keptFiles.forget(url));
     }
-  }
-
-  Timer? _sweeping;
-
-  /// How long new messages in this chat stay, for everyone in it. The others
-  /// hear of it with the next message.
-  void setVanishAfter(String chat, Duration time) {
-    store.setVanishAfter(chat, time.inSeconds, DateTime.now().toUtc());
-    _changed();
   }
 
   void wake() => _link.wake();
@@ -658,7 +631,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       await _sendWaiting(
           m.id,
           textMessage(m.chat, m.id, sealed == null ? m.body : omemoFallback,
-              urls: m.urls, quote: sealed == null ? m.quote : quote, account: account, sealed: sealed, preview: about, timer: m.timer));
+              urls: m.urls, quote: sealed == null ? m.quote : quote, account: account, sealed: sealed, preview: about));
     } on SealError catch (e) {
       _notSent(m, current(), e.message);
     } on LinkError {
@@ -681,7 +654,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       await _sendWaiting(
           c.id,
           textMessage(c.chat, c.id, sealed == null ? body : omemoFallback,
-              quote: sealed == null ? c.quote : quote, account: account, sealed: sealed, replaces: c.target, timer: c.timer));
+              quote: sealed == null ? c.quote : quote, account: account, sealed: sealed, replaces: c.target));
     } on SealError {
       _underway.remove(c.id); // it still shows as waiting
     } on LinkError {
