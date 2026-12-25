@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../calls/calls.dart';
 import '../calls/media.dart' show beepProvider;
+import '../calls/system.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
@@ -30,6 +31,9 @@ class _CallCoverState extends ConsumerState<CallCover> {
   /// The call that was made small.
   String? _small;
 
+  /// The call that Android was told covers the app.
+  String? _covered;
+
   @override
   Widget build(BuildContext context) {
     final calls = ref.watch(callsProvider);
@@ -40,7 +44,14 @@ class _CallCoverState extends ConsumerState<CallCover> {
       builder: (context, _) {
         final call = calls.call;
         if (call == null) return _around(null, null);
-        final small = _small == call.id && !call.isOver;
+        final small = _small == call.id && !call.isOver && !call.locked;
+        if (call.locked && _covered != call.id) {
+          _covered = call.id;
+          final system = ref.read(callSystemProvider);
+          // Once it can be seen.
+          WidgetsBinding.instance.addPostFrameCallback((_) => WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(system.covered())));
+          WidgetsBinding.instance.scheduleFrame();
+        }
         return _around(
           small ? _CallBar(call, name: _nameOf(client, call), onOpen: () => setState(() => _small = null)) : null,
           small ? null : _CallScreen(call, calls: calls, client: client, onSmaller: () => setState(() => _small = call.id)),
@@ -80,7 +91,7 @@ String _nameOf(ChatClient client, Call call) =>
 String _words(Call call, bool toSelf) => switch (call.phase) {
       CallPhase.calling => call.rings ? 'Ringing…' : 'Calling…',
       CallPhase.ringing => toSelf ? 'Calls this device' : 'Calls you',
-      CallPhase.connecting => 'Connecting…',
+      CallPhase.connecting || CallPhase.arriving => 'Connecting…',
       CallPhase.talking when call.interrupted => 'Connecting again…',
       CallPhase.talking => clock(DateTime.now().difference(call.since!)),
       CallPhase.over => call.why ?? '',
@@ -164,7 +175,7 @@ class _CallScreen extends StatelessWidget {
           children: [
             SizedBox(
               height: 56,
-              child: call.isOver || call.phase == CallPhase.ringing
+              child: call.isOver || call.locked || call.phase == CallPhase.ringing || call.phase == CallPhase.arriving
                   ? null
                   : Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -202,6 +213,7 @@ class _CallScreen extends StatelessWidget {
                       _Round(Icons.close, 'Close', onPressed: calls.end),
                       if (call.canLeave) _Round(Icons.voicemail, 'Leave a message', color: _green, onPressed: calls.leaveMessage),
                     ],
+                  CallPhase.arriving => [_Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end)],
                   CallPhase.ringing => [
                       _Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end),
                       const SizedBox(width: 40),

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app_name.dart';
+import '../calls/system.dart';
 import '../chat/state.dart';
 import '../photos/photos.dart';
 import '../push/push.dart';
@@ -95,6 +98,13 @@ class SettingsScreen extends ConsumerWidget {
                   value: push.people,
                   onChanged: (on) => want(people: on),
                 ),
+                if (ref.watch(ringsLockedProvider).value == false)
+                  ListTile(
+                    title: const Text('Calls on the locked phone'),
+                    subtitle: const Text('Android doesn\'t let a call fill the screen. Tap to allow it.'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => unawaited(ref.read(callSystemProvider).allow()),
+                  ),
                 if (defaultTargetPlatform == TargetPlatform.android)
                   SwitchListTile(
                     title: const Text('Show what people write'),

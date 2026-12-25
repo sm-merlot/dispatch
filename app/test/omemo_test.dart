@@ -297,7 +297,7 @@ void main() {
           return sound;
         },
         ringer: FakeRinger((on) => on ? ringing.add(u) : ringing.remove(u)),
-        awake: (_) async {},
+        system: FakeSystem(),
       );
       addTearDown(calls.dispose);
       return calls;

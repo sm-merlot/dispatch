@@ -1,4 +1,5 @@
 import 'package:client/calls/media.dart';
+import 'package:client/calls/system.dart';
 
 class FakeSound extends CallMedia {
   /// What the other side said.
@@ -34,4 +35,34 @@ class FakeRinger implements Ringer {
   Future<void> start() async => _heard(true);
   @override
   Future<void> stop() async => _heard(false);
+}
+
+class FakeSystem implements CallSystem {
+  final did = <String>[];
+  OpenedFor? opened;
+  @override
+  void Function()? onOpened;
+  @override
+  Future<OpenedFor?> take() async {
+    final it = opened;
+    opened = null;
+    return it;
+  }
+
+  @override
+  Future<void> ringing() async => did.add('ringing');
+  @override
+  Future<void> covered() async => did.add('covered');
+  @override
+  Future<void> awake(bool on) async => did.add('awake $on');
+  @override
+  Future<void> talking(String name) async => did.add('talking $name');
+  @override
+  Future<void> near(bool on) async => did.add('near $on');
+  @override
+  Future<void> over() async => did.add('over');
+  @override
+  Future<bool> allowed() async => true;
+  @override
+  Future<void> allow() async {}
 }

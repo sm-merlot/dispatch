@@ -72,6 +72,21 @@ Future<String?> readFrom(ChatClient? Function() chats, String chat, String id, {
   return null;
 }
 
+/// Declines a call.
+Future<String?> declineFrom(ChatClient? Function() chats, String chat, String id, {Duration most = const Duration(seconds: 8)}) async {
+  final time = Stopwatch()..start();
+  ChatClient? woken;
+  while (time.elapsed < most) {
+    final client = chats();
+    if (client != null) {
+      if (client.state == LinkState.online && await client.declineCall(chat, id)) return 'declined';
+      if (client != woken) (woken = client).wake();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  return null;
+}
+
 /// What Android asks for, on behalf of a notification: Push.kt.
 Future<String?> askChats(ChatClient? Function() chats, String what, Map<String, String> about) {
   final session = about['session'] ?? '';
@@ -81,6 +96,7 @@ Future<String?> askChats(ChatClient? Function() chats, String what, Map<String, 
     'text' => messageText(chats, session, about['id'] ?? ''),
     'reply' => replyFrom(chats, chat(), about['text'] ?? ''),
     'read' => readFrom(chats, chat(), about['id'] ?? ''),
+    'decline' => declineFrom(chats, session, (about['id'] ?? '').replaceFirst('call-', '')),
     _ => Future.value(),
   };
 }

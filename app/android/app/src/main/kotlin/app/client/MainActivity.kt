@@ -1,7 +1,7 @@
 package app.client
 
 import android.content.Intent
-import android.view.WindowManager
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -18,26 +18,25 @@ class MainActivity : FlutterActivity() {
         Video.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         Update.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Lock.attach(this, flutterEngine.dartExecutor.binaryMessenger)
-        // While there is a call.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dispatch/call").setMethodCallHandler { call, result ->
-            if (call.method != "awake") return@setMethodCallHandler result.notImplemented()
-            if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            Update.inCall = call.arguments == true
-            result.success(null)
-        }
+        Ring.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         // Not when Android brings back an activity whose tap was handled.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Push.tapped(intent)
     }
 
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 && Ring.opened(this, intent)) setIntent(Intent())
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        Push.tapped(intent)
+        if (!Ring.opened(this, intent)) Push.tapped(intent)
     }
 
     override fun onResume() {
         super.onResume()
         Push.active(this)
+        Ring.resumed(this)
     }
 
     override fun onPause() {
@@ -48,6 +47,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         Push.detach(this)
+        Ring.detach(this)
         Update.detach(this)
         Share.detach()
         Lock.detach()

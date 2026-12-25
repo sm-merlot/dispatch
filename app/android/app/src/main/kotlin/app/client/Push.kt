@@ -127,7 +127,9 @@ object Push {
     /** The app is in front: it shows all there is to know. */
     fun active(context: Context) {
         inFront = true
-        manager(context).cancelAll()
+        val manager = manager(context)
+        // But for a call: that goes once the app rings itself.
+        for (n in manager.activeNotifications) if (n.tag != Ring.TAG) manager.cancel(n.tag, n.id)
     }
 
     private fun allowed(context: Context) = manager(context).areNotificationsEnabled()
@@ -291,14 +293,17 @@ class PushService : FirebaseMessagingService() {
         val session = d["session"] ?: ""
         when (val kind = d["kind"]) {
             null -> return
-            "clear" -> Push.clear(this, session)
+            // With the id of a call: only that is over.
+            "clear" -> (d["id"] ?: "").let { if (Ring.ends(it)) Ring.ended(this, it) else Push.clear(this, session) }
             else -> {
-                if (kind == "person" && muted(session)) return
                 val id = d["id"] ?: ""
+                if (kind == "person" && Ring.ends(id)) Ring.ended(this, id)
+                if (kind == "person" && muted(session)) return
+                if (kind == "person" && Ring.starts(id)) return Ring.start(this, session, id, d["title"] ?: "")
                 val body = d["body"] ?: ""
                 // All the server can say of an encrypted one.
                 val text = if (kind == "person" && body == "New message" && wanted()) read(session, id) else null
-                Push.show(this, kind, session, id, d["title"] ?: "", text ?: body)
+                Push.show(this, kind, session, id, d["title"] ?: "", text ?: if (kind == "person" && Ring.missed(id)) "📞 Missed call" else body)
             }
         }
     }
