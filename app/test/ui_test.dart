@@ -30,6 +30,7 @@ import 'package:client/ui/theme.dart';
 import 'package:client/ui/app_lock.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
+import 'package:client/ui/dressed_row.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/location_view.dart';
 import 'package:client/ui/map_view.dart';
@@ -4741,6 +4742,40 @@ void main() {
     expect((look(ChatScreen).pattern, prefs.getString('look_chats')), (Pattern.rules, '{}'));
     await close(t);
   });
+
+  for (final mode in ['light', 'dark']) {
+    testWidgets('a chat with a theme of its own shows it in the list, $mode', (t) async {
+      if (shots != null) await _fonts(t);
+      final link = FakeLink();
+      final feed = await open(t, link: link, account: MemoryAccount(signedIn), kept: {
+        'look_mode': mode,
+        'look_chats': '{"ana@example.net":{"look":"candy","background":"hearts"},"home":{"look":"ocean","background":"waves"},"cy@example.net":{"look":"forest"}}',
+      });
+      await send(t, feed, board());
+      await t.pump();
+      link.online();
+      await t.pump();
+      for (final name in ['Ana', 'Bo', 'Cy', 'Di']) {
+        final jid = '${name.toLowerCase()}@example.net';
+        link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': jid, 'name': name, 'subscription': 'both'}));
+        link.receive("<message from='$jid/x' to='me@example.org' type='chat' id='$name'><body>Hello from $name</body></message>");
+      }
+      await t.pumpAndSettle();
+      Pattern? worn(String title) => t
+          .widgetList<DressedRow>(find.ancestor(of: find.text(title), matching: find.byType(DressedRow)))
+          .where((r) => r.style != null)
+          .map((_) => Theme.of(t.element(find.text(title))).extension<ChatLook>()!.pattern)
+          .firstOrNull;
+      expect((worn('Home'), worn('General')), (Pattern.waves, null));
+      if (shots != null) await _shoot(t, 'list-agents-$mode');
+      await t.tap(find.text('Chats').last);
+      await t.pumpAndSettle();
+      expect((worn('Ana'), worn('Bo'), worn('Cy')), (Pattern.hearts, null, Pattern.dots));
+      expect((t.getTopLeft(find.text('Ana')).dx, t.getTopRight(find.byType(Unread).at(1)).dx), (t.getTopLeft(find.text('Bo')).dx, t.getTopRight(find.byType(Unread).at(2)).dx));
+      if (shots != null) await _shoot(t, 'list-chats-$mode');
+      await close(t);
+    });
+  }
 
   for (final look in Look.values) {
     for (final mode in ['light', 'dark']) {
