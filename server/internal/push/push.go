@@ -60,7 +60,10 @@ type Device struct {
 	ID string `json:"id"`
 	// Account is the chat account it belongs to. Empty for the devices of the
 	// board's owner, which registered with the token.
-	Account  string   `json:"account,omitempty"`
+	Account string `json:"account,omitempty"`
+	// Address is the owner's chat account, as their app gives it: a note says
+	// with it whose it is, when the app has several accounts.
+	Address  string   `json:"address,omitempty"`
 	Platform Platform `json:"platform"`
 	Token    string   `json:"token"`
 	// VoIP is a second token of an iPhone or iPad that rings for calls.
@@ -76,7 +79,14 @@ type Device struct {
 	Version string `json:"version,omitempty"`
 	System  string `json:"system,omitempty"`
 	Seen    int64  `json:"seen"`
+
+	// shared says that the app has registered for other accounts, too.
+	shared bool
 }
+
+// address is the chat account it is registered for. Empty when an owner's app
+// before 0.61 didn't say.
+func (d Device) address() string { return cmp.Or(d.Account, d.Address) }
 
 func (d Device) wants(n Note) bool {
 	switch {
@@ -182,9 +192,13 @@ func (s *Service) Register(d Device) error {
 	d.Seen = time.Now().Unix()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// A reinstalled app has a new id, and may have kept its token.
+	// An app may have several accounts, and registers for each with the same id
+	// and token. A reinstalled app has a new id, and may have kept its token.
 	s.state.Devices = slices.DeleteFunc(s.state.Devices, func(o Device) bool {
-		return o.ID == d.ID && o.Account == d.Account || o.Token == d.Token
+		if o.ID == d.ID {
+			return o.Account == d.Account
+		}
+		return o.Token == d.Token
 	})
 	s.state.Devices = append(s.state.Devices, d)
 	if d.Account != "" {
@@ -219,6 +233,9 @@ func (d Device) check() error {
 	}
 	if d.Platform != Apple && d.Platform != Android {
 		return errors.New("unknown platform")
+	}
+	if len(d.Address) > 1024 {
+		return errors.New("that is no address")
 	}
 	if len(d.Version) > 40 || len(d.System) > 20 {
 		return errors.New("that is no version")
@@ -282,6 +299,7 @@ func (s *Service) Send(ctx context.Context, n Note) {
 		if sender == nil || !d.wants(n) {
 			continue
 		}
+		d.shared = slices.ContainsFunc(devices, func(o Device) bool { return o.ID == d.ID && o.Account != d.Account })
 		wg.Go(func() { s.sendOne(ctx, sender, d, n) })
 	}
 	wg.Wait()

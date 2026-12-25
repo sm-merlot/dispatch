@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -111,7 +112,7 @@ func (f *FCM) Send(ctx context.Context, d Device, n Note) error {
 	body, err := json.Marshal(map[string]any{"message": map[string]any{
 		"token": d.Token,
 		"data": map[string]string{"kind": string(n.Kind), "session": n.Session, "id": n.ID,
-			"title": n.Title, "body": n.Body},
+			"title": n.Title, "body": n.Body, "account": d.address(), "shared": strconv.FormatBool(d.shared)},
 		"android": map[string]any{"priority": "HIGH", "ttl": "86400s"},
 	}})
 	if err != nil {

@@ -82,26 +82,31 @@ func (a *APNs) bearer() (string, error) {
 	return a.token, nil
 }
 
-func applePayload(n Note) ([]byte, string) {
+func applePayload(d Device, n Note) ([]byte, string) {
 	aps := map[string]any{}
 	kind := "alert"
 	if n.Kind == Clear {
 		kind = "background"
 		aps["content-available"] = 1
 	} else {
-		aps["alert"] = map[string]string{"title": n.Title, "body": n.Body}
+		alert := map[string]string{"title": n.Title, "body": n.Body}
+		if d.shared && d.address() != "" {
+			alert["subtitle"] = d.address()
+		}
+		aps["alert"] = alert
 		aps["sound"] = "default"
 		aps["thread-id"] = cmp.Or(n.Session, "alerts")
 		aps["category"] = string(n.Kind)
 	}
-	raw, _ := json.Marshal(map[string]any{"aps": aps, "kind": n.Kind, "session": n.Session, "id": n.ID})
+	raw, _ := json.Marshal(map[string]any{"aps": aps, "kind": n.Kind, "session": n.Session, "id": n.ID,
+		"account": d.address(), "shared": d.shared})
 	return raw, kind
 }
 
 // Send rings for a call where the app can. An app that gets such a push has to
 // show a call at once, so nothing else may go that way.
 func (a *APNs) Send(ctx context.Context, d Device, n Note) error {
-	body, kind := applePayload(n)
+	body, kind := applePayload(d, n)
 	if d.VoIP != "" && n.rings() {
 		err := a.post(ctx, d.Sandbox, d.VoIP, "voip", body)
 		if err == nil {

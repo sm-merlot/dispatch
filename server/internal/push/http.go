@@ -85,7 +85,7 @@ func (s *Service) Internal() http.Handler {
 		if !read(w, r, &d) {
 			return
 		}
-		d.ID, d.Account = r.PathValue("id"), r.PathValue("account")
+		d.ID, d.Account, d.Address = r.PathValue("id"), r.PathValue("account"), ""
 		d.Sessions, d.Alerts = false, false
 		if err := d.check(); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)

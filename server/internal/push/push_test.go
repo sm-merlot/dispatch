@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -32,11 +33,14 @@ type fake struct {
 	mu   sync.Mutex
 	got  []string
 	errs map[string]error
+	// As they were sent to.
+	devices []Device
 }
 
 func (f *fake) Send(_ context.Context, d Device, n Note) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.devices = append(f.devices, d)
 	f.got = append(f.got, d.ID+" "+string(n.Kind)+" "+n.ID)
 	return f.errs[d.ID]
 }
@@ -45,7 +49,7 @@ func (f *fake) take() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	got := f.got
-	f.got = nil
+	f.got, f.devices = nil, nil
 	slices.Sort(got)
 	return got
 }
@@ -122,6 +126,64 @@ func TestDevices(t *testing.T) {
 	}
 	s.Send(t.Context(), Note{Kind: Message, Session: "home", ID: "4"})
 	same(t, f.take())
+}
+
+// An app with two accounts registers for each, and is told whose a note is.
+func TestTwoAccounts(t *testing.T) {
+	f := &fake{}
+	s := service(t, filepath.Join(t.TempDir(), "push.json"), f)
+	register := func(d Device) {
+		t.Helper()
+		d.Platform, d.People = Apple, true
+		if err := s.Register(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	register(Device{ID: "phone", Token: "aa", Address: "scott@x"})
+	register(Device{ID: "phone", Token: "aa", Account: "work@x"})
+	register(Device{ID: "mac", Token: "bb", Address: "scott@x"})
+	subtitle := func(account string) map[string]string {
+		t.Helper()
+		f.take()
+		s.Send(t.Context(), Note{Kind: Person, Session: "ana@x", ID: "1", Account: account})
+		out := map[string]string{}
+		for _, d := range f.devices {
+			var got struct {
+				Aps struct {
+					Alert struct{ Subtitle string }
+				}
+				Account string
+				Shared  bool
+			}
+			raw, _ := applePayload(d, Note{Kind: Person, Session: "ana@x"})
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			out[d.ID] = fmt.Sprint(got.Account, got.Shared, got.Aps.Alert.Subtitle)
+		}
+		return out
+	}
+	if got := subtitle(""); !maps.Equal(got, map[string]string{"phone": "scott@xtruescott@x", "mac": "scott@xfalse"}) {
+		t.Error(got)
+	}
+	if got := subtitle("work@x"); !maps.Equal(got, map[string]string{"phone": "work@xtruework@x"}) {
+		t.Error(got)
+	}
+	// One signs out: the other one stays, and is alone again.
+	if err := s.Forget("work@x", "phone"); err != nil {
+		t.Fatal(err)
+	}
+	if got := subtitle(""); got["phone"] != "scott@xfalse" {
+		t.Error(got)
+	}
+	if got := subtitle("work@x"); len(got) != 0 {
+		t.Error(got)
+	}
+	// Installed again, for another account: the old one gets nothing there.
+	register(Device{ID: "phone2", Token: "aa", Account: "work@x"})
+	if got := subtitle(""); len(got) != 1 || got["mac"] == "" {
+		t.Error(got)
+	}
 }
 
 func TestPeople(t *testing.T) {
