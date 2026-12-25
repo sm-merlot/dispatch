@@ -605,6 +605,7 @@ void main() {
       await t.pump(const Duration(minutes: 2));
       await t.pumpAndSettle();
       expect(link.notified.single, containsPair('token', 'ab12'));
+      expect(link.notified.single, containsPair('version', '0.5.0'));
       final id = link.notified.single['id'];
 
       expect(find.text('Agents'), findsNothing);
@@ -2502,7 +2503,7 @@ void main() {
     await t.pump();
     await t.pump();
     expect(asked, hasLength(1));
-    expect(asked.last.$2, {'platform': 'android', 'token': 'T1', 'sessions': true, 'alerts': true, 'people': true});
+    expect(asked.last.$2, {'platform': 'android', 'token': 'T1', 'sessions': true, 'alerts': true, 'people': true, 'system': 'android', 'version': '0.5.0'});
     status = 204;
     await t.pump(const Duration(seconds: 31));
     expect(asked, hasLength(2));

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -246,6 +247,9 @@ class PushNotifier extends Notifier<PushSettings> {
               'sessions': state.sessions,
               'alerts': state.alerts,
               'people': state.people,
+              // To see which versions are in use.
+              'system': defaultTargetPlatform.name.toLowerCase(),
+              'version': (await PackageInfo.fromPlatform()).version,
             }
           : null;
       if (server != null) {

@@ -1206,7 +1206,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       await _link.request(Stanza.iq(type: 'set', children: [
         XMLNode.xmlns(tag: 'device', xmlns: 'urn:dispatch:push:0', attributes: {
           'id': device,
-          if (wants != null) ...{'platform': '${wants['platform']}', 'token': '${wants['token']}'},
+          if (wants != null)
+            for (final k in const ['platform', 'token', 'system', 'version']) k: '${wants[k]}',
         }),
       ]));
       return true;
