@@ -103,6 +103,12 @@ abstract final class KeptBoard {
 typedef BoardConnector = Stream<Board> Function(ServerConfig config);
 
 /// To replace in tests.
+/// Null without a server.
+final agentWatchProvider = Provider<AgentWatch?>((ref) => switch (ref.watch(configProvider).value) {
+      null => null,
+      final config => AgentWatch(config),
+    });
+
 final wrapUpProvider = Provider<Future<String?> Function(ServerConfig, String agent)>((_) => askToWrapUp);
 
 final boardConnectorProvider = Provider<BoardConnector>((_) => boardStream);
