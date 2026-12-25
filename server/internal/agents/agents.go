@@ -52,7 +52,7 @@ type Terminal interface {
 
 // Reader reads the board.
 type Reader struct {
-	Dir      string // /data/workspace/.telegram
+	Dir      string // /data/workspace/.agents
 	Config   string // config dir of agents that name none
 	Terminal Terminal
 	Now      func() time.Time

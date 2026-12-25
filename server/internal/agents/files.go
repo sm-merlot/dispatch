@@ -137,8 +137,15 @@ func readJSON(path string, v any) (ok bool, err error) {
 	return true, nil
 }
 
+// registry reads every registered agent. It fails when there is no sessions
+// folder: the data is somewhere else then, which must not look like there being
+// no agents. Nothing here makes that folder, a new installation needs it made.
 func (r *Reader) registry() (map[string]entry, error) {
-	files, err := filepath.Glob(filepath.Join(r.Dir, "sessions", "*", "session.json"))
+	dir := filepath.Join(r.Dir, "sessions")
+	if _, err := os.Stat(dir); err != nil {
+		return nil, fmt.Errorf("the agents' data is missing: %w", err)
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*", "session.json"))
 	if err != nil {
 		return nil, err
 	}

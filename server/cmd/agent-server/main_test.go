@@ -35,7 +35,8 @@ func TestHandler(t *testing.T) {
 	var asked string
 	var refusal error
 	does := fakeDoer{&asked, &refusal}
-	h := handler(&agents.Reader{Dir: t.TempDir(), Config: t.TempDir(), Terminal: empty{}, Now: time.Now}, watch, does, token, slog.New(slog.DiscardHandler))
+	dir := t.TempDir()
+	h := handler(&agents.Reader{Dir: dir, Config: t.TempDir(), Terminal: empty{}, Now: time.Now}, watch, does, token, slog.New(slog.DiscardHandler))
 	get := func(path, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -45,6 +46,12 @@ func TestHandler(t *testing.T) {
 	}
 	if w := get("/v1/board", "wrong"); w.Code != http.StatusUnauthorized {
 		t.Errorf("wrong token: %d", w.Code)
+	}
+	if w := get("/v1/board", token); w.Code != http.StatusBadGateway {
+		t.Errorf("without the agents' data: %d %s", w.Code, w.Body)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "sessions"), 0o755); err != nil {
+		t.Fatal(err)
 	}
 	if w := get("/v1/board", token); w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"sessions":[],"usage":"","version":"dev"}` {
 		t.Errorf("board: %d %s", w.Code, w.Body)
