@@ -195,10 +195,12 @@ func (s *Service) Register(d Device) error {
 	// An app may have several accounts, and registers for each with the same id
 	// and token. A reinstalled app has a new id, and may have kept its token.
 	s.state.Devices = slices.DeleteFunc(s.state.Devices, func(o Device) bool {
-		if o.ID == d.ID {
-			return o.Account == d.Account
+		if o.ID != d.ID {
+			return o.Token == d.Token
 		}
-		return o.Token == d.Token
+		// The owner's may have been here as anyone's, before it had the board.
+		// One before 0.61 has one account.
+		return o.Account == d.Account || d.Account == "" && (d.Address == "" || o.Account == d.Address)
 	})
 	s.state.Devices = append(s.state.Devices, d)
 	if d.Account != "" {

@@ -179,6 +179,15 @@ func TestTwoAccounts(t *testing.T) {
 	if got := subtitle("work@x"); len(got) != 0 {
 		t.Error(got)
 	}
+	// The owner's app had no board at first.
+	register(Device{ID: "tablet", Token: "cc", Account: "scott@x"})
+	register(Device{ID: "tablet", Token: "cc", Address: "scott@x"})
+	if got := subtitle(""); got["tablet"] != "scott@xfalse" {
+		t.Error(got)
+	}
+	if err := s.Forget("", "tablet"); err != nil {
+		t.Fatal(err)
+	}
 	// Installed again, for another account: the old one gets nothing there.
 	register(Device{ID: "phone2", Token: "aa", Account: "work@x"})
 	if got := subtitle(""); len(got) != 1 || got["mac"] == "" {
