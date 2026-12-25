@@ -223,7 +223,8 @@ func (d Device) check() error {
 	return nil
 }
 
-// App is one kind of installed app.
+// App is one kind of installed app. Account is "owner" or "other": anyone in
+// the house can read the metrics, so they name nobody.
 type App struct{ Account, System, Version string }
 
 // Apps counts the installed apps that registered within the last 60 days:
@@ -236,8 +237,11 @@ func (s *Service) Apps() map[App]int {
 		if time.Since(time.Unix(d.Seen, 0)) > 60*24*time.Hour {
 			continue
 		}
-		who, _, _ := strings.Cut(d.Account, "@")
-		out[App{cmp.Or(who, "owner"), cmp.Or(d.System, string(d.Platform)), cmp.Or(d.Version, "unknown")}]++
+		who := "owner"
+		if d.Account != "" {
+			who = "other"
+		}
+		out[App{who, cmp.Or(d.System, string(d.Platform)), cmp.Or(d.Version, "unknown")}]++
 	}
 	return out
 }

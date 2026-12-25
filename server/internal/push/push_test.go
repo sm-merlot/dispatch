@@ -388,12 +388,11 @@ func TestAccountsApart(t *testing.T) {
 	in.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 	for _, want := range []string{
 		"\ndispatch_board_build_info{version=\"1.2.3\"} 1\n",
-		"\ndispatch_app_devices{account=\"ana\",system=\"android\",version=\"0.43.0\"} 1\n" +
-			"dispatch_app_devices{account=\"ana\",system=\"apple\",version=\"unknown\"} 1\n" +
-			"dispatch_app_devices{account=\"mel\",system=\"apple\",version=\"unknown\"} 1\n" +
+		"\ndispatch_app_devices{account=\"other\",system=\"android\",version=\"0.43.0\"} 1\n" +
+			"dispatch_app_devices{account=\"other\",system=\"apple\",version=\"unknown\"} 2\n" +
 			"dispatch_app_devices{account=\"owner\",system=\"apple\",version=\"unknown\"} 1\n",
 	} {
-		if !strings.Contains(w.Body.String(), want) {
+		if !strings.Contains(w.Body.String(), want) || strings.Contains(w.Body.String(), "mel") {
 			t.Errorf("metrics lack %q: %s", want, w.Body)
 		}
 	}
