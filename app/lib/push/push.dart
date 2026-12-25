@@ -35,7 +35,8 @@ abstract interface class PushDevice {
   /// Asked for what a notification needs of the chats: see askChats.
   set reader(Future<String?> Function(String what, Map<String, String> about) read);
 
-  /// The chat on screen needs no notifications.
+  /// The chat on screen needs no notifications, and those it has go away.
+  /// Empty: the alerts.
   Future<void> showing(String? session);
 }
 
@@ -162,7 +163,8 @@ class PushNotifier extends Notifier<PushSettings> {
         unawaited(taps.cancel());
       })
       ..listen(configProvider, (_, _) => unawaited(_start()))
-      ..listen(openChatProvider, (_, open) => unawaited(device.showing(open?.key)))
+      ..listen(openChatProvider, (_, _) => _show())
+      ..listen(tabProvider, (_, _) => _show())
       ..listen(boardProvider, (_, _) => _open())
       ..listen(accountProvider, (_, _) => unawaited(_start()))
       ..listen(chatProvider, fireImmediately: true, (_, client) {
@@ -172,6 +174,12 @@ class PushNotifier extends Notifier<PushSettings> {
       });
     unawaited(_load());
     return const PushSettings();
+  }
+
+  /// What is on the screen: an open chat, or the alerts, which have no name.
+  void _show() {
+    final open = ref.read(openChatProvider)?.key ?? (ref.read(tabProvider) == HomeTab.alerts ? '' : null);
+    unawaited(ref.read(pushDeviceProvider).showing(open));
   }
 
   ChatClient? _client;

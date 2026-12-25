@@ -39,6 +39,12 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
         self.start(result)
       case "showing":
         self.showing = call.arguments as? String
+        #if os(iOS)
+          let front = UIApplication.shared.applicationState == .active
+        #else
+          let front = NSApplication.shared.isActive
+        #endif
+        if front { self.clearShown() }
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -77,9 +83,18 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     NSLog("No push token: %@", error.localizedDescription)
   }
 
-  /// The app is in front: it shows all there is to know.
+  /// The app is in front. Notifications stay until their chat is opened.
   func active() {
-    center.removeAllDeliveredNotifications()
+    clearShown()
+  }
+
+  /// Those of the chat on screen, or of the alerts, whose session is empty.
+  private func clearShown() {
+    guard let showing else { return }
+    center.getDeliveredNotifications { all in
+      let seen = all.filter { ($0.request.content.userInfo["session"] as? String ?? "") == showing }
+      self.center.removeDeliveredNotifications(withIdentifiers: seen.map(\.request.identifier))
+    }
   }
 
   /// A push without anything to show: a chat was read on another device.
