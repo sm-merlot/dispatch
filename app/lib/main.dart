@@ -40,7 +40,7 @@ class ClientApp extends ConsumerWidget {
         theme: appTheme(look, Brightness.light),
         darkTheme: appTheme(look, Brightness.dark),
         themeMode: mode,
-        builder: (_, child) => EditingShortcuts(child: LockGate(child: CallCover(child: child!))),
+        builder: (_, child) => EditingShortcuts(child: CallCover(child: LockGate(child: child!))),
         home: switch (ref.watch(configProvider)) {
           // Either will do: a board server, or an account to chat with.
           AsyncData(value: null) || AsyncError() => switch (ref.watch(accountProvider)) {

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:client/calls/calls.dart';
 import 'package:client/calls/media.dart';
+import 'package:client/calls/system.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/chat/store.dart';
@@ -33,6 +34,7 @@ void main() {
     final sent = <Map<String, Object?>>[];
     final client = _Client(sent, store);
     final sound = FakeSound();
+    final system = FakeSystem();
     var rings = false;
     var starts = 0;
     final all = GlobalKey();
@@ -41,7 +43,7 @@ void main() {
         chatProvider.overrideWithValue(client),
         callMediaProvider.overrideWithValue(() => sound),
         ringerProvider.overrideWithValue(FakeRinger((on) => rings = on)),
-        stayAwakeProvider.overrideWithValue((_) async {}),
+        callSystemProvider.overrideWithValue(system),
         beepProvider.overrideWithValue(() => Future<void>.delayed(const Duration(milliseconds: 600))),
         voiceRecorderProvider.overrideWithValue(_Mic()),
       ],
@@ -138,6 +140,56 @@ void main() {
     await t.pump();
     expect(client.voices, [(_ana, 3)]);
     expect(find.byType(RecordingBar), findsNothing);
+
+    // The locked phone opened the app for a call: nothing else is to be seen.
+    system
+      ..did.clear()
+      ..opened = (id: '7', chat: _ana, answer: false, locked: true)
+      ..onOpened!();
+    await t.pump();
+    await t.pump();
+    await t.pump();
+    expect(find.text('Connecting…'), findsOneWidget);
+    expect(system.did, ['awake true', 'covered']);
+    say('call', {'id': '7', 'sdp': 'their offer'});
+    await t.pump();
+    expect((rings, find.byIcon(Icons.keyboard_arrow_down).evaluate().length), (true, 0));
+    say('call', {'id': '7', 'sdp': 'their offer'}); // said again
+    await t.pump();
+    await t.tap(find.byIcon(Icons.call));
+    await t.pump();
+    await t.pump();
+    sound.onState(MediaState.connected);
+    await t.pump();
+    expect(find.byIcon(Icons.keyboard_arrow_down), findsNothing);
+    expect(system.did, containsAllInOrder(['awake false', 'talking Ana', 'near true']));
+    await t.tap(find.byIcon(Icons.call_end));
+    await t.pump();
+    await t.pump();
+    expect((system.did.last, find.text('Ana').evaluate().length), ('over', 0));
+
+    // Picked up on the notification: at once when it comes in.
+    system
+      ..opened = (id: '8', chat: _ana, answer: true, locked: false)
+      ..onOpened!();
+    await t.pump();
+    await t.pump();
+    sent.clear();
+    say('call', {'id': '8', 'sdp': 'their offer'});
+    await t.pump();
+    await t.pump();
+    expect([for (final s in sent) s['what']], ['ring', 'answer']);
+    say('end', {'id': '8', 'why': 'over'});
+    await t.pump(const Duration(seconds: 7));
+
+    // It was over before the app was there.
+    system
+      ..opened = (id: '9', chat: _ana, answer: false, locked: false)
+      ..onOpened!();
+    await t.pump();
+    await t.pump(const Duration(seconds: 21));
+    expect(find.text('The call is over'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
 
     // Without the microphone there is no call.
     sound.refused = true;

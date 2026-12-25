@@ -777,14 +777,24 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// False when it didn't get out.
   Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false}) async {
     if (_closed || _state != LinkState.online) return false;
+    // Android's side goes by these: Ring.kt.
+    final over = what['what'] == 'answer' || what['what'] == 'end';
+    final id = rings ? 'call-${what['id']}' : over ? 'callend-${what['id']}-${_newId()}' : _newId();
     try {
       final sealed = await omemo.seal(chat, jsonEncode(what));
-      return !_closed && sealed != null && await _link.send(callMessage(chat, _newId(), sealed, rings: rings));
+      return !_closed && sealed != null && await _link.send(callMessage(chat, id, sealed, rings: rings, over: over));
     } on SealError {
       return false;
     } on LinkError {
       return false;
     }
+  }
+
+  /// Declines a call from its notification, for all devices of this account.
+  Future<bool> declineCall(String chat, String id) {
+    final said = {'id': id, 'what': 'end', 'by': 'notification', 'at': DateTime.now().toUtc().toIso8601String(), 'why': 'declined'};
+    onCall?.call(chat, true, said);
+    return sendCall(chat, said);
   }
 
   /// True when [message] is about a call.
@@ -986,8 +996,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// Sends a text that has nothing to do with the message box. Returns its id.
-  String sendAside(String chat, String text) {
-    final id = _newId();
+  String sendAside(String chat, String text, {String? id}) {
+    id ??= _newId();
     store.addWaiting(chat, id, text.trim(), _after(chat), encrypted: encryptsTo(chat));
     _changed();
     _flush();

@@ -8,10 +8,14 @@ import '../chat/client.dart';
 import '../chat/state.dart';
 import 'media.dart';
 import 'note.dart';
+import 'system.dart';
 
 enum CallPhase {
   /// We called, and nobody picked up yet.
   calling,
+
+  /// The phone opened the app for it, and their side is still to be heard.
+  arriving,
 
   /// They call us.
   ringing,
@@ -37,6 +41,12 @@ class Call {
   /// Our call went out: the chat gets a line about it.
   bool _went = false;
   bool _declined = false;
+
+  /// The phone is locked: nothing but the call may be seen.
+  bool locked = false;
+
+  /// Picked up on the notification already.
+  bool _answer = false;
 
   /// Their device rings.
   bool rings = false;
@@ -70,14 +80,16 @@ class Call {
 ///
 /// `by` is the device that writes.
 class Calls extends ChangeNotifier {
-  Calls({required this._client, required this._media, required this._ringer, required this._awake}) {
+  Calls({required this._client, required this._media, required this._ringer, required this._system}) {
     _client.onCall = _heard;
+    _system.onOpened = () => unawaited(_opened());
+    unawaited(_opened());
   }
 
   final ChatClient _client;
   final CallMedia Function() _media;
   final Ringer _ringer;
-  final Future<void> Function(bool) _awake;
+  final CallSystem _system;
 
   /// This device, until the app closes.
   final _me = const Uuid().v4();
@@ -125,7 +137,7 @@ class Calls extends ChangeNotifier {
     _goodbye?.cancel();
     _peer = null;
     _offer = null;
-    unawaited(_awake(true));
+    unawaited(_system.awake(true));
     return _call = Call._(id, chat, phase);
   }
 
@@ -136,6 +148,11 @@ class Calls extends ChangeNotifier {
       switch (state) {
         case MediaState.connected:
           _patience?.cancel();
+          if (call.since == null) {
+            unawaited(_system.awake(false));
+            unawaited(_system.talking(_client.person(call.chat)?.title ?? call.chat));
+            unawaited(_system.near(!call.speaker));
+          }
           call
             ..phase = CallPhase.talking
             ..interrupted = false
@@ -157,7 +174,7 @@ class Calls extends ChangeNotifier {
   Future<void> start(String chat) async {
     if (_disposed || busy) return;
     final call = _begin(const Uuid().v4(), chat, CallPhase.calling);
-    _patience = Timer(patience, () => _finish(call, call.rings ? 'No answer' : _notThere, tell: 'missed'));
+    _patience = Timer(patience, () => _finish(call, 'No answer', tell: 'missed'));
     notifyListeners();
     final String offer;
     try {
@@ -184,7 +201,27 @@ class Calls extends ChangeNotifier {
   }
 
   static const _noMicrophone = 'Dispatch may not use the microphone. You can allow it in the device\'s settings.';
-  static const _notThere = 'Dispatch isn\'t open on their devices';
+
+  /// The phone opened the app for a call. It is said again every few seconds,
+  /// so it comes in once the chat server is reached.
+  Future<void> _opened() async {
+    final it = await _system.take();
+    if (it == null || _disposed) return;
+    final now = _call;
+    if (now != null && now.id == it.id && !now.isOver) {
+      now.locked = it.locked;
+      notifyListeners();
+      if (it.answer) await pickUp();
+      return;
+    }
+    if (busy) return;
+    if (_past.contains(it.id)) return _system.over();
+    final call = _begin(it.id, it.chat, CallPhase.arriving)
+      ..locked = it.locked
+      .._answer = it.answer;
+    _patience = Timer(const Duration(seconds: 20), () => _finish(call, 'The call is over'));
+    notifyListeners();
+  }
 
   Future<void> pickUp() async {
     final call = _call;
@@ -217,9 +254,9 @@ class Calls extends ChangeNotifier {
   void end() {
     final call = _call;
     if (call == null) return;
-    if (call.isOver) return _close();
+    if (call.isOver) return unawaited(_close());
     _finish(call, null, tell: switch (call.phase) {
-      CallPhase.ringing => 'declined',
+      CallPhase.ringing || CallPhase.arriving => 'declined',
       CallPhase.calling => 'missed',
       _ => 'over',
     });
@@ -247,6 +284,7 @@ class Calls extends ChangeNotifier {
     if (call == null || call.isOver) return;
     call.speaker = !call.speaker;
     unawaited(_sound?.speaker(call.speaker));
+    if (call.since != null) unawaited(_system.near(!call.speaker));
     notifyListeners();
   }
 
@@ -268,7 +306,9 @@ class Calls extends ChangeNotifier {
                         ? CallOutcome.failed
                         : CallOutcome.missed,
             since == null ? Duration.zero : DateTime.now().difference(since),
-          ).message);
+          ).message,
+          // For the notification, which can't say what the message does.
+          id: 'callend-${call.since == null && !call._declined ? 'missed-' : ''}${call.id}');
     }
     _patience?.cancel();
     _again?.cancel();
@@ -278,7 +318,7 @@ class Calls extends ChangeNotifier {
       ..phase = CallPhase.over
       ..why = why;
     _release();
-    if (why == null) return _close();
+    if (why == null) return unawaited(_close());
     _goodbye = Timer(Duration(seconds: call.canLeave ? 30 : 6), _close);
     notifyListeners();
   }
@@ -287,12 +327,20 @@ class Calls extends ChangeNotifier {
     unawaited(_ringer.stop());
     unawaited(_sound?.close());
     _sound = null;
-    unawaited(_awake(false));
+    unawaited(_system.awake(false));
   }
 
-  void _close() {
+  Future<void> _close() async {
     _goodbye?.cancel();
     if (_disposed) return;
+    final call = _call;
+    if (call?.locked ?? false) {
+      // First the lock screen, or the app could be seen.
+      await _system.over();
+      if (_disposed || !identical(_call, call)) return;
+    } else {
+      unawaited(_system.over());
+    }
     _call = null;
     notifyListeners();
   }
@@ -308,8 +356,9 @@ class Calls extends ChangeNotifier {
         final at = DateTime.tryParse('${said['at']}');
         // Kept by the server while this device was away. Clocks differ a bit.
         final late = at == null || DateTime.now().difference(at).abs() > const Duration(minutes: 1);
-        if (mine && !toSelf || late || id == call?.id || _past.contains(id)) return;
-        if (said['sdp'] case final String offer) _ring(id, chat, by, offer);
+        final expected = id == call?.id && call?.phase == CallPhase.arriving;
+        if (mine && !toSelf || late || id == call?.id && !expected || _past.contains(id)) return;
+        if (said['sdp'] case final String offer) _ring(id, chat, by, offer, expected ? call : null);
         return;
       }
       if (call == null || call.isOver || call.id != id || call.chat != chat) return;
@@ -337,7 +386,7 @@ class Calls extends ChangeNotifier {
           if (_peer != null && by != _peer && phase != CallPhase.ringing) return;
           call._declined = said['why'] == 'declined';
           _finish(call, switch (said['why']) {
-            _ when phase == CallPhase.ringing => null,
+            _ when phase == CallPhase.ringing || phase == CallPhase.arriving => null,
             'declined' => 'Declined',
             'busy' => 'They are on another call',
             'elsewhere' => 'Answered on another device',
@@ -348,20 +397,26 @@ class Calls extends ChangeNotifier {
     }
   }
 
-  void _ring(String id, String chat, String by, String offer) {
-    if (busy) {
+  /// [expected]: the app was opened for it.
+  void _ring(String id, String chat, String by, String offer, [Call? expected]) {
+    if (busy && expected == null) {
       _past.add(id);
       // For all: the account's other devices need not ring either.
       unawaited(_say(chat, id, 'end', {'why': 'busy'}));
       return;
     }
-    final call = _begin(id, chat, CallPhase.ringing);
+    _patience?.cancel();
+    final call = _begin(id, chat, CallPhase.ringing)..locked = expected?.locked ?? false;
     _peer = by;
     _offer = offer;
     // In case the end of it never comes.
     _patience = Timer(patience + const Duration(seconds: 10), () => _finish(call, null));
-    unawaited(_ringer.start());
     unawaited(_tell(call, 'ring'));
+    if (expected?._answer ?? false) {
+      unawaited(pickUp());
+    } else {
+      unawaited(_ringer.start());
+    }
     notifyListeners();
   }
 
@@ -383,6 +438,7 @@ class Calls extends ChangeNotifier {
     _again?.cancel();
     _goodbye?.cancel();
     _client.onCall = null;
+    _system.onOpened = null;
     _disposed = true;
     super.dispose();
   }
@@ -396,7 +452,7 @@ final callsProvider = Provider<Calls?>((ref) {
     client: client,
     media: ref.watch(callMediaProvider),
     ringer: ref.watch(ringerProvider),
-    awake: ref.watch(stayAwakeProvider),
+    system: ref.watch(callSystemProvider),
   );
   ref.onDispose(calls.dispose);
   return calls;

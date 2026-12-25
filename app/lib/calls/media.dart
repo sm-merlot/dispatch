@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+import 'system.dart';
 
 enum MediaState { connected, interrupted, failed }
 
@@ -156,35 +159,57 @@ abstract class Ringer {
 }
 
 final ringerProvider = Provider<Ringer>((ref) {
-  final ringer = _Ringer();
+  final ringer = _Ringer(ref.watch(callSystemProvider));
   ref.onDispose(ringer.close);
   return ringer;
 });
 
 class _Ringer implements Ringer {
+  _Ringer(this._system);
+  final CallSystem _system;
   AudioPlayer? _player;
   Timer? _buzz;
+  bool _wanted = false;
+
+  /// Android rings by itself while the app isn't in front, and the app takes
+  /// over when it comes there.
+  late final _life = AppLifecycleListener(onResume: () {
+    if (_wanted && _buzz == null) unawaited(_play());
+  });
 
   void close() {
+    _wanted = false;
     _buzz?.cancel();
+    _life.dispose();
     unawaited(_player?.dispose());
   }
 
   @override
   Future<void> start() async {
+    _wanted = true;
+    _life;
+    final front = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (front || defaultTargetPlatform != TargetPlatform.android) await _play();
+  }
+
+  Future<void> _play() async {
     _buzz?.cancel();
     _buzz = Timer.periodic(const Duration(seconds: 3), (_) => unawaited(HapticFeedback.vibrate()));
+    unawaited(_system.ringing());
     final player = _player ??= AudioPlayer();
     // As loud as the phone rings, or not at all when that is off.
     await player.setAudioContext(AudioContextConfig(respectSilence: true).build());
     await player.setReleaseMode(ReleaseMode.loop);
     // It may have been stopped by now.
-    if (_buzz != null) await player.play(AssetSource('ring.wav'));
-    if (_buzz == null) await player.stop();
+    if (_wanted) await player.play(AssetSource('ring.wav'));
+    if (!_wanted) await player.stop();
   }
 
   @override
   Future<void> stop() async {
+    if (!_wanted) return;
+    _wanted = false;
+    unawaited(_system.ringing());
     if (_buzz == null) return;
     _buzz!.cancel();
     _buzz = null;
@@ -201,14 +226,5 @@ final beepProvider = Provider<Future<void> Function()>((_) => () async {
         await Future<void>.delayed(const Duration(milliseconds: 600));
       } finally {
         await player.dispose();
-      }
-    });
-
-/// Keeps the screen on, and with it on Android the microphone.
-final stayAwakeProvider = Provider<Future<void> Function(bool on)>((_) => (on) async {
-      try {
-        await const MethodChannel('dispatch/call').invokeMethod<void>('awake', on);
-      } on MissingPluginException {
-        // Only there.
       }
     });
