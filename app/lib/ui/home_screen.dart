@@ -20,6 +20,7 @@ import 'chat_screen.dart';
 import 'emoji_panel.dart';
 import 'patience.dart';
 import 'group_screen.dart';
+import 'host_window.dart';
 import 'people_view.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
@@ -27,11 +28,7 @@ import 'steps_view.dart';
 import 'share_screen.dart';
 import 'words.dart';
 
-/// Room for a chat beside the list: a tablet or a Mac, not a phone on its side.
-bool _roomy(BuildContext context) {
-  final size = MediaQuery.sizeOf(context);
-  return size.width >= 740 && size.height >= 500;
-}
+bool _roomy(BuildContext context) => roomy(MediaQuery.sizeOf(context));
 
 /// Of the bar on the left, where there is room for one.
 const _barWidth = 80.0;
@@ -56,6 +53,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       Navigator.of(context).popUntil((route) => route.isFirst);
       // The lists and the chat are pages; settings, dialogs and menus are not.
       _navigator.currentState?.popUntil((route) => route.settings is Page);
+    });
+    // The details are those of the open chat.
+    ref.listenManual(openChatProvider, (_, open) {
+      final watched = ref.read(watchedProvider);
+      if (watched == null) return;
+      final show = ref.read(watchedProvider.notifier);
+      switch (open) {
+        case AgentPeer(:final session) when session.state != SessionState.offline:
+          if (session.name != watched.agent) show.show(session.name);
+        default:
+          show.close();
+      }
+    });
+    ref.listenManual(watchedProvider, (before, now) {
+      if (before != null && now == null) unawaited(ref.read(hostWindowProvider)?.restore());
     });
     ref.listenManual(sharedProvider, fireImmediately: true, (_, shared) {
       if (shared == null || _choosing) return;
@@ -189,43 +201,6 @@ class _Divider extends ConsumerWidget {
   }
 }
 
-/// An open chat, and what its agent does on its right when that is asked for.
-class _WithSteps extends ConsumerWidget {
-  const _WithSteps(this.peer, {required this.onClose});
-  final Peer peer;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final chat = ChatScreen(key: ValueKey(peer.key), peer: peer, onClose: onClose);
-    final watched = ref.watch(watchedProvider);
-    return LayoutBuilder(builder: (context, box) {
-      final steps = watched != null && box.maxWidth >= stepsRoom && peer is AgentPeer && (peer as AgentPeer).session.name == watched.agent;
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: chat),
-          if (steps) ...[
-            const VerticalDivider(width: 1),
-            SizedBox(
-              width: stepsWidth,
-              child: StepsView(
-                key: ValueKey(watched),
-                agent: watched.agent,
-                title: peer.title,
-                sub: watched.sub,
-                beside: true,
-                onSub: (s) => ref.read(watchedProvider.notifier).show(watched.agent, s),
-                onBack: ref.read(watchedProvider.notifier).back,
-              ),
-            ),
-          ],
-        ],
-      );
-    });
-  }
-}
-
 class _ListPage extends ConsumerWidget {
   const _ListPage();
 
@@ -240,7 +215,10 @@ class _ListPage extends ConsumerWidget {
     // Both keep the room they need, also when the window gets smaller.
     const least = 300.0;
     final most = math.max(least, width - 360);
-    final list = (ref.watch(listWidthProvider) ?? (width * 0.4).clamp(least, 380.0)).clamp(least, most);
+    final alone = (ref.watch(listWidthProvider) ?? (width * 0.4).clamp(least, 380.0)).clamp(least, most);
+    final watched = ref.watch(watchedProvider);
+    final steps = switch (open) { AgentPeer(:final session) when session.name == watched?.agent => watched, _ => null };
+    final (list: list, steps: side) = steps == null ? (list: alone, steps: 0.0) : stepsColumns(width, alone);
     return PopScope(
       canPop: open == null && ref.watch(pickedProvider).isEmpty,
       onPopInvokedWithResult: (popped, _) {
@@ -259,30 +237,56 @@ class _ListPage extends ConsumerWidget {
                 SizedBox(width: edge - 1, child: const _Bar()),
                 const VerticalDivider(width: 1),
               ],
-              SizedBox(
-                width: open == null ? width : list,
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeLeft: bar,
-                  removeRight: open != null,
-                  child: const _Lists(),
+              Visibility(
+                visible: list > 0,
+                maintainState: true,
+                child: SizedBox(
+                  width: open == null ? width : list,
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeLeft: bar,
+                    removeRight: open != null,
+                    child: const _Lists(),
+                  ),
                 ),
               ),
               if (open != null) ...[
-                const VerticalDivider(width: 1),
+                if (list > 0) const VerticalDivider(width: 1),
                 Expanded(
                   child: MediaQuery.removePadding(
                     context: context,
                     removeLeft: true,
+                    removeRight: steps != null,
                     // Its own messages at the bottom, not on the list too.
-                    child: ScaffoldMessenger(child: _WithSteps(open, onClose: close)),
+                    child: ScaffoldMessenger(child: ChatScreen(key: ValueKey(open.key), peer: open, onClose: close)),
                   ),
                 ),
+                if (steps != null) ...[
+                  const VerticalDivider(width: 1),
+                  SizedBox(
+                    width: side,
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeLeft: true,
+                      child: ScaffoldMessenger(
+                        child: StepsView(
+                          key: ValueKey(steps),
+                          agent: steps.agent,
+                          title: open.title,
+                          sub: steps.sub,
+                          beside: true,
+                          onSub: (s) => ref.read(watchedProvider.notifier).show(steps.agent, s),
+                          onBack: ref.read(watchedProvider.notifier).back,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ],
           ),
           // Mostly on the side of the chat, clear of the list's scroll bar.
-          if (open != null)
+          if (open != null && steps == null)
             Positioned(
               left: edge + list - 4,
               width: 20,
@@ -342,7 +346,12 @@ class _Bar extends ConsumerWidget {
           // Large text has to fit the bar.
           scrollable: true,
           selectedIndex: ref.watch(tabProvider).index,
-          onDestinationSelected: (i) => ref.read(tabProvider.notifier).show(HomeTab.values[i]),
+          onDestinationSelected: (i) {
+            ref.read(tabProvider.notifier).show(HomeTab.values[i]);
+            // The details may be where the list goes.
+            final width = MediaQuery.sizeOf(context).width - _barWidth - 1 - MediaQuery.paddingOf(context).left;
+            if (stepsColumns(width, 300).list == 0) ref.read(watchedProvider.notifier).close();
+          },
           destinations: [
             for (final t in tabs)
               NavigationRailDestination(icon: _tabIcon(t.icon, t.count), label: Text(t.label)),
