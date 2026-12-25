@@ -33,6 +33,8 @@ final class Ring: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
 
   /// The calls that the system shows, with their chats.
   private var shown: [UUID: String] = [:]
+  /// Which account a push was for. Empty when it didn't say.
+  private var accounts: [UUID: String] = [:]
   private var answered: Set<UUID> = []
   /// Over: a late push must not ring again.
   private var past: Set<UUID> = []
@@ -143,7 +145,7 @@ final class Ring: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
 
   private func tell(_ id: UUID, answer: Bool = false, declined: Bool = false) {
     guard let chat = shown[id] else { return }
-    waiting = ["id": id.uuidString.lowercased(), "chat": chat, "answer": answer, "locked": false, "declined": declined]
+    waiting = ["id": id.uuidString.lowercased(), "chat": chat, "account": accounts[id] ?? "", "answer": answer, "locked": false, "declined": declined]
     channel?.invokeMethod("opened", arguments: nil)
   }
 
@@ -176,7 +178,9 @@ final class Ring: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
   ) {
     let about = payload.dictionaryPayload
     let chat = about["session"] as? String ?? ""
-    let name = about["title"] as? String ?? chat
+    let account = about["account"] as? String ?? ""
+    let shared = about["shared"] as? Bool ?? false
+    let name = (about["title"] as? String ?? chat) + (shared && !account.isEmpty ? " · \(account)" : "")
     // The id of the message says which call: see client.dart.
     let known = (about["id"] as? String).flatMap { $0.hasPrefix("call-") ? UUID(uuidString: String($0.dropFirst(5))) : nil }
     guard let id = known, !past.contains(id) else {
@@ -190,6 +194,7 @@ final class Ring: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     }
     stayAwake()
     let new = shown[id] == nil
+    accounts[id] = account
     report(id, chat: chat, name: name, video: false) { _ in completion() }
     if new { tell(id) }
   }

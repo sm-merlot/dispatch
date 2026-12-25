@@ -98,6 +98,9 @@ class FakeSystem implements CallSystem {
   }
 
   @override
+  void putBack(OpenedFor it) => opened = it;
+
+  @override
   Future<void> ringing() async => did.add('ringing');
   @override
   Future<void> covered() async => did.add('covered');

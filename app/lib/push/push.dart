@@ -20,8 +20,9 @@ import '../xmpp/link.dart' show LinkState;
 import 'reader.dart';
 
 /// A notification that was tapped. [session] is an agent's name or a person's
-/// address; an alert has none.
-typedef PushTap = ({String kind, String session});
+/// address; an alert has none. [account]: whose it is, empty when the server
+/// didn't say.
+typedef PushTap = ({String kind, String session, String account});
 
 /// The device's side: apple/Push.swift and Push.kt.
 abstract interface class PushDevice {
@@ -41,7 +42,7 @@ abstract interface class PushDevice {
 
   /// The chat on screen needs no notifications, and those it has go away.
   /// Empty: the alerts.
-  Future<void> showing(String? session);
+  Future<void> showing(String? session, {String account});
 }
 
 class ChannelPush implements PushDevice {
@@ -54,7 +55,7 @@ class ChannelPush implements PushDevice {
           _ringTokens.add(call.arguments as String);
         case 'tapped':
           final about = (call.arguments as Map).cast<String, String>();
-          _taps.add((kind: about['kind'] ?? '', session: about['session'] ?? ''));
+          _taps.add((kind: about['kind'] ?? '', session: about['session'] ?? '', account: about['account'] ?? ''));
         case final what:
           return _read?.call(what, (call.arguments as Map).cast<String, String>());
       }
@@ -88,9 +89,9 @@ class ChannelPush implements PushDevice {
   }
 
   @override
-  Future<void> showing(String? session) async {
+  Future<void> showing(String? session, {String account = ''}) async {
     try {
-      await _channel.invokeMethod<void>('showing', session);
+      await _channel.invokeMethod<void>('showing', {'session': session, 'account': account});
     } on MissingPluginException {
       // No notifications here.
     }
@@ -152,7 +153,7 @@ class PushNotifier extends Notifier<PushSettings> {
   @override
   PushSettings build() {
     final device = ref.watch(pushDeviceProvider);
-    device.reader = (what, about) => askChats(() => ref.mounted ? ref.read(chatProvider) : null, what, about);
+    device.reader = (what, about) => askChats(() => ref.mounted ? _chatsFor(about) : null, what, about);
     final tokens = device.tokens.listen((t) {
       _token = t;
       unawaited(_register());
@@ -171,22 +172,29 @@ class PushNotifier extends Notifier<PushSettings> {
       ..onDispose(() {
         _round++;
         _retry?.cancel();
-        _client?.removeListener(_changed);
+        _follow(const {});
         life.dispose();
         unawaited(tokens.cancel());
         unawaited(ringTokens.cancel());
         unawaited(taps.cancel());
       })
-      ..listen(configProvider, (_, _) => unawaited(_start()))
+      ..listen(configProvider, (_, config) {
+        // Not when only another account came in front.
+        final (account, server) = (ref.read(addressProvider), config.value);
+        final known = _servers[account];
+        if (!config.isLoading && (!_servers.containsKey(account) || known?.url != server?.url || known?.token != server?.token)) unawaited(_start());
+      })
+      ..listen(addressProvider, (_, _) => _show())
       ..listen(openChatProvider, (_, _) => _show())
       ..listen(tabProvider, (_, _) => _show())
       ..listen(boardProvider, (_, _) => _open())
-      ..listen(accountProvider, (_, _) => unawaited(_start()))
-      ..listen(chatProvider, fireImmediately: true, (_, client) {
-        _client?.removeListener(_changed);
-        _client = client?..addListener(_changed);
-        _open();
-      });
+      ..listen(accountsProvider, (before, now) {
+        // Not when only another one came in front.
+        final (was, here) = (before?.value ?? const [], now.value ?? const []);
+        if (was.length != here.length || !was.toSet().containsAll(here)) unawaited(_start());
+      })
+      ..listen(chatsProvider, fireImmediately: true, (_, clients) => _follow(clients))
+      ..listen(chatProvider, fireImmediately: true, (_, _) => _open());
     unawaited(_load());
     return const PushSettings();
   }
@@ -194,25 +202,63 @@ class PushNotifier extends Notifier<PushSettings> {
   /// What is on the screen: an open chat, or the alerts, which have no name.
   void _show() {
     final open = ref.read(openChatProvider)?.key ?? (ref.read(tabProvider) == HomeTab.alerts ? '' : null);
-    unawaited(ref.read(pushDeviceProvider).showing(open));
+    unawaited(ref.read(pushDeviceProvider).showing(open, account: ref.read(addressProvider) ?? ''));
   }
 
-  ChatClient? _client;
+  /// The chats that a notification is about.
+  ChatClient? _chatsFor(Map<String, String> about) =>
+      switch (about['account'] ?? '') { '' => ref.read(chatProvider), final account => ref.read(chatsProvider)[account] };
+
+  Map<String, ChatClient> _clients = const {};
+
+  void _follow(Map<String, ChatClient> clients) {
+    for (final c in _clients.values) {
+      c.removeListener(_changed);
+    }
+    for (final c in clients.values) {
+      c.addListener(_changed);
+    }
+    _clients = clients;
+    _changed();
+  }
+
+  /// The board servers of the accounts, as they were registered with.
+  Map<String?, ServerConfig?> _servers = const {};
+
+  /// The accounts that could not be registered because their chat server was
+  /// not reached.
+  final _waiting = <String>{};
 
   /// The connection to the chat server is there, and something waits for it.
   void _changed() {
-    if (_retry != null && ref.read(aloneProvider) && _client?.state == LinkState.online) unawaited(_register());
+    if (_waiting.any((a) => _clients[a]?.state == LinkState.online)) unawaited(_register());
   }
 
-  /// Before signing out: no more notifications for this account. With a board
-  /// server they are not the account's.
+  /// Before the account in front signs out: no more notifications for it. Those
+  /// from a board server go on while no other account takes its place.
   Future<void> leave() async {
-    if (!ref.read(aloneProvider)) return;
+    final account = ref.read(addressProvider);
+    final config = ref.read(configProvider).value;
+    final last = (ref.read(accountsProvider).value?.length ?? 0) < 2;
+    if (config != null && last) return;
     _round++;
     _retry?.cancel();
     _retry = null;
-    final id = (await SharedPreferences.getInstance()).getString(_id);
-    if (_client case final client? when id != null && client.state == LinkState.online) await client.notify(id, null);
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString(_id);
+    if (id == null) return;
+    var left = false;
+    try {
+      if (config != null) {
+        left = await ref.read(pushRegistrarProvider)(config, id, null) == 204;
+      } else if (_clients[account] case final client? when client.state == LinkState.online) {
+        left = await client.notify(id, null);
+      }
+    } catch (_) {
+      // Offline.
+    }
+    // As a new device this one drops out of all that it was registered for.
+    if (!left) await prefs.remove(_id);
   }
 
   Future<void> _load() async {
@@ -223,7 +269,7 @@ class PushNotifier extends Notifier<PushSettings> {
   }
 
   Future<void> _start() async {
-    if (ref.read(configProvider).value == null && !(ref.read(aloneProvider) && ref.read(accountProvider).value != null)) return;
+    if (ref.read(configProvider).value == null && (ref.read(accountsProvider).value ?? const []).isEmpty) return;
     final allowed = await ref.read(pushDeviceProvider).start();
     if (!ref.mounted || allowed == null) return;
     state = state.copyWith(allowed: allowed);
@@ -239,22 +285,30 @@ class PushNotifier extends Notifier<PushSettings> {
     if (ref.mounted) await _register();
   }
 
+  /// For each account: with its board server, or without one the chat server.
   Future<void> _register() async {
-    final server = ref.read(configProvider).value;
     final token = _token;
-    final alone = ref.read(aloneProvider);
-    if (server == null && !(alone && ref.read(accountProvider).value != null) || token == null) return;
+    if (token == null) return;
     final round = ++_round;
     _retry?.cancel();
     _retry = null;
+    _waiting.clear();
+    final accounts = await ref.read(accountsProvider.future);
+    // The one in front last: a board server before 0.19 only keeps that.
+    final all = [for (final a in accounts.reversed) a.address, if (accounts.isEmpty) null];
+    final configs = [for (final a in all) ref.mounted ? await ref.read(configOfProvider(a).future) : null];
+    _servers = Map.fromIterables(all, configs);
     final prefs = await SharedPreferences.getInstance();
+    if (round != _round) return;
     var id = prefs.getString(_id);
     if (id == null) await prefs.setString(_id, id = const Uuid().v4());
-    if (round != _round) return;
-    final wanted = state.people || !alone && (state.sessions || state.alerts);
-    int? status;
-    try {
-      final wants = wanted
+    final version = (await PackageInfo.fromPlatform()).version;
+    var done = true;
+    for (final (i, account) in all.indexed) {
+      if (round != _round) return;
+      final server = configs[i];
+      if (server == null && account == null) continue;
+      final wants = state.people || server != null && (state.sessions || state.alerts)
           ? {
               'platform': defaultTargetPlatform == TargetPlatform.android ? 'android' : 'apple',
               'token': token,
@@ -263,21 +317,29 @@ class PushNotifier extends Notifier<PushSettings> {
               'sessions': state.sessions,
               'alerts': state.alerts,
               'people': state.people,
+              // To tell with a notification whose it is.
+              if (server != null) 'address': ?account,
               // To see which versions are in use.
               'system': defaultTargetPlatform.name.toLowerCase(),
-              'version': (await PackageInfo.fromPlatform()).version,
+              'version': version,
             }
           : null;
-      if (server != null) {
-        status = await ref.read(pushRegistrarProvider)(server, id, wants);
-      } else if (_client case final client? when client.state == LinkState.online) {
-        if (await client.notify(id, wants)) status = 204;
+      var ok = false;
+      try {
+        if (server != null) {
+          ok = await ref.read(pushRegistrarProvider)(server, id, wants) == 204;
+        } else if (_clients[account] case final client? when client.state == LinkState.online) {
+          ok = await client.notify(id, wants);
+        } else {
+          _waiting.add(account!);
+        }
+      } catch (_) {
+        // Offline: tried again below.
       }
-    } catch (_) {
-      // Offline: tried again below.
+      done &= ok;
     }
     if (round != _round) return;
-    if (status == 204) {
+    if (done) {
       _tries = 0;
       return;
     }
@@ -285,7 +347,9 @@ class PushNotifier extends Notifier<PushSettings> {
     _retry = Timer(Duration(seconds: min(3600, 30 << min(_tries++, 7))), () => unawaited(_register()));
   }
 
-  void _tapped(PushTap tap) {
+  Future<void> _tapped(PushTap tap) async {
+    if (tap.account.isNotEmpty && !await ref.read(accountsProvider.notifier).show(tap.account)) return; // signed out meanwhile
+    if (!ref.mounted) return;
     if (tap.kind == 'alert') {
       ref.read(openChatProvider.notifier).close();
       ref.read(tabProvider.notifier).show(HomeTab.alerts);
@@ -316,8 +380,8 @@ class PushNotifier extends Notifier<PushSettings> {
     if (session == null) return;
     _toOpen = null;
     // Without an account there is no chat to show.
-    unawaited(ref.read(accountProvider.future).then((account) {
-      if (account == null || !ref.mounted) return;
+    unawaited(ref.read(accountsProvider.future).then((accounts) {
+      if (accounts.isEmpty || !ref.mounted) return;
       ref.read(tabProvider.notifier).show(HomeTab.agents);
       ref.read(openChatProvider.notifier).open(AgentPeer(session));
       ref.read(frontProvider.notifier).bring();

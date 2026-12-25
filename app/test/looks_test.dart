@@ -1,14 +1,25 @@
 import 'dart:convert';
 
 import 'package:client/chat/shared_theme.dart';
+import 'package:client/chat/state.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/matches.dart';
 import 'package:client/ui/theme.dart';
+import 'package:client/xmpp/link.dart' show ChatAccount;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _Accounts implements AccountStore {
+  _Accounts(this.addresses);
+  final List<String> addresses;
+  @override
+  Future<List<ChatAccount>> load() async => [for (final a in addresses) ChatAccount(address: a, password: '')];
+  @override
+  Future<void> save(List<ChatAccount> accounts) async {}
+}
 
 void main() {
   for (final look in Look.values) {
@@ -122,9 +133,10 @@ void main() {
   group('the same on all devices', () {
     const me = 'me@example.org';
     const beach = Style(look: Look.ocean, motif: Pattern.fish), other = Style(look: Look.candy, shape: Shape.square);
-    Future<ChosenLook> device([Map<String, Object> kept = const {}]) async {
+    Future<ChosenLook> device([Map<String, Object> kept = const {}, List<String> accounts = const []]) async {
       SharedPreferences.setMockInitialValues(kept);
-      final c = ProviderContainer();
+      final c = ProviderContainer(overrides: [accountStoreProvider.overrideWithValue(_Accounts(accounts))]);
+      await c.read(accountsProvider.future);
       addTearDown(c.dispose);
       await c.read(lookProvider.future);
       return c.read(lookProvider.notifier);
@@ -178,6 +190,23 @@ void main() {
       await a.sent(put.change);
       expect(a.unsent, isTrue);
       expect((await a.meet(me, put.text))!.text, contains('mono'));
+    });
+
+    test('two accounts on one device keep theirs apart', () async {
+      final a = await device(const {}, [me, 'you@example.org']);
+      expect(await a.meet(me, null), isNull);
+      await a.set(beach);
+      await a.set(other, chat: 'home');
+      await a.turnTo('you@example.org'); // without a connection
+      expect(((await now(a)).style, (await now(a)).chats.length, a.unsent), (const Style(), 0, false));
+      await a.set(other);
+      final put = (await a.meet('you@example.org', null))!;
+      await a.sent(put.change);
+      await a.turnTo(me);
+      final got = await now(a);
+      expect((got.style, got.chats['home'], a.unsent), (beach, other, true)); // still to be sent
+      await a.turnTo('you@example.org');
+      expect(((await now(a)).style, a.unsent), (other, false));
     });
 
     test('another account has its own', () async {

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_name.dart';
 import 'calls/calls.dart';
+import 'calls/other_accounts.dart';
 import 'chat/state.dart';
 import 'emoji/data.dart' show emojiLicense;
 import 'push/reader.dart';
@@ -30,7 +31,9 @@ Future<void> main() async {
   // First, or the app would open in the wrong colours.
   await container.read(lookProvider.future).then((_) {}, onError: (_) {});
   // Also without a screen: iOS starts the app for a call on a locked phone.
-  container.listen(callsProvider, (_, _) {});
+  container
+    ..listen(callsProvider, (_, _) {})
+    ..listen(otherCallsProvider, (_, _) {});
   runApp(UncontrolledProviderScope(container: container, child: const ClientApp()));
 }
 
@@ -43,6 +46,8 @@ class ClientApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Another account starts with its lists.
+    final home = HomeScreen(key: ValueKey(ref.watch(switchesProvider)));
     ref.listen(themeSyncProvider, (_, _) {});
     final style = ref.watch(lookProvider.select((l) => l.value?.style)) ?? const Style();
     final mode = ref.watch(lookProvider.select((l) => l.value?.mode)) ?? ThemeMode.system;
@@ -57,10 +62,10 @@ class ClientApp extends ConsumerWidget {
           // Either will do: a board server, or an account to chat with.
           AsyncData(value: null) || AsyncError() => switch (ref.watch(accountProvider)) {
               AsyncData(value: null) || AsyncError() => const AccountScreen(first: true),
-              AsyncData() => const HomeScreen(),
+              AsyncData() => home,
               _ => const Scaffold(),
             },
-          AsyncData() => const HomeScreen(),
+          AsyncData() => home,
           _ => const Scaffold(),
         },
       );

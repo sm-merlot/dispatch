@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/board_client.dart';
+import '../chat/state.dart';
 import '../state.dart';
 
 /// Asks for the server's address and token, and checks them before saving.
@@ -39,7 +40,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     String? error;
     try {
       await ref.read(boardConnectorProvider)(config).first;
-      await ref.read(configProvider.notifier).save(config);
+      await ref.read(configOfProvider(ref.read(addressProvider)).notifier).save(config);
     } on WrongToken {
       error = 'The server refused this token.';
     } on ServerFailure catch (e) {

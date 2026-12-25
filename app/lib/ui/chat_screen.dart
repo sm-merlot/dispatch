@@ -85,7 +85,7 @@ import 'words.dart';
 /// Opens a chat, after the account's sign-in where there is none.
 Future<void> openChat(BuildContext context, WidgetRef ref, Peer peer) async {
   final open = ref.read(openChatProvider.notifier);
-  if (await ref.read(accountProvider.future) == null) {
+  if ((await ref.read(accountsProvider.future)).isEmpty) {
     if (!context.mounted) return;
     final signedIn = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const AccountScreen()));

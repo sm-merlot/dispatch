@@ -15,6 +15,7 @@ import '../location/live.dart';
 import '../push/push.dart';
 import '../share/share.dart';
 import '../state.dart';
+import 'accounts.dart';
 import 'alerts_view.dart';
 import 'board_view.dart';
 import 'chat_screen.dart';
@@ -436,15 +437,29 @@ class _NewGroupButton extends ConsumerWidget {
   }
 }
 
-class _SettingsButton extends StatelessWidget {
+/// Says how much is new in the other accounts. Held, it goes to the next.
+class _SettingsButton extends ConsumerWidget {
   const _SettingsButton();
 
   @override
-  Widget build(BuildContext context) => IconButton(
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
-        tooltip: 'Settings',
-        icon: const Icon(Icons.settings_outlined),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final others = otherAccounts(ref);
+    return ListenableBuilder(
+      listenable: Listenable.merge([for (final o in others) ?o.client]),
+      builder: (context, _) {
+        final count = others.fold(0, (n, o) => n + newIn(o));
+        return Semantics(
+          hint: count == 0 ? null : '$count new in your other account',
+          child: IconButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+            onLongPress: others.isEmpty ? null : () => unawaited(switchAccount(context, ref, others.first.address)),
+            tooltip: 'Settings',
+            icon: Badge.count(count: count, isLabelVisible: count > 0, child: const Icon(Icons.settings_outlined)),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// The list of the chosen tab. The tabs are below it where they are not on
