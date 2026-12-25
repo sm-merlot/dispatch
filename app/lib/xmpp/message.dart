@@ -348,8 +348,11 @@ Stanza typingMessage(String to, String id, {required bool typing}) => _message(t
     ]);
 
 /// Only for devices that are there now: not to be kept.
-Stanza callMessage(String to, String id, XMLNode sealed) => _message(to, id, [
-      XMLNode.xmlns(tag: 'call', xmlns: callNs, children: [sealed]),
+///
+/// With [rings] the server may tell a phone where the app is closed that this
+/// account calls. It learns no more than that.
+Stanza callMessage(String to, String id, XMLNode sealed, {bool rings = false}) => _message(to, id, [
+      XMLNode.xmlns(tag: 'call', xmlns: callNs, attributes: {if (rings) 'rings': 'true'}, children: [sealed]),
       for (final hint in ['no-store', 'no-permanent-store']) XMLNode.xmlns(tag: hint, xmlns: hintsNs),
     ]);
 

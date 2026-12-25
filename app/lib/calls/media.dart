@@ -193,6 +193,17 @@ class _Ringer implements Ringer {
   }
 }
 
+/// The tone after which a message is recorded. Over when it is.
+final beepProvider = Provider<Future<void> Function()>((_) => () async {
+      final player = AudioPlayer();
+      try {
+        await player.play(AssetSource('beep.wav'));
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+      } finally {
+        await player.dispose();
+      }
+    });
+
 /// Keeps the screen on, and with it on Android the microphone.
 final stayAwakeProvider = Provider<Future<void> Function(bool on)>((_) => (on) async {
       try {

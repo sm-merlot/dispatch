@@ -775,11 +775,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   bool canCall(String chat) => !isAgent(chat) && !isBot(chat) && !groups.has(chat) && encryptsTo(chat);
 
   /// False when it didn't get out.
-  Future<bool> sendCall(String chat, Map<String, Object?> what) async {
+  Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false}) async {
     if (_closed || _state != LinkState.online) return false;
     try {
       final sealed = await omemo.seal(chat, jsonEncode(what));
-      return !_closed && sealed != null && await _link.send(callMessage(chat, _newId(), sealed));
+      return !_closed && sealed != null && await _link.send(callMessage(chat, _newId(), sealed, rings: rings));
     } on SealError {
       return false;
     } on LinkError {
@@ -1134,6 +1134,23 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _changed();
     }
     _flush();
+  }
+
+  /// Sends a voice message by itself, encrypted. False when it couldn't: then
+  /// it waits with what is being written in that chat.
+  Future<bool> sendVoice(String chat, Uint8List bytes) async {
+    final voice = Attachment(name: 'voice.m4a', bytes: bytes, mime: 'audio/mp4');
+    try {
+      final url = await _uploadSealed(voice);
+      if (_closed) return false;
+      store.addWaiting(chat, _newId(), url, _after(chat), urls: [url], encrypted: true);
+      _changed();
+      _flush();
+      return true;
+    } on LinkError {
+      attach(chat, voice);
+      return false;
+    }
   }
 
   /// The server learns neither the name nor the kind of the file, except for
