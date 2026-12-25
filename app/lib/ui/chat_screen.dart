@@ -22,6 +22,7 @@ import '../chat/picture_menu.dart' show PicturePrompt;
 import '../chat/poll.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
+import '../emoji/big.dart';
 import '../emoji/emoji.dart';
 import '../omemo/files.dart';
 import '../files/shrink.dart';
@@ -33,9 +34,11 @@ import '../state.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Quote, Secrecy;
 import 'account_screen.dart';
+import 'big_emoji.dart';
 import 'bots.dart';
 import 'backup_screen.dart';
 import 'board_view.dart';
+import 'celebration.dart';
 import 'chat_options.dart';
 import 'code.dart';
 import 'emoji_picker.dart';
@@ -415,7 +418,10 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
               children: [
                 LinkNotice(client),
                 Expanded(
-                  child: messages.isEmpty
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      messages.isEmpty
                       ? Center(child: Text(complete ? 'No messages yet.' : ''))
                       : ListView.builder(
                           controller: _scroll,
@@ -490,6 +496,14 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                             );
                           },
                         ),
+                      Celebration(
+                        newest: switch (messages.firstOrNull) {
+                          final m? when !m.retracted => (id: m.id, text: m.body, at: m.at),
+                          _ => null,
+                        },
+                      ),
+                    ],
+                  ),
                 ),
                 if (peer case PersonPeer(:final contact) when !contact.isMe && client.omemo.leftOut(chat).isNotEmpty)
                   _LeftOut(contact),
@@ -824,6 +838,19 @@ class _BubbleState extends State<_Bubble> {
   double _pulled = 0;
   bool _onCode = false;
 
+  /// Reactions that came while it was on the screen.
+  final _landed = <String>{};
+
+  @override
+  void didUpdateWidget(_Bubble old) {
+    super.didUpdateWidget(old);
+    List<String> all(ChatMessage m) => [...m.reactions, ?m.myReaction];
+    final (was, now) = (all(old.message), all(widget.message));
+    _landed
+      ..removeWhere((r) => !now.contains(r))
+      ..addAll(now.where((r) => !was.contains(r)));
+  }
+
   // By the raw touches: text that can be selected takes the swipes for itself.
   void _onDown(PointerDownEvent e) {
     final code = _onCode;
@@ -882,7 +909,11 @@ class _BubbleState extends State<_Bubble> {
     final scheme = theme.colorScheme;
     final m = message;
     final look = ChatLook.of(context);
-    final ink = look.ink(mine: m.mine);
+    final big = m.retracted || m.urls.isNotEmpty || m.quote != null || m.secrecy == Secrecy.unreadable || widget.find != null
+        ? null
+        : BigEmoji.parse(m.body);
+    // It has no bubble.
+    final ink = big != null ? scheme.onSurface : look.ink(mine: m.mine);
     final small = theme.textTheme.labelSmall?.copyWith(color: ink.withValues(alpha: 0.75));
     final time = MaterialLocalizations.of(context).formatTimeOfDay(
       TimeOfDay.fromDateTime(m.at.toLocal()),
@@ -948,7 +979,9 @@ class _BubbleState extends State<_Bubble> {
               margin: EdgeInsets.only(top: close ? 3 : 10),
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
               constraints: BoxConstraints(maxWidth: min(box.maxWidth * 0.86, box.maxWidth - beside)),
-              decoration: look.bubble(mine: m.mine, last: widget.last, lit: widget.lit ? scheme.primary : null),
+              decoration: big == null || widget.lit
+                  ? look.bubble(mine: m.mine, last: widget.last, lit: widget.lit ? scheme.primary : null)
+                  : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -979,7 +1012,9 @@ class _BubbleState extends State<_Bubble> {
                         FileView(url),
                     if (m.secrecy == Secrecy.unreadable)
                       Text(unreadableText, style: TextStyle(color: ink, fontStyle: FontStyle.italic)),
-                    if (Place.parse(text) case final place?)
+                    if (big != null)
+                      BigEmojiView(big, fresh: DateTime.now().difference(m.at).inSeconds.abs() < 10)
+                    else if (Place.parse(text) case final place?)
                       PlaceCard(place, color: ink, mine: m.mine)
                     else if (poll != null)
                       PollCard(poll, votes: m.reactions, mine: m.myReaction, color: ink, onVote: widget.onVote)
@@ -1018,6 +1053,7 @@ class _BubbleState extends State<_Bubble> {
             if (reactions.isNotEmpty)
               _Reactions(
                 reactions,
+                landed: _landed,
                 mine: m.myReaction,
                 onTap: widget.onReactions,
                 width: min(box.maxWidth * 0.86, box.maxWidth - beside),
@@ -1091,8 +1127,11 @@ void _whoReacted(BuildContext context, ChatClient client, String chat, String ot
 
 /// Below a message, half over its edge: a small bubble for each emoji.
 class _Reactions extends StatelessWidget {
-  const _Reactions(this.emojis, {required this.mine, required this.onTap, required this.width});
+  const _Reactions(this.emojis, {required this.landed, required this.mine, required this.onTap, required this.width});
   final List<String> emojis;
+
+  /// Those that just came.
+  final Set<String> landed;
 
   /// The one given here.
   final String? mine;
@@ -1118,7 +1157,11 @@ class _Reactions extends StatelessWidget {
           runSpacing: 4,
           children: [
             for (final MapEntry(key: emoji, value: n) in count.entries)
-              Semantics(
+              Pop(
+                key: ValueKey(emoji),
+                fresh: landed.contains(emoji),
+                count: n,
+                child: Semantics(
                 button: true,
                 hint: 'Who reacted',
                 child: Material(
@@ -1144,6 +1187,7 @@ class _Reactions extends StatelessWidget {
                     ),
                   ),
                 ),
+              ),
               ),
           ],
         ),
@@ -1611,7 +1655,17 @@ class _ComposerState extends ConsumerState<_Composer> {
   }
 
   Future<void> _pick() async {
-    final emoji = await pickEmoji(context);
+    final (:client, :chat) = (client: widget.client, chat: widget.chat);
+    final emoji = await pickEmoji(
+      context,
+      // An agent gets text typed in, a picture bot a prompt.
+      onHeld: widget.agent || client.takesOptions(chat)
+          ? null
+          : (big) {
+              client.send(chat, big.message);
+              unawaited(ref.read(recentEmojisProvider.notifier).used(big.text));
+            },
+    );
     if (!mounted) return;
     if (emoji != null) _put(null, emoji);
     _focus.requestFocus();

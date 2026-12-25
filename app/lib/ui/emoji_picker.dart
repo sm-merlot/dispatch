@@ -1,21 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../emoji/big.dart';
 import '../emoji/data.dart';
 import '../emoji/emoji.dart';
+import 'big_emoji.dart';
 
-/// Lets the user choose one. Null when they don't.
-Future<String?> pickEmoji(BuildContext context) => showModalBottomSheet<String>(
+/// Lets the user choose one. Null when they don't. With [onHeld], one that is
+/// held grows, and that gets it.
+Future<String?> pickEmoji(BuildContext context, {void Function(BigEmoji)? onHeld}) => showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 480),
-      builder: (_) => const _Picker(),
+      builder: (_) => _Picker(onHeld),
     );
 
 class _Picker extends ConsumerStatefulWidget {
-  const _Picker();
+  const _Picker(this.onHeld);
+  final void Function(BigEmoji)? onHeld;
 
   @override
   ConsumerState<_Picker> createState() => _PickerState();
@@ -54,6 +58,8 @@ class _PickerState extends ConsumerState<_Picker> {
                 ),
               ),
             ),
+            if (widget.onHeld != null)
+              Text('Hold one to send it big', style: Theme.of(context).textTheme.bodySmall),
             Expanded(
               child: CustomScrollView(
                 slivers: [
@@ -83,6 +89,11 @@ class _PickerState extends ConsumerState<_Picker> {
     );
   }
 
+  void _held(BigEmoji emoji) {
+    Navigator.pop(context);
+    widget.onHeld!(emoji);
+  }
+
   static final _byText = {for (final e in allEmojis) e.text: e};
   static final _byCategory = {
     for (var i = 0; i < emojiCategories.length; i++) i: [...allEmojis.where((e) => e.category == i)],
@@ -95,6 +106,9 @@ class _PickerState extends ConsumerState<_Picker> {
         ),
       );
 
+  Widget _holdable(String emoji, Widget child) =>
+      widget.onHeld == null ? child : HoldToGrow(emoji: emoji, onSend: _held, child: child);
+
   Widget _grid(List<Emoji> emojis) => SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         sliver: SliverGrid.builder(
@@ -105,10 +119,14 @@ class _PickerState extends ConsumerState<_Picker> {
             button: true,
             excludeSemantics: true,
             onTap: () => Navigator.pop(context, emojis[i].text),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => Navigator.pop(context, emojis[i].text),
-              child: Center(child: Text(emojis[i].text, style: const TextStyle(fontSize: 26), textScaler: TextScaler.noScaling)),
+            onLongPress: widget.onHeld == null ? null : () => _held(BigEmoji(emojis[i].text, 3)),
+            child: _holdable(
+              emojis[i].text,
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => Navigator.pop(context, emojis[i].text),
+                child: Center(child: Text(emojis[i].text, style: const TextStyle(fontSize: 26), textScaler: TextScaler.noScaling)),
+              ),
             ),
           ),
         ),
