@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../xmpp/relays.dart';
 import 'system.dart';
@@ -17,6 +18,58 @@ class NoMicrophone implements Exception {}
 
 /// The camera can't be used.
 class NoCamera implements Exception {}
+
+enum DeviceKind { output, microphone, camera }
+
+/// Where sound comes out, on a phone.
+enum SoundPlace { phone, speaker, headset }
+
+/// Something to hear, speak or film with.
+class CallDevice {
+  const CallDevice(this.kind, this.id, this.label, {this.place});
+  final DeviceKind kind;
+  final String id, label;
+
+  /// Only for the outputs of a phone.
+  final SoundPlace? place;
+}
+
+/// Those to choose from, of what WebRTC lists. Phones have no microphones of
+/// their own in it: the one of a headset goes along with that. They have a
+/// button for the other camera, and list each lens as one.
+List<CallDevice> devicesToChoose(List<({String? kind, String id, String label, String? group})> all, TargetPlatform system) {
+  final found = <String, CallDevice>{};
+  void add(CallDevice device) => found.putIfAbsent('${device.kind} ${device.id}', () => device);
+  for (final d in all) {
+    switch ((system, d.kind)) {
+      case (TargetPlatform.android, 'audiooutput'):
+        add(switch (d.id) {
+          'earpiece' => CallDevice(DeviceKind.output, d.id, 'Phone', place: SoundPlace.phone),
+          'speaker' => CallDevice(DeviceKind.output, d.id, 'Speaker', place: SoundPlace.speaker),
+          'wired-headset' => CallDevice(DeviceKind.output, d.id, 'Headset', place: SoundPlace.headset),
+          _ => CallDevice(DeviceKind.output, d.id, d.label, place: SoundPlace.headset),
+        });
+      // An iPhone tells only the output in use. But sound can go wherever it
+      // can come from.
+      case (TargetPlatform.iOS, 'audioinput'):
+        if (d.group != 'MicrophoneBuiltIn') {
+          add(CallDevice(DeviceKind.output, d.id, d.label, place: SoundPlace.headset));
+        } else if (!d.label.startsWith('iPad')) {
+          add(CallDevice(DeviceKind.output, d.id, 'Phone', place: SoundPlace.phone));
+        }
+      case (TargetPlatform.android || TargetPlatform.iOS, _):
+        break;
+      case (_, 'audiooutput'):
+        add(CallDevice(DeviceKind.output, d.id, d.label));
+      case (_, 'audioinput'):
+        add(CallDevice(DeviceKind.microphone, d.id, d.label));
+      case (_, 'videoinput'):
+        add(CallDevice(DeviceKind.camera, d.id, d.label));
+    }
+  }
+  if (system == TargetPlatform.iOS) add(const CallDevice(DeviceKind.output, 'Speaker', 'Speaker', place: SoundPlace.speaker));
+  return found.values.toList();
+}
 
 /// The sound and pictures of one call, straight between two devices.
 abstract class CallMedia {
@@ -39,6 +92,16 @@ abstract class CallMedia {
 
   /// With [unlessHeadset] a headset stays in use.
   Future<void> speaker(bool on, {bool unlessHeadset = false});
+
+  /// Called when a device comes or goes.
+  void Function()? onDevices;
+
+  /// What there is to choose from, once there is an offer or an answer.
+  Future<List<CallDevice>> devices();
+
+  /// What was chosen, by its id. A computer keeps that for the next call.
+  Map<DeviceKind, String> get chosen;
+  Future<void> use(CallDevice device);
 
   /// Once there is an offer or an answer. Throws [NoCamera].
   Future<void> camera(bool on);
@@ -122,6 +185,8 @@ class _WebRtc extends CallMedia {
     }
     _mic = mic;
     await _check();
+    await _useKept();
+    await _check();
     for (final track in mic.getAudioTracks()) {
       await peer.addTrack(track, mic);
     }
@@ -190,8 +255,70 @@ class _WebRtc extends CallMedia {
 
   @override
   Future<void> speaker(bool on, {bool unlessHeadset = false}) async {
-    if (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS) return;
+    if (!_phone) return;
+    chosen.remove(DeviceKind.output);
     await (on && unlessHeadset ? Helper.setSpeakerphoneOnButPreferBluetooth() : Helper.setSpeakerphoneOn(on));
+  }
+
+  static bool get _phone => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  final chosen = <DeviceKind, String>{};
+
+  @override
+  Future<List<CallDevice>> devices() async => devicesToChoose([
+        for (final d in await navigator.mediaDevices.enumerateDevices()) (kind: d.kind, id: d.deviceId, label: d.label, group: d.groupId),
+      ], defaultTargetPlatform);
+
+  static String _keyOf(DeviceKind kind) => 'call_${kind.name}';
+
+  /// What was chosen in an earlier call. One that isn't there now is kept too:
+  /// it may come back.
+  Future<void> _useKept() async {
+    navigator.mediaDevices.ondevicechange = (_) {
+      if (!_closed) onDevices?.call();
+    };
+    if (_phone) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final kind in DeviceKind.values) {
+        if (prefs.getString(_keyOf(kind)) case final id?) chosen[kind] = id;
+      }
+      if (chosen.isEmpty) return;
+      for (final device in await devices()) {
+        if (chosen[device.kind] == device.id) await _switchTo(device);
+      }
+    } catch (_) {
+      // The usual ones, then.
+    }
+  }
+
+  /// A camera is used when it is turned on.
+  Future<void> _switchTo(CallDevice device) async => switch (device.kind) {
+        DeviceKind.output => await Helper.selectAudioOutput(device.id),
+        DeviceKind.microphone => await Helper.selectAudioInput(device.id),
+        DeviceKind.camera => null,
+      };
+
+  @override
+  Future<void> use(CallDevice device) async {
+    if (_phone) {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await Helper.selectAudioOutput(device.id);
+      } else {
+        await Helper.setSpeakerphoneOn(device.place == SoundPlace.speaker);
+        if (device.place != SoundPlace.speaker) await Helper.selectAudioInput(device.id);
+      }
+      chosen[device.kind] = device.id;
+      return;
+    }
+    await _switchTo(device);
+    chosen[device.kind] = device.id;
+    await (await SharedPreferences.getInstance()).setString(_keyOf(device.kind), device.id);
+    if (device.kind == DeviceKind.camera && _camera != null) {
+      await camera(false);
+      await camera(true);
+    }
   }
 
   @override
@@ -209,7 +336,7 @@ class _WebRtc extends CallMedia {
     try {
       camera = await navigator.mediaDevices.getUserMedia({
         'audio': false,
-        'video': {'facingMode': _front ? 'user' : 'environment', 'width': 1280, 'height': 720, 'frameRate': 30},
+        'video': {'deviceId': ?chosen[DeviceKind.camera], 'facingMode': _front ? 'user' : 'environment', 'width': 1280, 'height': 720, 'frameRate': 30},
       });
     } catch (_) {
       throw NoCamera();
@@ -272,6 +399,7 @@ class _WebRtc extends CallMedia {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    onDevices = null;
     await _release();
   }
 

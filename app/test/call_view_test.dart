@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:client/calls/calls.dart';
@@ -13,6 +12,7 @@ import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
 import 'package:client/ui/voice_view.dart';
 import 'package:client/voice/voice.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +25,34 @@ import 'fake_link.dart';
 const _ana = 'ana@example.org';
 
 void main() {
+  test('devices to choose from, as each system lists them', () {
+    List<String> chosen(TargetPlatform system, List<(String, String, String, String?)> all) => [
+          for (final d in devicesToChoose([for (final (kind, id, label, group) in all) (kind: kind, id: id, label: label, group: group)], system))
+            '${d.kind.name} ${d.id} ${d.label} ${d.place?.name ?? ''}'.trim(),
+        ];
+    expect(
+        chosen(TargetPlatform.android, [
+          ('videoinput', '0', 'Camera 0', null),
+          ('audioinput', 'x', 'Pixel', null),
+          ('audiooutput', 'bluetooth', 'My buds', 'bluetooth'),
+          ('audiooutput', 'earpiece', 'Earpiece', 'earpiece'),
+          ('audiooutput', 'speaker', 'Speakerphone', 'speaker'),
+        ]),
+        ['output bluetooth My buds headset', 'output earpiece Phone phone', 'output speaker Speaker speaker']);
+    expect(
+        chosen(TargetPlatform.iOS, [
+          ('audioinput', 'm', 'iPhone Microphone', 'MicrophoneBuiltIn'),
+          ('audioinput', 'b', 'My buds', 'BluetoothHFP'),
+          ('audiooutput', 'Speaker', 'Speaker', 'Speaker'),
+        ]),
+        ['output m Phone phone', 'output b My buds headset', 'output Speaker Speaker speaker']);
+    // An iPad has nothing for the ear.
+    expect(chosen(TargetPlatform.iOS, [('audioinput', 'm', 'iPad Microphone', 'MicrophoneBuiltIn')]), ['output Speaker Speaker speaker']);
+    expect(
+        chosen(TargetPlatform.macOS, [('audiooutput', 'a', 'Screen', null), ('audioinput', 'a', 'Desk', null), ('audioinput', 'a', 'Desk', null), ('videoinput', 'c', 'Camera', null)]),
+        ['output a Screen', 'microphone a Desk', 'camera c Camera']);
+  });
+
   testWidgets('a call covers the app, can be made small, and ends', (t) async {
     t.view
       ..physicalSize = const Size(390, 844)
@@ -323,6 +351,70 @@ void main() {
     sound.blind = false;
     system.onHangUp!();
     await t.pump();
+
+    // With a headset there is something to choose.
+    sent.clear();
+    sound.there = const [
+      CallDevice(DeviceKind.output, 'bluetooth', 'My buds', place: SoundPlace.headset),
+      CallDevice(DeviceKind.output, 'speaker', 'Speaker', place: SoundPlace.speaker),
+      CallDevice(DeviceKind.output, 'earpiece', 'Phone', place: SoundPlace.phone),
+    ];
+    await calls.start(_ana);
+    answer('answer', {'sdp': 'their answer', 'sees': 'true'});
+    sound.onState(MediaState.connected);
+    await t.pump();
+    await t.pump();
+    expect(find.byIcon(Icons.headset), findsOneWidget);
+    await t.tap(find.byIcon(Icons.headset));
+    await t.pump();
+    expect(calls.inUse(DeviceKind.output)!.label, 'My buds');
+    await picture('call-devices');
+    await t.tap(find.text('Speaker'));
+    await t.pump();
+    await t.pump();
+    expect((sound.chosen[DeviceKind.output], calls.call!.speaker, find.text('My buds').evaluate().length), ('speaker', true, 0));
+    expect(system.did.last, 'near false');
+    // Taken off: only the button for the speaker again.
+    sound.there = sound.there.sublist(1);
+    sound.onDevices!();
+    await t.pump();
+    await t.pump();
+    expect((find.text('Sound').evaluate().length, find.text('Speaker').evaluate().length), (0, 1));
+    sound.chosen.clear();
+    system.onHangUp!();
+    await t.pump();
+
+    // A computer has microphones and cameras too.
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    sound.there = const [
+      CallDevice(DeviceKind.output, 'a', 'Built-in speakers'),
+      CallDevice(DeviceKind.output, 'b', 'Screen'),
+      CallDevice(DeviceKind.microphone, 'a', 'Built-in microphone'),
+      CallDevice(DeviceKind.microphone, 'c', 'Desk microphone'),
+      CallDevice(DeviceKind.camera, 'd', 'Built-in camera'),
+    ];
+    sent.clear();
+    await calls.start(_ana);
+    answer('answer', {'sdp': 'their answer', 'sees': 'true'});
+    sound.onState(MediaState.connected);
+    await t.pump();
+    await t.pump();
+    await t.tap(find.byIcon(Icons.settings_voice));
+    await t.pump();
+    await picture('call-devices-mac');
+    await t.tap(find.text('Desk microphone'));
+    await t.pump();
+    await t.pump();
+    expect((sound.chosen[DeviceKind.microphone], calls.inUse(DeviceKind.output)!.label), ('c', 'Built-in speakers'));
+    // It stays open for the next choice, until it is tapped beside.
+    expect(find.text('Built-in camera'), findsOneWidget);
+    await t.tapAt(const Offset(200, 60));
+    await t.pump();
+    expect(find.text('Built-in camera'), findsNothing);
+    system.onHangUp!();
+    await t.pump();
+    debugDefaultTargetPlatformOverride = null;
+    sound.there = const [];
 
     // A forgotten one ends by itself.
     sent.clear();

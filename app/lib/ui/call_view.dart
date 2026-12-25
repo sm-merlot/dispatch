@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../calls/calls.dart';
-import '../calls/media.dart' show beepProvider;
+import '../calls/media.dart';
 import '../calls/system.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
@@ -229,8 +229,19 @@ class _CallScreenState extends State<_CallScreen> {
   /// Only their picture, without the buttons.
   bool _bare = false;
 
+  /// The devices are shown, to choose from.
+  bool _choosing = false;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Stack(
+        children: [
+          Positioned.fill(child: _call(context)),
+          if (_choosing && !widget.call.isOver)
+            Positioned.fill(child: _Devices(widget.call, calls: widget.calls, onDone: () => setState(() => _choosing = false))),
+        ],
+      );
+
+  Widget _call(BuildContext context) {
     final call = widget.call, calls = widget.calls;
     final theirs = call.phase == CallPhase.talking && call.theirCamera;
     // To check how one looks before they pick up.
@@ -375,7 +386,12 @@ class _CallScreenState extends State<_CallScreen> {
                           _ => [
                               _Round(call.muted ? Icons.mic_off : Icons.mic, 'Mute', on: call.muted, onPressed: calls.toggleMute),
                               if (call.canVideo) _Round(Icons.videocam, 'Camera', on: call.camera, onPressed: calls.toggleCamera),
-                              if (_phone) _Round(Icons.volume_up, 'Speaker', on: call.speaker, onPressed: calls.toggleSpeaker),
+                              if (_phone && call.devices.any((d) => d.place == SoundPlace.headset))
+                                _Round(_iconOf(calls.inUse(DeviceKind.output)), 'Sound', onPressed: () => setState(() => _choosing = true))
+                              else if (_phone)
+                                _Round(Icons.volume_up, 'Speaker', on: call.speaker, onPressed: calls.toggleSpeaker)
+                              else if (call.devices.isNotEmpty)
+                                _Round(Icons.settings_voice, 'Devices', onPressed: () => setState(() => _choosing = true)),
                               _Round(Icons.call_end, 'Hang up', color: _red, onPressed: calls.end),
                             ],
                         },
@@ -385,6 +401,81 @@ class _CallScreenState extends State<_CallScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+IconData _iconOf(CallDevice? device) => switch (device) {
+      CallDevice(place: SoundPlace.phone) => Icons.phone_in_talk,
+      CallDevice(place: SoundPlace.headset) => Icons.headset,
+      CallDevice(kind: DeviceKind.microphone) => Icons.mic,
+      CallDevice(kind: DeviceKind.camera) => Icons.videocam,
+      _ => Icons.volume_up,
+    };
+
+/// What to hear, speak and film with. No sheet of the navigator: the call is
+/// outside of that.
+class _Devices extends StatelessWidget {
+  const _Devices(this.call, {required this.calls, required this.onDone});
+  final Call call;
+  final Calls calls;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Semantics(
+            label: 'Close',
+            button: true,
+            child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onDone, child: const ColoredBox(color: Colors.black54)),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 480, maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+            child: Material(
+              color: theme.colorScheme.surfaceContainerHigh,
+              clipBehavior: Clip.antiAlias,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              child: SafeArea(
+                top: false,
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  children: [
+                    for (final (kind, name) in const [(DeviceKind.output, 'Sound'), (DeviceKind.microphone, 'Microphone'), (DeviceKind.camera, 'Camera')])
+                      if ([for (final d in call.devices) if (d.kind == kind) d] case final some when some.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                          child: Semantics(
+                            header: true,
+                            child: Text(name, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary)),
+                          ),
+                        ),
+                        for (final d in some)
+                          ListTile(
+                            leading: Icon(_iconOf(d)),
+                            title: Text(d.label),
+                            selected: calls.inUse(kind) == d,
+                            trailing: calls.inUse(kind) == d ? const Icon(Icons.check) : null,
+                            onTap: () {
+                              unawaited(calls.use(d));
+                              // A phone has only these.
+                              if (_phone) onDone();
+                            },
+                          ),
+                      ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
