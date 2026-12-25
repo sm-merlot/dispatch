@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.56.0
+
+### Minor Changes
+
+- 05ee172: Backgrounds have motifs: little trees, leaves, flowers, moons, clouds, snowflakes, paw prints, fish and more, to choose apart from the colours in a theme of your own. Most of the ready themes have one too.
+
 ## 0.55.0
 
 ### Minor Changes
