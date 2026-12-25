@@ -30,6 +30,9 @@ type Agent struct {
 	State  string `json:"state"`
 	Idle   string `json:"idle"`   // "5m": how long idle or closed
 	Status string `json:"status"` // what it said last
+	// Doing is what it does now, while it works; Helpers how many subagents run.
+	Doing   string `json:"doing,omitempty"`
+	Helpers int    `json:"helpers,omitempty"`
 	// Epoch seconds, or null.
 	Since      *int64 `json:"since"`       // when it went into its state
 	WrapupAt   *int64 `json:"wrapup_at"`   // when it will be asked to wrap up
@@ -108,6 +111,7 @@ func (r *Reader) Read(ctx context.Context) (Board, error) {
 			a.State = Background
 		default: // also a state that is not known (yet)
 			a.State = Working
+			a.Doing, a.Helpers = r.doing(e, c)
 		}
 		if a.State != Working {
 			a.Idle = ago(now - cmp.Or(since, now))

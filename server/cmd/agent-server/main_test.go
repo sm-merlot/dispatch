@@ -139,6 +139,27 @@ func TestHandler(t *testing.T) {
 			}
 		}
 	}
+	for err, want := range map[error]int{nil: 202, agents.ErrNotWorking: 409, agents.ErrUnknown: 404} {
+		refusal = err
+		for tok, want := range map[string]int{token: want, "wrong": 401} {
+			r := httptest.NewRequest(http.MethodPost, "/v1/agents/demo/stop", nil)
+			r.Header.Set("Authorization", "Bearer "+tok)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != want {
+				t.Errorf("stop, %v: %d %s", err, w.Code, w.Body)
+			}
+		}
+	}
+	// demo is closed, nobody unknown.
+	for path, want := range map[string]int{"demo/steps": 409, "demo/steps/x?sub=y": 409, "nobody/steps": 404} {
+		if w := get("/v1/agents/"+path, token); w.Code != want {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body)
+		}
+		if w := get("/v1/agents/"+path, "wrong"); w.Code != 401 {
+			t.Errorf("%s without the token: %d", path, w.Code)
+		}
+	}
 	if w := get("/healthz", ""); w.Code != http.StatusOK {
 		t.Errorf("healthz: %d", w.Code)
 	}
@@ -180,6 +201,7 @@ func (d fakeDoer) Begin(_ context.Context, name, text string) (string, error) {
 func (d fakeDoer) Seen(_ context.Context, name string, since int64) ([]string, error) {
 	return []string{fmt.Sprint(name, " ", since)}, *d.refusal
 }
+func (d fakeDoer) Halt(_ context.Context, name string) error { *d.asked = name; return *d.refusal }
 func (fakeDoer) Exchanged() map[string]agents.Exchange {
 	return map[string]agents.Exchange{"demo": {Sent: 2, Received: 1}, "gone": {Received: 1}}
 }

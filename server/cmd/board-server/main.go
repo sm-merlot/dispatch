@@ -76,9 +76,11 @@ func run(log *slog.Logger) error {
 	}
 	mux := board.Handler(hub, token, 20*time.Second)
 	if agentURL != "" {
-		wrapUp := &board.WrapUp{URL: agentURL, Token: agentToken, Client: &http.Client{Timeout: 15 * time.Second}, Log: log, Done: hub.Refresh}
-		mux.Handle("POST /v1/agents/{name}/wrapup", board.RequireToken(token, wrapUp))
-		hub.CanWrapUp = true
+		pass := board.RequireToken(token, &board.AgentProxy{URL: agentURL, Token: agentToken, Client: &http.Client{Timeout: 15 * time.Second}, Log: log, Done: hub.Refresh})
+		for _, what := range []string{"POST /v1/agents/{name}/wrapup", "POST /v1/agents/{name}/stop", "GET /v1/agents/{name}/steps", "GET /v1/agents/{name}/steps/{id}"} {
+			mux.Handle(what, pass)
+		}
+		hub.CanWrapUp, hub.CanWatch = true, true
 	}
 	if err := addPush(ctx, hub, mux, token, log); err != nil {
 		return err

@@ -9,21 +9,22 @@ import (
 	"testing"
 )
 
-func TestWrapUp(t *testing.T) {
+func TestAgentProxy(t *testing.T) {
 	status, asked := 0, ""
 	agents := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer inner" {
 			t.Errorf("token %q", r.Header.Get("Authorization"))
 		}
-		asked = r.Method + " " + r.URL.EscapedPath()
+		asked = r.Method + " " + r.URL.RequestURI()
 		w.WriteHeader(status)
 		io.WriteString(w, "it was already asked")
 	}))
 	defer agents.Close()
 	news := 0
 	mux := http.NewServeMux()
-	u := &WrapUp{URL: agents.URL + "/", Token: "inner", Client: agents.Client(), Log: slog.New(slog.DiscardHandler), Done: func() { news++ }}
+	u := &AgentProxy{URL: agents.URL + "/", Token: "inner", Client: agents.Client(), Log: slog.New(slog.DiscardHandler), Done: func() { news++ }}
 	mux.Handle("POST /v1/agents/{name}/wrapup", RequireToken("outer", u))
+	mux.Handle("GET /v1/agents/{name}/steps/{id}", RequireToken("outer", u))
 	post := func(path, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, path, nil)
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -44,6 +45,15 @@ func TestWrapUp(t *testing.T) {
 	// A name stays one part of the path.
 	if post("/v1/agents/a%2Fb/wrapup", "outer"); asked != "POST /v1/agents/a%2Fb/wrapup" {
 		t.Errorf("asked %q", asked)
+	}
+	// What it answers comes through; only what is known goes there.
+	status = 200
+	r := httptest.NewRequest(http.MethodGet, "/v1/agents/demo/steps/t1?sub=a%26b&x=y", nil)
+	r.Header.Set("Authorization", "Bearer outer")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != 200 || w.Body.String() != "it was already asked" || asked != "GET /v1/agents/demo/steps/t1?sub=a%26b" {
+		t.Errorf("steps: %d %q, asked %q", w.Code, w.Body, asked)
 	}
 	agents.Close()
 	if w := post("/v1/agents/demo/wrapup", "outer"); w.Code != 502 {

@@ -57,6 +57,8 @@ func parseBoard(out []byte) (Agents, error) {
 			Title      string `json:"title"`
 			State      string `json:"state"`
 			Status     string `json:"status"`
+			Doing      string `json:"doing"`
+			Helpers    int    `json:"helpers"`
 			Since      int64  `json:"since"`
 			WrapupAt   int64  `json:"wrapup_at"`
 			WrapupSent int64  `json:"wrapup_sent"`
@@ -72,7 +74,7 @@ func parseBoard(out []byte) (Agents, error) {
 	}
 	sessions := make([]Session, 0, len(b.Sessions))
 	for _, s := range b.Sessions {
-		x := Session{Name: s.Name, Title: s.Title, Status: s.Status, Since: s.Since,
+		x := Session{Name: s.Name, Title: s.Title, Status: s.Status, Doing: s.Doing, Helpers: s.Helpers, Since: s.Since,
 			WrapupAt: s.WrapupAt, WrapupSent: s.WrapupSent}
 		switch s.State {
 		case "closed":

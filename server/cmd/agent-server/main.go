@@ -281,6 +281,7 @@ type doer interface {
 	Remove(ctx context.Context, l agents.Removal) (string, error)
 	Begin(ctx context.Context, name, text string) (string, error)
 	Seen(ctx context.Context, name string, since int64) ([]string, error)
+	Halt(ctx context.Context, name string) error
 	Settle(ctx context.Context) error
 	List(ctx context.Context) (string, error)
 	SetLine(ctx context.Context, n agents.Note) (string, error)
@@ -363,6 +364,37 @@ func handler(reader *agents.Reader, watch *watch, does doer, token string, log *
 		}
 		w.WriteHeader(http.StatusAccepted)
 	})))
+	mux.Handle("POST /v1/agents/{name}/stop", board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+		defer cancel()
+		name := r.PathValue("name")
+		if err := does.Halt(ctx, name); err != nil {
+			refuse(w, log, "stop", name, err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+	})))
+	// What an agent did, for Scott's apps. With ?sub= one of its subagents.
+	steps := func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		name, sub := r.PathValue("name"), r.URL.Query().Get("sub")
+		var out any
+		var err error
+		if id := r.PathValue("id"); id != "" {
+			out, err = reader.Step(ctx, name, sub, id)
+		} else {
+			out, err = reader.Steps(ctx, name, sub)
+		}
+		if err != nil {
+			refuse(w, log, "steps", name, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(out)
+	}
+	mux.Handle("GET /v1/agents/{name}/steps", board.RequireToken(token, http.HandlerFunc(steps)))
+	mux.Handle("GET /v1/agents/{name}/steps/{id}", board.RequireToken(token, http.HandlerFunc(steps)))
 	// These are for what Scott says, and never for one agent to another.
 	for what, do := range map[string]func(context.Context, string, string) (string, error){"messages": does.Deliver, "open": does.Begin} {
 		mux.Handle("POST /v1/agents/{name}/"+what, board.RequireToken(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -488,9 +520,9 @@ func refuse(w http.ResponseWriter, log *slog.Logger, what, name string, err erro
 	var refusal agents.Refusal
 	status, text := http.StatusBadGateway, "it is not known whether that worked"
 	switch {
-	case errors.Is(err, agents.ErrUnknown):
+	case errors.Is(err, agents.ErrUnknown), errors.Is(err, agents.ErrNoStep):
 		status, text = http.StatusNotFound, err.Error()
-	case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork), errors.Is(err, agents.ErrNoPrompt), errors.Is(err, agents.ErrHalfTyped):
+	case errors.Is(err, agents.ErrClosed), errors.Is(err, agents.ErrAsked), errors.Is(err, agents.ErrLimited), errors.Is(err, agents.ErrNoWork), errors.Is(err, agents.ErrNoPrompt), errors.Is(err, agents.ErrHalfTyped), errors.Is(err, agents.ErrNotWorking):
 		status, text = http.StatusConflict, err.Error()
 	case errors.As(err, &none), errors.As(err, &refusal):
 		status, text = http.StatusUnprocessableEntity, err.Error()
