@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.49.0
+
+### Minor Changes
+
+- bee32c2: On a Mac the sound, microphone and camera for calls can be chosen in the settings too, and tried: a sound, how loud the microphone hears you, and the camera's picture.
+
 ## 0.48.0
 
 ### Minor Changes
