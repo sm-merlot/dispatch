@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.60.0
+
+### Minor Changes
+
+- e74affc: When you make a theme, the backgrounds that go well with your bubbles come first, and the bubbles that go well with your background.
+
+### Patch Changes
+
+- 09b965b: A blue background: Blue sky, with clouds.
+
 ## 0.59.0
 
 ### Minor Changes
