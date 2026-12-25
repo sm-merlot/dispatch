@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.39.0
+
+### Minor Changes
+
+- 9dc820b: On Android the app can update itself: switch it on once in the settings, under Versions. It then gets new versions over Wi-Fi and installs them while you aren't using it.
+
 ## 0.38.1
 
 ### Patch Changes
