@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.59.0
+
+### Minor Changes
+
+- 58005a1: Edit a message to an agent as long as it isn't done with it: hold the message and choose Edit. Messages to people can be edited for 24 hours.
+- 7a0db50: Eleven more motifs for the background of a chat: music notes, cats, birds, film, cameras, paint, kitchen, tools, houses, cross-stitch and ticks.
+- 85f2958: Themes, and the parts to make one from, fill the page instead of a row. Your own themes have a place to themselves and a page to manage them, with where each is used. A theme that you use from a chat is no longer added to them, and one that you delete stays where it is used.
+
 ## 0.58.0
 
 ### Minor Changes
