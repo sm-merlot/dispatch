@@ -16,6 +16,7 @@ import '../update/update.dart';
 import 'account_screen.dart';
 import 'app_lock.dart';
 import 'board_view.dart';
+import 'call_devices_screen.dart';
 import 'backup_screen.dart';
 import 'encryption_screen.dart';
 import 'look_screen.dart';
@@ -80,6 +81,12 @@ class SettingsScreen extends ConsumerWidget {
                   subtitle: Text(ref.watch(lookProvider).value?.look.title ?? ''),
                   onTap: () => go(const LookScreen()),
                 ),
+                if (account != null && defaultTargetPlatform == TargetPlatform.macOS)
+                  ListTile(
+                    title: const Text('Calls'),
+                    subtitle: const Text('Sound, microphone and camera'),
+                    onTap: () => go(const CallDevicesScreen()),
+                  ),
                 const _Header('Notifications on this device'),
                 if (push.allowed == false)
                   const Padding(
