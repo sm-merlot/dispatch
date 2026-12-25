@@ -14,21 +14,29 @@ void main() {
         final s = theme.colorScheme;
         void legible(String what, Color ink, Color on, [double least = 4.5]) =>
             expect(contrast(ink, on), greaterThanOrEqualTo(least), reason: what);
-        for (final c in [...chat.mine, if (chat.mine.length == 2) Color.lerp(chat.mine.first, chat.mine.last, 0.5)!]) {
-          legible('mine', chat.onMine, c);
-          // The time is fainter.
-          legible('time, mine', Color.alphaBlend(chat.onMine.withValues(alpha: 0.75), c), c, 3);
+        void bubbles(String of, ChatLook chat) {
+          final all = chat.mine;
+          for (final c in [...all, for (var i = 1; i < all.length; i++) Color.lerp(all[i - 1], all[i], 0.5)!]) {
+            legible('$of mine', chat.onMine, c);
+            // The time is fainter.
+            legible('$of time, mine', Color.alphaBlend(chat.onMine.withValues(alpha: 0.75), c), c, 3);
+          }
+          legible('$of theirs', chat.onTheirs, chat.theirs);
+          legible('$of time, theirs', Color.alphaBlend(chat.onTheirs.withValues(alpha: 0.75), chat.theirs), chat.theirs, 3);
+          legible('$of who, in a group', chat.accent, chat.theirs);
         }
-        legible('theirs', chat.onTheirs, chat.theirs);
-        legible('time, theirs', Color.alphaBlend(chat.onTheirs.withValues(alpha: 0.75), chat.theirs), chat.theirs, 3);
-        legible('who, in a group', chat.accent, chat.theirs);
+
+        bubbles('own', chat);
+        for (final tint in Tint.values) {
+          bubbles(tint.name, appTheme(Style(look: look, bubbles: tint), b).extension<ChatLook>()!);
+        }
         for (final c in [s.surface, s.surfaceContainer, ...chat.background]) {
           legible('text', s.onSurface, c);
           legible('muted text', s.onSurfaceVariant, c);
           legible('buttons beside a message', s.outline, c, 3);
         }
         // On the background of another theme too.
-        for (final other in Look.values) {
+        for (final Backdrop other in [...Look.values, ...Scene.values]) {
           for (final c in appTheme(Style(look: look, background: other), b).extension<ChatLook>()!.background) {
             legible('text on ${other.name}', s.onSurface, c);
             legible('muted text on ${other.name}', s.onSurfaceVariant, c);
@@ -42,8 +50,8 @@ void main() {
   test('bubbles stand out from every background', () {
     for (final b in Brightness.values) {
       for (final look in Look.values) {
-        for (final bubbles in Look.values) {
-          for (final background in Look.values) {
+        for (final BubbleColours bubbles in [...Look.values, ...Tint.values]) {
+          for (final Backdrop background in [...Look.values, ...Scene.values]) {
             final theme = appTheme(Style(look: look, bubbles: bubbles, background: background), b);
             final chat = theme.extension<ChatLook>()!;
             for (final c in chat.background.isEmpty ? [theme.colorScheme.surface] : chat.background) {
@@ -62,10 +70,17 @@ void main() {
     ChatLook of(Style s) => appTheme(s, Brightness.light).extension<ChatLook>()!;
     final (mixed, own, candy, ocean) = (of(style), of(const Style(look: Look.terminal)), of(const Style(look: Look.candy)), of(const Style(look: Look.ocean)));
     expect([mixed.mine, mixed.accent, mixed.background, mixed.pattern], [candy.mine, candy.accent, ocean.background, ocean.pattern]);
-    expect((mixed.radius, mixed.tail, mixed.fixedWidth, own.tail), (18, true, true, false));
+    expect((mixed.radius, mixed.tail, mixed.lettering, own.tail), (18, true, Lettering.typewriter, false));
     expect(Style.fromJson(jsonDecode(jsonEncode(style))), style);
-    expect(Style.fromJson({'look': 'none', 'shape': 'star'}), const Style());
-    expect((style.title, const Style(look: Look.mono).title), ('Terminal, changed', 'Mono'));
+    expect(Style.fromJson({'look': 'none', 'shape': 'star', 'font': 'x', 'bubbles': 'hearts', 'background': 'mint'}), const Style());
+    const more = Style(bubbles: Tint.rainbow, background: Scene.hearts, lettering: Lettering.serif);
+    expect(Style.fromJson(jsonDecode(jsonEncode(more))), more);
+    expect((of(more).pattern, of(more).mine.length, of(more).text(Colors.black).fontFamily), (Pattern.hearts, 5, 'Lora'));
+    // They are kept by name, in the same place.
+    for (final all in [[...Look.values, ...Tint.values], [...Look.values, ...Scene.values]]) {
+      expect({for (final v in all) v.name}, hasLength(all.length));
+    }
+    expect((style.ready, const Style(look: Look.mono).ready), (false, true));
   });
 
   test('a tail sticks out on its own side only', () {

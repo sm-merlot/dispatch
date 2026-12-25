@@ -452,7 +452,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                   PopupMenuItem(onTap: () => _watch(context, state!), child: const Text('Details')),
                 PopupMenuItem(
                   onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LookScreen(chat: (key: peer.key, title: peer.title))))),
-                  child: const Text('Look'),
+                  child: const Text('Theme'),
                 ),
                 PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: const Text('Clear chat')),
                 if (ref.read(boardProvider).board?.canWrapUp ?? false)

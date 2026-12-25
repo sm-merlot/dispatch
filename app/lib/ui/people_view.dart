@@ -15,17 +15,19 @@ import '../xmpp/message.dart' show Secrecy;
 import 'account_screen.dart';
 import 'chat_options.dart';
 import 'chat_screen.dart';
-import '../voice/voice.dart';
-import 'location_view.dart' show LiveNotice;
+import 'dressed_row.dart';
 import 'encryption_screen.dart';
-import 'look_screen.dart';
-import 'marks.dart';
-import 'session_icon.dart';
 import 'group_screen.dart';
+import 'location_view.dart' show LiveNotice;
+import 'look_screen.dart';
+import 'looks.dart';
+import 'marks.dart';
 import 'media_screen.dart';
 import 'search_field.dart';
 import 'search_screen.dart';
+import 'session_icon.dart';
 import 'unread.dart';
+import '../voice/voice.dart';
 
 /// What is typed above the chats. Stays while they are not on the screen.
 final peopleSearchProvider = NotifierProvider<SearchNotifier, String>(SearchNotifier.new);
@@ -68,7 +70,11 @@ class PeopleView extends ConsumerWidget {
     ChatSettings of(Contact p) => settings[p.address] ?? const ChatSettings();
     final archived = [for (final p in people) if (of(p).archived) p];
     final shown = [for (final p in people) if (!of(p).archived) p];
-    Widget row(Contact p) => _PersonRow(
+    final styles = ref.watch(lookProvider.select((l) => l.value?.chats)) ?? const {};
+    Widget row(Contact p) => DressedRow(
+        style: styles[p.address],
+        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: _PersonRow(
           p,
           client: client,
           settings: of(p),
@@ -76,7 +82,7 @@ class PeopleView extends ConsumerWidget {
           unread: unread[p.address] ?? 0,
           selected: p.address == open,
           onTap: () => ref.read(openChatProvider.notifier).open(PersonPeer(p)),
-        );
+        ));
     final typed = ref.watch(peopleSearchProvider).trim(), words = typed.toLowerCase();
     // The note to oneself can be found before there is one.
     final by = {for (final p in [...client.people, client.me]) p.address: p};
@@ -494,7 +500,7 @@ class PersonMenu extends ConsumerWidget {
           PopupMenuItem(
             value: () => Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => LookScreen(chat: (key: person.address, title: person.title)))),
-            child: const Text('Look'),
+            child: const Text('Theme'),
           ),
           for (final o in chatOptions(context, client, person)) PopupMenuItem(value: o.act, child: Text(o.label)),
           if (client.isBot(person.address))

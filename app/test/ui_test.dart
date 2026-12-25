@@ -26,9 +26,11 @@ import 'package:client/gifs/gifs.dart';
 import 'package:client/ui/big_emoji.dart';
 import 'package:client/ui/celebration.dart';
 import 'package:client/ui/looks.dart';
+import 'package:client/ui/theme.dart';
 import 'package:client/ui/app_lock.dart';
 import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
+import 'package:client/ui/dressed_row.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/location_view.dart';
 import 'package:client/ui/map_view.dart';
@@ -424,6 +426,9 @@ Future<void> _fonts(WidgetTester t) async {
     // MONO=<a fixed-width .ttf>, or code shows as bars.
     if (Platform.environment['MONO'] case final mono?) {
       await (FontLoader('Menlo')..addFont(File(mono).readAsBytes().then(ByteData.sublistView))).load();
+    }
+    for (final (family, file) in [('Nunito', 'Nunito'), ('Lora', 'Lora'), ('PatrickHand', 'PatrickHand-Regular')]) {
+      await (FontLoader(family)..addFont(File('assets/fonts/$file.ttf').readAsBytes().then(ByteData.sublistView))).load();
     }
     await (FontLoader('MaterialIcons')
           ..addFont(File('$fonts/MaterialIcons-Regular.otf').readAsBytes().then(ByteData.sublistView)))
@@ -4616,7 +4621,7 @@ void main() {
     await open(t, account: MemoryAccount(signedIn));
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Look'));
+    await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
     ThemeData theme() => Theme.of(t.element(find.text('Light')));
     expect(theme().brightness, Brightness.light);
@@ -4631,7 +4636,24 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a ready theme that was changed before becomes one of the user\'s own', (t) async {
+    await open(t, account: MemoryAccount(signedIn), kept: {
+      'look_style': '{"look":"aurora","bubbles":"candy"}',
+      'look_chats': '{"home":{"look":"paper","shape":"soft"},"general":{"look":"aurora","bubbles":"candy"}}',
+    });
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    expect(find.text('My theme'), findsOneWidget);
+    await t.tap(find.text('Theme'));
+    await t.pumpAndSettle();
+    expect(find.text('My theme 2'), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(Theme.of(t.element(find.text('Edit'))).extension<ChatLook>()!.mine, hasLength(2));
+    await close(t);
+  });
+
   testWidgets('a chat has a look of its own, made of parts', (t) async {
+    if (shots != null) await _fonts(t);
     // From before there were parts.
     final feed = await open(t, account: MemoryAccount(signedIn), kept: {'look': 'paper'});
     await send(t, feed, board());
@@ -4643,9 +4665,9 @@ void main() {
     expect(paper.pattern, Pattern.rules);
     await t.tap(find.byTooltip('More'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Look'));
+    await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
-    expect(find.text('Look with Home'), findsOneWidget);
+    expect(find.text('Theme with Home'), findsOneWidget);
     expect(find.text('Dark'), findsNothing);
     Future<void> choose(String row, String tile) async {
       final group = find.ancestor(of: find.text(row), matching: find.byType(Column)).first;
@@ -4656,15 +4678,34 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    await choose('Theme', 'Ocean');
+    await choose('Themes', 'Ocean');
+    // The ready ones stay as they are.
+    expect(find.text('Bubble shape'), findsNothing);
+    expect(find.text('Edit'), findsNothing);
+    await choose('Themes', 'New');
+    // It begins as the one that was chosen.
+    await t.enterText(find.byType(TextField), 'Beach');
     await choose('Bubble shape', 'Square');
     await choose('Bubble colours', 'Candy');
     await choose('Background', 'Forest');
+    await choose('Font', 'Rounded');
+    if (shots != null) await _shoot(t, 'look-edit');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
-    expect(jsonDecode(prefs.getString('look_chats')!), {
-      'home': {'look': 'ocean', 'bubbles': 'candy', 'background': 'forest', 'shape': 'square'},
-    });
+    Object? kept(String key) => jsonDecode(prefs.getString(key)!);
+    final beach = {'look': 'ocean', 'bubbles': 'candy', 'background': 'forest', 'shape': 'square', 'font': 'rounded'};
+    expect(kept('look_chats'), {'home': beach});
+    expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
     if (shots != null) await _shoot(t, 'look-chat');
+    // Changed, it changes where it is used.
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    await choose('Buttons and bars', 'Mono');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': {...beach, 'look': 'mono'}});
+    expect(kept('look_own'), [{'name': 'Beach', 'style': {...beach, 'look': 'mono'}}]);
     await t.pageBack();
     await t.pumpAndSettle();
     final own = look(ChatScreen);
@@ -4682,15 +4723,59 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('More'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Look'));
+    await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
-    await t.tap(find.text('A look of its own'));
+    await t.tap(find.text('A theme of its own'));
+    await t.pumpAndSettle();
+    // It is there for all others still, until it is deleted.
+    await choose('Themes', 'Beach');
+    await t.tap(find.text('Delete'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Delete').last);
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': {'look': 'mono'}});
+    expect(kept('look_own'), isEmpty);
+    await t.tap(find.text('A theme of its own'));
     await t.pumpAndSettle();
     await t.pageBack();
     await t.pumpAndSettle();
     expect((look(ChatScreen).pattern, prefs.getString('look_chats')), (Pattern.rules, '{}'));
     await close(t);
   });
+
+  for (final mode in ['light', 'dark']) {
+    testWidgets('a chat with a theme of its own shows it in the list, $mode', (t) async {
+      if (shots != null) await _fonts(t);
+      final link = FakeLink();
+      final feed = await open(t, link: link, account: MemoryAccount(signedIn), kept: {
+        'look_mode': mode,
+        'look_chats': '{"ana@example.net":{"look":"candy","background":"hearts"},"home":{"look":"ocean","background":"waves"},"cy@example.net":{"look":"forest"}}',
+      });
+      await send(t, feed, board());
+      await t.pump();
+      link.online();
+      await t.pump();
+      for (final name in ['Ana', 'Bo', 'Cy', 'Di']) {
+        final jid = '${name.toLowerCase()}@example.net';
+        link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': jid, 'name': name, 'subscription': 'both'}));
+        link.receive("<message from='$jid/x' to='me@example.org' type='chat' id='$name'><body>Hello from $name</body></message>");
+      }
+      await t.pumpAndSettle();
+      Pattern? worn(String title) => t
+          .widgetList<DressedRow>(find.ancestor(of: find.text(title), matching: find.byType(DressedRow)))
+          .where((r) => r.style != null)
+          .map((_) => Theme.of(t.element(find.text(title))).extension<ChatLook>()!.pattern)
+          .firstOrNull;
+      expect((worn('Home'), worn('General')), (Pattern.waves, null));
+      if (shots != null) await _shoot(t, 'list-agents-$mode');
+      await t.tap(find.text('Chats').last);
+      await t.pumpAndSettle();
+      expect((worn('Ana'), worn('Bo'), worn('Cy')), (Pattern.hearts, null, Pattern.dots));
+      expect((t.getTopLeft(find.text('Ana')).dx, t.getTopRight(find.byType(Unread).at(1)).dx), (t.getTopLeft(find.text('Bo')).dx, t.getTopRight(find.byType(Unread).at(2)).dx));
+      if (shots != null) await _shoot(t, 'list-chats-$mode');
+      await close(t);
+    });
+  }
 
   for (final look in Look.values) {
     for (final mode in ['light', 'dark']) {
@@ -4736,7 +4821,7 @@ void main() {
           await t.pumpAndSettle();
           await t.tap(find.byTooltip('Settings'));
           await t.pumpAndSettle();
-          await t.tap(find.text('Look'));
+          await t.tap(find.text('Theme'));
           await t.pumpAndSettle();
           await shoot('look-page-$mode');
         }
@@ -4744,6 +4829,60 @@ void main() {
         await close(t);
       }, skip: shots == null);
     }
+  }
+
+  for (final (i, style) in const [
+    Style(bubbles: Tint.cherry, background: Scene.hearts, lettering: Lettering.rounded, shape: Shape.tailed),
+    Style(bubbles: Tint.sky, background: Scene.waves, lettering: Lettering.serif),
+    Style(bubbles: Tint.rainbow, background: Scene.confetti, lettering: Lettering.handwritten, shape: Shape.round),
+    Style(bubbles: Tint.berry, background: Scene.stars),
+    Style(bubbles: Tint.sunflower, background: Scene.honeycomb, lettering: Lettering.rounded),
+    Style(bubbles: Tint.mint, background: Scene.bubbles, lettering: Lettering.handwritten),
+    Style(bubbles: Tint.grape, background: Scene.zigzag),
+    Style(bubbles: Tint.cocoa, background: Scene.stripes, lettering: Lettering.serif),
+    Style(bubbles: Tint.coral, background: Scene.dawn, lettering: Lettering.typewriter),
+    Style(bubbles: Tint.teal, background: Scene.northern, shape: Shape.tailed),
+  ].indexed) {
+    testWidgets('pictures: parts $i', (t) async {
+      await _fonts(t);
+      t.view
+        ..physicalSize = const Size(800, 480)
+        ..devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      Widget half(Brightness b) => Theme(
+            data: appTheme(style, b),
+            child: Builder(builder: (context) {
+              final chat = ChatLook.of(context);
+              Widget said(String text, {bool mine = false}) => Align(
+                    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      margin: const EdgeInsets.all(5),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: chat.bubble(mine: mine, last: true),
+                      child: Text(text, style: chat.text(chat.ink(mine: mine))),
+                    ),
+                  );
+              return Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: ChatBackground(
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    said('Are we on for Friday?'),
+                    said('Yes! Sounds perfect', mine: true),
+                    said('You are the best'),
+                  ]),
+                ),
+              );
+            }),
+          );
+      await t.pumpWidget(RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: Row(children: [for (final b in Brightness.values.reversed) Expanded(child: half(b))]),
+        ),
+      ));
+      await t.pumpAndSettle();
+      await _shoot(t, 'parts-$i');
+    }, skip: shots == null);
   }
 
   testWidgets('confetti for a party, once, and reactions pop', (t) async {

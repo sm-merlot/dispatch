@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_name.dart';
@@ -19,6 +20,11 @@ import 'ui/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(['gemoji'], emojiLicense)));
+  LicenseRegistry.addLicense(() async* {
+    for (final font in ['Nunito', 'Lora', 'PatrickHand']) {
+      yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('assets/fonts/$font-OFL.txt'));
+    }
+  });
   final container = ProviderContainer();
   // First, or the app would open in the wrong colours.
   await container.read(lookProvider.future).then((_) {}, onError: (_) {});

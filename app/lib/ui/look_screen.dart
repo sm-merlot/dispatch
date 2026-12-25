@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'looks.dart';
 import 'theme.dart';
 
-/// The themes, and the parts of one that can be another's, with a few messages
-/// to see it in. For all chats, with light or dark, or for one of them.
+/// The ready themes and the user's own, with a few messages to see one in. For
+/// all chats, with light or dark, or for one of them.
 class LookScreen extends ConsumerWidget {
   const LookScreen({super.key, this.chat});
   final ({String key, String title})? chat;
@@ -17,9 +17,19 @@ class LookScreen extends ConsumerWidget {
     final own = chosen?.chats[chat?.key];
     final style = own ?? chosen?.style ?? const Style();
     final b = Theme.of(context).brightness;
+    final mine = chosen?.own.where((o) => o.style == style).firstOrNull;
+    void edit(OwnTheme? theme) => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ThemeEditor(
+              style: style,
+              name: theme?.name ?? ChosenLook.freeName(chosen?.own ?? const []),
+              save: (now) {
+                final looks = ref.read(lookProvider.notifier);
+                return theme == null ? looks.add(now, chat: chat?.key) : looks.change(theme, now);
+              },
+            )));
     void set(Style? style) => ref.read(lookProvider.notifier).set(style, chat: chat?.key);
     return Scaffold(
-      appBar: AppBar(title: Text(chat == null ? 'Look' : 'Look with ${chat.title}')),
+      appBar: AppBar(title: Text(chat == null ? 'Theme' : 'Theme with ${chat.title}')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -50,35 +60,30 @@ class LookScreen extends ConsumerWidget {
                         )
                       else
                         SwitchListTile(
-                          title: const Text('A look of its own'),
-                          subtitle: const Text('When it is off, this chat looks like all others.'),
+                          title: const Text('A theme of its own'),
+                          subtitle: const Text('When it is off, this chat has the same theme as all others.'),
                           value: own != null,
                           onChanged: (on) => set(on ? style : null),
                         ),
-                      _Row('Theme', [
+                      _Row('Themes', [
                         for (final look in Look.values)
-                          // The parts chosen from elsewhere go: a theme is to look like itself.
-                          _Tile(look.title, chosen: style.look == look, onTap: () => set(Style(look: look)), child: _Mini(Style(look: look), b)),
+                          _Tile(look.title, chosen: style == Style(look: look), onTap: () => set(Style(look: look)), child: _Mini(Style(look: look), b)),
+                        for (final o in chosen?.own ?? const <OwnTheme>[])
+                          _Tile(o.name, chosen: style == o.style, onTap: () => set(o.style), child: _Mini(o.style, b)),
+                        _Tile('New', chosen: false, onTap: () => edit(null), child: const Center(child: Icon(Icons.add))),
                       ]),
-                      _Row('Bubble colours', [
-                        _own(style.bubbles == null, () => set(style.withBubbles(null)), _Mini(Style(look: style.look, shape: style.shape), b)),
-                        for (final look in Look.values)
-                          if (look != style.look)
-                            _Tile(look.title, chosen: style.bubbles == look, onTap: () => set(style.withBubbles(look)), child: _Mini(style.withBubbles(look), b)),
-                      ]),
-                      _Row('Bubble shape', [
-                        _own(style.shape == null, () => set(style.withShape(null)), _Mini(style.withShape(null), b)),
-                        for (final shape in Shape.values)
-                          _Tile(shape.title, chosen: style.shape == shape, onTap: () => set(style.withShape(shape)), child: _Mini(style.withShape(shape), b)),
-                      ]),
-                      _Row('Background', [
-                        _own(style.background == null, () => set(style.withBackground(null)), _Mini(style.withBackground(null), b)),
-                        for (final look in Look.values)
-                          if (look != style.look)
-                            // Classic has none.
-                            _Tile(look == Look.classic ? 'Plain' : look.title,
-                                chosen: style.background == look, onTap: () => set(style.withBackground(look)), child: _Mini(style.withBackground(look), b)),
-                      ]),
+                      if (mine != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Expanded(child: Text(mine.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
+                              TextButton.icon(onPressed: () => edit(mine), icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
+                              TextButton.icon(onPressed: () => _remove(context, ref, mine), icon: const Icon(Icons.delete_outlined), label: const Text('Delete')),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -90,7 +95,139 @@ class LookScreen extends ConsumerWidget {
     );
   }
 
-  static Widget _own(bool chosen, VoidCallback onTap, Widget child) => _Tile('The theme\'s', chosen: chosen, onTap: onTap, child: child);
+  static Future<void> _remove(BuildContext context, WidgetRef ref, OwnTheme theme) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete ${theme.name}?'),
+        content: Text('Where you use it, ${theme.style.look.title} comes instead.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (sure == true) await ref.read(lookProvider.notifier).remove(theme);
+  }
+}
+
+/// A theme of the user's own, put together from parts.
+class ThemeEditor extends StatefulWidget {
+  const ThemeEditor({super.key, required this.style, required this.name, required this.save});
+
+  /// What to begin with.
+  final Style style;
+  final String name;
+  final Future<void> Function(OwnTheme) save;
+
+  @override
+  State<ThemeEditor> createState() => _ThemeEditorState();
+}
+
+class _ThemeEditorState extends State<ThemeEditor> {
+  late Style _style = _whole(widget.style);
+  late final _name = TextEditingController(text: widget.name);
+
+  /// Every part said, so that none changes along with another.
+  static Style _whole(Style s) {
+    final look = appTheme(s, Brightness.light).extension<ChatLook>()!;
+    double off(Shape shape) => (shape.radius - look.radius).abs();
+    return Style(
+      look: s.look,
+      bubbles: s.bubbles ?? s.look,
+      background: s.background ?? s.look,
+      shape: s.shape ?? (look.tail ? Shape.tailed : Shape.values.where((x) => !x.tail).reduce((a, b) => off(b) < off(a) ? b : a)),
+      lettering: s.lettering ?? look.lettering,
+    );
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _name.text.trim();
+    widget.save((name: name.isEmpty ? widget.name : name, style: _style));
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = Theme.of(context).brightness;
+    Widget tile(String title, Style style, {bool letters = false, bool bars = false}) => _Tile(
+          title,
+          chosen: style == _style,
+          onTap: () => setState(() => _style = style),
+          child: letters ? _Letters(style, b) : bars ? _Bars(style, b) : _Mini(style, b),
+        );
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Your own theme'),
+        actions: [Padding(padding: const EdgeInsets.only(right: 12), child: FilledButton(onPressed: _save, child: const Text('Save')))],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              children: [
+                Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: _Preview(_style)),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: TextField(
+                          controller: _name,
+                          maxLength: 24,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder(), counterText: ''),
+                        ),
+                      ),
+                      _Row('Bubble colours', [
+                        for (final BubbleColours c in [...Look.values, ...Tint.values]) tile(c.title, _style.copyWith(bubbles: c)),
+                      ]),
+                      _Row('Bubble shape', [for (final s in Shape.values) tile(s.title, _style.copyWith(shape: s))]),
+                      _Row('Background', [
+                        // Classic has none.
+                        for (final Backdrop d in [...Look.values, ...Scene.values]) tile(d == Look.classic ? 'Plain' : d.title, _style.copyWith(background: d)),
+                      ]),
+                      _Row('Font', [for (final f in Lettering.values) tile(f.title, _style.copyWith(lettering: f), letters: true)]),
+                      _Row('Buttons and bars', [for (final l in Look.values) tile(l.title, _style.copyWith(look: l), bars: true)]),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A bar and a button.
+class _Bars extends StatelessWidget {
+  const _Bars(this.style, this.brightness);
+  final Style style;
+  final Brightness brightness;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = appTheme(style, brightness).colorScheme;
+    return ColoredBox(
+      color: scheme.surface,
+      child: Column(
+        children: [
+          Container(height: 20, color: scheme.surfaceContainerHighest),
+          Expanded(child: Center(child: Container(width: 44, height: 20, decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(10))))),
+        ],
+      ),
+    );
+  }
 }
 
 /// Some to choose from, side by side.
@@ -195,6 +332,21 @@ class _Mini extends StatelessWidget {
               ),
             ),
           );
+        }),
+      );
+}
+
+class _Letters extends StatelessWidget {
+  const _Letters(this.style, this.brightness);
+  final Style style;
+  final Brightness brightness;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+        data: appTheme(style, brightness),
+        child: Builder(builder: (context) {
+          final chat = ChatLook.of(context);
+          return ColoredBox(color: chat.theirs, child: Center(child: Text('Aa', style: chat.text(chat.onTheirs).copyWith(fontSize: 26))));
         }),
       );
 }

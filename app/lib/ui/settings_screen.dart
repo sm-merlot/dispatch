@@ -78,8 +78,8 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => go(SetupScreen(current: server)),
                 ),
                 ListTile(
-                  title: const Text('Look'),
-                  subtitle: Text(ref.watch(lookProvider).value?.style.title ?? ''),
+                  title: const Text('Theme'),
+                  subtitle: Text(switch (ref.watch(lookProvider).value) { null => '', final look => themeName(look, look.style) }),
                   onTap: () => go(const LookScreen()),
                 ),
                 if (account != null && defaultTargetPlatform == TargetPlatform.macOS)

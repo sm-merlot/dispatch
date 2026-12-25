@@ -6,8 +6,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'code.dart' show codeStyle;
 
-/// The themes to choose from. Kept by name: don't rename them.
-enum Look {
+/// Whose colours bubbles can have: a theme's, or some of their own.
+sealed class BubbleColours implements Enum {
+  String get title;
+}
+
+/// What can be behind the messages: a theme's, or one of its own.
+sealed class Backdrop implements Enum {
+  String get title;
+}
+
+/// The themes to choose from. Kept by name: don't rename them, nor those below,
+/// and give no two the same name.
+enum Look implements BubbleColours, Backdrop {
   classic('Classic'),
   aurora('Aurora'),
   paper('Paper'),
@@ -20,10 +31,69 @@ enum Look {
   mono('Mono');
 
   const Look(this.title);
+  @override
   final String title;
 }
 
-enum Pattern { none, rules, grid, dots }
+/// Colours for bubbles that no theme has: one, or two that run into each other.
+enum Tint implements BubbleColours {
+  cherry('Cherry', [0xFFB3203A]),
+  coral('Coral', [0xFFFFB4A2], darkInk: true),
+  peach('Peach', [0xFFFFC27A, 0xFFFF9E8A], darkInk: true),
+  sunflower('Sunflower', [0xFFFFD54A], darkInk: true),
+  lime('Lime', [0xFFC5E85A], darkInk: true),
+  mint('Mint', [0xFF9BE8C4], darkInk: true),
+  teal('Teal', [0xFF0B7568]),
+  sky('Sky', [0xFF9AD4FF], darkInk: true),
+  royal('Royal blue', [0xFF2456C9]),
+  lavender('Lavender', [0xFFD3C2FF], darkInk: true),
+  grape('Grape', [0xFF7A2FB5]),
+  berry('Berry', [0xFF9C1F78, 0xFF5B34B8]),
+  cocoa('Cocoa', [0xFF6B4532]),
+  rainbow('Rainbow', [0xFFFFB3BA, 0xFFFFE3A3, 0xFFB5F0C0, 0xFFB3DDFF, 0xFFDCC6FF], darkInk: true);
+
+  const Tint(this.title, this.colours, {this.darkInk = false});
+  @override
+  final String title;
+  final List<int> colours;
+  final bool darkInk;
+}
+
+/// Backgrounds that no theme has, from top to bottom.
+enum Scene implements Backdrop {
+  hearts('Hearts', [0xFFFFECF0, 0xFFFFE0EA], [0xFF2E1820, 0xFF26131F], Pattern.hearts),
+  stars('Stars', [0xFFEDF0FF, 0xFFE2E6FB], [0xFF10132B, 0xFF1B1433], Pattern.stars),
+  waves('Waves', [0xFFE6F6FB, 0xFFD6EEF5], [0xFF0D2530, 0xFF0A1D29], Pattern.waves),
+  confetti('Confetti', [0xFFFFFBF0], [0xFF1F1E24], Pattern.confetti),
+  honeycomb('Honeycomb', [0xFFFFF4D6, 0xFFFFECC2], [0xFF2A2110, 0xFF22190B], Pattern.honeycomb),
+  bubbles('Bubbles', [0xFFE4FAF4, 0xFFDDF1FC], [0xFF0F2824, 0xFF0F2230], Pattern.rings),
+  stripes('Stripes', [0xFFF4F1EC], [0xFF23211F], Pattern.stripes),
+  zigzag('Zigzag', [0xFFF1EBFF, 0xFFE9E0FC], [0xFF211A33, 0xFF1A1529], Pattern.zigzag),
+  dawn('Dawn', [0xFFFFF0E0, 0xFFFFE3EC, 0xFFE8E4FF], [0xFF2E1D18, 0xFF2A1826, 0xFF1A1833], Pattern.none),
+  northern('Northern lights', [0xFFE0F8EC, 0xFFE0F0FF, 0xFFF0E6FF], [0xFF0C2A22, 0xFF0F2036, 0xFF20153A], Pattern.none);
+
+  const Scene(this.title, this.light, this.dark, this.pattern);
+  @override
+  final String title;
+  final List<int> light, dark;
+  final Pattern pattern;
+}
+
+/// What messages are written in. Kept by name.
+enum Lettering {
+  plain('Standard'),
+  rounded('Rounded', family: 'Nunito'),
+  serif('Book', family: 'Lora'),
+  handwritten('Handwritten', family: 'PatrickHand', size: 17),
+  typewriter('Typewriter');
+
+  const Lettering(this.title, {this.family, this.size = 15});
+  final String title;
+  final String? family;
+  final double size;
+}
+
+enum Pattern { none, rules, grid, dots, hearts, stars, waves, confetti, honeycomb, rings, stripes, zigzag }
 
 /// The shapes that bubbles can have in any theme. Kept by name too.
 enum Shape {
@@ -41,22 +111,28 @@ enum Shape {
 /// How chats look: a theme, and what is taken from elsewhere instead.
 @immutable
 class Style {
-  const Style({this.look = Look.classic, this.bubbles, this.background, this.shape});
+  const Style({this.look = Look.classic, this.bubbles, this.background, this.shape, this.lettering});
   final Look look;
 
   /// Whose colours the bubbles have, and whose background is behind them. Null
-  /// for the theme's own, as with [shape].
-  final Look? bubbles, background;
+  /// for the theme's own, as with [shape] and [lettering].
+  final BubbleColours? bubbles;
+  final Backdrop? background;
   final Shape? shape;
+  final Lettering? lettering;
 
-  Style withBubbles(Look? bubbles) => Style(look: look, bubbles: bubbles, background: background, shape: shape);
-  Style withBackground(Look? background) => Style(look: look, bubbles: bubbles, background: background, shape: shape);
-  Style withShape(Shape? shape) => Style(look: look, bubbles: bubbles, background: background, shape: shape);
+  Style copyWith({Look? look, BubbleColours? bubbles, Backdrop? background, Shape? shape, Lettering? lettering}) => Style(
+        look: look ?? this.look,
+        bubbles: bubbles ?? this.bubbles,
+        background: background ?? this.background,
+        shape: shape ?? this.shape,
+        lettering: lettering ?? this.lettering,
+      );
 
-  /// 'Aurora', or 'Aurora, changed'.
-  String get title => bubbles == null && background == null && shape == null ? look.title : '${look.title}, changed';
+  /// One of the ready themes, as it is.
+  bool get ready => this == Style(look: look);
 
-  Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'shape': ?shape?.name};
+  Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'shape': ?shape?.name, 'font': ?lettering?.name};
 
   /// What this version doesn't know is the theme's own.
   static Style fromJson(Object? json) {
@@ -64,17 +140,18 @@ class Style {
     final looks = Look.values.asNameMap();
     return Style(
       look: looks[json['look']] ?? Look.classic,
-      bubbles: looks[json['bubbles']],
-      background: looks[json['background']],
+      bubbles: looks[json['bubbles']] ?? Tint.values.asNameMap()[json['bubbles']],
+      background: looks[json['background']] ?? Scene.values.asNameMap()[json['background']],
       shape: Shape.values.asNameMap()[json['shape']],
+      lettering: Lettering.values.asNameMap()[json['font']],
     );
   }
 
   @override
   bool operator ==(Object other) =>
-      other is Style && other.look == look && other.bubbles == bubbles && other.background == background && other.shape == shape;
+      other is Style && other.look == look && other.bubbles == bubbles && other.background == background && other.shape == shape && other.lettering == lettering;
   @override
-  int get hashCode => Object.hash(look, bubbles, background, shape);
+  int get hashCode => Object.hash(look, bubbles, background, shape, lettering);
 }
 
 /// From 1, the same, to 21, black on white.
@@ -98,10 +175,10 @@ class ChatLook extends ThemeExtension<ChatLook> {
     this.tail = false,
     this.background = const [],
     this.pattern = Pattern.none,
-    this.fixedWidth = false,
+    this.lettering = Lettering.plain,
   });
 
-  /// One colour, or two that run into each other.
+  /// One colour, or more that run into each other.
   final List<Color> mine;
   final Color onMine;
   final Color theirs;
@@ -116,15 +193,18 @@ class ChatLook extends ThemeExtension<ChatLook> {
   /// The last message of a few in a row points to its side.
   final bool tail;
 
-  /// Behind the messages: nothing special, one colour, or two from top to bottom.
+  /// Behind the messages: nothing special, one colour, or more from top to bottom.
   final List<Color> background;
   final Pattern pattern;
-  final bool fixedWidth;
+  final Lettering lettering;
+
+  (List<Color>, Pattern) get behind => (background, pattern);
 
   /// This one, with parts of others. [surface] is behind the messages when the
   /// background is nothing special.
-  ChatLook mixed({required ChatLook bubbles, required ChatLook background, required Color surface, Shape? shape}) {
-    final behind = background.background.isEmpty ? [surface] : background.background;
+  ChatLook mixed({required ChatLook bubbles, required (List<Color>, Pattern) background, required Color surface, Shape? shape, Lettering? lettering}) {
+    final (colours, pattern) = background;
+    final behind = colours.isEmpty ? [surface] : colours;
     // A line around bubbles that would be lost on it.
     Color? edge(Color? own, List<Color> colors, Color ink) =>
         own ?? (colors.any((c) => behind.any((b) => contrast(c, b) < 1.06)) ? ink.withValues(alpha: 0.25) : null);
@@ -138,9 +218,9 @@ class ChatLook extends ThemeExtension<ChatLook> {
         theirsEdge: edge(bubbles.theirsEdge, [bubbles.theirs], bubbles.onTheirs),
         radius: shape?.radius ?? radius,
         tail: shape?.tail ?? tail,
-        background: background.background,
-        pattern: background.pattern,
-        fixedWidth: fixedWidth,
+        background: colours,
+        pattern: pattern,
+        lettering: lettering ?? this.lettering,
       );
   }
 
@@ -149,9 +229,9 @@ class ChatLook extends ThemeExtension<ChatLook> {
   Color ink({required bool mine}) => mine ? onMine : onTheirs;
 
   /// The text of messages.
-  TextStyle text(Color ink) => fixedWidth
+  TextStyle text(Color ink) => lettering == Lettering.typewriter
       ? codeStyle.copyWith(color: ink, fontSize: 13.5, height: 1.4)
-      : TextStyle(color: ink, fontSize: 15, height: 1.35);
+      : TextStyle(color: ink, fontFamily: lettering.family, fontSize: lettering.size, height: 1.35);
 
   /// A message's own shape and colour. [lit] is the line around one that was
   /// looked up.
@@ -282,6 +362,26 @@ class _Background extends CustomPainter {
       }
       return;
     }
+    if (_lines(pattern, size) case final lines?) {
+      canvas
+        ..save()
+        ..clipRect(all)
+        ..drawPath(
+            lines,
+            Paint()
+              ..color = line.withValues(alpha: line.a * 1.5)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = pattern == Pattern.stripes ? 6 : 1.4)
+        ..restore();
+      return;
+    }
+    if (_figure(pattern) case final figure?) {
+      canvas.save();
+      canvas.clipRect(all);
+      _scatter(canvas, size, figure);
+      canvas.restore();
+      return;
+    }
     for (var y = step; y < size.height; y += step) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
@@ -291,32 +391,147 @@ class _Background extends CustomPainter {
     }
   }
 
+  /// Draws the figure of a pattern around its middle; the number tells one from the next.
+  void Function(Canvas, int)? _figure(Pattern pattern) {
+    final full = Paint()..color = line.withValues(alpha: line.a * 1.5);
+    final thin = Paint()
+      ..color = line.withValues(alpha: line.a * 1.8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    return switch (pattern) {
+      Pattern.hearts => (canvas, i) => canvas
+        ..rotate(i.isEven ? 0.25 : -0.3)
+        ..scale(i % 3 == 0 ? 1.3 : 0.9)
+        ..drawPath(
+            Path()
+              ..moveTo(0, 8)
+              ..cubicTo(-14, -2, -7, -12, 0, -4)
+              ..cubicTo(7, -12, 14, -2, 0, 8),
+            full),
+      Pattern.stars => (canvas, i) {
+          final r = i % 3 == 0 ? 8.0 : 4.5, w = r * 0.22;
+          canvas.drawPath(
+              Path()
+                ..moveTo(0, -r)
+                ..lineTo(w, -w)
+                ..lineTo(r, 0)
+                ..lineTo(w, w)
+                ..lineTo(0, r)
+                ..lineTo(-w, w)
+                ..lineTo(-r, 0)
+                ..lineTo(-w, -w)
+                ..close(),
+              full);
+        },
+      Pattern.confetti => (canvas, i) {
+          final paint = Paint()..color = const [Color(0xFFE8506A), Color(0xFF2F9BE0), Color(0xFFE5A100), Color(0xFF35A26B), Color(0xFF8B5CF6)][i % 5].withValues(alpha: 0.3);
+          canvas.rotate(i * 1.3);
+          i % 3 == 0 ? canvas.drawCircle(Offset.zero, 3, paint) : canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: 9, height: 4), paint);
+        },
+      Pattern.rings => (canvas, i) => canvas.drawCircle(Offset.zero, const [5.0, 13.0, 8.0, 17.0, 3.5][i % 5], thin),
+      _ => null,
+    };
+  }
+
+  /// In rows, every other one shifted by half a step.
+  void _scatter(Canvas canvas, Size size, void Function(Canvas, int) figure) {
+    const step = 46.0;
+    for (var row = 0; row * step < size.height + step; row++) {
+      for (var column = 0; column * step < size.width + step; column++) {
+        canvas
+          ..save()
+          ..translate((column + (row.isOdd ? 0.5 : 0)) * step, (row + 0.4) * step);
+        figure(canvas, row * 7 + column * 11);
+        canvas.restore();
+      }
+    }
+  }
+
+  /// The lines of a pattern that is made of them.
+  Path? _lines(Pattern pattern, Size size) {
+    final path = Path();
+    switch (pattern) {
+      case Pattern.waves:
+        for (var y = 12.0; y < size.height + 12; y += 24) {
+          path.moveTo(0, y);
+          for (var x = 0.0; x < size.width; x += 48) {
+            path.relativeQuadraticBezierTo(12, -10, 24, 0);
+            path.relativeQuadraticBezierTo(12, 10, 24, 0);
+          }
+        }
+      case Pattern.zigzag:
+        for (var y = 14.0; y < size.height + 14; y += 26) {
+          path.moveTo(0, y);
+          for (var x = 0.0; x < size.width; x += 28) {
+            path
+              ..relativeLineTo(14, -10)
+              ..relativeLineTo(14, 10);
+          }
+        }
+      case Pattern.stripes:
+        for (var x = -size.height; x < size.width; x += 22) {
+          path
+            ..moveTo(x, size.height)
+            ..relativeLineTo(size.height, -size.height);
+        }
+      case Pattern.honeycomb:
+        // Each cell draws three of its sides, its neighbours the others.
+        const side = 18.0, half = side * 0.866;
+        for (var row = 0; row * side * 1.5 < size.height + side * 2; row++) {
+          for (var x = row.isOdd ? half : 0.0; x < size.width + half * 2; x += half * 2) {
+            path
+              ..moveTo(x - half, row * side * 1.5 - side / 2)
+              ..relativeLineTo(half, -side / 2)
+              ..relativeLineTo(half, side / 2)
+              ..relativeLineTo(0, side);
+          }
+        }
+      default:
+        return null;
+    }
+    return path;
+  }
+
   @override
   bool shouldRepaint(_Background old) => old.colors != colors || old.pattern != pattern || old.line != line;
 }
 
+/// A theme that the user made.
+typedef OwnTheme = ({String name, Style style});
+
 /// What was chosen on this device: for all chats, and for some their own, by
-/// the key of who they are with.
-typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats});
+/// the key of who they are with. [own] has every style in use that isn't a
+/// ready theme.
+typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats, List<OwnTheme> own});
+
+/// 'Aurora', or what the user called it.
+String themeName(Chosen chosen, Style style) => chosen.own.where((o) => o.style == style).firstOrNull?.name ?? style.look.title;
 
 class ChosenLook extends AsyncNotifier<Chosen> {
   // The first is from when there were only whole themes.
-  static const _look = 'look', _mode = 'look_mode', _style = 'look_style', _chats = 'look_chats';
+  static const _look = 'look', _mode = 'look_mode', _style = 'look_style', _chats = 'look_chats', _own = 'look_own';
 
   @override
   Future<Chosen> build() async {
     final prefs = await SharedPreferences.getInstance();
-    return (
-      style: switch (_read(prefs.getString(_style))) {
-        null => Style(look: Look.values.asNameMap()[prefs.getString(_look)] ?? Look.classic),
-        final json => Style.fromJson(json),
-      },
-      mode: ThemeMode.values.asNameMap()[prefs.getString(_mode)] ?? ThemeMode.system,
-      chats: {
-        if (_read(prefs.getString(_chats)) case final Map all)
-          for (final MapEntry(:key, :value) in all.entries) '$key': Style.fromJson(value),
-      },
-    );
+    final style = switch (_read(prefs.getString(_style))) {
+      null => Style(look: Look.values.asNameMap()[prefs.getString(_look)] ?? Look.classic),
+      final json => Style.fromJson(json),
+    };
+    final chats = {
+      if (_read(prefs.getString(_chats)) case final Map all)
+        for (final MapEntry(:key, :value) in all.entries) '$key': Style.fromJson(value),
+    };
+    final own = <OwnTheme>[
+      if (_read(prefs.getString(_own)) case final List all)
+        for (final o in all)
+          if (o case {'name': final String name, 'style': final Object style}) (name: name, style: Style.fromJson(style)),
+    ];
+    // Mixed when parts of a ready theme could be changed.
+    for (final s in {style, ...chats.values}) {
+      if (!s.ready && !own.any((o) => o.style == s)) own.add((name: freeName(own), style: s));
+    }
+    return (style: style, mode: ThemeMode.values.asNameMap()[prefs.getString(_mode)] ?? ThemeMode.system, chats: chats, own: own);
   }
 
   static Object? _read(String? kept) {
@@ -327,27 +542,66 @@ class ChosenLook extends AsyncNotifier<Chosen> {
     }
   }
 
+  /// 'My theme', or 'My theme 2' when there is one.
+  static String freeName(List<OwnTheme> own) {
+    final taken = {for (final o in own) o.name};
+    for (var i = 1;; i++) {
+      final name = i == 1 ? 'My theme' : 'My theme $i';
+      if (!taken.contains(name)) return name;
+    }
+  }
+
+  Future<void> _keep(Chosen now) async {
+    state = AsyncData(now);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_mode, now.mode.name);
+    await prefs.setString(_style, jsonEncode(now.style));
+    await prefs.setString(_chats, jsonEncode(now.chats));
+    await prefs.setString(_own, jsonEncode([for (final o in now.own) {'name': o.name, 'style': o.style}]));
+  }
+
   Future<void> setMode(ThemeMode mode) async {
     final was = await future;
-    state = AsyncData((style: was.style, mode: mode, chats: was.chats));
-    await (await SharedPreferences.getInstance()).setString(_mode, mode.name);
+    await _keep((style: was.style, mode: mode, chats: was.chats, own: was.own));
   }
 
   /// For [chat], or for all without one of their own. A chat goes back to that
   /// with null.
   Future<void> set(Style? style, {String? chat}) async {
     final was = await future;
-    final prefs = await SharedPreferences.getInstance();
-    if (chat == null) {
-      final now = style ?? const Style();
-      state = AsyncData((style: now, mode: was.mode, chats: was.chats));
-      await prefs.setString(_style, jsonEncode(now));
-      return;
-    }
-    final chats = {...was.chats}..remove(chat);
-    if (style != null) chats[chat] = style;
-    state = AsyncData((style: was.style, mode: was.mode, chats: chats));
-    await prefs.setString(_chats, jsonEncode(chats));
+    await _keep(_with(was, style, chat));
+  }
+
+  static Chosen _with(Chosen was, Style? style, String? chat) => chat == null
+      ? (style: style ?? const Style(), mode: was.mode, chats: was.chats, own: was.own)
+      : (style: was.style, mode: was.mode, chats: {...was.chats, chat: ?style}..removeWhere((c, _) => c == chat && style == null), own: was.own);
+
+  /// Keeps a new theme and chooses it, for [chat] or for all.
+  Future<void> add(OwnTheme theme, {String? chat}) async {
+    final was = await future;
+    // The same once more only gets another name.
+    final own = [...was.own.where((o) => o.style != theme.style), theme];
+    await _keep(_with((style: was.style, mode: was.mode, chats: was.chats, own: own), theme.style, chat));
+  }
+
+  /// Changes one of the user's, wherever it is used.
+  Future<void> change(OwnTheme from, OwnTheme to) async {
+    final was = await future;
+    await _keep(_instead(was, from.style, to.style, [
+      for (final o in was.own)
+        if (o == from) to else if (o.style != to.style) o,
+    ]));
+  }
+
+  /// Where it was used, the ready theme that it began with comes back.
+  Future<void> remove(OwnTheme theme) async {
+    final was = await future;
+    await _keep(_instead(was, theme.style, Style(look: theme.style.look), [...was.own.where((o) => o != theme)]));
+  }
+
+  static Chosen _instead(Chosen was, Style from, Style to, List<OwnTheme> own) {
+    Style now(Style s) => s == from ? to : s;
+    return (style: now(was.style), mode: was.mode, chats: was.chats.map((c, s) => MapEntry(c, now(s))), own: own);
   }
 }
 

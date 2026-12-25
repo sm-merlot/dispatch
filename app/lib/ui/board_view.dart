@@ -10,6 +10,8 @@ import '../push/push.dart' show tabProvider;
 import '../state.dart';
 import 'bots.dart';
 import 'chat_screen.dart';
+import 'dressed_row.dart';
+import 'looks.dart';
 import 'people_view.dart' show ContactRequest;
 import 'search_field.dart';
 import 'session_icon.dart';
@@ -88,7 +90,11 @@ class SessionsView extends ConsumerWidget {
         : board.chatDomain.isEmpty
             ? null
             : () => openChat(context, ref, peerOf(s, client));
-    SessionCard card(Session s) => SessionCard(
+    final styles = ref.watch(lookProvider.select((l) => l.value?.chats)) ?? const {};
+    Widget card(Session s) => DressedRow(
+        style: styles[s.name],
+        child: SessionCard(
+          dressed: styles.containsKey(s.name),
           session: s,
           now: now,
           selected: s.name == open,
@@ -97,12 +103,12 @@ class SessionsView extends ConsumerWidget {
           picked: picked.isEmpty ? null : picked.contains(s.name),
           onTap: onTap(s),
           onPick: can.contains(s.name) ? () => toggle(s.name) : null,
-        );
+        ));
     // In two columns the icons are in line with the cards above, and the times
     // stay clear of the next agent.
     Widget offlineRow(Session s, {double left = 16, double right = 16}) => Opacity(
         opacity: picked.isEmpty ? 1 : _notToPick,
-        child: _OfflineRow(
+        child: DressedRow(style: styles[s.name], child: _OfflineRow(
           s,
           now,
           padding: EdgeInsets.fromLTRB(left, 8, right, 8),
@@ -110,7 +116,7 @@ class SessionsView extends ConsumerWidget {
           icon: SessionIcon(session: s, client: client, size: 28),
           unread: unread[client?.address(s.name)] ?? 0,
           onTap: onTap(s),
-        ));
+        )));
     final search = ref.watch(searchProvider).trim();
     final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
     final all = withBots(board.sessions, client);
@@ -230,13 +236,13 @@ class SessionsView extends ConsumerWidget {
     );
   }
 
-  Widget _cards(List<Session> sessions, SessionCard Function(Session) card) => SliverList.separated(
+  Widget _cards(List<Session> sessions, Widget Function(Session) card) => SliverList.separated(
         itemCount: sessions.length,
         separatorBuilder: (_, _) => const SizedBox(height: _gap),
         itemBuilder: (_, i) => card(sessions[i]),
       );
 
-  Widget _column(String title, List<Session> sessions, SessionCard Function(Session) card) => SliverMainAxisGroup(
+  Widget _column(String title, List<Session> sessions, Widget Function(Session) card) => SliverMainAxisGroup(
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
@@ -298,6 +304,7 @@ class SessionCard extends StatelessWidget {
     required this.now,
     required this.icon,
     this.selected = false,
+    this.dressed = false,
     this.unread = 0,
     this.picked,
     this.onTap,
@@ -309,6 +316,9 @@ class SessionCard extends StatelessWidget {
 
   /// Its chat is open.
   final bool selected;
+
+  /// The background of its own theme is behind it.
+  final bool dressed;
   final int unread;
 
   /// Whether it is among the picked ones; null while none are.
@@ -323,7 +333,7 @@ class SessionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final card = Card(
-      color: picked ?? false ? scheme.secondaryContainer : scheme.surfaceContainer,
+      color: picked ?? false ? scheme.secondaryContainer : dressed ? Colors.transparent : scheme.surfaceContainer,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: selected ? BorderSide(color: scheme.primary, width: 2) : BorderSide.none,
