@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../api/board_client.dart';
+import '../calls/calls.dart' show callsProvider;
 import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/state.dart';
@@ -348,6 +349,8 @@ class PushNotifier extends Notifier<PushSettings> {
   }
 
   Future<void> _tapped(PushTap tap) async {
+    // Another account in front would end the call.
+    if (tap.account.isNotEmpty && tap.account != ref.read(addressProvider) && (ref.read(callsProvider)?.busy ?? false)) return;
     if (tap.account.isNotEmpty && !await ref.read(accountsProvider.notifier).show(tap.account)) return; // signed out meanwhile
     if (!ref.mounted) return;
     if (tap.kind == 'alert') {

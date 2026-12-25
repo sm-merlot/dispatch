@@ -3502,6 +3502,11 @@ void main() {
       expect(find.text('Calls you'), findsOneWidget);
       expect(find.text('work@example.org'), findsWidgets);
       if (shots != null) await _shoot(t, 'accounts-call');
+      // A notification of the first doesn't end it.
+      push.tap.add((kind: 'person', session: 'ana@example.net', account: signedIn.address));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect((accounts.account!.address, calls.busy), (work.address, true));
       calls.end();
       await t.pumpAndSettle();
       expect(accounts.account!.address, signedIn.address);
