@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:client/calls/calls.dart';
 import 'package:client/calls/media.dart';
+import 'package:client/calls/preview.dart';
 import 'package:client/calls/system.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/chat/store.dart';
+import 'package:client/ui/call_devices_screen.dart';
 import 'package:client/ui/call_view.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
@@ -17,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'fake_call.dart';
@@ -51,6 +55,54 @@ void main() {
     expect(
         chosen(TargetPlatform.macOS, [('audiooutput', 'a', 'Screen', null), ('audioinput', 'a', 'Desk', null), ('audioinput', 'a', 'Desk', null), ('videoinput', 'c', 'Camera', null)]),
         ['output a Screen', 'microphone a Desk', 'camera c Camera']);
+  });
+
+  testWidgets('the devices for the next call are chosen in the settings', (t) async {
+    SharedPreferences.setMockInitialValues({'call_camera': 'gone'});
+    final devices = _Devices();
+    await t.pumpWidget(ProviderScope(
+      overrides: [callDevicesProvider.overrideWithValue(devices)],
+      child: const MaterialApp(home: CallDevicesScreen()),
+    ));
+    await t.pumpAndSettle();
+    String? marked(String label) => t.widget<RadioGroup<String>>(find.ancestor(of: find.text(label), matching: find.byType(RadioGroup<String>))).groupValue;
+    expect((marked('Desk microphone'), marked('Built-in camera')), ('a', 'd'));
+    await t.tap(find.text('Desk microphone'));
+    await t.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(keptDevices(prefs), {DeviceKind.microphone: 'c', DeviceKind.camera: 'gone'}); // not forgotten
+    expect(marked('Desk microphone'), 'c');
+    await t.tap(find.text('Play a sound'));
+    await t.tap(find.text('Screen'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Play a sound'));
+    await t.pumpAndSettle();
+    expect((devices.rung.join(' '), find.text('Screen can\'t be used.').evaluate().length), ('a b', 1));
+    await t.pumpAndSettle(const Duration(seconds: 5));
+    // Only when it is asked for.
+    expect(devices.loud, isEmpty);
+    await t.scrollUntilVisible(find.text('Try the microphone'), 100);
+    await t.tap(find.text('Try the microphone'));
+    await t.pump();
+    double bar() => t.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value!;
+    expect((devices.loud.keys.single, bar()), ('c', 0));
+    devices.loud['c']!.add(0.09);
+    await t.pump();
+    await t.pump();
+    expect(bar(), closeTo(0.6, 0.001));
+    expect(find.textContaining('filming'), findsNothing);
+    await t.scrollUntilVisible(find.text('Try the camera'), 100);
+    await t.tap(find.text('Try the camera'));
+    await t.pumpAndSettle();
+    expect(find.text('filming d'), findsOneWidget);
+    // Taken off, and back.
+    devices.there.removeWhere((d) => d.id == 'c');
+    devices.changed!();
+    await t.pumpAndSettle();
+    expect(find.text('Desk microphone', skipOffstage: false), findsNothing);
+    expect(keptDevices(prefs)[DeviceKind.microphone], 'c');
+    await t.pumpWidget(const SizedBox());
+    expect((devices.changed, devices.loud.length), (null, 0));
   });
 
   testWidgets('a call covers the app, can be made small, and ends', (t) async {
@@ -487,6 +539,34 @@ class _HomeState extends State<_Home> {
 
   @override
   Widget build(BuildContext context) => const Scaffold(body: Center(child: Text('the app')));
+}
+
+class _Devices implements CallDevices {
+  final there = [
+    const CallDevice(DeviceKind.output, 'a', 'Built-in speakers'),
+    const CallDevice(DeviceKind.output, 'b', 'Screen'),
+    const CallDevice(DeviceKind.microphone, 'a', 'Built-in microphone'),
+    const CallDevice(DeviceKind.microphone, 'c', 'Desk microphone'),
+    const CallDevice(DeviceKind.camera, 'd', 'Built-in camera'),
+  ];
+  void Function()? changed;
+  @override
+  Future<List<CallDevice>> all() async => [...there];
+  @override
+  void onChange(void Function()? changed) => this.changed = changed;
+  @override
+  Widget preview(String? camera) => Text('filming $camera');
+  final rung = <String?>[];
+  final loud = <String, StreamController<double>>{};
+  @override
+  Future<bool> ring(CallDevice? output) async {
+    rung.add(output?.id);
+    return output?.id != 'b';
+  }
+
+  @override
+  Stream<double> level(CallDevice? microphone) =>
+      (loud[microphone!.id] = StreamController(onCancel: () => loud.remove(microphone.id))).stream;
 }
 
 class _Mic implements VoiceRecorder {

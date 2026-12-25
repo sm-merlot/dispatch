@@ -12,6 +12,7 @@ class MainFlutterWindow: NSWindow {
     Push.shared.attach(flutterViewController.engine.binaryMessenger)
     Video.attach(flutterViewController.engine.binaryMessenger)
     Lock.attach(flutterViewController.engine.binaryMessenger)
+    CallTest.attach(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
 

@@ -71,6 +71,15 @@ List<CallDevice> devicesToChoose(List<({String? kind, String id, String label, S
   return found.values.toList();
 }
 
+Future<List<CallDevice>> listDevices() async => devicesToChoose([
+      for (final d in await navigator.mediaDevices.enumerateDevices()) (kind: d.kind, id: d.deviceId, label: d.label, group: d.groupId),
+    ], defaultTargetPlatform);
+
+/// What a computer uses for calls, by the ids.
+Map<DeviceKind, String> keptDevices(SharedPreferences prefs) => {for (final kind in DeviceKind.values) kind: ?prefs.getString('call_${kind.name}')};
+Future<void> keepDevice(CallDevice device) async =>
+    (await SharedPreferences.getInstance()).setString('call_${device.kind.name}', device.id);
+
 /// The sound and pictures of one call, straight between two devices.
 abstract class CallMedia {
   /// Set before anything else.
@@ -266,11 +275,7 @@ class _WebRtc extends CallMedia {
   final chosen = <DeviceKind, String>{};
 
   @override
-  Future<List<CallDevice>> devices() async => devicesToChoose([
-        for (final d in await navigator.mediaDevices.enumerateDevices()) (kind: d.kind, id: d.deviceId, label: d.label, group: d.groupId),
-      ], defaultTargetPlatform);
-
-  static String _keyOf(DeviceKind kind) => 'call_${kind.name}';
+  Future<List<CallDevice>> devices() => listDevices();
 
   /// What was chosen in an earlier call. One that isn't there now is kept too:
   /// it may come back.
@@ -280,10 +285,7 @@ class _WebRtc extends CallMedia {
     };
     if (_phone) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      for (final kind in DeviceKind.values) {
-        if (prefs.getString(_keyOf(kind)) case final id?) chosen[kind] = id;
-      }
+      chosen.addAll(keptDevices(await SharedPreferences.getInstance()));
       if (chosen.isEmpty) return;
       for (final device in await devices()) {
         if (chosen[device.kind] == device.id) await _switchTo(device);
@@ -314,7 +316,7 @@ class _WebRtc extends CallMedia {
     }
     await _switchTo(device);
     chosen[device.kind] = device.id;
-    await (await SharedPreferences.getInstance()).setString(_keyOf(device.kind), device.id);
+    await keepDevice(device);
     if (device.kind == DeviceKind.camera && _camera != null) {
       await camera(false);
       await camera(true);
