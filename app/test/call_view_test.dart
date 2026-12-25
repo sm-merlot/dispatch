@@ -1,0 +1,154 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:client/calls/calls.dart';
+import 'package:client/calls/media.dart';
+import 'package:client/chat/client.dart';
+import 'package:client/chat/state.dart';
+import 'package:client/chat/store.dart';
+import 'package:client/ui/call_view.dart';
+import 'package:client/ui/looks.dart';
+import 'package:client/ui/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+import 'fake_call.dart';
+import 'fake_link.dart';
+
+const _ana = 'ana@example.org';
+
+void main() {
+  testWidgets('a call covers the app, can be made small, and ends', (t) async {
+    t.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = ChatStore(sqlite3.openInMemory())..setContact(const Contact(address: _ana, name: 'Ana', accepted: true));
+    final sent = <Map<String, Object?>>[];
+    final client = _Client(sent, store);
+    final sound = FakeSound();
+    var rings = false;
+    var starts = 0;
+    final all = GlobalKey();
+    await t.pumpWidget(RepaintBoundary(key: all, child: ProviderScope(
+      overrides: [
+        chatProvider.overrideWithValue(client),
+        callMediaProvider.overrideWithValue(() => sound),
+        ringerProvider.overrideWithValue(FakeRinger((on) => rings = on)),
+        stayAwakeProvider.overrideWithValue((_) async {}),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: appTheme(Look.classic, Brightness.light),
+        builder: (_, child) => CallCover(child: child!),
+        home: _Home(() => starts++),
+      ),
+    )));
+    Future<void> picture(String name) async {
+      final folder = Platform.environment['SHOTS'];
+      if (folder == null) return;
+      await t.runAsync(() async {
+        final image = await (all.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        File('$folder/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+    }
+
+    void say(String what, [Map<String, String> more = const {}]) => client.onCall!(
+        _ana, false, {'id': '1', 'what': what, 'by': 'phone', 'at': DateTime.now().toUtc().toIso8601String(), ...more});
+
+    say('call', {'sdp': 'their offer'});
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 700));
+    expect((rings, find.text('Ana').evaluate().length, find.text('Calls you').evaluate().length), (true, 1, 1));
+    await picture('call-ringing');
+
+    // Declined, and it is as if nothing happened.
+    await t.tap(find.byIcon(Icons.call_end));
+    await t.pump();
+    expect((rings, find.text('Calls you').evaluate().length), (false, 0));
+
+    final calls = ProviderScope.containerOf(t.element(find.text('the app'))).read(callsProvider)!;
+    sent.clear();
+    await calls.start(_ana);
+    await t.pump();
+    expect(sent.single['sdp'], 'offer');
+    void answer(String what, [Map<String, String> more = const {}]) => say(what, {'id': '${sent.first['id']}', ...more});
+    expect(find.text('Calling…'), findsOneWidget);
+    answer('ring');
+    await t.pump();
+    expect(find.text('Ringing…'), findsOneWidget);
+    answer('answer', {'sdp': 'their answer'});
+    await t.pump();
+    expect((sound.heard, find.text('Connecting…').evaluate().length), ('their answer', 1));
+    sound.onState(MediaState.connected);
+    await t.pump();
+    expect(find.text('0:00'), findsOneWidget);
+    await t.tap(find.byIcon(Icons.mic));
+    await t.tap(find.byIcon(Icons.volume_up));
+    await t.pump();
+    expect((sound.muted, sound.loud), (true, true));
+    await t.pump(const Duration(milliseconds: 400));
+    await picture('call-talking');
+
+    // Small, with the app usable below it.
+    await t.tap(find.byIcon(Icons.keyboard_arrow_down));
+    await t.pump();
+    expect((find.text('Hang up').evaluate().length, find.text('Ana').evaluate().length), (0, 1));
+    await t.tap(find.text('the app'));
+    await picture('call-small');
+    await t.tap(find.text('Ana'));
+    await t.pump();
+
+    sound.onState(MediaState.interrupted);
+    await t.pump();
+    expect(find.text('Connecting again…'), findsOneWidget);
+    sound.onState(MediaState.failed);
+    await t.pump();
+    expect((find.text('The connection was lost').evaluate().length, sound.closed), (1, true));
+    await t.pump(const Duration(seconds: 7));
+    expect(find.text('The connection was lost'), findsNothing);
+
+    // Without the microphone there is no call.
+    sound.refused = true;
+    await calls.start(_ana);
+    await t.pump();
+    expect(find.textContaining('may not use the microphone'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+    expect(starts, 1, reason: 'the app under it keeps its state');
+    await t.pumpWidget(const SizedBox());
+    await client.close();
+  });
+}
+
+class _Home extends StatefulWidget {
+  const _Home(this.onStart);
+  final VoidCallback onStart;
+  @override
+  State<_Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<_Home> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onStart();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: Center(child: Text('the app')));
+}
+
+/// What is said about calls, without the encryption: omemo_test.dart has that.
+class _Client extends ChatClient {
+  _Client(this._sent, ChatStore store) : super(account: 'me@example.org', domain: '', store: store, link: FakeLink());
+  final List<Map<String, Object?>> _sent;
+  @override
+  Future<bool> sendCall(String chat, Map<String, Object?> what) async {
+    _sent.add(what);
+    return true;
+  }
+}

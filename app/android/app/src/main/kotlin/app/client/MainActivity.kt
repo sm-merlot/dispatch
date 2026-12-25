@@ -1,6 +1,7 @@
 package app.client
 
 import android.content.Intent
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -16,6 +17,13 @@ class MainActivity : FlutterActivity() {
         Photos.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Video.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         Lock.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+        // While there is a call.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dispatch/call").setMethodCallHandler { call, result ->
+            if (call.method != "awake") return@setMethodCallHandler result.notImplemented()
+            if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            result.success(null)
+        }
         // Not when Android brings back an activity whose tap was handled.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Push.tapped(intent)
     }

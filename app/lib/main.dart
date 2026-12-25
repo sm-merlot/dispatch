@@ -9,6 +9,7 @@ import 'push/reader.dart';
 import 'state.dart';
 import 'ui/account_screen.dart';
 import 'ui/app_lock.dart';
+import 'ui/call_view.dart';
 import 'ui/editing_shortcuts.dart';
 import 'ui/home_screen.dart';
 import 'ui/looks.dart';
@@ -39,7 +40,7 @@ class ClientApp extends ConsumerWidget {
         theme: appTheme(look, Brightness.light),
         darkTheme: appTheme(look, Brightness.dark),
         themeMode: mode,
-        builder: (_, child) => EditingShortcuts(child: LockGate(child: child!)),
+        builder: (_, child) => EditingShortcuts(child: LockGate(child: CallCover(child: child!))),
         home: switch (ref.watch(configProvider)) {
           // Either will do: a board server, or an account to chat with.
           AsyncData(value: null) || AsyncError() => switch (ref.watch(accountProvider)) {

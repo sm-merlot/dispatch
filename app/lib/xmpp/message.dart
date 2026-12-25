@@ -25,6 +25,10 @@ const ephemeralNs = 'urn:xmpp:ephemeral:0';
 /// Of the picture bot: asks what it can do, and its answer. Not to be shown.
 const menuNs = 'urn:merlot:imagebot:0';
 
+/// About a call: see Calls. Sealed in an element of its own, so that an app
+/// that doesn't know it shows nothing.
+const callNs = 'urn:dispatch:call:0';
+
 /// Encryption, in the version Conversations and others use.
 const omemoNs = 'eu.siacs.conversations.axolotl';
 const devicesNode = '$omemoNs.devicelist';
@@ -60,6 +64,19 @@ class Quote {
   /// The address of its picture, with the key: for the picture bot, which
   /// forgets its own. Only ever inside an encrypted text.
   final String? picture;
+}
+
+/// The message itself, when this is the server's copy of one that another
+/// device of the [account] sent or got. Null for a copy from anyone else, who
+/// could put words in someone's mouth.
+XMLNode? uncopied(XMLNode message, String account) {
+  for (final direction in ['sent', 'received']) {
+    final copy = message.firstTag(direction, xmlns: 'urn:xmpp:carbons:2');
+    if (copy == null) continue;
+    if (message.attributes['from'] != account) return null;
+    return copy.firstTag('forwarded', xmlns: 'urn:xmpp:forward:0')?.firstTag('message');
+  }
+  return message;
 }
 
 /// What one message stanza says: something to read, or news about an earlier
@@ -149,20 +166,10 @@ class Incoming {
   /// One from the archive of a group is given with the [room].
   static Incoming? parse(XMLNode message,
       {required String account, String? archiveId, DateTime? archivedAt, ({String text, Secrecy secrecy})? opened, String? room}) {
-    var m = message;
+    final m = uncopied(message, account);
+    // The archive holds no copies.
+    if (m == null || archiveId != null && !identical(m, message)) return null;
     var sender = m.attributes['from'] as String?;
-    for (final direction in ['sent', 'received']) {
-      final copy = m.firstTag(direction, xmlns: 'urn:xmpp:carbons:2');
-      if (copy == null) continue;
-      // Only our own server may pass on copies: anyone else could put words
-      // in someone's mouth. And the archive holds no copies.
-      if (sender != account || archiveId != null) return null;
-      final inner = copy.firstTag('forwarded', xmlns: 'urn:xmpp:forward:0')?.firstTag('message');
-      if (inner == null) return null;
-      m = inner;
-      sender = m.attributes['from'] as String?;
-      break;
-    }
     final to = m.attributes['to'] as String?;
     final type = m.attributes['type'];
     if (room != null) {
@@ -338,6 +345,12 @@ Stanza retractMessage(String to, String id, String target) => _message(to, id, [
 Stanza typingMessage(String to, String id, {required bool typing}) => _message(to, id, [
       XMLNode.xmlns(tag: typing ? 'composing' : 'paused', xmlns: statesNs),
       XMLNode.xmlns(tag: 'no-store', xmlns: hintsNs),
+    ]);
+
+/// Only for devices that are there now: not to be kept.
+Stanza callMessage(String to, String id, XMLNode sealed) => _message(to, id, [
+      XMLNode.xmlns(tag: 'call', xmlns: callNs, children: [sealed]),
+      for (final hint in ['no-store', 'no-permanent-store']) XMLNode.xmlns(tag: hint, xmlns: hintsNs),
     ]);
 
 /// Asks the picture bot what it can do. Nothing to keep, nor for the
