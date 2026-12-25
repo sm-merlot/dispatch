@@ -144,7 +144,7 @@ void main() {
     // The locked phone opened the app for a call: nothing else is to be seen.
     system
       ..did.clear()
-      ..opened = (id: '7', chat: _ana, answer: false, locked: true)
+      ..opened = (id: '7', chat: _ana, answer: false, locked: true, declined: false)
       ..onOpened!();
     await t.pump();
     await t.pump();
@@ -170,7 +170,7 @@ void main() {
 
     // Picked up on the notification: at once when it comes in.
     system
-      ..opened = (id: '8', chat: _ana, answer: true, locked: false)
+      ..opened = (id: '8', chat: _ana, answer: true, locked: false, declined: false)
       ..onOpened!();
     await t.pump();
     await t.pump();
@@ -182,12 +182,64 @@ void main() {
     say('end', {'id': '8', 'why': 'over'});
     await t.pump(const Duration(seconds: 7));
 
-    // It was over before the app was there.
+    // The system rings, not the app, and says what was done on its screen.
     system
-      ..opened = (id: '9', chat: _ana, answer: false, locked: false)
+      ..did.clear()
+      ..rung = [];
+    say('call', {'id': '20', 'sdp': 'their offer', 'video': 'true'});
+    await t.pump();
+    await t.pump();
+    expect((system.rung!.single, rings), ('20 Ana true', false));
+    system
+      ..opened = (id: '20', chat: _ana, answer: true, locked: false, declined: false)
       ..onOpened!();
     await t.pump();
-    await t.pump(const Duration(seconds: 21));
+    await t.pump();
+    expect((sent.last['what'], system.did.contains('answering 20')), ('answer', true));
+    system.onMute!(true);
+    expect((sound.muted, system.did.last), (true, 'muted true'));
+    system.onHangUp!();
+    await t.pump();
+    expect((sent.last['what'], system.did.contains('ended 20'), find.text('Ana').evaluate().length), ('end', true, 0));
+
+    // Picked up there before their side is heard, then declined there.
+    system
+      ..opened = (id: '21', chat: _ana, answer: false, locked: false, declined: false)
+      ..onOpened!();
+    await t.pump();
+    await t.pump();
+    system
+      ..opened = (id: '21', chat: _ana, answer: true, locked: false, declined: false)
+      ..onOpened!();
+    await t.pump();
+    sent.clear();
+    say('call', {'id': '21', 'sdp': 'their offer'});
+    await t.pump();
+    await t.pump();
+    expect([for (final s in sent) s['what']], ['ring', 'answer']);
+    // A second one meanwhile.
+    say('call', {'id': '22', 'sdp': 'their offer'});
+    await t.pump();
+    expect((sent.last['why'], system.did.last), ('busy', 'ended 22'));
+    say('end', {'id': '21', 'why': 'over'});
+    await t.pump(const Duration(seconds: 7));
+    system
+      ..opened = (id: '23', chat: _ana, answer: false, locked: false, declined: true)
+      ..onOpened!();
+    await t.pump();
+    await t.pump();
+    expect(client.declined, ['23']);
+    say('call', {'id': '23', 'sdp': 'their offer'});
+    await t.pump();
+    expect(find.text('Ana'), findsNothing);
+    system.rung = null;
+
+    // It was over before the app was there.
+    system
+      ..opened = (id: '9', chat: _ana, answer: false, locked: false, declined: false)
+      ..onOpened!();
+    await t.pump();
+    await t.pump(const Duration(seconds: 41));
     expect(find.text('The call is over'), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
 
@@ -366,6 +418,13 @@ class _Client extends ChatClient {
   @override
   Future<bool> sendVoice(String chat, Uint8List bytes) async {
     voices.add((chat, bytes.length));
+    return true;
+  }
+
+  final declined = <String>[];
+  @override
+  Future<bool> declineCall(String chat, String id) async {
+    declined.add(id);
     return true;
   }
 

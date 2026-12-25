@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -130,7 +131,9 @@ class ChatNotifier extends AsyncNotifier<ChatClient?> {
     );
     // Also for Android's reader, which has no screen.
     final now = WidgetsBinding.instance.lifecycleState;
-    if (now == AppLifecycleState.hidden || now == AppLifecycleState.paused || now == AppLifecycleState.detached) client.setActive(false);
+    // Nor has an iPhone's, when the app was started for a call.
+    final unseen = now == null && defaultTargetPlatform == TargetPlatform.iOS;
+    if (unseen || now == AppLifecycleState.hidden || now == AppLifecycleState.paused || now == AppLifecycleState.detached) client.setActive(false);
     return client;
   }
 }

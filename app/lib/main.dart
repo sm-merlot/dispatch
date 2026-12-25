@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_name.dart';
+import 'calls/calls.dart';
 import 'chat/state.dart';
 import 'emoji/data.dart' show emojiLicense;
 import 'push/reader.dart';
@@ -21,6 +22,8 @@ Future<void> main() async {
   final container = ProviderContainer();
   // First, or the app would open in the wrong colours.
   await container.read(lookProvider.future).then((_) {}, onError: (_) {});
+  // Also without a screen: iOS starts the app for a call on a locked phone.
+  container.listen(callsProvider, (_, _) {});
   runApp(UncontrolledProviderScope(container: container, child: const ClientApp()));
 }
 
