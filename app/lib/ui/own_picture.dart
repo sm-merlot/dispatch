@@ -41,16 +41,21 @@ Future<Uint8List> smallSquare(Uint8List bytes, {Rect? part, int size = 192}) asy
   }
 }
 
-/// The account's own picture, which its contacts see.
-class OwnPicture extends ConsumerStatefulWidget {
-  const OwnPicture(this.client, {super.key});
+/// The picture of this account or a group, and buttons to change it.
+class ChangePicture extends ConsumerStatefulWidget {
+  const ChangePicture(this.person, {super.key, required this.client, required this.words, required this.onSet});
+  final Contact person;
   final ChatClient client;
+  final String words;
+
+  /// With null it is taken away. May throw [LinkError].
+  final Future<void> Function(Uint8List? png) onSet;
 
   @override
-  ConsumerState<OwnPicture> createState() => _OwnPictureState();
+  ConsumerState<ChangePicture> createState() => _ChangePictureState();
 }
 
-class _OwnPictureState extends ConsumerState<OwnPicture> {
+class _ChangePictureState extends ConsumerState<ChangePicture> {
   bool _busy = false;
 
   Future<void> _set(Future<Uint8List?> Function() picture, {bool remove = false}) async {
@@ -59,7 +64,7 @@ class _OwnPictureState extends ConsumerState<OwnPicture> {
     setState(() => _busy = true);
     try {
       final png = await picture();
-      if (png != null || remove) await widget.client.setOwnPicture(png);
+      if (png != null || remove) await widget.onSet(png);
     } on LinkError {
       say('Can\'t reach the chat server. Try again in a moment.');
     } on Exception {
@@ -73,17 +78,16 @@ class _OwnPictureState extends ConsumerState<OwnPicture> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: widget.client,
         builder: (context, _) {
-          final account = widget.client.account;
-          final has = widget.client.picture(account) != null;
+          final has = widget.client.picture(widget.person.address) != null;
           return Row(
             spacing: 16,
             children: [
-              PersonIcon(Contact(address: account), client: widget.client, size: 72),
+              PersonIcon(widget.person, client: widget.client, size: 72),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Your picture. The people you chat with see it.'),
+                    Text(widget.words),
                     Wrap(
                       children: [
                         TextButton(

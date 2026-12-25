@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_name.dart';
 import '../chat/state.dart';
+import '../chat/store.dart' show Contact;
 import '../files/kept.dart';
 import '../push/muted.dart';
 import '../push/push.dart';
@@ -88,7 +89,15 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             padding: const EdgeInsets.all(24),
             children: account != null && !_checking
                 ? [
-                    if (ref.watch(chatProvider) case final client?) ...[OwnPicture(client), const SizedBox(height: 24)],
+                    if (ref.watch(chatProvider) case final client?) ...[
+                      ChangePicture(
+                        Contact(address: client.account),
+                        client: client,
+                        words: 'Your picture. The people you chat with see it.',
+                        onSet: client.setOwnPicture,
+                      ),
+                      const SizedBox(height: 24),
+                    ],
                     Text('Signed in as ${account.address}. Signing out removes the messages from this device. '
                         'Encrypted ones can\'t be read again afterwards without a backup: Settings, Backup and storage.'),
                     const SizedBox(height: 24),

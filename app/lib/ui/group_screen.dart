@@ -7,6 +7,7 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../xmpp/link.dart' show LinkError;
 import 'encryption_screen.dart';
+import 'own_picture.dart';
 import 'session_icon.dart';
 
 /// What to call someone in a group, who may not be a contact.
@@ -157,6 +158,14 @@ class GroupScreen extends ConsumerWidget {
                   child: ListView(
                     children: [
                       if (!group.accepted) const ListTile(title: Text('You are no longer in this group.')),
+                      if (client.groups.canPicture(address))
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: ChangePicture(group,
+                              client: client,
+                              words: 'The group\'s picture. Everyone in it sees it.',
+                              onSet: (png) => client.setGroupPicture(address, png)),
+                        ),
                       if (manages) ...[
                         ListTile(
                           leading: const Icon(Icons.edit_outlined),

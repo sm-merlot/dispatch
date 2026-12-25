@@ -2266,6 +2266,36 @@ void main() {
       await t.tap(find.widgetWithText(FilledButton, 'Remove'));
       await t.pumpAndSettle();
       expect(link.rooms![room]!.members.keys, isNot(contains('bo@example.net')));
+      // This server has no pictures for groups. The next one does.
+      expect(find.text('Choose a picture'), findsNothing);
+      final square = base64Encode((await t.runAsync(() async {
+        final drawing = ui.PictureRecorder();
+        ui.Canvas(drawing).drawColor(Colors.teal, BlendMode.src);
+        return (await (await drawing.endRecording().toImage(8, 8)).toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+      }))!);
+      link.roomPictures = {room: ('h1', square)};
+      void news() => link.receive("<message from='$room' to='$me' type='groupchat'><x xmlns='http://jabber.org/protocol/muc#user'><status code='104'/></x></message>");
+      news();
+      await t.pumpAndSettle();
+      expect(find.text('Change'), findsOneWidget);
+      expect((client.store.picture(room)?.hash, base64Encode(client.picture(room)!)), ('h1', square));
+      await shoot?.call('picture');
+      await t.tap(find.text('Remove'));
+      await t.pumpAndSettle();
+      expect((link.roomPictures!.length, client.picture(room), client.store.picture(room)), (0, null, null));
+      expect(find.text('Choose a picture'), findsOneWidget);
+      await client.setGroupPicture(room, base64Decode(square));
+      expect(link.roomPictures![room]!.$2, square);
+      // Taken away by someone else.
+      link.roomPictures!.clear();
+      news();
+      await t.pumpAndSettle();
+      expect(client.picture(room), isNull);
+      // Only whoever made the group may.
+      link.rooms![room]!.members[me] = 'member';
+      news();
+      await t.pumpAndSettle();
+      expect(find.text('Choose a picture'), findsNothing);
       expect(find.byTooltip('Remove bo'), findsNothing);
       await close(t);
     });

@@ -23,7 +23,7 @@ class PersonIcon extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => person.isGroup
+  Widget build(BuildContext context) => person.isGroup && client.picture(person.address) == null
       ? ExcludeSemantics(child: CircleAvatar(radius: size / 2, child: Icon(Icons.group, size: size * 0.55)))
       : _Picture(client: client, address: person.address, title: person.title, size: size,
           radius: client.isBot(person.address) ? size * 0.28 : size / 2);

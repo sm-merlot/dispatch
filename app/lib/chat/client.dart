@@ -57,7 +57,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final ChatStore store;
   late final omemo = Omemo(account: account, keys: store.keys, link: _link, changed: _changed);
   final ChatLink _link;
-  late final groups = Groups(account: account, store: store, link: _link, read: _readGroup, changed: _changed);
+  late final groups = Groups(account: account, store: store, link: _link, read: _readGroup, changed: _changed,
+      pictured: (room, hash) => unawaited(_groupPictured(room, hash)));
 
   Future<void> _readGroup(String room, ArchivePage page) async {
     await _read(
@@ -1288,7 +1289,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// The contact's picture: a drawing on nothing, for the screen to put a
   /// background behind. Null until there is one.
   Uint8List? picture(String chat) {
-    if (_wanted.add(chat)) unawaited(_fetchPictures());
+    // A group's comes with its members: groups.dart.
+    if (!groups.has(chat) && _wanted.add(chat)) unawaited(_fetchPictures());
     return _pictures.putIfAbsent(chat, () {
       final kept = store.picture(chat)?.png;
       return kept == null ? null : Uint8List.fromList(kept);
@@ -1344,6 +1346,31 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
   }
 
+  Future<void> _groupPictured(String room, String? hash) async {
+    if (store.picture(room)?.hash == hash) return;
+    try {
+      final png = hash == null ? null : await groups.picture(room);
+      if (!_closed && groups.has(room)) _keepPicture(room, hash, png);
+    } on LinkError {
+      // The next time that the group is looked at.
+    }
+  }
+
+  void _keepPicture(String chat, String? hash, Uint8List? png) {
+    hash == null || png == null ? store.removePicture(chat) : store.setPicture(chat, hash, png);
+    _pictures[chat] = png;
+    _changed();
+  }
+
+  /// Gives a group a picture, or with null takes it away. Throws [LinkError].
+  Future<void> setGroupPicture(String room, Uint8List? png) async {
+    await groups.setPicture(room, png);
+    if (!_closed) _keepPicture(room, png == null ? null : await _hashOf(png), png);
+  }
+
+  static Future<String> _hashOf(Uint8List png) async =>
+      [for (final b in (await Sha1().hash(png)).bytes) b.toRadixString(16).padLeft(2, '0')].join();
+
   /// Someone has a new picture, or this account on another device.
   void _heardPicture(XMLNode message) {
     final items = message.firstTag('event', xmlns: 'http://jabber.org/protocol/pubsub#event')?.firstTag('items');
@@ -1369,7 +1396,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       if (_closed) return;
       store.removePicture(account);
     } else {
-      final hash = [for (final b in (await Sha1().hash(png)).bytes) b.toRadixString(16).padLeft(2, '0')].join();
+      final hash = await _hashOf(png);
       await publish(_data, hash, XMLNode.xmlns(tag: 'data', xmlns: _data, text: base64Encode(png)));
       await publish(_metadata, hash, XMLNode.xmlns(tag: 'metadata', xmlns: _metadata, children: [
         XMLNode(tag: 'info', attributes: {'id': hash, 'type': 'image/png', 'bytes': '${png.length}', 'width': '192', 'height': '192'}),
