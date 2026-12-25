@@ -18,7 +18,7 @@
 //
 //	AGENT_TOKEN    the token callers send (at least 32 characters)
 //	TMUX_SOCKET    tmux's socket (default /tmp/tmux-1000/default); its directory also takes short-lived files
-//	AGENT_DATA     the agents' files (default /data/workspace/.telegram)
+//	AGENT_DATA     the agents' files (default /data/workspace/.agents); its sessions folder must exist
 //	AGENT_CONFIG   Claude's config dir for agents that name none (default /data/home/.claude-home)
 //	AGENT_SOCKET   where the agents reach it (default agents.sock beside tmux's)
 //	AGENT_SCRATCH  the agents' folders for temporary files, by name (default /data/workspace/.scratch): one goes when its agent closes
@@ -66,7 +66,7 @@ func main() {
 func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	data := cmp.Or(os.Getenv("AGENT_DATA"), "/data/workspace/.telegram")
+	data := cmp.Or(os.Getenv("AGENT_DATA"), "/data/workspace/.agents")
 	tmux := &agents.Tmux{Socket: cmp.Or(os.Getenv("TMUX_SOCKET"), "/tmp/tmux-1000/default")}
 	tmux.CleanUp()
 	reader := &agents.Reader{
