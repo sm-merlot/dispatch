@@ -1,5 +1,11 @@
 # board-server
 
+## 0.15.0
+
+### Minor Changes
+
+- f20de87: iPhones and iPads ring for a call with the system's own call screen, also when they are locked or the app is closed. This needs the board server of the same release.
+
 ## 0.14.0
 
 ### Minor Changes

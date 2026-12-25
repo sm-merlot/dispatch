@@ -1,5 +1,16 @@
 # dispatch-app
 
+## 0.45.0
+
+### Minor Changes
+
+- f20de87: iPhones and iPads ring for a call with the system's own call screen, also when they are locked or the app is closed. This needs the board server of the same release.
+- a769dc3: The emojis open in the place of the keyboard: the chat and the text field stay in sight, several can be chosen, and there are a delete button and a row of kinds to go to. One that is held grows on its way to its place in the chat, and slides in when it is let go.
+
+### Patch Changes
+
+- a769dc3: Fixed: a big emoji could vanish once it stopped wiggling.
+
 ## 0.44.0
 
 ### Minor Changes
