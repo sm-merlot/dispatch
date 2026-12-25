@@ -6,6 +6,7 @@ import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
 
 import '../xmpp/archive.dart';
+import '../xmpp/forms.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
 import 'store.dart';
@@ -157,12 +158,7 @@ class Groups {
             ]),
           ]),
           XMLNode(tag: 'publish-options', children: [
-            _form('$_pubsub#publish-options', {
-              'pubsub#persist_items': 'true',
-              'pubsub#max_items': 'max',
-              'pubsub#send_last_published_item': 'never',
-              'pubsub#access_model': 'whitelist',
-            }),
+            privateList,
           ]),
         ]),
       ]));
@@ -343,7 +339,7 @@ class Groups {
       ]));
 
   Future<void> _configure(String room, Map<String, String> fields) => _link.request(Stanza.iq(to: room, type: 'set', children: [
-        XMLNode.xmlns(tag: 'query', xmlns: '$_muc#owner', children: [_form('$_muc#roomconfig', fields)]),
+        XMLNode.xmlns(tag: 'query', xmlns: '$_muc#owner', children: [filledForm('$_muc#roomconfig', fields)]),
       ]));
 
   /// Returns the new group's address. Throws [LinkError].
@@ -448,11 +444,4 @@ class Groups {
     _drop(room);
     _changed();
   }
-
-  static XMLNode _form(String kind, Map<String, String> fields) =>
-      XMLNode.xmlns(tag: 'x', xmlns: 'jabber:x:data', attributes: {'type': 'submit'}, children: [
-        XMLNode(tag: 'field', attributes: {'var': 'FORM_TYPE', 'type': 'hidden'}, children: [XMLNode(tag: 'value', text: kind)]),
-        for (final MapEntry(:key, :value) in fields.entries)
-          XMLNode(tag: 'field', attributes: {'var': key}, children: [XMLNode(tag: 'value', text: value)]),
-      ]);
 }
