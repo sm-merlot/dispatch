@@ -8,33 +8,41 @@ import (
 	"strings"
 )
 
-// WrapUp passes the app's request that an agent wraps up on to the agent
-// server. The apps have a token for this server only.
-type WrapUp struct {
+// AgentProxy passes on to the agent server what the app asks of one agent. The
+// apps have a token for this server only. What may be asked is up to the
+// routes it is set up for.
+type AgentProxy struct {
 	URL, Token string
 	Client     *http.Client
 	Log        *slog.Logger
 	Done       func() // the board has news
 }
 
-func (u *WrapUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, strings.TrimRight(u.URL, "/")+"/v1/agents/"+url.PathEscape(name)+"/wrapup", nil)
+func (p *AgentProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	to := strings.TrimRight(p.URL, "/") + r.URL.EscapedPath()
+	if sub := r.URL.Query().Get("sub"); sub != "" {
+		to += "?sub=" + url.QueryEscape(sub)
+	}
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, to, nil)
 	if err != nil {
 		http.Error(w, "not an agent's name", http.StatusBadRequest)
 		return
 	}
-	req.Header.Set("Authorization", "Bearer "+u.Token)
-	resp, err := u.Client.Do(req)
+	req.Header.Set("Authorization", "Bearer "+p.Token)
+	resp, err := p.Client.Do(req)
 	if err != nil {
-		u.Log.Error("agent server", "err", err)
+		p.Log.Error("agent server", "err", err)
 		http.Error(w, "the agent server can't be reached", http.StatusBadGateway)
 		return
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
+	case http.StatusOK:
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		io.Copy(w, io.LimitReader(resp.Body, 1<<20))
 	case http.StatusAccepted:
-		u.Done()
+		p.Done()
 		w.WriteHeader(http.StatusAccepted)
 	case http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable:
 		// Why not, in words for the user.
@@ -42,7 +50,7 @@ func (u *WrapUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.Copy(w, io.LimitReader(resp.Body, 300))
 	default:
 		// Not a 401 of its own: the app would take its token for wrong.
-		u.Log.Error("agent server", "status", resp.Status)
+		p.Log.Error("agent server", "status", resp.Status)
 		http.Error(w, "the agent server answered "+resp.Status, http.StatusBadGateway)
 	}
 }

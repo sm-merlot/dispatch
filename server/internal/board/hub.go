@@ -28,6 +28,7 @@ type Hub struct {
 	ChatDomain string
 	Version    string
 	CanWrapUp  bool
+	CanWatch   bool
 
 	mu    sync.Mutex
 	snap  Snapshot
@@ -182,6 +183,7 @@ func (h *Hub) Snapshot() Snapshot {
 	s.ChatDomain = h.ChatDomain
 	s.ServerVersion = h.Version
 	s.CanWrapUp = h.CanWrapUp
+	s.CanWatch = h.CanWatch
 	if s.Sessions == nil {
 		s.Sessions = []Session{}
 	}

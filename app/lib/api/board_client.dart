@@ -80,23 +80,60 @@ Stream<Board> boardStream(
   }
 }
 
-/// Asks an agent to wrap up. Null when it will be asked, else why not.
-Future<String?> askToWrapUp(ServerConfig config, String agent, {http.Client Function() newClient = http.Client.new}) async {
+/// Asks the server something about one agent. Throws a [ServerFailure] that says
+/// why it won't, in words for the user.
+Future<String> _ofAgent(ServerConfig config, String method, String agent, String what, {String? sub, required http.Client Function() newClient}) async {
   final client = newClient();
   try {
-    final req = http.Request('POST', config.endpoint('/v1/agents/${Uri.encodeComponent(agent)}/wrapup'))
+    var uri = config.endpoint('/v1/agents/${Uri.encodeComponent(agent)}/$what');
+    if (sub != null) uri = uri.replace(queryParameters: {'sub': sub});
+    final req = http.Request(method, uri)
       ..followRedirects = false // a redirect would take the token elsewhere
       ..headers['Authorization'] = 'Bearer ${config.token}';
     final res = await http.Response.fromStream(await client.send(req)).timeout(const Duration(seconds: 20));
+    if (res.statusCode == 200 || res.statusCode == 202) return utf8.decode(res.bodyBytes);
     final said = res.body.trim();
-    return switch (res.statusCode) {
-      202 => null,
+    throw ServerFailure(switch (res.statusCode) {
       404 || 409 || 503 when said.isNotEmpty && said.length < 300 => said,
       _ => 'the server answered ${res.statusCode}',
-    };
+    });
+  } on ServerFailure {
+    rethrow;
   } on Exception {
-    return 'the server can\'t be reached';
+    throw const ServerFailure('the server can\'t be reached');
   } finally {
     client.close();
   }
+}
+
+/// Null when it will be done, else why not.
+Future<String?> _why(Future<void> asked) async {
+  try {
+    await asked;
+    return null;
+  } on ServerFailure catch (e) {
+    return e.message;
+  }
+}
+
+/// Asks an agent to wrap up. Null when it will be asked, else why not.
+Future<String?> askToWrapUp(ServerConfig config, String agent, {http.Client Function() newClient = http.Client.new}) =>
+    _why(_ofAgent(config, 'POST', agent, 'wrapup', newClient: newClient));
+
+/// Looks at what agents do. Reading throws a [ServerFailure].
+class AgentWatch {
+  const AgentWatch(this.config, {this.newClient = http.Client.new});
+  final ServerConfig config;
+  final http.Client Function() newClient;
+
+  Future<Json> _get(String agent, String what, String? sub) async =>
+      jsonDecode(await _ofAgent(config, 'GET', agent, what, sub: sub, newClient: newClient)) as Json;
+
+  /// What it did lately, or with [sub] what that subagent did.
+  Future<Steps> steps(String agent, {String? sub}) async => Steps.fromJson(await _get(agent, 'steps', sub));
+  Future<StepDetail> step(String agent, String id, {String? sub}) async =>
+      StepDetail.fromJson(await _get(agent, 'steps/${Uri.encodeComponent(id)}', sub));
+
+  /// Null when it was stopped, else why not.
+  Future<String?> stop(String agent) => _why(_ofAgent(config, 'POST', agent, 'stop', newClient: newClient));
 }

@@ -19,6 +19,9 @@ type Session struct {
 	// Background: its turn is over but something it started still runs.
 	Background bool   `json:"background,omitempty"`
 	Status     string `json:"status,omitempty"`
+	// Doing is what it does now, Helpers how many subagents run for it.
+	Doing   string `json:"doing,omitempty"`
+	Helpers int    `json:"helpers,omitempty"`
 	// Since is when it went into this state.
 	Since int64 `json:"since,omitempty"`
 	// WrapupAt is when it will be asked to pack up; WrapupSent when it was.
@@ -67,4 +70,7 @@ type Snapshot struct {
 	AgentLatest  string `json:"agent_latest,omitempty"`
 	// CanWrapUp: an agent can be asked to wrap up (POST /v1/agents/<name>/wrapup).
 	CanWrapUp bool `json:"can_wrap_up,omitempty"`
+	// CanWatch: what an agent does can be read, and stopped
+	// (/v1/agents/<name>/steps and /stop).
+	CanWatch bool `json:"can_watch,omitempty"`
 }

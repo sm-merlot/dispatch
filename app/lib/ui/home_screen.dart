@@ -23,6 +23,7 @@ import 'group_screen.dart';
 import 'people_view.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
+import 'steps_view.dart';
 import 'share_screen.dart';
 import 'words.dart';
 
@@ -188,6 +189,43 @@ class _Divider extends ConsumerWidget {
   }
 }
 
+/// An open chat, and what its agent does on its right when that is asked for.
+class _WithSteps extends ConsumerWidget {
+  const _WithSteps(this.peer, {required this.onClose});
+  final Peer peer;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ChatScreen(key: ValueKey(peer.key), peer: peer, onClose: onClose);
+    final watched = ref.watch(watchedProvider);
+    return LayoutBuilder(builder: (context, box) {
+      final steps = watched != null && box.maxWidth >= stepsRoom && peer is AgentPeer && (peer as AgentPeer).session.name == watched.agent;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: chat),
+          if (steps) ...[
+            const VerticalDivider(width: 1),
+            SizedBox(
+              width: stepsWidth,
+              child: StepsView(
+                key: ValueKey(watched),
+                agent: watched.agent,
+                title: peer.title,
+                sub: watched.sub,
+                beside: true,
+                onSub: (s) => ref.read(watchedProvider.notifier).show(watched.agent, s),
+                onBack: ref.read(watchedProvider.notifier).back,
+              ),
+            ),
+          ],
+        ],
+      );
+    });
+  }
+}
+
 class _ListPage extends ConsumerWidget {
   const _ListPage();
 
@@ -209,7 +247,8 @@ class _ListPage extends ConsumerWidget {
         if (!popped && ref.read(pickedProvider).isNotEmpty) return ref.read(pickedProvider.notifier).clear();
         if (!popped && ref.read(emojiPlaceProvider) == EmojiPlace.open) return ref.read(emojiPlaceProvider.notifier).close();
         // A search in the chat ends first (chat_screen).
-        if (!popped && ref.read(findingProvider) == null) close();
+        if (popped || ref.read(findingProvider) != null) return;
+        if (!ref.read(watchedProvider.notifier).back()) close();
       },
       child: Material(
         child: Stack(children: [
@@ -236,9 +275,7 @@ class _ListPage extends ConsumerWidget {
                     context: context,
                     removeLeft: true,
                     // Its own messages at the bottom, not on the list too.
-                    child: ScaffoldMessenger(
-                      child: ChatScreen(key: ValueKey(open.key), peer: open, onClose: close),
-                    ),
+                    child: ScaffoldMessenger(child: _WithSteps(open, onClose: close)),
                   ),
                 ),
               ],

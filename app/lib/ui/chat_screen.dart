@@ -65,6 +65,7 @@ import 'voice_view.dart';
 import 'poll_view.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
+import 'steps_view.dart';
 import 'found.dart';
 import 'search_screen.dart' show jumpProvider;
 import 'theme.dart';
@@ -306,6 +307,16 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     }
   }
 
+  /// Shows what the agent does: beside the chat where there is room.
+  void _watch(BuildContext context, Session agent) {
+    if (widget.onClose == null || MediaQuery.sizeOf(context).width < stepsRoom + 300) {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StepsPage(agent.name, title: agent.title)));
+      return;
+    }
+    final watched = ref.read(watchedProvider.notifier);
+    ref.read(watchedProvider)?.agent == agent.name ? watched.close() : watched.show(agent.name);
+  }
+
   /// The agent saves its notes and closes, once its turn is over.
   Future<void> _wrapUp(Session agent) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -346,6 +357,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     if (_goal case final goal?) {
       _goalRow = rows.indexWhere((row) => row.any((m) => goal == (m.mine, m.id)));
     }
+    final watch = agent && ref.watch(boardProvider.select((v) => v.board?.canWatch ?? false));
     final words = _words;
     final hit = _hit < _hits.length ? _hits[_hit] : null;
     // Next to the list, that sees to it (home_screen).
@@ -421,6 +433,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             PopupMenuButton<void>(
               tooltip: 'More',
               itemBuilder: (_) => [
+                if (watch)
+                  PopupMenuItem(onTap: () => _watch(context, state!), child: const Text('What it does')),
                 PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: const Text('Clear chat')),
                 if (ref.read(boardProvider).board?.canWrapUp ?? false)
                   PopupMenuItem(
@@ -562,6 +576,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
+                if (peer case AgentPeer(:final session) when watch && StepsLine.has(session))
+                  StepsLine(session, onTap: () => _watch(context, session)),
                 _Composer(client: client, chat: chat, session: peer.title, agent: agent),
               ],
             ),

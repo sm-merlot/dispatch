@@ -14,6 +14,8 @@ class Session {
     required this.title,
     required this.state,
     this.background = false,
+    this.doing = '',
+    this.helpers = 0,
     this.status = '',
     this.since,
     this.wrapupAt,
@@ -26,6 +28,8 @@ class Session {
         // A state this version doesn't know counts as busy, like the server does.
         state: SessionState.values.asNameMap()[j['state']] ?? SessionState.busy,
         background: j['background'] as bool? ?? false,
+        doing: j['doing'] as String? ?? '',
+        helpers: j['helpers'] as int? ?? 0,
         status: j['status'] as String? ?? '',
         since: _time(j['since']),
         wrapupAt: _time(j['wrapup_at']),
@@ -38,6 +42,10 @@ class Session {
 
   /// Its turn is over, but something it started still runs.
   final bool background;
+
+  /// What it does now, and how many subagents run for it.
+  final String doing;
+  final int helpers;
   final String status;
   final DateTime? since;
 
@@ -62,6 +70,62 @@ List<Session> inState(Iterable<Session> sessions, SessionState state) {
       final order = x == null ? (y == null ? 0 : 1) : (y == null ? -1 : y.compareTo(x));
       return order != 0 ? order : a.title.toLowerCase().compareTo(b.title.toLowerCase());
     });
+}
+
+enum StepKind { did, said, asked }
+
+/// Something an agent did, said or was asked.
+class AgentStep {
+  const AgentStep({required this.id, required this.kind, required this.title, required this.at, this.end, this.running = false, this.background = false, this.failed = false});
+
+  factory AgentStep.fromJson(Json j) => AgentStep(
+        id: j['id'] as String,
+        kind: StepKind.values.asNameMap()[j['kind']] ?? StepKind.did,
+        title: j['title'] as String? ?? '',
+        at: _time(j['at']) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        end: _time(j['end']),
+        running: j['running'] == true,
+        background: j['background'] == true,
+        failed: j['failed'] == true,
+      );
+
+  final String id, title;
+  final StepKind kind;
+  final DateTime at;
+  final DateTime? end;
+
+  /// It goes on, with [background] also when the agent's turn is over.
+  final bool running, background, failed;
+}
+
+class Subagent {
+  const Subagent({required this.id, required this.title, this.kind = '', this.running = false});
+
+  factory Subagent.fromJson(Json j) => Subagent(
+        id: j['id'] as String,
+        title: j['title'] as String? ?? '',
+        kind: j['kind'] as String? ?? '',
+        running: j['running'] == true,
+      );
+
+  final String id, title, kind;
+  final bool running;
+}
+
+/// What an agent did lately, the oldest first, and its subagents.
+class Steps {
+  const Steps({this.steps = const [], this.subagents = const []});
+  factory Steps.fromJson(Json j) =>
+      Steps(steps: _list(j['steps'], AgentStep.fromJson), subagents: _list(j['subagents'], Subagent.fromJson));
+  final List<AgentStep> steps;
+  final List<Subagent> subagents;
+}
+
+/// All of one step.
+class StepDetail {
+  const StepDetail({this.input = '', this.output = ''});
+  factory StepDetail.fromJson(Json j) => StepDetail(input: j['input'] as String? ?? '', output: j['output'] as String? ?? '');
+  final String input, output;
 }
 
 class Alert {
@@ -123,6 +187,7 @@ class Board {
     this.agentVersion = '',
     this.agentLatest = '',
     this.canWrapUp = false,
+    this.canWatch = false,
     this.json,
   });
 
@@ -140,11 +205,15 @@ class Board {
         agentVersion: j['agent_version'] as String? ?? '',
         agentLatest: j['agent_latest'] as String? ?? '',
         canWrapUp: j['can_wrap_up'] == true,
+        canWatch: j['can_watch'] == true,
         json: j,
       );
 
   /// The server can ask an agent to wrap up.
   final bool canWrapUp;
+
+  /// The server tells what an agent does, and can stop it.
+  final bool canWatch;
 
   /// What it was read from, to keep it on the device.
   final Json? json;

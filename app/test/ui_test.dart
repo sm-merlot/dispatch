@@ -32,6 +32,7 @@ import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/location_view.dart';
 import 'package:client/ui/map_view.dart';
 import 'package:client/ui/session_icon.dart' show PersonIcon;
+import 'package:client/ui/steps_view.dart';
 import 'package:client/xmpp/map_server.dart';
 import 'package:client/ui/own_picture.dart';
 import 'package:client/ui/pictures.dart';
@@ -57,6 +58,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show IdentityKey, SignalProtocolAddress;
 import 'package:moxxmpp/moxxmpp.dart' show XMLNode;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -104,6 +106,29 @@ class FakePush implements PushDevice {
   Future<void> showing(String? session) async => shown.add(session);
 }
 
+class _Watch implements AgentWatch {
+  final asked = <String>[];
+  Steps now = const Steps();
+  @override
+  Future<Steps> steps(String agent, {String? sub}) async {
+    asked.add('$agent ${sub ?? ''}'.trim());
+    return sub == null ? now : Steps(steps: [AgentStep(id: 'x', kind: StepKind.did, title: 'Look for it', at: ago(1), end: ago(1))]);
+  }
+
+  @override
+  Future<StepDetail> step(String agent, String id, {String? sub}) async => StepDetail(input: 'go test ./...', output: 'ok $id');
+  @override
+  Future<String?> stop(String agent) async {
+    asked.add('stop $agent');
+    return null;
+  }
+
+  @override
+  ServerConfig get config => throw UnimplementedError();
+  @override
+  http.Client Function() get newClient => throw UnimplementedError();
+}
+
 /// Pieces of a map with nothing on them.
 class _Paper extends TileProvider {
   @override
@@ -120,8 +145,9 @@ const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
 DateTime ago(int minutes) => DateTime.now().toUtc().subtract(Duration(minutes: minutes));
 
-Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false}) => Board(
+Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false, bool canWatch = false}) => Board(
       canWrapUp: canWrapUp,
+      canWatch: canWatch,
       now: DateTime.now().toUtc(),
       sessionsSource: sessions.pending ? Source(at: ago(0)) : sessions,
       alertsSource: alerts.pending ? Source(at: ago(0)) : alerts,
@@ -137,7 +163,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
             status: 'Started the new project. Its agent has its own chat.'),
         Session(name: 'getchops', title: 'Get Chops', state: SessionState.idle, since: ago(38), wrapupAt: ago(-7),
             status: 'Release 0.9.0 is on TestFlight.'),
-        Session(name: 'home', title: 'Home', state: SessionState.busy, since: ago(12),
+        Session(name: 'home', title: 'Home', state: SessionState.busy, since: ago(12), doing: 'Read the changelog', helpers: 2,
             status: 'Reviewing the Renovate pull requests, two of them need a closer look at the changelog first.'),
         Session(name: 'stitches', title: 'Stitches', state: SessionState.busy, background: true, since: ago(2),
             status: 'Running the test suite'),
@@ -155,7 +181,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -174,6 +200,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       pushRegistrarProvider.overrideWithValue(registrar ?? (_, _, _) async => 204),
       linkProvider.overrideWithValue((_) => link ?? FakeLink()),
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
+      if (watch != null) agentWatchProvider.overrideWithValue(watch),
       if (wrapUp != null) wrapUpProvider.overrideWithValue(wrapUp),
       if (recorder != null) voiceRecorderProvider.overrideWithValue(recorder),
       if (player != null) voicePlayerProvider.overrideWithValue(player),
@@ -1018,6 +1045,92 @@ void main() {
     debugDisableShadows = true;
     await close(t);
   });
+
+  for (final wide in [false, true]) {
+    testWidgets('shows what an agent does, ${wide ? 'beside the chat' : 'on a page'}', (t) async {
+      if (shots != null) await _fonts(t);
+      final link = FakeLink(), watch = _Watch();
+      watch.now = Steps(steps: [
+        AgentStep(id: 'a', kind: StepKind.asked, title: 'Look at the pull requests', at: ago(12), end: ago(12)),
+        AgentStep(id: 'b', kind: StepKind.did, title: 'Watch the build', at: ago(11), running: true, background: true),
+        AgentStep(id: 'c', kind: StepKind.said, title: 'I begin with the changelog.', at: ago(11), end: ago(11)),
+        AgentStep(id: 'd', kind: StepKind.did, title: 'Run the tests', at: ago(10), end: ago(6), failed: true),
+        AgentStep(id: 'e', kind: StepKind.did, title: 'Read the changelog', at: ago(2), running: true),
+      ], subagents: const [
+        Subagent(id: 's1', title: 'Find the breaking change', kind: 'Explore', running: true),
+      ]);
+      final feed = await open(t, size: wide ? const Size(1300, 844) : const Size(390, 844), account: MemoryAccount(signedIn), link: link, watch: watch);
+      await send(t, feed, board());
+      await t.pump();
+      link.online();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      // The server can't tell.
+      expect(find.byType(StepsLine), findsNothing);
+      await send(t, feed, board(canWatch: true));
+      await t.pumpAndSettle();
+      expect(find.text('2 subagents'), findsOneWidget);
+      expect(watch.asked, isEmpty);
+      Future<void> settle() async {
+        // What runs turns without an end.
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await t.tap(find.byType(StepsLine));
+      await settle();
+      expect(find.byType(StepsLine), wide ? findsOneWidget : findsNothing);
+      expect(find.text('What Home does'), findsOneWidget);
+      expect(watch.asked, ['home']);
+      expect(find.text('In the background'), findsOneWidget);
+      expect(find.text('4 min'), findsOneWidget);
+      double at(String text) => t.getTopLeft(find.descendant(of: find.byType(StepsView), matching: find.text(text))).dy;
+      expect(at('Read the changelog'), lessThan(at('Run the tests')));
+      expect(at('Watch the build'), lessThan(at('Find the breaking change')));
+      await t.tap(find.text('Run the tests'));
+      await settle();
+      expect((find.text('go test ./...').evaluate().length, find.text('ok d').evaluate().length), (1, 1));
+      if (shots != null) {
+        final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+        await t.runAsync(() async {
+          final png = await (await box.toImage(pixelRatio: wide ? 1 : 2)).toByteData(format: ui.ImageByteFormat.png);
+          await File('$shots/steps-${wide ? 'wide' : 'phone'}.png').writeAsBytes(png!.buffer.asUint8List());
+        });
+      }
+      await t.tap(find.text('Run the tests'));
+      await settle();
+      expect(find.text('ok d'), findsNothing);
+      // It is read again while the agent works.
+      watch.asked.clear();
+      await t.pump(const Duration(seconds: 3));
+      expect(watch.asked, ['home']);
+
+      await t.tap(find.byTooltip('Stop'));
+      await settle();
+      await t.tap(find.widgetWithText(FilledButton, 'Stop'));
+      await settle();
+      expect(watch.asked, contains('stop home'));
+      expect(find.text('Home was stopped.'), findsWidgets);
+
+      // A subagent, and back one after the other.
+      await t.tap(find.text('Find the breaking change'));
+      await settle();
+      expect((find.text('Look for it').evaluate().length, watch.asked.last, find.byTooltip('Stop').evaluate().length), (1, 'home s1', 0));
+      await t.binding.handlePopRoute();
+      await settle();
+      expect(find.text('What Home does'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await settle();
+      expect(find.byType(StepsView), findsNothing);
+      expect(find.byType(StepsLine), findsOneWidget);
+      watch.asked.clear();
+      await t.pump(const Duration(seconds: 9));
+      expect(watch.asked, isEmpty);
+      await close(t);
+    });
+  }
 
   testWidgets('asks an agent to wrap up, where the server can', (t) async {
     final link = FakeLink();
