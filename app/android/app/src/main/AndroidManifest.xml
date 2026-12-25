@@ -34,6 +34,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
+            android:supportsPictureInPicture="true"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
@@ -68,6 +69,7 @@
         </activity>
         <receiver android:name=".AnswerReceiver" android:exported="false"/>
         <receiver android:name=".DeclineReceiver" android:exported="false"/>
+        <receiver android:name=".HangUpReceiver" android:exported="false"/>
         <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone"/>
         <service android:name=".UpdateService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <receiver android:name=".UpdateReceiver" android:exported="false">

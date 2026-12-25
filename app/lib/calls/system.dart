@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,7 +12,14 @@ typedef OpenedFor = ({String id, String chat, bool answer, bool locked});
 class CallSystem {
   CallSystem() {
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'opened') onOpened?.call();
+      switch (call.method) {
+        case 'opened':
+          onOpened?.call();
+        case 'floating':
+          floating.value = call.arguments == true;
+        case 'hangUp':
+          onHangUp?.call();
+      }
     });
   }
 
@@ -19,6 +27,12 @@ class CallSystem {
 
   /// The app was opened for a call: see [take].
   void Function()? onOpened;
+
+  /// The app is a small window over other apps, just large enough for a picture.
+  final floating = ValueNotifier(false);
+
+  /// Said in that window.
+  void Function()? onHangUp;
 
   Future<T?> _tell<T>(String what, [Object? about]) async {
     try {
@@ -49,6 +63,10 @@ class CallSystem {
 
   /// Whether the screen goes off with the phone at the ear.
   Future<void> near(bool on) => _tell('near', on);
+
+  /// Whether the app becomes a small window when the user leaves it. Android 12
+  /// and later.
+  Future<void> floats(bool on) => _tell('floats', on);
 
   /// Before the app can be seen again: a locked phone shows its lock screen.
   Future<void> over() async {

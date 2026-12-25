@@ -234,13 +234,34 @@ void main() {
       ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pump();
     expect((sound.films, sent.last['on']), (true, 'true'));
-    // Both off: a call like any other.
+    // In a small window over another app: only their picture, and filming goes on.
+    expect(system.floatsNow, isTrue);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.view.physicalSize = const Size(180, 320);
+    system.floating.value = true;
+    await t.pump();
+    expect((seen('my picture'), seen('their picture'), sound.films, find.byIcon(Icons.call_end).evaluate().length), (0, 1, true, 0));
     answer('camera', {'on': 'false'});
+    await t.pump();
+    expect((seen('my picture'), seen('their picture')), (1, 0));
+    t.view.physicalSize = const Size(390, 844);
+    system.floating.value = false;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    // Both off: a call like any other.
     await t.pump();
     await picture('video-only-mine');
     await t.tap(find.byIcon(Icons.videocam));
     await t.pump();
     expect((sound.films, sound.loud, seen('my picture'), system.did.last), (false, false, 0, 'near true'));
+    expect(system.floatsNow, isFalse);
+    t.view.physicalSize = const Size(180, 320);
+    system.floating.value = true;
+    await t.pump();
+    expect(find.text('Ana'), findsOneWidget);
+    await picture('video-floating');
+    t.view.physicalSize = const Size(390, 844);
+    system.floating.value = false;
+    await t.pump();
     // The camera may not be used.
     sound.blind = true;
     await t.tap(find.byIcon(Icons.videocam));
@@ -248,7 +269,7 @@ void main() {
     await t.pump();
     expect((find.textContaining('camera can\'t be used').evaluate().length, sent.last['on']), (1, 'false'));
     sound.blind = false;
-    await t.tap(find.byIcon(Icons.call_end));
+    system.onHangUp!();
     await t.pump();
 
     // A forgotten one ends by itself.

@@ -58,10 +58,13 @@ class _CallCoverState extends ConsumerState<CallCover> {
     final calls = ref.watch(callsProvider);
     final client = ref.watch(chatProvider);
     if (calls == null || client == null) return _around(null, null);
+    final floating = ref.watch(callSystemProvider).floating;
     return ListenableBuilder(
-      listenable: Listenable.merge([calls, client]),
+      listenable: Listenable.merge([calls, client, floating]),
       builder: (context, _) {
         final call = calls.call;
+        // Not the chats, while the small window goes.
+        if (floating.value) return _around(null, call == null ? const ColoredBox(color: Colors.black) : _Floating(call, calls: calls, client: client));
         if (call == null) return _around(null, null);
         final small = _small == call.id && !call.isOver && !call.locked;
         if (call.locked && _covered != call.id) {
@@ -175,6 +178,40 @@ class _CallBar extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// The call in a small window over other apps. Its buttons are Android's.
+class _Floating extends StatelessWidget {
+  const _Floating(this.call, {required this.calls, required this.client});
+  final Call call;
+  final Calls calls;
+  final ChatClient client;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!call.isOver && (call.theirCamera || call.camera)) {
+      return ColoredBox(color: Colors.black, child: calls.picture(mine: !call.theirCamera));
+    }
+    return Material(
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                PersonIcon(client.person(call.chat) ?? Contact(address: call.chat), client: client, size: 64),
+                Text(_nameOf(client, call)),
+                _Ticking((_) => Text(_words(call, call.chat == client.account))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _CallScreen extends StatefulWidget {
