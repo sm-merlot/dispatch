@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,20 +8,18 @@ import '../emoji/data.dart';
 import '../emoji/emoji.dart';
 import 'big_emoji.dart';
 
-/// Lets the user choose one. Null when they don't. With [onHeld], one that is
-/// held grows, and that gets it.
-Future<String?> pickEmoji(BuildContext context, {void Function(BigEmoji)? onHeld}) => showModalBottomSheet<String>(
+/// Lets the user choose one. Null when they don't.
+Future<String?> pickEmoji(BuildContext context) => showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 480),
-      builder: (_) => _Picker(onHeld),
+      builder: (_) => const _Picker(),
     );
 
 class _Picker extends ConsumerStatefulWidget {
-  const _Picker(this.onHeld);
-  final void Function(BigEmoji)? onHeld;
+  const _Picker();
 
   @override
   ConsumerState<_Picker> createState() => _PickerState();
@@ -30,15 +30,14 @@ class _PickerState extends ConsumerState<_Picker> {
 
   @override
   Widget build(BuildContext context) {
-    final recent = ref.watch(recentEmojisProvider);
     final searching = _search.trim().isNotEmpty;
-    final found = searching ? findEmojis(_search, recent: recent) : const <Emoji>[];
-    final size = MediaQuery.sizeOf(context);
+    final found = searching ? findEmojis(_search, recent: ref.watch(recentEmojisProvider)) : const <Emoji>[];
+    void pick(String emoji) => Navigator.pop(context, emoji);
     return Padding(
       // Above the keyboard.
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
-        height: size.height * 0.5,
+        height: MediaQuery.sizeOf(context).height * 0.5,
         child: Column(
           children: [
             Padding(
@@ -46,7 +45,7 @@ class _PickerState extends ConsumerState<_Picker> {
               child: TextField(
                 onChanged: (text) => setState(() => _search = text),
                 onSubmitted: (_) {
-                  if (found.isNotEmpty) Navigator.pop(context, found.first.text);
+                  if (found.isNotEmpty) pick(found.first.text);
                 },
                 autocorrect: false,
                 textInputAction: TextInputAction.done,
@@ -58,79 +57,191 @@ class _PickerState extends ConsumerState<_Picker> {
                 ),
               ),
             ),
-            if (widget.onHeld != null)
-              Text('Hold one to send it big', style: Theme.of(context).textTheme.bodySmall),
             Expanded(
-              child: CustomScrollView(
-                slivers: [
-                  if (searching) ...[
-                    if (found.isEmpty)
-                      SliverToBoxAdapter(
-                        child: Padding(
+              child: !searching
+                  ? EmojiList(onPick: pick)
+                  : found.isEmpty
+                      ? Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text('No emojis match “${_search.trim()}”.', textAlign: TextAlign.center),
+                        )
+                      : GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                          gridDelegate: EmojiList.grid,
+                          itemCount: found.length,
+                          itemBuilder: (_, i) => EmojiButton(found[i].text, onPick: pick),
                         ),
-                      ),
-                    _grid(found),
-                  ] else ...[
-                    if (recent.isNotEmpty) ...[
-                      _header('Recent'),
-                      _grid([for (final e in recent) ?_byText[e]]),
-                    ],
-                    for (final (i, name) in emojiCategories.indexed) ...[_header(name), _grid(_byCategory[i]!)],
-                  ],
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                ],
-              ),
             ),
           ],
         ),
       ),
     );
   }
+}
 
-  void _held(BigEmoji emoji) {
-    Navigator.pop(context);
-    widget.onHeld!(emoji);
+/// All of them, with the kinds in a row below to go to.
+class EmojiList extends ConsumerStatefulWidget {
+  const EmojiList({super.key, required this.onPick, this.onHeld, this.leading, this.trailing});
+  final void Function(String emoji) onPick;
+  final void Function(BigEmoji)? onHeld;
+
+  /// At the ends of that row.
+  final Widget? leading, trailing;
+
+  static const _most = 52.0, _side = 12.0, _header = 36.0;
+  static const grid = SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _most);
+
+  @override
+  ConsumerState<EmojiList> createState() => _EmojiListState();
+}
+
+class _EmojiListState extends ConsumerState<EmojiList> {
+  final _scroll = ScrollController();
+
+  /// Those used last when this opened: they don't move under the finger.
+  List<String>? _recent;
+
+  static final _byCategory = [
+    for (var i = 0; i < emojiCategories.length; i++) [for (final e in allEmojis) if (e.category == i) e.text],
+  ];
+  static const _icons = [
+    Icons.emoji_emotions_outlined,
+    Icons.emoji_people,
+    Icons.pets_outlined,
+    Icons.local_cafe_outlined,
+    Icons.directions_car_outlined,
+    Icons.sports_soccer,
+    Icons.lightbulb_outline,
+    Icons.emoji_symbols,
+    Icons.flag_outlined,
+  ];
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
-  static final _byText = {for (final e in allEmojis) e.text: e};
-  static final _byCategory = {
-    for (var i = 0; i < emojiCategories.length; i++) i: [...allEmojis.where((e) => e.category == i)],
-  };
-
-  Widget _header(String text) => SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Semantics(header: true, child: Text(text, style: Theme.of(context).textTheme.titleSmall)),
-        ),
-      );
-
-  Widget _holdable(String emoji, Widget child) =>
-      widget.onHeld == null ? child : HoldToGrow(emoji: emoji, onSend: _held, child: child);
-
-  Widget _grid(List<Emoji> emojis) => SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        sliver: SliverGrid.builder(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 52),
-          itemCount: emojis.length,
-          itemBuilder: (context, i) => Semantics(
-            label: emojis[i].description,
-            button: true,
-            excludeSemantics: true,
-            onTap: () => Navigator.pop(context, emojis[i].text),
-            onLongPress: widget.onHeld == null ? null : () => _held(BigEmoji(emojis[i].text, 3)),
-            child: _holdable(
-              emojis[i].text,
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => Navigator.pop(context, emojis[i].text),
-                child: Center(child: Text(emojis[i].text, style: const TextStyle(fontSize: 26), textScaler: TextScaler.noScaling)),
-              ),
+  @override
+  Widget build(BuildContext context) {
+    // Read from the device, they come a moment later.
+    final kept = ref.watch(recentEmojisProvider);
+    final recent = (_recent?.isEmpty ?? true) ? _recent = kept : _recent!;
+    final kinds = [
+      if (recent.isNotEmpty) ('Recent', Icons.schedule, recent),
+      for (final (i, name) in emojiCategories.indexed) (name, _icons[i], _byCategory[i]),
+    ];
+    return LayoutBuilder(builder: (context, box) {
+      final width = box.maxWidth - 2 * EmojiList._side;
+      final columns = max(1, (width / EmojiList._most).ceil());
+      // Where each kind starts.
+      final starts = <double>[];
+      var y = 0.0;
+      for (final (_, _, emojis) in kinds) {
+        starts.add(y);
+        y += EmojiList._header + (emojis.length / columns).ceil() * width / columns;
+      }
+      return Column(
+        children: [
+          Expanded(
+            child: CustomScrollView(
+              controller: _scroll,
+              slivers: [
+                for (final (name, _, emojis) in kinds) ...[
+                  SliverToBoxAdapter(
+                    child: Container(
+                      height: EmojiList._header,
+                      alignment: Alignment.bottomLeft,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                      child: Semantics(
+                        header: true,
+                        child: Text(name, maxLines: 1, style: Theme.of(context).textTheme.titleSmall),
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: EmojiList._side),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: EmojiList.grid,
+                      itemCount: emojis.length,
+                      itemBuilder: (_, i) => EmojiButton(emojis[i], onPick: widget.onPick, onHeld: widget.onHeld),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-        ),
+          Row(
+            children: [
+              ?widget.leading,
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: _scroll,
+                  builder: (context, _) {
+                    final at = _scroll.hasClients ? _scroll.offset + 1 : 0.0;
+                    final now = max(0, starts.lastIndexWhere((y) => y <= at));
+                    final scheme = Theme.of(context).colorScheme;
+                    return Row(
+                      children: [
+                        for (final (i, (name, icon, _)) in kinds.indexed)
+                          Expanded(
+                            child: Semantics(
+                              label: name,
+                              button: true,
+                              selected: i == now,
+                              child: InkResponse(
+                                canRequestFocus: false,
+                                radius: 20,
+                                onTap: () => _scroll.jumpTo(min(starts[i], _scroll.position.maxScrollExtent)),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  child: Icon(icon, size: 20, color: i == now ? scheme.primary : scheme.onSurfaceVariant),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              ?widget.trailing,
+            ],
+          ),
+        ],
       );
+    });
+  }
+}
+
+/// With [onHeld], it grows while it is held, and that gets it.
+class EmojiButton extends StatelessWidget {
+  const EmojiButton(this.emoji, {super.key, required this.onPick, this.onHeld});
+  final String emoji;
+  final void Function(String emoji) onPick;
+  final void Function(BigEmoji)? onHeld;
+
+  static final _byText = {for (final e in allEmojis) e.text: e};
+
+  @override
+  Widget build(BuildContext context) {
+    final onHeld = this.onHeld;
+    final button = InkWell(
+      // The text field keeps the cursor.
+      canRequestFocus: false,
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => onPick(emoji),
+      child: Center(child: Text(emoji, style: const TextStyle(fontSize: 26), textScaler: TextScaler.noScaling)),
+    );
+    return Semantics(
+      label: _byText[emoji]?.description ?? emoji,
+      button: true,
+      excludeSemantics: true,
+      onTap: () => onPick(emoji),
+      onLongPress: onHeld == null ? null : () => onHeld(BigEmoji(emoji, 3)),
+      child: onHeld == null ? button : HoldToGrow(emoji: emoji, onSend: onHeld, child: button),
+    );
+  }
 }
 
 /// What `:letters` in a message can become, above the text field.

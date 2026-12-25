@@ -17,6 +17,7 @@ import '../state.dart';
 import 'alerts_view.dart';
 import 'board_view.dart';
 import 'chat_screen.dart';
+import 'emoji_panel.dart';
 import 'patience.dart';
 import 'group_screen.dart';
 import 'people_view.dart';
@@ -206,6 +207,7 @@ class _ListPage extends ConsumerWidget {
       canPop: open == null && ref.watch(pickedProvider).isEmpty,
       onPopInvokedWithResult: (popped, _) {
         if (!popped && ref.read(pickedProvider).isNotEmpty) return ref.read(pickedProvider.notifier).clear();
+        if (!popped && ref.read(emojiPlaceProvider) == EmojiPlace.open) return ref.read(emojiPlaceProvider.notifier).close();
         // A search in the chat ends first (chat_screen).
         if (!popped && ref.read(findingProvider) == null) close();
       },
