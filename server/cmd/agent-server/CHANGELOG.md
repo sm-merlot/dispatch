@@ -1,5 +1,11 @@
 # agent-server
 
+## 0.10.1
+
+### Patch Changes
+
+- 489feba: When the agents' data is missing, say that the agents can't be read instead of showing an empty list. The data is in `/data/workspace/.agents` by default.
+
 ## 0.10.0
 
 ### Minor Changes
