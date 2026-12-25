@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../chat/shared_theme.dart';
 import 'code.dart' show codeStyle;
 
 /// Whose colours bubbles can have: a theme's, or some of their own.
@@ -159,6 +160,11 @@ class Style {
         shape: shape ?? this.shape,
         lettering: lettering ?? this.lettering,
       );
+
+  static Style fromShared(SharedTheme theme) => fromJson({'look': theme.parts['theme'], ...theme.parts});
+  SharedTheme shared(String name) => SharedTheme(name, {
+        for (final MapEntry(:key, :value) in toJson().entries) key == 'look' ? 'theme' : key: value,
+      });
 
   /// One of the ready themes, as it is.
   bool get ready => this == Style(look: look);
@@ -625,9 +631,9 @@ class _Background extends CustomPainter {
 /// A theme that the user made.
 typedef OwnTheme = ({String name, Style style});
 
-/// What was chosen on this device: for all chats, and for some their own, by
+/// What was chosen: for all chats, and for some their own, by
 /// the key of who they are with. [own] has every style in use that isn't a
-/// ready theme.
+/// ready theme. All but [mode] are the same on all devices of the account.
 typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats, List<OwnTheme> own});
 
 /// 'Aurora', or what the user called it.
@@ -636,28 +642,42 @@ String themeName(Chosen chosen, Style style) => chosen.own.where((o) => o.style 
 class ChosenLook extends AsyncNotifier<Chosen> {
   // The first is from when there were only whole themes.
   static const _look = 'look', _mode = 'look_mode', _style = 'look_style', _chats = 'look_chats', _own = 'look_own';
+  static const _unsent = 'look_unsent', _account = 'look_account';
+
+  /// Something was changed here that the account's other devices don't have yet.
+  bool get unsent => _isUnsent;
+  bool _isUnsent = false;
+  int _change = 0;
 
   @override
   Future<Chosen> build() async {
     final prefs = await SharedPreferences.getInstance();
-    final style = switch (_read(prefs.getString(_style))) {
-      null => Style(look: Look.values.asNameMap()[prefs.getString(_look)] ?? Look.classic),
-      final json => Style.fromJson(json),
+    _isUnsent = prefs.getBool(_unsent) ?? false;
+    return _chosen(
+      mode: ThemeMode.values.asNameMap()[prefs.getString(_mode)] ?? ThemeMode.system,
+      style: _read(prefs.getString(_style)) ?? {'look': prefs.getString(_look)},
+      chats: _read(prefs.getString(_chats)),
+      own: _read(prefs.getString(_own)),
+    );
+  }
+
+  /// From what was kept.
+  static Chosen _chosen({required ThemeMode mode, required Object? style, required Object? chats, required Object? own}) {
+    final all = Style.fromJson(style);
+    final each = {
+      if (chats case final Map chats)
+        for (final MapEntry(:key, :value) in chats.entries) '$key': Style.fromJson(value),
     };
-    final chats = {
-      if (_read(prefs.getString(_chats)) case final Map all)
-        for (final MapEntry(:key, :value) in all.entries) '$key': Style.fromJson(value),
-    };
-    final own = <OwnTheme>[
-      if (_read(prefs.getString(_own)) case final List all)
-        for (final o in all)
+    final mine = <OwnTheme>[
+      if (own case final List own)
+        for (final o in own)
           if (o case {'name': final String name, 'style': final Object style}) (name: name, style: Style.fromJson(style)),
     ];
     // Mixed when parts of a ready theme could be changed.
-    for (final s in {style, ...chats.values}) {
-      if (!s.ready && !own.any((o) => o.style == s)) own.add((name: freeName(own), style: s));
+    for (final s in {all, ...each.values}) {
+      if (!s.ready && !mine.any((o) => o.style == s)) mine.add((name: freeName(mine), style: s));
     }
-    return (style: style, mode: ThemeMode.values.asNameMap()[prefs.getString(_mode)] ?? ThemeMode.system, chats: chats, own: own);
+    return (style: all, mode: mode, chats: each, own: mine);
   }
 
   static Object? _read(String? kept) {
@@ -669,26 +689,78 @@ class ChosenLook extends AsyncNotifier<Chosen> {
   }
 
   /// 'My theme', or 'My theme 2' when there is one.
-  static String freeName(List<OwnTheme> own) {
+  static String freeName(List<OwnTheme> own, [String wanted = 'My theme']) {
     final taken = {for (final o in own) o.name};
     for (var i = 1;; i++) {
-      final name = i == 1 ? 'My theme' : 'My theme $i';
+      final name = i == 1 ? wanted : '$wanted $i';
       if (!taken.contains(name)) return name;
     }
   }
 
-  Future<void> _keep(Chosen now) async {
+  static List<Object> _ownJson(Chosen c) => [for (final o in c.own) {'name': o.name, 'style': o.style}];
+
+  /// What goes to the account's other devices.
+  static String _text(Chosen c) => jsonEncode({'style': c.style, 'chats': c.chats, 'own': _ownJson(c)});
+
+  /// [changed]: for the other devices too.
+  Future<void> _keep(Chosen now, {bool changed = true}) async {
+    if (changed) {
+      _isUnsent = true;
+      _change++;
+    }
     state = AsyncData(now);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_mode, now.mode.name);
     await prefs.setString(_style, jsonEncode(now.style));
     await prefs.setString(_chats, jsonEncode(now.chats));
-    await prefs.setString(_own, jsonEncode([for (final o in now.own) {'name': o.name, 'style': o.style}]));
+    await prefs.setString(_own, jsonEncode(_ownJson(now)));
+    if (changed) await prefs.setBool(_unsent, true);
   }
 
   Future<void> setMode(ThemeMode mode) async {
     final was = await future;
-    await _keep((style: was.style, mode: mode, chats: was.chats, own: was.own));
+    await _keep((style: was.style, mode: mode, chats: was.chats, own: was.own), changed: false);
+  }
+
+  /// Brings what [account] has together with what is here. [theirs] is null
+  /// when it has nothing yet. Returns what it is to have instead, if anything,
+  /// for [sent] to confirm.
+  Future<({String text, int change})?> meet(String account, String? theirs) async {
+    final prefs = await SharedPreferences.getInstance();
+    final was = await future;
+    final before = prefs.getString(_account);
+    final read = switch (_read(theirs)) {
+      final Map all => _chosen(mode: was.mode, style: all['style'], chats: all['chats'], own: all['own']),
+      _ => null,
+    };
+    if (before != null && before != account) {
+      // Someone else's until now.
+      _isUnsent = false;
+      await prefs.setBool(_unsent, false);
+      await _keep(read ?? (style: const Style(), mode: was.mode, chats: const {}, own: const []), changed: false);
+    } else if (read == null) {
+      // As it came, it is no choice that others should follow.
+      if (_isUnsent || _text(was) != _text(_chosen(mode: was.mode, style: null, chats: null, own: null))) await _keep(was);
+    } else if (before == null) {
+      // The first time: what is chosen there wins, and nothing made here is lost.
+      final own = [...read.own];
+      for (final o in was.own) {
+        if (!own.any((x) => x.style == o.style)) own.add((name: freeName(own, o.name), style: o.style));
+      }
+      final both = (style: read.style, mode: was.mode, chats: {...was.chats, ...read.chats}, own: own);
+      await _keep(both, changed: _text(both) != _text(read));
+    } else if (!_isUnsent && _text(read) != _text(was)) {
+      await _keep(read, changed: false);
+    }
+    await prefs.setString(_account, account);
+    return _isUnsent ? (text: _text(await future), change: _change) : null;
+  }
+
+  /// The account has it, as it was after [change].
+  Future<void> sent(int change) async {
+    if (change != _change) return;
+    _isUnsent = false;
+    await (await SharedPreferences.getInstance()).setBool(_unsent, false);
   }
 
   /// For [chat], or for all without one of their own. A chat goes back to that
@@ -702,12 +774,13 @@ class ChosenLook extends AsyncNotifier<Chosen> {
       ? (style: style ?? const Style(), mode: was.mode, chats: was.chats, own: was.own)
       : (style: was.style, mode: was.mode, chats: {...was.chats, chat: ?style}..removeWhere((c, _) => c == chat && style == null), own: was.own);
 
-  /// Keeps a new theme and chooses it, for [chat] or for all.
-  Future<void> add(OwnTheme theme, {String? chat}) async {
+  /// Keeps a new theme and chooses it, for [chat] or for all, unless [choose] is false.
+  Future<void> add(OwnTheme theme, {String? chat, bool choose = true}) async {
     final was = await future;
     // The same once more only gets another name.
     final own = [...was.own.where((o) => o.style != theme.style), theme];
-    await _keep(_with((style: was.style, mode: was.mode, chats: was.chats, own: own), theme.style, chat));
+    final now = (style: was.style, mode: was.mode, chats: was.chats, own: own);
+    await _keep(choose ? _with(now, theme.style, chat) : now);
   }
 
   /// Changes one of the user's, wherever it is used.

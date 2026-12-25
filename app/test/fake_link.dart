@@ -1,7 +1,7 @@
 import 'package:client/xmpp/archive.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:client/xmpp/message.dart' show clearNs;
-import 'package:client/xmpp/message.dart' show devicesNode, omemoNs;
+import 'package:client/xmpp/message.dart' show devicesNode, omemoNs, themesNode;
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 
 typedef Pages = Future<ArchivePage> Function({String? jid, String? after, String? before});
@@ -119,6 +119,17 @@ class FakeLink implements ChatLink {
 
   bool hasMap = false;
 
+  /// The themes the account has on the server.
+  String? themes;
+  int themesPut = 0;
+  bool themesPrivate = false;
+
+  /// Another device changed them.
+  void changeThemes(String now) {
+    themes = now;
+    receive("<message from='me@example.org' to='me@example.org/a' type='headline'><event xmlns='http://jabber.org/protocol/pubsub#event'><items node='$themesNode'><item id='current'/></items></event></message>");
+  }
+
   @override
   Future<XMLNode> request(Stanza iq) async {
     if (_room(iq) case final reply?) return reply;
@@ -139,6 +150,22 @@ class FakeLink implements ChatLink {
     if (iq.firstTag('services', xmlns: 'urn:xmpp:extdisco:2') != null && hasMap) {
       return XMLNode.fromString("<iq type='result'><services xmlns='urn:xmpp:extdisco:2'>"
           "<service type='tiles' host='map.example.org' port='443' username='17' password='pw'/></services></iq>");
+    }
+    if (iq.firstTag('pubsub')?.firstTag('publish') case final publish? when publish.attributes['node'] == themesNode) {
+      if (down) throw const LinkError('No answer from the server.');
+      themesPrivate = iq.toXml().contains('whitelist');
+      themes = publish.firstTag('item')!.firstTag('note')!.innerText();
+      themesPut++;
+      return XMLNode(tag: 'iq');
+    }
+    if (iq.firstTag('pubsub')?.firstTag('items')?.attributes['node'] == themesNode) {
+      if (down) throw const LinkError('No answer from the server.');
+      if (themes == null) throw const LinkError('item-not-found');
+      return XMLNode(tag: 'iq', children: [
+        XMLNode(tag: 'pubsub', children: [
+          XMLNode(tag: 'items', children: [XMLNode(tag: 'item', children: [XMLNode(tag: 'note', text: themes)])]),
+        ]),
+      ]);
     }
     // The account's own devices: this server doesn't answer.
     if (iq.to == null) throw const LinkError('No answer from the server.');

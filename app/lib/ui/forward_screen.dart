@@ -8,8 +8,7 @@ import 'session_icon.dart';
 /// Asks who to send [messages] on to, and does it.
 Future<void> forward(BuildContext context, ChatClient client, List<ChatMessage> messages) async {
   final messenger = ScaffoldMessenger.of(context);
-  final to = await Navigator.of(context, rootNavigator: true)
-      .push<Contact>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => _ForwardScreen(client)));
+  final to = await choosePerson(context, client, 'Forward to');
   if (to == null) return;
   final sent = await client.forward(to.address, messages);
   messenger.showSnackBar(SnackBar(
@@ -20,15 +19,20 @@ Future<void> forward(BuildContext context, ChatClient client, List<ChatMessage> 
   ));
 }
 
-class _ForwardScreen extends StatefulWidget {
-  const _ForwardScreen(this.client);
+/// Asks for one of the people and groups, or the note to oneself.
+Future<Contact?> choosePerson(BuildContext context, ChatClient client, String title) => Navigator.of(context, rootNavigator: true)
+    .push<Contact>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => _ChooseScreen(client, title)));
+
+class _ChooseScreen extends StatefulWidget {
+  const _ChooseScreen(this.client, this.title);
   final ChatClient client;
+  final String title;
 
   @override
-  State<_ForwardScreen> createState() => _ForwardScreenState();
+  State<_ChooseScreen> createState() => _ChooseScreenState();
 }
 
-class _ForwardScreenState extends State<_ForwardScreen> {
+class _ChooseScreenState extends State<_ChooseScreen> {
   String _search = '';
 
   @override
@@ -39,7 +43,7 @@ class _ForwardScreenState extends State<_ForwardScreen> {
         if (p.accepted && '${p.title} ${p.address}'.toLowerCase().contains(words)) p,
     ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return Scaffold(
-      appBar: AppBar(leading: const CloseButton(), title: const Text('Forward to')),
+      appBar: AppBar(leading: const CloseButton(), title: Text(widget.title)),
       body: SafeArea(
         child: Column(
           children: [

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../chat/client.dart';
+import '../chat/shared_theme.dart';
+import '../chat/state.dart';
+import 'forward_screen.dart';
 import 'looks.dart';
 import 'theme.dart';
 
@@ -37,7 +41,7 @@ class LookScreen extends ConsumerWidget {
             child: Column(
               children: [
                 // It stays in sight.
-                Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: _Preview(style)),
+                Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: ThemePreview(style)),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.only(bottom: 24),
@@ -76,11 +80,12 @@ class LookScreen extends ConsumerWidget {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                           child: Row(
-                            spacing: 8,
                             children: [
                               Expanded(child: Text(mine.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
-                              TextButton.icon(onPressed: () => edit(mine), icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
-                              TextButton.icon(onPressed: () => _remove(context, ref, mine), icon: const Icon(Icons.delete_outlined), label: const Text('Delete')),
+                              if (ref.watch(chatProvider) case final client?)
+                                IconButton(onPressed: () => _share(context, client, mine), tooltip: 'Share', icon: const Icon(Icons.share_outlined)),
+                              IconButton(onPressed: () => edit(mine), tooltip: 'Edit', icon: const Icon(Icons.edit_outlined)),
+                              IconButton(onPressed: () => _remove(context, ref, mine), tooltip: 'Delete', icon: const Icon(Icons.delete_outlined)),
                             ],
                           ),
                         ),
@@ -93,6 +98,14 @@ class LookScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  static Future<void> _share(BuildContext context, ChatClient client, OwnTheme theme) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final to = await choosePerson(context, client, 'Send ${theme.name} to');
+    if (to == null) return;
+    client.send(to.address, theme.style.shared(theme.name).message);
+    messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('Sent to ${to.title}')));
   }
 
   static Future<void> _remove(BuildContext context, WidgetRef ref, OwnTheme theme) async {
@@ -174,7 +187,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
             constraints: const BoxConstraints(maxWidth: 640),
             child: Column(
               children: [
-                Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: _Preview(_style)),
+                Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: ThemePreview(_style)),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.only(bottom: 24),
@@ -183,7 +196,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                         child: TextField(
                           controller: _name,
-                          maxLength: 24,
+                          maxLength: SharedTheme.longestName,
                           textCapitalization: TextCapitalization.sentences,
                           decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder(), counterText: ''),
                         ),
@@ -353,8 +366,9 @@ class _Letters extends StatelessWidget {
       );
 }
 
-class _Preview extends StatelessWidget {
-  const _Preview(this.style);
+/// A few messages as they look with [style].
+class ThemePreview extends StatelessWidget {
+  const ThemePreview(this.style, {super.key});
   final Style style;
 
   @override

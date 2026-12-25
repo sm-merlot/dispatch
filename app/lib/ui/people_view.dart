@@ -6,6 +6,7 @@ import '../calls/note.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/poll.dart';
+import '../chat/shared_theme.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../gifs/gifs.dart';
@@ -311,6 +312,7 @@ String preview(ChatMessage m) {
   if (m.retracted) return 'Message deleted';
   if (CallNote.parse(m.body) case final call?) return '📞 ${call.words(mine: m.mine)}';
   if (Poll.parse(m.body) case final poll?) return '📊 ${poll.question}';
+  if (SharedTheme.parse(m.body) case final theme?) return theme.line;
   final body = textWithoutFiles(m);
   final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';

@@ -1,10 +1,13 @@
 import 'dart:convert';
 
+import 'package:client/chat/shared_theme.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   for (final look in Look.values) {
@@ -86,11 +89,92 @@ void main() {
     expect((style.ready, const Style(look: Look.mono).ready), (false, true));
   });
 
+  test('a theme in a message', () {
+    const style = Style(look: Look.ocean, bubbles: Tint.berry, background: Scene.dawn, motif: Pattern.fish, shape: Shape.tailed, lettering: Lettering.serif);
+    final text = style.shared('Beach').message;
+    expect(text, '🎨 Beach\ntheme: ocean, bubbles: berry, background: dawn, motif: fish, shape: tailed, font: serif');
+    expect(Style.fromShared(SharedTheme.parse(text)!), style);
+    // What this version doesn't know is the theme's own.
+    expect(Style.fromShared(SharedTheme.parse('🎨 X\nTheme: Paper , motif:unicorns')!), const Style(look: Look.paper));
+    for (final no in ['🎨 Beach', '🎨 I painted\nthe wall, today', '🎨 X\nmotif: fish', '🎨 X\ntheme: ocean, price: 3', '🎨 X\ntheme: ocean\nmore', 'theme: ocean', '🎨 \ntheme: ocean']) {
+      expect(SharedTheme.parse(no), isNull, reason: no);
+    }
+  });
+
   test('a tail sticks out on its own side only', () {
     const r = Rect.fromLTWH(0, 0, 100, 40);
     Rect bounds(TextDirection? tail) => BubbleShape(radius: 20, tail: tail).getOuterPath(r).getBounds();
     expect(bounds(null), r);
     expect(bounds(TextDirection.ltr), const Rect.fromLTRB(0, 0, 107, 40));
     expect(bounds(TextDirection.rtl), const Rect.fromLTRB(-7, 0, 100, 40));
+  });
+
+  group('the same on all devices', () {
+    const me = 'me@example.org';
+    const beach = Style(look: Look.ocean, motif: Pattern.fish), other = Style(look: Look.candy, shape: Shape.square);
+    Future<ChosenLook> device([Map<String, Object> kept = const {}]) async {
+      SharedPreferences.setMockInitialValues(kept);
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      await c.read(lookProvider.future);
+      return c.read(lookProvider.notifier);
+    }
+
+    Future<Chosen> now(ChosenLook d) => d.future;
+
+    test('the first device brings its own, the next ones get them', () async {
+      final a = await device();
+      expect(await a.meet(me, null), isNull); // nothing chosen, nothing to say
+      await a.setMode(ThemeMode.dark);
+      expect(a.unsent, isFalse); // each device has its own
+      await a.add((name: 'Beach & <co>', style: beach));
+      await a.set(other, chat: 'home');
+      final put = (await a.meet(me, null))!;
+      expect(put.text, isNot(contains('dark')));
+      await a.sent(put.change);
+      expect(await a.meet(me, put.text), isNull);
+
+      final b = await device();
+      expect(await b.meet(me, put.text), isNull);
+      final got = await now(b);
+      expect((got.style, got.chats['home'], got.mode), (beach, other, ThemeMode.system));
+      expect(got.own.map((o) => o.name), contains('Beach & <co>'));
+    });
+
+    test('at first nothing made on either is lost', () async {
+      final b = await device({
+        'look_style': jsonEncode(other),
+        'look_chats': jsonEncode({'home': other, 'ana': const Style(look: Look.mono)}),
+        'look_own': jsonEncode([{'name': 'My theme', 'style': other}]),
+      });
+      final theirs = jsonEncode({'style': beach, 'chats': {'home': beach}, 'own': [{'name': 'My theme', 'style': beach}]});
+      final put = (await b.meet(me, theirs))!;
+      final got = await now(b);
+      expect(got.style, beach);
+      expect(got.chats, {'home': beach, 'ana': const Style(look: Look.mono)});
+      expect(got.own, [(name: 'My theme', style: beach), (name: 'My theme 2', style: other)]);
+      await b.sent(put.change);
+      // From then on what another device deletes is gone here too.
+      final less = jsonEncode({'style': beach, 'chats': {}, 'own': [{'name': 'My theme', 'style': beach}]});
+      expect(await b.meet(me, less), isNull);
+      expect(((await now(b)).own.length, (await now(b)).chats.length), (1, 0));
+    });
+
+    test('what was changed while offline goes out, also after a restart', () async {
+      final a = await device({'look_account': me, 'look_unsent': true, 'look_style': jsonEncode(other)});
+      final put = (await a.meet(me, jsonEncode({'style': beach, 'chats': {}, 'own': []})))!;
+      expect(put.text, contains('candy'));
+      await a.set(const Style(look: Look.mono)); // while it was on its way
+      await a.sent(put.change);
+      expect(a.unsent, isTrue);
+      expect((await a.meet(me, put.text))!.text, contains('mono'));
+    });
+
+    test('another account has its own', () async {
+      final a = await device({'look_account': 'you@example.org', 'look_unsent': true, 'look_style': jsonEncode(other), 'look_mode': 'dark'});
+      expect(await a.meet(me, null), isNull);
+      final got = await now(a);
+      expect((got.style, got.own.length, got.mode), (const Style(), 0, ThemeMode.dark));
+    });
   });
 }

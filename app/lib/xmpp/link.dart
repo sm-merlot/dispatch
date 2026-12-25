@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:moxxmpp/moxxmpp.dart';
 
 import 'archive.dart';
-import 'message.dart' show devicesNode;
+import 'message.dart' show devicesNode, themesNode;
 import 'socket.dart';
 
 /// Someone's XMPP account.
@@ -142,8 +142,8 @@ class XmppLink implements ChatLink {
       _presence,
       DiscoManager([const Identity(category: 'client', type: 'phone', name: 'Dispatch')])
         // The server then tells of the contacts' new devices and pictures,
-        // and of groups joined or left on another device.
-        ..addFeatures(['$devicesNode+notify', 'urn:xmpp:avatar:metadata+notify', 'urn:xmpp:bookmarks:1+notify']),
+        // and of groups joined or left on another device, or themes changed.
+        ..addFeatures(['$devicesNode+notify', 'urn:xmpp:avatar:metadata+notify', 'urn:xmpp:bookmarks:1+notify', '$themesNode+notify']),
       _Capabilities(),
       _archive,
       _stream,

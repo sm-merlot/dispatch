@@ -23,6 +23,7 @@ import '../chat/peer.dart';
 import '../chat/picture_menu.dart' show PictureOptions, PicturePrompt, Repeat;
 import '../chat/poll.dart';
 import '../chat/previews.dart' show LinkPreview;
+import '../chat/shared_theme.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/big.dart';
@@ -73,6 +74,7 @@ import 'session_icon.dart';
 import 'steps_view.dart';
 import 'found.dart';
 import 'search_screen.dart' show jumpProvider;
+import 'theme_card.dart';
 import 'theme.dart';
 import 'words.dart';
 
@@ -603,7 +605,7 @@ String _textOf(ChatMessage m, bool asks) => (asks ? promptText(m.body) : null) ?
 /// How often [words] are in what a message shows.
 int _placesIn(ChatMessage m, String words, {required bool agent, required bool asks}) {
   final text = _textOf(m, asks && !m.mine);
-  if (Place.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
+  if (Place.parse(text) != null || SharedTheme.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
   return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : shownText(p.text, agent: agent)).length].fold(0, (a, b) => a + b);
 }
 
@@ -1141,6 +1143,8 @@ class _BubbleState extends State<_Bubble> {
                       BigEmojiView(big, fresh: DateTime.now().difference(m.at).inSeconds.abs() < 10)
                     else if (Place.parse(text) case final place?)
                       PlaceCard(place, color: ink, mine: m.mine, onTap: () => widget.onPlace(place))
+                    else if (SharedTheme.parse(text) case final shared?)
+                      ThemeCard(shared, color: ink, mine: m.mine)
                     else if (gif != null)
                       GifView(gif)
                     else if (poll != null)

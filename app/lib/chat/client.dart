@@ -21,6 +21,8 @@ import '../xmpp/message.dart';
 import '../xmpp/map_server.dart';
 import '../xmpp/relays.dart';
 import 'groups.dart';
+import 'shared_note.dart';
+import 'shared_theme.dart';
 import '../device_model.dart';
 import 'own_devices.dart';
 import 'picture_menu.dart';
@@ -67,6 +69,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final ChatLink _link;
   late final groups = Groups(account: account, store: store, link: _link, read: _readGroup, changed: _changed,
       pictured: (room, hash) => unawaited(_groupPictured(room, hash)));
+
+  /// The themes the user made and chose, as looks.dart writes them.
+  late final themes = SharedNote(themesNode, account: account, link: _link);
 
   Future<void> _readGroup(String room, ArchivePage page) async {
     await _read(
@@ -174,6 +179,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _asking.removeAll(_askedBefore);
       unawaited(_fetchContacts(run));
     }
+    themes.onNews?.call();
     _askedBefore.clear();
     _checkAsking();
     unawaited(_catchUp(run));
@@ -510,7 +516,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void onMessage(XMLNode message) {
     if (_closed) return;
     _heardPicture(message);
-    if (groups.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
+    if (groups.heard(message) || themes.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
     if (m.sealed == null && _opening == 0) return _take(m, caughtUp: _caughtUp);
@@ -665,7 +671,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Text this account wrote to a person can be changed. An agent has already
   /// acted on what it got.
   bool canEdit(String chat, ChatMessage m) =>
-      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && Gif.parse(m.body) == null && CallNote.parse(m.body) == null;
+      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && Gif.parse(m.body) == null && SharedTheme.parse(m.body) == null && CallNote.parse(m.body) == null;
   bool canDelete(String chat, ChatMessage m) => m.mine && !m.retracted && !isAgent(chat);
 
   /// The message whose text is being changed in the message box, and what was
@@ -1605,6 +1611,7 @@ String quotable(ChatMessage m) {
   ].join('\n').trim();
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
+  if (SharedTheme.parse(text) case final theme?) return theme.line;
   if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
