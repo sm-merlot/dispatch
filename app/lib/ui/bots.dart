@@ -27,9 +27,20 @@ Session botSession(ChatClient client, Contact bot) {
   );
 }
 
+/// An offline agent's chat can still get messages: a nightly job writes in the
+/// one of its agent. The time is then that of the last one, so that it comes
+/// to the top of the offline ones, as after closing.
+Session _lastHeard(Session s, ChatClient? client) {
+  if (client == null || s.state != SessionState.offline) return s;
+  final last = client.store.messages(client.address(s.name), limit: 10).where((m) => !m.mine).firstOrNull?.at;
+  final since = s.since;
+  if (last == null || since != null && !last.isAfter(since)) return s;
+  return Session(name: s.name, title: s.title, state: s.state, status: s.status, since: last);
+}
+
 /// The agents on the board, and the bots, which are not on it.
 List<Session> withBots(List<Session> sessions, ChatClient? client) => [
-      ...sessions,
+      for (final s in sessions) _lastHeard(s, client),
       if (client != null)
         for (final p in client.people)
           if (client.isBot(p.address)) botSession(client, p),

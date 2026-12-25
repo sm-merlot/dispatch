@@ -401,6 +401,22 @@ void main() {
     await close(t);
   });
 
+  testWidgets('an offline agent that writes comes to the top of the offline ones', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, size: const Size(390, 2400), account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    link.online();
+    await t.pumpAndSettle();
+    double top(String text) => t.getTopLeft(find.text(text)).dy;
+    expect(top('Webcam Keeper'), lessThan(top('Cooking')));
+    link.receive("<message from='cooking@agents.example.org' to='me@example.org' type='chat' id='c1'><body>Merged 3 updates</body>"
+        "<delay xmlns='urn:xmpp:delay' from='example.org' stamp='${ago(4).toIso8601String()}'/></message>");
+    await t.pumpAndSettle();
+    expect(top('Cooking'), lessThan(top('Webcam Keeper')));
+    expect(find.text('3 d'), findsNothing);
+    await close(t);
+  });
+
   testWidgets('alerts tab: worst first, details on tap, empty state', (t) async {
     final feed = await open(t);
     await send(t, feed, board());
