@@ -1238,7 +1238,7 @@ void main() {
   testWidgets('an agent\'s questions are answered one at a time', (t) async {
     if (shots != null) await _fonts(t);
     final link = FakeLink(), watch = _Watch()..refuses = 'that question is not open any more';
-    final feed = await open(t, account: MemoryAccount(signedIn), link: link, watch: watch);
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, watch: watch, kept: {'look_style': '{"look":"ocean","motif":"fish"}'});
     const asking = Asking('q1', [
       Question('Which day suits you for the update?', [(label: 'Saturday (Recommended)', description: 'Nobody needs the server then.'), (label: 'Monday', description: '')]),
       Question('What should go along?', [(label: 'The database', description: 'Needs ten minutes more.'), (label: 'The certificates', description: ''), (label: 'The logs', description: '')], many: true),
