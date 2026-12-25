@@ -17,6 +17,7 @@ import '../voice/voice.dart' show isPicture, isSound, isVideo;
 import '../xmpp/archive.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
+import '../xmpp/relays.dart';
 import 'groups.dart';
 import 'picture_menu.dart';
 import 'poll.dart';
@@ -773,6 +774,31 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// Calls go to people, and between the account's own devices.
   bool canCall(String chat) => !isAgent(chat) && !isBot(chat) && !groups.has(chat) && encryptsTo(chat);
+
+  List<Relay> _relays = const [];
+  DateTime? _relaysUntil;
+
+  /// What helps a call to connect. Empty when the chat server knows of nothing,
+  /// or doesn't say so soon: the call goes on without.
+  Future<List<Relay>> relays() async {
+    if (_relaysUntil case final until? when DateTime.now().isBefore(until)) return _relays;
+    try {
+      final reply = await _link
+          .request(Stanza.iq(to: account.split('@').last, type: 'get', children: [XMLNode.xmlns(tag: 'services', xmlns: relaysNs)]))
+          .timeout(const Duration(seconds: 3));
+      _relays = Relay.read(reply);
+      // The passwords have to last for the call too.
+      var until = DateTime.now().add(const Duration(hours: 1));
+      for (final r in _relays) {
+        final end = r.until?.subtract(const Duration(hours: 4));
+        if (end != null && end.isBefore(until)) until = end;
+      }
+      _relaysUntil = until;
+      return _relays;
+    } catch (_) {
+      return const [];
+    }
+  }
 
   /// False when it didn't get out.
   Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false}) async {
