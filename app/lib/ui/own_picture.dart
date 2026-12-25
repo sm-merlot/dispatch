@@ -10,14 +10,15 @@ import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import '../chat/client.dart';
 import '../chat/store.dart' show Contact;
 import '../xmpp/link.dart' show LinkError;
+import 'picture_editor.dart';
 import 'session_icon.dart';
 
 /// Lets the user choose a picture.
 final choosePictureProvider = Provider<Future<XFile?> Function()>((_) => () => ImagePicker().pickImage(source: ImageSource.gallery));
 
-/// The middle of a picture as a small square. Drawn anew, so nothing else in
+/// A picture as a small square: [part] of it, or the middle. Drawn anew, so nothing else in
 /// the file, such as where it was taken, goes along.
-Future<Uint8List> smallSquare(Uint8List bytes, {int size = 192}) async {
+Future<Uint8List> smallSquare(Uint8List bytes, {Rect? part, int size = 192}) async {
   final codec = await ui.instantiateImageCodec(bytes);
   final image = (await codec.getNextFrame()).image;
   codec.dispose();
@@ -25,7 +26,7 @@ Future<Uint8List> smallSquare(Uint8List bytes, {int size = 192}) async {
   final recorder = ui.PictureRecorder();
   ui.Canvas(recorder).drawImageRect(
     image,
-    Rect.fromLTWH((image.width - side) / 2, (image.height - side) / 2, side, side),
+    part ?? Rect.fromLTWH((image.width - side) / 2, (image.height - side) / 2, side, side),
     Rect.fromLTWH(0, 0, size.toDouble(), size.toDouble()),
     Paint()..filterQuality = FilterQuality.medium,
   );
@@ -90,7 +91,11 @@ class _OwnPictureState extends ConsumerState<OwnPicture> {
                               ? null
                               : () => _set(() async {
                                     final file = await ref.read(choosePictureProvider)();
-                                    return file == null ? null : smallSquare(await file.readAsBytes());
+                                    if (file == null) return null;
+                                    final bytes = await file.readAsBytes();
+                                    if (!context.mounted) return null;
+                                    final part = await chooseSquare(context, bytes);
+                                    return part == null ? null : smallSquare(bytes, part: part);
                                   }),
                           child: Text(_busy ? 'One moment…' : has ? 'Change' : 'Choose a picture'),
                         ),

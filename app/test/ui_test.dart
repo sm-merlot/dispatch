@@ -294,6 +294,8 @@ class FakeVideo extends VideoPlayerPlatform {
   @override
   Future<void> setPlaybackSpeed(int playerId, double speed) async {}
   @override
+  Future<void> seekTo(int playerId, Duration position) async => did.add('seek ${position.inSeconds}');
+  @override
   Future<Duration> getPosition(int playerId) async => const Duration(seconds: 7);
   @override
   Widget buildViewWithOptions(VideoViewOptions options) => const ColoredBox(color: Colors.blueGrey);
@@ -3814,6 +3816,62 @@ void main() {
     expect(find.byType(Pop), findsOneWidget);
     expect(t.hasRunningAnimations, isTrue);
     await t.pumpAndSettle();
+    await close(t);
+  });
+
+  testWidgets('a video that waits to go is cut', (t) async {
+    if (shots != null) await _fonts(t);
+    final (link, video) = (FakeLink(), FakeVideo());
+    VideoPlayerPlatform.instance = video;
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    Map<Object?, Object?>? asked;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (_) async => folder.path);
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dispatch/video'), (call) async {
+      asked = call.arguments as Map;
+      File(asked!['to']! as String).writeAsBytesSync([1, 2, 3]);
+      return true;
+    });
+    final feed = await open(t, link: link, account: MemoryAccount(signedIn), plain: (_, name) async => File('/nowhere/$name'));
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='a1'><body>Send it!</body></message>");
+    await t.pump();
+    await t.tap(find.text('Chats').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    clientOf(t).attach('ana@example.net', Attachment(name: 'beach.mov', bytes: Uint8List(9), mime: 'video/quicktime'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Cut beach.mov'));
+    await t.pumpAndSettle();
+    final slider = t.getRect(find.byType(RangeSlider));
+    await t.dragFrom(slider.centerLeft + const Offset(24, 0), Offset(slider.width / 3, 0));
+    await t.tap(find.text('Sound'));
+    await t.pumpAndSettle();
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/cut.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+    await t.runAsync(() async {
+      await t.tap(find.text('Done'));
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
+    });
+    await t.pumpAndSettle();
+    expect(asked!['mute'], isTrue);
+    expect(asked!['start'], greaterThan(10000));
+    expect(asked!['end'], 65000);
+    final f = clientOf(t).attached('ana@example.net').single;
+    expect((f.name, f.mime, f.bytes.length), ('beach.mp4', 'video/mp4', 3));
     await close(t);
   });
 

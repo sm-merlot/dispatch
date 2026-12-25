@@ -51,7 +51,9 @@ import 'location_view.dart';
 import 'marks.dart';
 import 'patience.dart';
 import 'picture_options.dart';
+import 'picture_editor.dart';
 import 'pictures.dart';
+import 'video_editor.dart';
 import 'video_view.dart';
 import 'voice_view.dart';
 import 'poll_view.dart';
@@ -1671,6 +1673,31 @@ class _ComposerState extends ConsumerState<_Composer> {
     _focus.requestFocus();
   }
 
+  Future<void> _edit(Attachment f) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final (:client, :chat) = (client: widget.client, chat: widget.chat);
+    try {
+      final name = p.basenameWithoutExtension(f.name);
+      if (f.isPicture) {
+        final png = f.mime == 'image/png';
+        final made = await editPicture(context, f.bytes, png: png);
+        if (made != null) {
+          client.replace(chat, f, Attachment(name: '$name.${png ? 'png' : 'jpg'}', bytes: made, mime: png ? 'image/png' : 'image/jpeg'));
+        }
+        return;
+      }
+      final file = await ref.read(plainFileProvider)(f.bytes, f.name);
+      try {
+        final made = mounted ? await editVideo(context, file) : null;
+        if (made != null) client.replace(chat, f, Attachment(name: '$name.mp4', bytes: made, mime: 'video/mp4'));
+      } finally {
+        file.delete().ignore();
+      }
+    } on Exception {
+      if (messenger.mounted) messenger.showSnackBar(_notice(Text('Can\'t open ${f.name}.')));
+    }
+  }
+
   /// A picture or GIF from the keyboard itself (Android).
   Future<void> _inserted(KeyboardInsertedContent content) async {
     final bytes = content.data;
@@ -1872,7 +1899,12 @@ class _ComposerState extends ConsumerState<_Composer> {
                   runSpacing: 8,
                   children: [
                     for (final f in files)
-                      _Attached(f, onRemove: sending ? null : () => widget.client.detach(widget.chat, f)),
+                      _Attached(
+                        f,
+                        onRemove: sending ? null : () => widget.client.detach(widget.chat, f),
+                        // A GIF would stand still.
+                        onEdit: sending || !(f.isPicture && f.mime != 'image/gif' || f.isVideo) ? null : () => _edit(f),
+                      ),
                   ],
                 ),
               ),
@@ -2011,8 +2043,11 @@ class _ComposerState extends ConsumerState<_Composer> {
 
 /// A file waiting to go with the message.
 class _Attached extends StatelessWidget {
-  const _Attached(this.file, {required this.onRemove});
+  const _Attached(this.file, {required this.onRemove, required this.onEdit});
   final Attachment file;
+
+  /// For a picture or a video.
+  final VoidCallback? onEdit;
   final VoidCallback? onRemove;
 
   @override
@@ -2033,10 +2068,27 @@ class _Attached extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (file.isPicture)
-            Image.memory(file.bytes, width: 64, height: 64, cacheHeight: 192, fit: BoxFit.cover,
-                semanticLabel: file.name, errorBuilder: (_, _, _) => name)
-          else
+            InkWell(
+              onTap: onEdit,
+              child: Stack(
+                alignment: Alignment.bottomLeft,
+                children: [
+                  Image.memory(file.bytes, width: 64, height: 64, cacheHeight: 192, fit: BoxFit.cover,
+                      semanticLabel: file.name, errorBuilder: (_, _, _) => name),
+                  if (onEdit != null)
+                    Container(
+                      margin: const EdgeInsets.all(4),
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                      child: Icon(Icons.edit, size: 13, color: Colors.white, semanticLabel: 'Edit ${file.name}'),
+                    ),
+                ],
+              ),
+            )
+          else ...[
             name,
+            if (onEdit != null) IconButton(onPressed: onEdit, tooltip: 'Cut ${file.name}', icon: const Icon(Icons.content_cut, size: 18)),
+          ],
           IconButton(onPressed: onRemove, tooltip: 'Remove ${file.name}', icon: const Icon(Icons.close, size: 18)),
         ],
       ),

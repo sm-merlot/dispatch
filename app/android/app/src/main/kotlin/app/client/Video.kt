@@ -19,7 +19,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
-/** Makes a video small enough to send: 720p. Talks to lib/files/shrink.dart. */
+/** Makes a video small enough to send: 720p, and cuts it. Talks to lib/files/shrink.dart. */
 @OptIn(UnstableApi::class)
 object Video {
     fun attach(context: Context, messenger: BinaryMessenger) {
@@ -28,18 +28,28 @@ object Video {
             val to = call.argument<String>("to")
             if (call.method != "shrink" || from == null || to == null) return@setMethodCallHandler result.notImplemented()
             try {
-                shrink(context, from, to) { result.success(it) }
+                val item = MediaItem.Builder().setUri(Uri.fromFile(File(from)))
+                val start = call.argument<Int>("start")
+                val end = call.argument<Int>("end")
+                if (start != null && end != null) {
+                    item.setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(start.toLong()).setEndPositionMs(end.toLong()).build()
+                    )
+                }
+                shrink(context, item.build(), to, call.argument<Boolean>("mute") == true) { result.success(it) }
             } catch (_: Exception) {
                 result.success(false)
             }
         }
     }
 
-    private fun shrink(context: Context, from: String, to: String, done: (Boolean) -> Unit) {
+    private fun shrink(context: Context, from: MediaItem, to: String, mute: Boolean, done: (Boolean) -> Unit) {
         val encoders = DefaultEncoderFactory.Builder(context)
             .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(2_500_000).build())
             .build()
-        val video = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(File(from))))
+        val video = EditedMediaItem.Builder(from)
+            .setRemoveAudio(mute)
             .setEffects(Effects(listOf(), listOf(Presentation.createForShortSide(720))))
             .build()
         Transformer.Builder(context)

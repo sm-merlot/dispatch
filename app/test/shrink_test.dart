@@ -32,4 +32,21 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(folder.listSync(), hasLength(1)); // nothing left behind
   });
+
+  test('a video is cut, larger or not', () async {
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final video = File('${folder.path}/v.mov')..writeAsBytesSync(List.filled(10, 1));
+    Map<Object?, Object?>? asked;
+    messenger.setMockMethodCallHandler(const MethodChannel('dispatch/video'), (call) async {
+      asked = call.arguments as Map;
+      File(asked!['to']! as String).writeAsBytesSync(List.filled(50, 2));
+      return true;
+    });
+    final made = await cutVideo(video.path,
+        start: const Duration(seconds: 1), end: const Duration(milliseconds: 2500), mute: true, folder: () async => folder);
+    expect(made, hasLength(50));
+    expect((asked!['from'], asked!['start'], asked!['end'], asked!['mute']), (video.path, 1000, 2500, true));
+    messenger.setMockMethodCallHandler(const MethodChannel('dispatch/video'), null);
+  });
 }
