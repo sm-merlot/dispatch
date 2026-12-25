@@ -1,5 +1,11 @@
 # agent-server
 
+## 0.11.0
+
+### Minor Changes
+
+- ba20ee6: Prometheus can see how many messages the agents send each other, what state they are in and how much of the Claude plan is used.
+
 ## 0.10.1
 
 ### Patch Changes
