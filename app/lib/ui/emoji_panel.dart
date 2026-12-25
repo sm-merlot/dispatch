@@ -59,7 +59,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
   double _inset = 0, _edge = 0;
   bool _searching = false;
   String _search = '';
-  Timer? _gone;
+  Timer? _gone, _still;
 
   @override
   void initState() {
@@ -77,6 +77,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _gone?.cancel();
+    _still?.cancel();
     super.dispose();
   }
 
@@ -91,8 +92,9 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
     final before = _inset;
     _measure();
     if (_inset == before) return;
-    // On its way down it isn't as high as it was.
-    if (_inset > before && _inset > 150) _keyboard = _inset;
+    // It comes in steps: it is as high as it gets when it has come to rest.
+    _still?.cancel();
+    if (_inset > before && _inset > 150) _still = Timer(const Duration(milliseconds: 120), _up);
     final place = ref.read(emojiPlaceProvider);
     if (place == EmojiPlace.closed) return;
     if (_inset > before && !_searching && place == EmojiPlace.open) {
@@ -101,13 +103,20 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
     setState(() {});
   }
 
+  /// The keyboard is there.
+  void _up() {
+    _keyboard = _inset;
+    if (ref.read(emojiPlaceProvider) == EmojiPlace.leaving) ref.read(emojiPlaceProvider.notifier).close();
+  }
+
   void _moved(EmojiPlace? _, EmojiPlace place) {
     _gone?.cancel();
     if (place == EmojiPlace.open) return;
     _searching = false;
     _search = '';
     if (place == EmojiPlace.leaving) {
-      _gone = Timer(const Duration(milliseconds: 600), () => ref.read(emojiPlaceProvider.notifier).close());
+      // Should none come.
+      _gone = Timer(const Duration(seconds: 1), () => ref.read(emojiPlaceProvider.notifier).close());
     }
   }
 

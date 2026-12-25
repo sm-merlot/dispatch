@@ -3241,6 +3241,22 @@ void main() {
     t.view.viewInsets = FakeViewPadding.zero;
     await t.pumpAndSettle();
     expect(t.getRect(messageField).bottom, field);
+    // Also while the keyboard is on its way, which takes it a few steps.
+    await t.tap(find.byTooltip('Keyboard'));
+    for (final height in [0, 40, 120, 160, 200, 240, 280, 300]) {
+      t.view.viewInsets = FakeViewPadding(bottom: height * t.view.devicePixelRatio);
+      await t.pump(const Duration(milliseconds: 16));
+      expect(t.getRect(messageField).bottom, field, reason: 'keyboard at $height');
+    }
+    await t.pump(const Duration(milliseconds: 200));
+    expect((find.byTooltip('Emoji').evaluate().length, t.getRect(messageField).bottom), (1, field));
+    await t.tap(find.byTooltip('Emoji'));
+    for (final height in [300, 240, 160, 80, 0]) {
+      t.view.viewInsets = FakeViewPadding(bottom: height * t.view.devicePixelRatio);
+      await t.pump(const Duration(milliseconds: 16));
+      expect(t.getRect(messageField).bottom, field, reason: 'keyboard going, at $height');
+    }
+    await t.pumpAndSettle();
     // The back button closes it before the chat.
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
