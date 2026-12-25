@@ -251,6 +251,18 @@ void main() {
     await t.tap(find.byIcon(Icons.call_end));
     await t.pump();
 
+    // A forgotten one ends by itself.
+    sent.clear();
+    await calls.start(_ana);
+    answer('answer', {'sdp': 'their answer', 'sees': 'true'});
+    sound.onState(MediaState.connected);
+    await t.pump(const Duration(hours: 11));
+    sound.onState(MediaState.connected); // again, after an interruption
+    expect(calls.call!.isOver, isFalse);
+    await t.pump(const Duration(hours: 1, seconds: 1));
+    expect((find.textContaining('end after 12 hours').evaluate().length, sent.last['why'], sound.closed), (1, 'over', true));
+    await t.pump(const Duration(seconds: 7));
+
     // Their app is older: only sound.
     sent.clear();
     await calls.start(_ana, video: true);

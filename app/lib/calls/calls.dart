@@ -121,7 +121,7 @@ class Calls extends ChangeNotifier {
 
   /// The device at the other end, once known.
   String? _peer;
-  Timer? _patience, _goodbye, _again;
+  Timer? _patience, _goodbye, _again, _limit;
 
   /// Calls that are over here. A late copy must not ring again.
   final _past = <String>{};
@@ -131,6 +131,9 @@ class Calls extends ChangeNotifier {
   Future<void> _sending = Future.value();
 
   static const patience = Duration(seconds: 60);
+
+  /// One that was forgotten must not go on for days: a relay costs by the byte.
+  static const longest = Duration(hours: 12);
 
   /// Said again this often, for a device where the app was opened just now,
   /// from the notification.
@@ -168,6 +171,7 @@ class Calls extends ChangeNotifier {
         case MediaState.connected:
           _patience?.cancel();
           if (call.since == null) {
+            _limit = Timer(longest, () => _finish(call, 'Calls end after ${longest.inHours} hours', tell: 'over'));
             unawaited(_system.talking(_client.person(call.chat)?.title ?? call.chat));
           }
           call
@@ -414,6 +418,7 @@ class Calls extends ChangeNotifier {
   }
 
   void _release() {
+    _limit?.cancel();
     unawaited(_ringer.stop());
     unawaited(_sound?.close());
     _sound = null;
