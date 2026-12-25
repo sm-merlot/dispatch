@@ -4965,6 +4965,7 @@ void main() {
     Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.leaves, lettering: Lettering.serif),
     Style(bubbles: Tint.royal, background: Scene.stars, motif: Pattern.moons),
     Style(bubbles: Tint.berry, background: Scene.hearts, motif: Pattern.trees),
+    Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.notes, lettering: Lettering.rounded),
   ].indexed) {
     testWidgets('pictures: parts $i', (t) async {
       await _fonts(t);

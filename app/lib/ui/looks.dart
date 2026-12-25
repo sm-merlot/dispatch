@@ -110,6 +110,7 @@ enum Pattern {
   snow('Snowflakes'),
   paws('Paw prints'),
   fish('Fish'),
+  notes('Music notes'),
   waves('Waves'),
   rings('Bubbles'),
   confetti('Confetti'),
@@ -555,6 +556,36 @@ class _Background extends CustomPainter {
               ..lineTo(6, 0)
               ..quadraticBezierTo(-3, 9, -12, 0),
             full),
+      Pattern.notes => (canvas, i) {
+          // One with a flag, two under a beam, and one with neither.
+          final kind = i % 3;
+          canvas
+            ..rotate(const [-0.12, 0.1, 0.2, 0.0][i % 4])
+            ..scale(kind == 1 ? 1.1 : 0.95);
+          void note(double x, double y) => canvas
+            ..save()
+            ..translate(x, y)
+            ..rotate(-0.35)
+            ..drawOval(const Rect.fromLTRB(-4.6, -3.3, 4.6, 3.3), full)
+            ..restore();
+          final stems = Path();
+          if (kind == 1) {
+            note(-8, 9);
+            note(6, 6);
+            stems.addPolygon(const [Offset(-5.4, 8), Offset(-5.4, -9), Offset(10.4, -12.4), Offset(10.4, 5), Offset(8.7, 5), Offset(8.7, -7.6), Offset(-3.7, -4.9), Offset(-3.7, 8)], true);
+          } else {
+            note(-3, 8);
+            stems.addRect(const Rect.fromLTRB(-0.4, -12, 1.3, 7));
+            if (kind == 0) {
+              stems
+                ..moveTo(1.3, -12)
+                ..cubicTo(2, -6.5, 9.5, -5.5, 6.5, 2.5)
+                ..cubicTo(7, -2.5, 3.5, -4.5, 1.3, -5)
+                ..close();
+            }
+          }
+          canvas.drawPath(stems, full);
+        },
       Pattern.confetti => (canvas, i) {
           final paint = Paint()..color = const [Color(0xFFE8506A), Color(0xFF2F9BE0), Color(0xFFE5A100), Color(0xFF35A26B), Color(0xFF8B5CF6)][i % 5].withValues(alpha: 0.3);
           canvas.rotate(i * 1.3);
