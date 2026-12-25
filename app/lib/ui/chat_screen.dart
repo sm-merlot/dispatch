@@ -543,7 +543,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   close: before != null && _together(before, first),
                                   last: after == null || !_together(m, after),
                                   onRetry: () => client.retry(chat, m.id),
-                                  onEdit: rows[i].length == 1 && client.canEdit(chat, m) ? () => client.startEdit(chat, m) : null,
+                                  onEdit: rows[i].length == 1 && client.canEdit(chat, m, busy: state?.state == SessionState.busy) ? () => client.startEdit(chat, m) : null,
                                   onDelete: agent ? null : () => _delete(context, client, chat, peer.title, rows[i], gone),
                                   // A shared place that moves on belongs to its chat.
                                   onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null
