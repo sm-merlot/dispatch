@@ -53,6 +53,9 @@ type Timers struct {
 
 	claiming sync.Mutex
 
+	counting  sync.Mutex          // guards exchanged
+	exchanged map[string]Exchange // since the start, by agent
+
 	ending   sync.Map       // agents that are being closed
 	endings  sync.WaitGroup // of those
 	stopping atomic.Bool

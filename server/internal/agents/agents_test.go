@@ -186,11 +186,22 @@ func TestLimitAndUsage(t *testing.T) {
 		t.Errorf("usage %q, want %q", b.Usage, want)
 	}
 
+	used := ""
+	for _, u := range r.Used() {
+		used += fmt.Sprintf("%s %s %.3f ", u.Account, u.Window, u.Ratio)
+	}
+	if used != "home five_hour 0.097 home seven_day 0.000 " {
+		t.Errorf("used %s", used)
+	}
+
 	files["tg/claude-limit/home.json"] = `{"start":1799999900,"reset":1800003600,"label":"5-hour limit","end":""}`
 	files["tg/claude-usage/work.json"] = `{"seven_day":{"used_percentage":3},"at":1799996400}`
 	b, err = setup(t, term, files).Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := setup(t, term, files).Used(); len(got) != 2 { // work's is an hour old
+		t.Errorf("used %v", got)
 	}
 	if b.Agents[0].WrapupAt != nil {
 		t.Error("a wrap-up is planned while the limit is on")

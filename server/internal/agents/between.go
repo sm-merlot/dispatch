@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -198,6 +199,7 @@ func (t *Timers) Send(ctx context.Context, l Letter) (string, error) {
 	}
 	t.Log.Info("message between agents", "message", m.ID, "from", from, "to", to, "state", m.State)
 	if m.State == held {
+		t.count(m) // now, and not when it goes out
 		t.tellHeld(ctx)
 		return fmt.Sprintf("held: message %d to %s waits for Scott, because you two have sent each other %d messages within an hour without one from Scott. Scott was told. It goes out once Scott writes to one of you in Dispatch; don't send it again", m.ID, to, t.most()), nil
 	}
@@ -205,7 +207,33 @@ func (t *Timers) Send(ctx context.Context, l Letter) (string, error) {
 	if errors.Is(err, ErrNotRun) {
 		t.mark(m.ID, notSent)
 	}
+	if err == nil && agent {
+		t.count(m)
+	}
 	return line, err
+}
+
+// Exchange is how many messages an agent has sent to other agents and received
+// from them.
+type Exchange struct{ Sent, Received int }
+
+// Exchanged counts since the start, by agent. Those without any are missing.
+func (t *Timers) Exchanged() map[string]Exchange {
+	t.counting.Lock()
+	defer t.counting.Unlock()
+	return maps.Clone(t.exchanged)
+}
+
+func (t *Timers) count(m Message) {
+	t.counting.Lock()
+	defer t.counting.Unlock()
+	if t.exchanged == nil {
+		t.exchanged = map[string]Exchange{}
+	}
+	from, to := t.exchanged[m.From], t.exchanged[m.To]
+	from.Sent++
+	to.Received++
+	t.exchanged[m.From], t.exchanged[m.To] = from, to
 }
 
 func (t *Timers) most() int { return cmp.Or(t.Brake, 10) }
