@@ -38,7 +38,7 @@ sub("macos/Runner/Configs/AppInfo.xcconfig",
     (r"^PRODUCT_BUNDLE_IDENTIFIER = .*$", f"PRODUCT_BUNDLE_IDENTIFIER = {bundle}"))
 for p in ("ios", "macos"):
     sub(f"{p}/Runner.xcodeproj/project.pbxproj",
-        (r"PRODUCT_BUNDLE_IDENTIFIER = [\w.-]+?(\.RunnerTests)?;", rf"PRODUCT_BUNDLE_IDENTIFIER = {bundle}\g<1>;"))
+        (r"PRODUCT_BUNDLE_IDENTIFIER = [\w.-]+?(\.RunnerTests|\.share)?;", rf"PRODUCT_BUNDLE_IDENTIFIER = {bundle}\g<1>;"))
 # The .app's file name, which follows PRODUCT_NAME.
 sub("macos/Runner.xcodeproj/project.pbxproj",
     (r'(/\* )[^*/]+\.app( \*/)', rf"\g<1>{name}.app\g<2>"),
@@ -47,6 +47,10 @@ sub("macos/Runner.xcodeproj/project.pbxproj",
      rf'\g<1>{name}.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/{name}";'))
 sub("macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme",
     (r'BuildableName = "[^"]+\.app"', f'BuildableName = "{name}.app"'))
+sub("apple/Share/Info.plist", (r"(<key>CFBundleDisplayName</key>\s*<string>)[^<]*", rf"\g<1>{name}"))
+sub("ios/ExportOptions.plist", (r"<key>[\w.-]+?(\.share)?</key>(\s*<string>Dispatch )", rf"<key>{bundle}\g<1></key>\g<2>"))
+for p in ("ios/Runner/Runner", "macos/Runner/Release", "apple/Share/iOS", "apple/Share/macOS"):
+    sub(f"{p}.entitlements", (r"<string>group\.[^<]*", f"<string>group.{bundle}"))
 sub("android/app/src/main/AndroidManifest.xml", (r'android:label="[^"]*"', f'android:label="{name}"'))
 sub("android/app/build.gradle.kts", (r'applicationId = "[^"]*"', f'applicationId = "{android_id}"'))
 print(f"{name} ({bundle})")

@@ -22,5 +22,10 @@
 	<!-- To send a file: only those picked in the file dialog. -->
 	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
+	<!-- For what is shared from other apps (apple/Share). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.scme0.dispatch</string>
+	</array>
 </dict>
 </plist>
