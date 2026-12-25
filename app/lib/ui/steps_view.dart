@@ -157,9 +157,13 @@ class _StepsViewState extends ConsumerState<StepsView> {
     _reading = true;
     try {
       final steps = await watch.steps(widget.agent, sub: widget.sub?.id);
-      if (mounted) setState(() => (_steps, _wrong) = (steps, null));
+      if (!mounted) return;
+      setState(() {
+        _steps = steps;
+        _wrong = null;
+      });
     } on ServerFailure catch (e) {
-      if (mounted) setState(() => _wrong = e.message);
+      if (mounted) setState(() => _wrong = _sentence(e.message));
     } finally {
       _reading = false;
     }
@@ -218,6 +222,7 @@ class _StepsViewState extends ConsumerState<StepsView> {
         for (final s in subs)
           ListTile(
             dense: true,
+            minLeadingWidth: 18,
             leading: s.running ? const _Busy() : const Icon(Icons.smart_toy_outlined, size: 18),
             title: Text(s.title.isEmpty ? s.kind : s.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: s.title.isEmpty || s.kind.isEmpty ? null : Text(s.kind),
@@ -289,6 +294,8 @@ class _Busy extends StatelessWidget {
   Widget build(BuildContext context) =>
       const SizedBox(width: 18, height: 18, child: Padding(padding: EdgeInsets.all(2), child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: 'Running')));
 }
+
+String _sentence(String s) => '${s[0].toUpperCase()}${s.substring(1)}.';
 
 /// "4 s", "3 min", "2 h": how long a step took.
 String took(Duration d) => d.inSeconds < 60
@@ -378,9 +385,13 @@ class _AllState extends ConsumerState<_All> {
   Future<void> _read() async {
     try {
       final detail = await ref.read(agentWatchProvider)?.step(widget.agent, widget.step.id, sub: widget.sub);
-      if (mounted) setState(() => (_detail, _wrong) = (detail, null));
+      if (!mounted) return;
+      setState(() {
+        _detail = detail;
+        _wrong = null;
+      });
     } on ServerFailure catch (e) {
-      if (mounted) setState(() => _wrong = e.message);
+      if (mounted) setState(() => _wrong = _sentence(e.message));
     }
   }
 
@@ -395,7 +406,7 @@ class _AllState extends ConsumerState<_All> {
             primary: false,
             padding: const EdgeInsets.all(10),
             child: SelectableText(text,
-                style: code ? theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace', height: 1.35) : theme.textTheme.bodyMedium),
+                style: code ? theme.textTheme.bodySmall?.copyWith(fontFamily: 'Menlo', fontFamilyFallback: const ['monospace', 'Courier'], height: 1.35) : theme.textTheme.bodyMedium),
           ),
         );
     final detail = _detail;

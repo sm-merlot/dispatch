@@ -138,6 +138,47 @@ void main() {
       expect(await asked(), 'the server can\'t be reached');
     });
 
+    test('reads what an agent did, and stops it', () async {
+      final asked = <String>[];
+      answer = (r) {
+        asked.add('${r.method} ${r.uri} ${r.headers.value('authorization')}');
+        r.response.headers.contentType = ContentType.json;
+        r.response
+          ..statusCode = r.method == 'POST' ? 202 : 200
+          ..write(switch (r.uri.pathSegments.last) {
+            'steps' => jsonEncode({
+                'steps': [
+                  {'id': 'a', 'kind': 'did', 'title': 'Run the tests', 'at': 100, 'end': 160, 'failed': true},
+                  {'id': 'b', 'kind': 'later', 'title': 'é', 'at': 170, 'running': true, 'background': true},
+                ],
+                'subagents': [{'id': 's', 'title': 'Look', 'kind': 'Explore', 'running': true, 'at': 5}],
+              }),
+            _ => '{"title":"x","input":"go test","output":"ok"}',
+          })
+          ..close();
+      };
+      final watch = AgentWatch(config());
+      final all = await watch.steps('get-chops', sub: 'a&b');
+      expect([for (final s in all.steps) (s.id, s.kind, s.title, s.running, s.background, s.failed)],
+          [('a', StepKind.did, 'Run the tests', false, false, true), ('b', StepKind.did, 'é', true, true, false)]);
+      expect(all.steps.first.end!.difference(all.steps.first.at), const Duration(minutes: 1));
+      expect((all.subagents.single.kind, all.subagents.single.running), ('Explore', true));
+      expect((await watch.step('get-chops', 'a/b')).output, 'ok');
+      expect(await watch.stop('get-chops'), isNull);
+      expect(asked, [
+        'GET /v1/agents/get-chops/steps?sub=a%26b Bearer good',
+        'GET /v1/agents/get-chops/steps/a%2Fb Bearer good',
+        'POST /v1/agents/get-chops/stop Bearer good',
+      ]);
+      answer = (r) {
+        r.response
+          ..statusCode = 409
+          ..write('it is closed')
+          ..close();
+      };
+      await expectLater(watch.steps('x'), throwsA(isA<ServerFailure>().having((e) => e.message, 'message', 'it is closed')));
+    });
+
     test('silence ends the connection', () {
       answer = (r) {
         events(r);

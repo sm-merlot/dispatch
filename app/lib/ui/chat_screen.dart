@@ -433,8 +433,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             PopupMenuButton<void>(
               tooltip: 'More',
               itemBuilder: (_) => [
-                if (watch && peer is AgentPeer)
-                  PopupMenuItem(onTap: () => _watch(context, peer.session), child: const Text('What it does')),
+                if (watch)
+                  PopupMenuItem(onTap: () => _watch(context, state!), child: const Text('What it does')),
                 PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: const Text('Clear chat')),
                 if (ref.read(boardProvider).board?.canWrapUp ?? false)
                   PopupMenuItem(
