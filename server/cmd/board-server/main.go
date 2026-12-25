@@ -23,11 +23,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/sm-merlot/dispatch/server/internal/board"
 	"github.com/sm-merlot/dispatch/server/internal/push"
+	"github.com/sm-merlot/dispatch/server/internal/tiles"
 )
 
 // version is set by the build (.github/workflows/server-image.yml).
@@ -80,7 +82,11 @@ func run(log *slog.Logger) error {
 		mux.Handle("POST /v1/agents/{name}/wrapup", board.RequireToken(token, wrapUp))
 		hub.CanWrapUp = true
 	}
-	if err := addPush(ctx, hub, mux, token, log); err != nil {
+	internal := http.NewServeMux()
+	if err := addMap(mux, internal, log); err != nil {
+		return err
+	}
+	if err := addPush(ctx, hub, mux, internal, token, log); err != nil {
 		return err
 	}
 	go hub.Run(ctx)
@@ -99,9 +105,33 @@ func run(log *slog.Logger) error {
 	return nil
 }
 
+// addMap passes on the map, when there is a place to keep it. Not behind the
+// board's token: also people who have no part in the board look at it.
+func addMap(mux, inside *http.ServeMux, log *slog.Logger) error {
+	dir, contact := os.Getenv("TILES_DIR"), os.Getenv("TILES_CONTACT")
+	if dir == "" || contact == "" {
+		log.Info("no map: TILES_DIR or TILES_CONTACT is not set")
+		return nil
+	}
+	m := &tiles.Server{
+		Dir:     filepath.Join(dir, "tiles"),
+		KeyFile: filepath.Join(dir, "key"),
+		Most:    800 << 20,
+		Agent:   "Dispatch-board-server/" + version + " (" + contact + ")",
+		Client:  &http.Client{Timeout: 15 * time.Second},
+		Log:     log,
+	}
+	if err := m.Start(); err != nil {
+		return err
+	}
+	mux.Handle("GET /v1/tiles/{z}/{x}/{y}", m)
+	inside.HandleFunc("GET /v1/tiles/password", m.Password)
+	return nil
+}
+
 // addPush turns notifications on when they are set up. Either service may be
 // missing.
-func addPush(ctx context.Context, hub *board.Hub, mux *http.ServeMux, token string, log *slog.Logger) error {
+func addPush(ctx context.Context, hub *board.Hub, mux, inside *http.ServeMux, token string, log *slog.Logger) error {
 	file := os.Getenv("PUSH_STATE")
 	if file == "" {
 		log.Info("no notifications: PUSH_STATE is not set")
@@ -141,7 +171,8 @@ func addPush(ctx context.Context, hub *board.Hub, mux *http.ServeMux, token stri
 	if err != nil {
 		return err
 	}
-	internal := &http.Server{Handler: svc.Internal(), ReadHeaderTimeout: 10 * time.Second}
+	inside.Handle("/", svc.Internal())
+	internal := &http.Server{Handler: inside, ReadHeaderTimeout: 10 * time.Second}
 	context.AfterFunc(ctx, func() { internal.Close() })
 	go internal.Serve(l)
 	log.Info("notifications on", "apple", senders[push.Apple] != nil, "android", senders[push.Android] != nil)

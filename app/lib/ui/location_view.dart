@@ -20,10 +20,11 @@ class HerePlace extends Notifier<Place?> {
   }
 }
 
-/// A place in a chat. Tapping it opens a maps app.
+/// A place in a chat. Tapping it shows it on a map.
 class PlaceCard extends ConsumerStatefulWidget {
-  const PlaceCard(this.place, {super.key, required this.color, required this.mine});
+  const PlaceCard(this.place, {super.key, required this.color, required this.mine, required this.onTap});
   final Place place;
+  final VoidCallback onTap;
   final Color color;
   final bool mine;
 
@@ -80,11 +81,6 @@ class _PlaceCardState extends ConsumerState<PlaceCard> {
     }
   }
 
-  static String _ago(DateTime seen) {
-    final d = DateTime.now().difference(seen);
-    return d.inSeconds < 45 ? 'just now' : d.inMinutes < 60 ? '${max(1, d.inMinutes)} min ago' : '${d.inHours} h ago';
-  }
-
   @override
   Widget build(BuildContext context) {
     final (:place, :color, :mine) = (place: widget.place, color: widget.color, mine: widget.mine);
@@ -94,7 +90,7 @@ class _PlaceCardState extends ConsumerState<PlaceCard> {
     return Semantics(
       button: true,
       child: InkWell(
-        onTap: place.open,
+        onTap: widget.onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
@@ -113,10 +109,10 @@ class _PlaceCardState extends ConsumerState<PlaceCard> {
                     Text([
                       if (place.until == null) place.words,
                       ?place.exactness,
-                      if (place.seen case final seen?) 'Updated ${_ago(seen)}',
+                      if (place.seen case final seen?) 'Updated ${ago(seen)}',
                       if (live) 'Until ${TimeOfDay.fromDateTime(place.until!).format(context)}',
                     ].join('\n'), style: small),
-                    Text('Open in maps', style: small?.copyWith(decoration: TextDecoration.underline)),
+                    Text('Show on a map', style: small?.copyWith(decoration: TextDecoration.underline)),
                     if (live && !mine)
                       TextButton(
                         onPressed: _finding ? null : _measure,
@@ -132,6 +128,11 @@ class _PlaceCardState extends ConsumerState<PlaceCard> {
       ),
     );
   }
+}
+
+String ago(DateTime seen) {
+  final d = DateTime.now().difference(seen);
+  return d.inSeconds < 45 ? 'just now' : d.inMinutes < 60 ? '${max(1, d.inMinutes)} min ago' : '${d.inHours} h ago';
 }
 
 /// As the crow flies.

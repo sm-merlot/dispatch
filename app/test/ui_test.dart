@@ -30,6 +30,9 @@ import 'package:client/ui/board_view.dart';
 import 'package:client/ui/chat_screen.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/location_view.dart';
+import 'package:client/ui/map_view.dart';
+import 'package:client/ui/session_icon.dart' show PersonIcon;
+import 'package:client/xmpp/map_server.dart';
 import 'package:client/ui/own_picture.dart';
 import 'package:client/ui/pictures.dart';
 import 'package:client/ui/video_view.dart';
@@ -51,6 +54,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show IdentityKey, SignalProtocolAddress;
@@ -100,6 +104,12 @@ class FakePush implements PushDevice {
   Future<void> showing(String? session) async => shown.add(session);
 }
 
+/// Pieces of a map with nothing on them.
+class _Paper extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) => MemoryImage(TileProvider.transparentImage);
+}
+
 /// Where a message is typed; the list has a search field.
 final messageField = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message');
 
@@ -145,7 +155,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, Future<String?> Function(ServerConfig, String)? wrapUp}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -169,6 +179,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       if (player != null) voicePlayerProvider.overrideWithValue(player),
       if (plain != null) plainFileProvider.overrideWithValue(plain),
       if (sounds != null) soundFetcherProvider.overrideWithValue(sounds),
+      if (tiles != null) tilesProvider.overrideWithValue(tiles),
       if (places != null) placesProvider.overrideWithValue(places),
       if (locator != null) locatorProvider.overrideWithValue(locator),
       if (locationSettings != null) locationSettingsProvider.overrideWithValue(locationSettings),
@@ -1840,6 +1851,76 @@ void main() {
     await t.tap(find.text('How far away?'));
     await t.pumpAndSettle();
     expect(find.text('1.0 km from you'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a live location moves on the map, until the map is moved', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink()..hasMap = true;
+    MapServer? asked;
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
+        locator: () async => const Place(48.112, 7.1, within: 15),
+        tiles: (server) {
+          asked = server;
+          return _Paper();
+        });
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    encryptedChat(clientOf(t), link, 'ana@example.net');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    final soon = DateTime.now().add(const Duration(minutes: 10));
+    String at(double latitude) => Place(latitude, 7.1, within: 60).live(until: soon, seen: DateTime.now()).message;
+    addSealed(clientOf(t), 'ana@example.net', [at(48.109)]);
+    var n = 0;
+    void moves(double latitude) {
+      clientOf(t).store.addAll([
+        Incoming(chat: 'ana@example.net', mine: false, at: DateTime.now().toUtc(), id: 'm${n++}', replaces: 's0', body: at(latitude), secrecy: Secrecy.encrypted),
+      ]);
+      clientOf(t).write('ana@example.net', '');
+    }
+
+    await t.pumpAndSettle();
+    await t.tap(find.text('Show on a map'));
+    await t.pumpAndSettle();
+    expect((asked!.tiles, asked!.authorization), ('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic MTc6cHc='));
+    expect(find.text('© OpenStreetMap contributors').hitTestable(), findsOneWidget);
+    expect(find.textContaining('Updated just now'), findsOneWidget);
+    Offset face() => t.getCenter(find.descendant(of: find.byType(MapScreen), matching: find.byType(PersonIcon)));
+    MapCamera camera() => MapController.of(t.element(find.byType(TileLayer))).camera;
+    final middle = face();
+    moves(48.111);
+    await t.pump();
+    await t.pumpAndSettle();
+    expect(camera().center.latitude, closeTo(48.111, 1e-6));
+    expect((face() - middle).distance, lessThan(1));
+
+    // Moved by hand, it stays, and the face moves on it.
+    await t.drag(find.byType(FlutterMap), const Offset(0, 90));
+    await t.pumpAndSettle();
+    final before = face();
+    moves(48.112);
+    await t.pump();
+    await t.pumpAndSettle();
+    expect(face().dy, lessThan(before.dy - 5));
+    await t.tap(find.byTooltip('Follow Ana'));
+    await t.pumpAndSettle();
+    expect((face() - middle).distance, lessThan(1));
+    moves(48.109);
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Where I am'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('330 m from you'), findsOneWidget);
+    expect(find.bySemanticsLabel('You are here').hitTestable(), findsOneWidget);
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/map.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
     await close(t);
   });
 
