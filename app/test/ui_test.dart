@@ -498,6 +498,7 @@ void main() {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
     await send(t, feed, board());
+    await t.pump(); // the chats are open
     await t.tap(find.text('3 busy'));
     await t.pumpAndSettle();
     final sheet = find.byType(StatusSheet);
@@ -1870,6 +1871,8 @@ void main() {
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(offers, 100, scrollable: find.byType(Scrollable).last);
+    await t.ensureVisible(offers);
+    await t.pumpAndSettle();
     await t.tap(offers);
     await t.pumpAndSettle();
     expect(find.textContaining('let Dispatch see all photos'), findsOneWidget);
