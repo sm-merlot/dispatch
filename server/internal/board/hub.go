@@ -54,7 +54,7 @@ func (h *Hub) Run(ctx context.Context) {
 				select {
 				case <-ctx.Done():
 					return
-				case <-time.After(time.Hour):
+				case <-time.After(10 * time.Minute):
 				}
 			}
 		})

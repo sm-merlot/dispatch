@@ -8,6 +8,7 @@ import '../chat/peer.dart';
 import '../chat/poll.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
+import '../gifs/gifs.dart';
 import '../location/location.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Secrecy;
@@ -307,6 +308,7 @@ String preview(ChatMessage m) {
   final body = textWithoutFiles(m);
   final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
+  if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
   if (m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';

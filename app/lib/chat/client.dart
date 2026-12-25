@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
 
+import '../gifs/gifs.dart';
 import '../calls/note.dart';
 import '../location/location.dart';
 import '../files/backup.dart';
@@ -691,7 +692,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Text this account wrote to a person can be changed. An agent has already
   /// acted on what it got.
   bool canEdit(String chat, ChatMessage m) =>
-      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && CallNote.parse(m.body) == null;
+      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && Gif.parse(m.body) == null && CallNote.parse(m.body) == null;
   bool canDelete(String chat, ChatMessage m) => m.mine && !m.retracted && !isAgent(chat);
 
   /// The message whose text is being changed in the message box, and what was
@@ -1162,7 +1163,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// nothing was typed for a moment. Only where it can be sent encrypted.
   void lookAt(String chat, String text) {
     if (_closed) return;
-    final url = store.noPreviews || isAgent(chat) || isBot(chat) || !encryptsTo(chat)
+    final url = store.noPreviews || Gif.parse(text) != null || isAgent(chat) || isBot(chat) || !encryptsTo(chat)
         ? null
         : links(text).where((l) => !_bareLinks.contains((chat, l))).firstOrNull;
     final before = _links[chat];
@@ -1631,6 +1632,7 @@ String quotable(ChatMessage m) {
   ].join('\n').trim();
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
+  if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
   if (text.isEmpty && m.urls.length == 1 && isPicture(m.urls.single)) return '📷 Photo';
