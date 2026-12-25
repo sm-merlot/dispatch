@@ -1,5 +1,12 @@
 # board-server
 
+## 0.18.0
+
+### Minor Changes
+
+- What changed in each version of the app and the servers can be read in the settings: tap a version.
+- 122027e: An agent's questions come as a card above the text field, with the choices to tap and room for words of your own. A message written instead calls them off.
+
 ## 0.17.0
 
 ### Minor Changes

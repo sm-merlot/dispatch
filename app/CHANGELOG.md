@@ -1,5 +1,14 @@
 # dispatch-app
 
+## 0.51.0
+
+### Minor Changes
+
+- What changed in each version of the app and the servers can be read in the settings: tap a version.
+- 63c3157: On a tablet the list of agents has a fixed width: both columns beside a chat, one when the details are open too. The line to drag is only there on a Mac.
+- 80e511d: Pictures from the pictures bot have buttons to make them again: with the options chosen now, with the same seed, or with the settings they were made with.
+- 122027e: An agent's questions come as a card above the text field, with the choices to tap and room for words of your own. A message written instead calls them off.
+
 ## 0.50.0
 
 ### Minor Changes
