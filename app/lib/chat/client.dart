@@ -28,6 +28,7 @@ class Attachment {
   final Uint8List bytes;
   final String mime;
   bool get isPicture => mime.startsWith('image/');
+  bool get isVideo => mime.startsWith('video/');
 
   /// Where it is, once uploaded.
   String? _url;
@@ -1036,6 +1037,15 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     endEdit(chat);
     final draft = drafts[chat] ?? '';
     drafts[chat] = draft.trim().isEmpty ? text : '${draft.trimRight()}\n$text';
+    _changed();
+  }
+
+  /// Puts an edited file in the place of [old].
+  void replace(String chat, Attachment old, Attachment by) {
+    final files = _attached[chat];
+    final i = files?.indexOf(old) ?? -1;
+    if (i < 0 || isSending(chat)) return;
+    files![i] = by;
     _changed();
   }
 
