@@ -29,6 +29,10 @@ const menuNs = 'urn:merlot:imagebot:0';
 /// that doesn't know it shows nothing.
 const callNs = 'urn:dispatch:call:0';
 
+/// About a link in the message: see LinkPreview. Sealed in an element of its
+/// own, so that other apps show nothing of it.
+const previewNs = 'urn:dispatch:preview:0';
+
 /// Encryption, in the version Conversations and others use.
 const omemoNs = 'eu.siacs.conversations.axolotl';
 const devicesNode = '$omemoNs.devicelist';
@@ -45,6 +49,9 @@ enum Secrecy {
   /// Encrypted by a device that the user switched off.
   unverified,
 }
+
+/// What was in the encrypted part of a message.
+typedef Opened = ({String text, Secrecy secrecy, String? preview});
 
 /// The message another one answers.
 class Quote {
@@ -106,7 +113,13 @@ class Incoming {
     this.invite,
     this.timer,
     this.cleared,
+    this.sealedPreview,
+    this.preview,
   });
+
+  /// About a link in it, still encrypted, and as it was written.
+  final XMLNode? sealedPreview;
+  final String? preview;
 
   /// The chat the user emptied on the server, and when: what was in it until
   /// then is to go from this device too. [live]: that was just now.
@@ -165,7 +178,7 @@ class Incoming {
   /// one has [sealed]; parsed again with what was in it, it is like any other.
   /// One from the archive of a group is given with the [room].
   static Incoming? parse(XMLNode message,
-      {required String account, String? archiveId, DateTime? archivedAt, ({String text, Secrecy secrecy})? opened, String? room}) {
+      {required String account, String? archiveId, DateTime? archivedAt, Opened? opened, String? room}) {
     final m = uncopied(message, account);
     // The archive holds no copies.
     if (m == null || archiveId != null && !identical(m, message)) return null;
@@ -244,6 +257,8 @@ class Incoming {
       wantsReceipt: !mine && !aside && body.isNotEmpty && m.firstTag('request', xmlns: receiptsNs) != null,
       secrecy: sealed == null || aside ? Secrecy.plain : opened?.secrecy ?? Secrecy.unreadable,
       sealed: opened == null ? sealed : null,
+      sealedPreview: opened == null ? m.firstTag('preview', xmlns: previewNs)?.firstTag('encrypted', xmlns: omemoNs) : null,
+      preview: aside ? null : opened?.preview,
       typing: state == null && body.isEmpty ? null : state == 'composing',
     );
   }
@@ -306,13 +321,14 @@ String _quoted(Quote? quote) =>
 /// encrypted text, none of it is readable, and [body] is for apps that can't
 /// decrypt it. With [replaces] it is the new text of that message.
 Stanza textMessage(String to, String id, String body,
-    {List<String> urls = const [], Quote? quote, String account = '', XMLNode? sealed, String? replaces, int? timer}) {
+    {List<String> urls = const [], Quote? quote, String account = '', XMLNode? sealed, XMLNode? preview, String? replaces, int? timer}) {
   final quoted = _quoted(quote);
   return _message(to, id, [
       XMLNode(tag: 'body', text: sealed == null ? '$quoted$body' : body),
       if (sealed != null) ...[
         sealed,
         XMLNode.xmlns(tag: 'encryption', xmlns: 'urn:xmpp:eme:0', attributes: {'namespace': omemoNs, 'name': 'OMEMO'}),
+        if (preview != null) XMLNode.xmlns(tag: 'preview', xmlns: previewNs, children: [preview]),
         XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
       ],
       if (quote != null)

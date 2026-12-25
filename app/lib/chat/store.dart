@@ -280,6 +280,20 @@ class ChatStore {
       _db.execute('UPDATE messages SET secrecy = ${Secrecy.encrypted.index} WHERE secrecy = ${Secrecy.unverified.index}; '
           'PRAGMA user_version = 11; COMMIT;');
     }
+    if (version < 12) {
+      _db.execute('''
+        BEGIN;
+        CREATE TABLE previews(chat TEXT NOT NULL, mine INTEGER NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(chat, mine, id));
+        CREATE TRIGGER preview_gone AFTER DELETE ON messages BEGIN
+          DELETE FROM previews WHERE chat = OLD.chat AND mine = OLD.mine AND id = OLD.id;
+        END;
+        CREATE TRIGGER preview_retracted AFTER UPDATE OF retracted ON messages WHEN NEW.retracted = 1 BEGIN
+          DELETE FROM previews WHERE chat = NEW.chat AND mine = NEW.mine AND id = NEW.id;
+        END;
+        PRAGMA user_version = 12;
+        COMMIT;
+      ''');
+    }
     keys.forgetUsed(DateTime.now());
     _findNext();
   }
@@ -354,6 +368,23 @@ class ChatStore {
   bool get hidesRead => _meta('hides_read') == '1';
   set hidesRead(bool on) => _setMeta('hides_read', on ? '1' : '0');
 
+  /// Whether links are looked at before they are sent.
+  bool get noPreviews => _meta('no_previews') == '1';
+  set noPreviews(bool on) => _setMeta('no_previews', on ? '1' : '0');
+
+  /// What goes with a link in a message, as JSON. Empty when it was taken away.
+  String? preview(String chat, String id, {required bool mine}) => _db.select(
+      'SELECT json FROM previews WHERE chat = ? AND mine = ? AND id = ?', [chat, mine ? 1 : 0, id]).firstOrNull?['json'] as String?;
+
+  /// Only of a message that is here and was not taken back.
+  void setPreview(String chat, String id, String json, {required bool mine}) => _db.execute(
+      'INSERT OR IGNORE INTO previews SELECT chat, mine, id, ? FROM messages WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0',
+      [json, chat, mine ? 1 : 0, id]);
+
+  /// Takes it away, also for when the message is read again from the archive.
+  void dropPreview(String chat, String id, {required bool mine}) => _db.execute(
+      "INSERT INTO previews VALUES(?, ?, ?, '') ON CONFLICT DO UPDATE SET json = ''", [chat, mine ? 1 : 0, id]);
+
   /// What the picture bot can do, and what was chosen of it, as JSON.
   String? pictureMenu(String chat) => _meta('menu $chat');
   void setPictureMenu(String chat, String json) => _setMeta('menu $chat', json);
@@ -401,7 +432,7 @@ class ChatStore {
   /// Leaves nothing behind on the device.
   void wipe() {
     _together(() {
-      for (final table in ['messages', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'groups', 'meta', ...KeyStore.tables]) {
+      for (final table in ['messages', 'previews', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'groups', 'meta', ...KeyStore.tables]) {
         _db.execute('DELETE FROM $table');
       }
     });
@@ -463,8 +494,12 @@ class ChatStore {
       final had = _db.select('SELECT url FROM messages WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0 AND sender IS ? AND url IS NOT NULL',
           [m.chat, m.mine ? 1 : 0, target, m.sender]).firstOrNull;
       if (had != null) _dropped.addAll(_split(had['url']).where((u) => !m.urls.contains(u)));
+      // The same text again: it only goes without its preview from now on.
+      final same = _db.select('SELECT 1 FROM messages WHERE chat = ? AND mine = ? AND id = ? AND sender IS ? AND body = ?',
+          [m.chat, m.mine ? 1 : 0, target, m.sender, m.body]).isNotEmpty;
+      if (same) dropPreview(m.chat, target, mine: m.mine);
       _db.execute(
-          'UPDATE messages SET body = ?, url = ?, secrecy = ?, edited = 1 WHERE chat = ? AND mine = ? AND id = ? AND retracted = 0 AND sender IS ?',
+          'UPDATE messages SET edited = edited OR body <> ?1, body = ?1, url = ?2, secrecy = ?3 WHERE chat = ?4 AND mine = ?5 AND id = ?6 AND retracted = 0 AND sender IS ?7',
           [m.body, _lines(m.urls), m.secrecy.index, m.chat, m.mine ? 1 : 0, target, m.sender]);
       if (_db.updatedRows > 0) return;
       final gone = _db.select('SELECT 1 FROM messages WHERE chat = ? AND mine = ? AND id = ?',
@@ -474,6 +509,12 @@ class ChatStore {
       return;
     }
     _insert(m, id, at);
+    if (m.preview case final preview?) {
+      // Read backwards, a chat gives the same text without the preview first.
+      final gone = _db.select('SELECT 1 FROM messages WHERE chat = ? AND mine = ? AND id = ? AND edited = 1 AND body = ?', [m.chat, m.mine ? 1 : 0, id, m.body]).isNotEmpty;
+      gone ? dropPreview(m.chat, id, mine: m.mine) : setPreview(m.chat, id, preview, mine: m.mine);
+      if (gone) _db.execute('UPDATE messages SET edited = 0 WHERE chat = ? AND mine = ? AND id = ?', [m.chat, m.mine ? 1 : 0, id]);
+    }
   }
 
   /// The chat was emptied on the server. What is still to be sent stays.
@@ -577,7 +618,7 @@ class ChatStore {
         _db.execute(
             body == null
                 ? "UPDATE messages SET retracted = 1, body = '', url = NULL WHERE chat = ? AND mine = 1 AND id = ? AND retracted = 0"
-                : 'UPDATE messages SET edited = 1, body = ? WHERE chat = ? AND mine = 1 AND id = ? AND retracted = 0',
+                : 'UPDATE messages SET edited = edited OR body <> ?1, body = ?1 WHERE chat = ?2 AND mine = 1 AND id = ?3 AND retracted = 0',
             [?body, chat, target]);
         if (_db.updatedRows == 0) return;
         _db.execute('INSERT OR REPLACE INTO changes(chat, target, id, body) VALUES(?, ?, ?, ?)', [chat, target, id, body]);

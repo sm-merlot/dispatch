@@ -7,6 +7,7 @@ import 'package:client/calls/calls.dart';
 import 'package:client/calls/media.dart';
 import 'package:client/calls/note.dart';
 import 'package:client/chat/client.dart';
+import 'package:client/chat/previews.dart';
 import 'package:client/chat/picture_menu.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/files/kept.dart';
@@ -171,11 +172,17 @@ const alice = 'alice@example.org', bob = 'bob@example.org';
 class User {
   User(Hub hub, String address, String other, [Database? db]) : db = db ?? sqlite3.openInMemory() {
     link = HubLink(hub, address, [other]);
-    client = ChatClient(account: address, domain: 'agents.example.org', store: ChatStore(this.db), link: link);
+    client = ChatClient(account: address, domain: 'agents.example.org', store: ChatStore(this.db), link: link, fetchPreview: (url) async {
+      looked.add(url);
+      return url.contains('nothing') ? null : LinkPreview(url: url, title: 'Cake & tea', picture: Uint8List.fromList([1, 2]));
+    });
   }
   final Database db;
   late final HubLink link;
   late final ChatClient client;
+
+  /// The pages it looked at.
+  final looked = <String>[];
 
   List<ChatMessage> said(String chat) => client.store.messages(chat).reversed.toList();
   List<String> texts(String chat) => [for (final m in said(chat)) m.secrecy == Secrecy.unreadable ? '(unreadable)' : m.body];
@@ -603,6 +610,68 @@ void main() {
     await a.client.setOwnPicture(null);
     await until(() => b.client.picture(alice) == null, 'gone');
     expect(a.client.picture(alice), isNull);
+  });
+
+  test('a link goes with its preview, encrypted, until that is taken away', () async {
+    final a = await user(alice), b = await user(bob);
+    const cake = 'https://example.org/cake';
+    ChatMessage last(User u, String chat) => u.said(chat).last;
+    String? seen(User u, String chat) => u.client.previewOf(chat, last(u, chat))?.title;
+    a.client.send(bob, 'hi');
+    await until(() => b.texts(alice).length == 1, 'first');
+    Future<void> write(String text) async {
+      a.client.lookAt(bob, text);
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+    }
+
+    await write('See $cake.');
+    expect((a.looked.single, a.client.newPreview(bob)?.site), (cake, 'example.org'));
+    a.client.send(bob, 'See $cake.');
+    expect(a.client.newPreview(bob), isNull);
+    await until(() => b.texts(alice).length == 2, 'second');
+    expect((seen(a, bob), seen(b, alice), last(b, alice).edited), ('Cake & tea', 'Cake & tea', false));
+    expect(b.looked, isEmpty);
+    // By the one who got it: only there.
+    b.client.removePreview(alice, last(b, alice));
+    expect((seen(a, bob), seen(b, alice)), ('Cake & tea', null));
+    // By the one who sent it: for both. Nothing was edited.
+    await write('And $cake');
+    a.client.send(bob, 'And $cake');
+    await until(() => b.texts(alice).length == 3 && seen(b, alice) != null, 'third');
+    a.client.removePreview(bob, last(a, bob));
+    expect(seen(a, bob), isNull);
+    await until(() => seen(b, alice) == null, 'gone there');
+    expect((last(a, bob).edited, last(b, alice).edited, last(b, alice).body), (false, false, 'And $cake'));
+    // Not wanted before it is sent, a page that says nothing, and switched off.
+    await write('Or $cake');
+    a.client.dropPreview(bob);
+    a.client.lookAt(bob, 'Or $cake!');
+    expect(a.client.newPreview(bob), isNull);
+    await write('https://nothing.example.org');
+    expect(a.client.newPreview(bob), isNull);
+    a.client.setPreviews(false);
+    final looked = a.looked.length;
+    await write('https://other.example.org');
+    // Agents get no preview: theirs are not encrypted.
+    a.client.setPreviews(true);
+    a.client.lookAt('home@agents.example.org', cake);
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    expect(a.looked.length, looked);
+  });
+
+  test('read backwards, a preview that was taken away stays away', () {
+    final store = ChatStore(sqlite3.openInMemory());
+    final at = DateTime.utc(2026);
+    const json = '{"url":"https://a.example.org","title":"A"}';
+    Incoming m(String id, String archive, int s, {String? replaces, String? preview, String body = 'https://a.example.org'}) => Incoming(
+        chat: bob, mine: false, at: at.add(Duration(seconds: s)), id: id, archiveId: archive, body: body, replaces: replaces, preview: preview);
+    store.addOlder(bob, [m('2', '12', 2, replaces: '1')], complete: false);
+    store.addOlder(bob, [m('1', '11', 1, preview: json), m('0', '10', 0, preview: json)], complete: true);
+    expect((store.preview(bob, '1', mine: false), store.preview(bob, '0', mine: false)), ('', json));
+    expect([for (final m in store.messages(bob)) m.edited], [false, false]);
+    store.addAll([Incoming(chat: bob, mine: false, at: at, id: '3', retracts: '0')]);
+    expect(store.preview(bob, '0', mine: false), isNull);
+    store.close();
   });
 
   test('in a group nobody can change what someone else wrote', () {

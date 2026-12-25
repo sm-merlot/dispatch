@@ -163,6 +163,13 @@ class SettingsScreen extends ConsumerWidget {
                           value: !client.store.hidesRead,
                           onChanged: (on) => client.setHidesRead(!on),
                         ),
+                        SwitchListTile(
+                          title: const Text('Preview links you send'),
+                          subtitle: const Text('This device looks at the page while you write, and sends its title and picture along, '
+                              'encrypted. Whoever reads it doesn\'t contact the site.'),
+                          value: !client.store.noPreviews,
+                          onChanged: client.setPreviews,
+                        ),
                       ],
                     ),
                   ),

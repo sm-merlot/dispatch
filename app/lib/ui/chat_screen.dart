@@ -22,6 +22,7 @@ import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/picture_menu.dart' show PicturePrompt;
 import '../chat/poll.dart';
+import '../chat/previews.dart' show LinkPreview;
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../emoji/big.dart';
@@ -53,6 +54,7 @@ import 'location_view.dart';
 import 'marks.dart';
 import 'patience.dart';
 import 'picture_options.dart';
+import 'preview_card.dart';
 import 'picture_editor.dart';
 import 'pictures.dart';
 import 'video_editor.dart';
@@ -504,6 +506,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null
                                       ? null
                                       : () => forward(context, client, [...rows[i].reversed]),
+                                  preview: client.previewOf(chat, m),
+                                  onBare: () => client.removePreview(chat, m),
                                   onStar: agent || m.retracted || m.secrecy == Secrecy.unreadable ? null : () => client.star(chat, rows[i], !rows[i].any((m) => m.starred)),
                                   starred: rows[i].any((m) => m.starred),
                                   onVote: (emoji) {
@@ -866,6 +870,8 @@ class _Bubble extends StatefulWidget {
     this.onDelete,
     this.onForward,
     this.onStar,
+    this.preview,
+    this.onBare,
     this.starred = false,
     this.options = false,
     required this.nameOf,
@@ -877,6 +883,10 @@ class _Bubble extends StatefulWidget {
   final VoidCallback? onDelete;
   final VoidCallback? onForward;
   final VoidCallback? onStar;
+
+  /// About a link in it, and how to take that away.
+  final LinkPreview? preview;
+  final VoidCallback? onBare;
   final bool starred;
   final String session;
 
@@ -1105,6 +1115,7 @@ class _BubbleState extends State<_Bubble> {
                             // It scrolls sideways itself.
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
                             : _Linked(piece.text, look.text(ink), agent: widget.agent, find: find),
+                    if (widget.preview case final preview?) PreviewCard(preview, color: ink, onRemove: widget.onBare!),
                     if (prompt != null && prompt.options.isNotEmpty) SentOptions(prompt.words, color: ink),
                   ],
                   const SizedBox(height: 2),
@@ -1669,7 +1680,8 @@ class _ComposerState extends ConsumerState<_Composer> {
     final TextEditingValue(:text, :selection) = _text.value;
     widget.client
       ..drafts[widget.chat] = text
-      ..typed(widget.chat, text);
+      ..typed(widget.chat, text)
+      ..lookAt(widget.chat, text);
     final cursor = selection.isCollapsed ? selection.baseOffset : -1;
     final longer = text.length == _before.length + 1;
     final (before, smiley) = (_before, _smiley);
@@ -1967,6 +1979,12 @@ class _ComposerState extends ConsumerState<_Composer> {
                   deleteButtonTooltipMessage: 'Not this photo',
                 ),
               ),
+            ),
+          if (widget.client.newPreview(widget.chat) case final preview? when files.isEmpty && widget.client.editing(widget.chat) == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 0, 4),
+              child: PreviewCard(preview,
+                  color: Theme.of(context).colorScheme.onSurface, small: true, onRemove: () => widget.client.dropPreview(widget.chat)),
             ),
           if (files.isNotEmpty)
             ConstrainedBox(
