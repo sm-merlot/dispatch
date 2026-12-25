@@ -1,0 +1,129 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard"
+  ],
+  "description": [
+    "Renovate runs hourly from the home repo's workflow (sm-merlot/home, .github/workflows/renovate.yml); this file decides what it does here.",
+    "Updates come once a week, one pull request for each kind of minor and patch updates and one for each major. Security fixes come straight away. Nothing merges itself: the dispatch agent reads them, since calls and notifications can only be tried on real devices.",
+    "scripts/renovate-changeset.js adds the changeset to those that touch what ships."
+  ],
+  "timezone": "Europe/Paris",
+  "schedule": [
+    "before 7am on monday"
+  ],
+  "prConcurrentLimit": 6,
+  "prHourlyLimit": 3,
+  "labels": [
+    "dependencies"
+  ],
+  "ignorePaths": [
+    "spikes/**"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "postUpgradeTasks": {
+    "commands": [
+      "node scripts/renovate-changeset.js {{{branchName}}}"
+    ],
+    "fileFilters": [
+      ".changeset/*.md"
+    ],
+    "executionMode": "branch"
+  },
+  "packageRules": [
+    {
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "addLabels": [
+        "major"
+      ]
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "go dependencies"
+    },
+    {
+      "matchManagers": [
+        "pub"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "flutter dependencies"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "npm dependencies"
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "github actions"
+    },
+    {
+      "matchManagers": [
+        "gradle",
+        "gradle-wrapper"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "android build"
+    },
+    {
+      "description": "Go itself moves together, wherever it appears.",
+      "matchPackageNames": [
+        "go",
+        "golang"
+      ],
+      "groupName": "go toolchain"
+    },
+    {
+      "matchDatasources": [
+        "golang-version"
+      ],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "Flutter and its image are updated by hand, together with FLUTTER_VERSION in app-build.yml.",
+      "matchPackageNames": [
+        "ghcr.io/sm-merlot/flutter",
+        "flutter",
+        "dart"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Part of the Flutter SDK, on no Maven repository.",
+      "matchPackageNames": [
+        "dev.flutter.flutter-plugin-loader*"
+      ],
+      "enabled": false
+    }
+  ]
+}
