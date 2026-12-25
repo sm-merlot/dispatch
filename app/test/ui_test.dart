@@ -2555,7 +2555,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(ChatScreen), findsNothing);
     expect(find.text('PodCrashLooping'), findsOneWidget);
-    expect(push.shown.last, isNull);
+    expect(push.shown.last, isEmpty); // those of the alerts go away
     // The device does not let the app show any.
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();

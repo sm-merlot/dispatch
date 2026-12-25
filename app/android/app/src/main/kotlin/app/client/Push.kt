@@ -65,6 +65,7 @@ object Push {
                     }
                     "showing" -> {
                         showing = call.arguments as String?
+                        if (inFront) showing?.let { clear(activity, it) }
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -124,18 +125,17 @@ object Push {
         if (started) channel?.invokeMethod("tapped", about) else tap = about
     }
 
-    /** The app is in front: it shows all there is to know. */
+    /** The app is in front. Notifications stay until their chat is opened. */
     fun active(context: Context) {
         inFront = true
-        val manager = manager(context)
-        // But for a call: that goes once the app rings itself.
-        for (n in manager.activeNotifications) if (n.tag != Ring.TAG) manager.cancel(n.tag, n.id)
+        showing?.let { clear(context, it) }
     }
 
     private fun allowed(context: Context) = manager(context).areNotificationsEnabled()
 
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
 
+    /** Those of a chat, or with an empty [session] the alerts'. */
     fun clear(context: Context, session: String) {
         val manager = manager(context)
         for (n in manager.activeNotifications) {
