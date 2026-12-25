@@ -23,7 +23,6 @@ class ThemeCard extends ConsumerWidget {
     final looks = ref.read(lookProvider.notifier);
     final kept = style.ready || (chosen?.own.any((o) => o.style == style) ?? false);
     final here = chosen?.chats[chat] == style;
-    final theme = (name: ChosenLook.freeName(chosen?.own ?? const [], shared.name), style: style);
     final button = TextButton.styleFrom(foregroundColor: color, disabledForegroundColor: color.withValues(alpha: 0.75));
     return SizedBox(
       width: 280,
@@ -39,12 +38,12 @@ class ThemeCard extends ConsumerWidget {
               children: [
                 TextButton(
                   style: button,
-                  onPressed: kept ? null : () => looks.add(theme, choose: false),
+                  onPressed: kept ? null : () => looks.add((name: ChosenLook.freeName(chosen?.own ?? const [], shared.name), style: style), choose: false),
                   child: Text(kept ? 'In your themes' : 'Add to my themes'),
                 ),
                 TextButton(
                   style: button,
-                  onPressed: here || chat == null ? null : () => kept ? looks.set(style, chat: chat) : looks.add(theme, chat: chat),
+                  onPressed: here || chat == null ? null : () => looks.set(style, chat: chat),
                   child: Text(here ? 'Used here' : 'Use here'),
                 ),
               ],

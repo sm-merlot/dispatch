@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
+import '../state.dart';
 import 'forward_screen.dart';
 import 'looks.dart';
 import 'theme.dart';
@@ -42,6 +46,27 @@ class LookScreen extends ConsumerWidget {
               children: [
                 // It stays in sight.
                 Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: ThemePreview(style)),
+                if (mine != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(mine.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
+                        if (ref.watch(chatProvider) case final client?)
+                          IconButton(onPressed: () => _share(context, client, mine), tooltip: 'Share', icon: const Icon(Icons.share_outlined)),
+                        IconButton(onPressed: () => edit(mine), tooltip: 'Edit', icon: const Icon(Icons.edit_outlined)),
+                        IconButton(onPressed: () => unawaited(removeThemes(context, ref, {mine})), tooltip: 'Delete', icon: const Icon(Icons.delete_outlined)),
+                      ],
+                    ),
+                  )
+                else if (!style.ready)
+                  TextButton.icon(
+                    onPressed: () => ref
+                        .read(lookProvider.notifier)
+                        .add((name: ChosenLook.freeName(chosen?.own ?? const []), style: style), choose: false),
+                    icon: const Icon(Icons.bookmark_add_outlined),
+                    label: const Text('Add to my themes'),
+                  ),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.only(bottom: 24),
@@ -69,26 +94,25 @@ class LookScreen extends ConsumerWidget {
                           value: own != null,
                           onChanged: (on) => set(on ? style : null),
                         ),
-                      _Row('Themes', [
+                      _Grid(title: 'Ready themes', [
                         for (final look in Look.values)
                           _Tile(look.title, chosen: style == Style(look: look), onTap: () => set(Style(look: look)), child: _Mini(Style(look: look), b)),
-                        for (final o in chosen?.own ?? const <OwnTheme>[])
-                          _Tile(o.name, chosen: style == o.style, onTap: () => set(o.style), child: _Mini(o.style, b)),
-                        _Tile('New', chosen: false, onTap: () => edit(null), child: const Center(child: Icon(Icons.add))),
                       ]),
-                      if (mine != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                          child: Row(
-                            children: [
-                              Expanded(child: Text(mine.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
-                              if (ref.watch(chatProvider) case final client?)
-                                IconButton(onPressed: () => _share(context, client, mine), tooltip: 'Share', icon: const Icon(Icons.share_outlined)),
-                              IconButton(onPressed: () => edit(mine), tooltip: 'Edit', icon: const Icon(Icons.edit_outlined)),
-                              IconButton(onPressed: () => _remove(context, ref, mine), tooltip: 'Delete', icon: const Icon(Icons.delete_outlined)),
-                            ],
-                          ),
-                        ),
+                      _Grid(
+                        title: 'My themes',
+                        action: (chosen?.own.isEmpty ?? true)
+                            ? null
+                            : TextButton(
+                                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyThemesScreen())),
+                                child: const Text('Manage'),
+                              ),
+                        [
+                          _Tile('New', chosen: false, onTap: () => edit(null), child: const Center(child: Icon(Icons.add))),
+                          if (mine == null && !style.ready) _Tile('This one', chosen: true, onTap: () {}, child: _Mini(style, b)),
+                          for (final o in chosen?.own ?? const <OwnTheme>[])
+                            _Tile(o.name, chosen: style == o.style, onTap: () => set(o.style), child: _Mini(o.style, b)),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -108,19 +132,106 @@ class LookScreen extends ConsumerWidget {
     messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('Sent to ${to.title}')));
   }
 
-  static Future<void> _remove(BuildContext context, WidgetRef ref, OwnTheme theme) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete ${theme.name}?'),
-        content: Text('Where you use it, ${theme.style.look.title} comes instead.'),
+}
+
+/// Takes themes off the user's list, when they are sure. Says whether.
+Future<bool> removeThemes(BuildContext context, WidgetRef ref, Set<OwnTheme> themes) async {
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(themes.length == 1 ? 'Delete ${themes.single.name}?' : 'Delete ${themes.length} themes?'),
+      content: const Text('Chats that use it keep looking the way they do.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+      ],
+    ),
+  );
+  if (sure != true) return false;
+  await ref.read(lookProvider.notifier).remove(themes);
+  return true;
+}
+
+/// The user's list of themes: where each is used, and some to delete at once.
+class MyThemesScreen extends ConsumerStatefulWidget {
+  const MyThemesScreen({super.key});
+
+  @override
+  ConsumerState<MyThemesScreen> createState() => _MyThemesScreenState();
+}
+
+class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
+  final _ticked = <OwnTheme>{};
+
+  /// 'Used for all chats, Home'.
+  String _used(Chosen chosen, Style style) {
+    final sessions = ref.watch(boardProvider).board?.sessions ?? const <Session>[];
+    final people = ref.watch(chatProvider)?.people;
+    String title(String key) =>
+        sessions.where((s) => s.name == key).firstOrNull?.title ?? people?.where((p) => p.address == key).firstOrNull?.title ?? key.split('@').first;
+    final all = [
+      if (chosen.style == style) 'all chats',
+      for (final MapEntry(:key, :value) in chosen.chats.entries)
+        if (value == style) title(key),
+    ];
+    return all.isEmpty ? 'Not used' : 'Used for ${all.join(', ')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chosen = ref.watch(lookProvider).value;
+    final own = chosen?.own ?? const <OwnTheme>[];
+    // Another device can have changed the list.
+    final ticked = _ticked.intersection(own.toSet());
+    final every = own.isNotEmpty && ticked.length == own.length;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(ticked.isEmpty ? 'My themes' : '${ticked.length} chosen'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+          IconButton(
+            onPressed: own.isEmpty ? null : () => setState(() => every ? _ticked.clear() : _ticked.addAll(own)),
+            tooltip: every ? 'Choose none' : 'Choose all',
+            icon: Icon(every ? Icons.deselect : Icons.select_all),
+          ),
+          IconButton(
+            onPressed: ticked.isEmpty
+                ? null
+                : () async {
+                    if (await removeThemes(context, ref, ticked) && mounted) setState(_ticked.clear);
+                  },
+            tooltip: 'Delete',
+            icon: const Icon(Icons.delete_outlined),
+          ),
         ],
       ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: own.isEmpty
+                ? const Center(child: Text('No themes of your own.'))
+                : ListView(
+                    children: [
+                      for (final o in own)
+                        CheckboxListTile(
+                          value: ticked.contains(o),
+                          onChanged: (on) => setState(() => on! ? _ticked.add(o) : _ticked.remove(o)),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                          secondary: ExcludeSemantics(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(width: 92, height: 72, child: _Mini(o.style, Theme.of(context).brightness)),
+                            ),
+                          ),
+                          title: Text(o.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(_used(chosen!, o.style), maxLines: 2, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
     );
-    if (sure == true) await ref.read(lookProvider.notifier).remove(theme);
   }
 }
 
@@ -139,6 +250,7 @@ class ThemeEditor extends StatefulWidget {
 
 class _ThemeEditorState extends State<ThemeEditor> {
   late Style _style = _whole(widget.style);
+  String _part = 'Bubbles';
   late final _name = TextEditingController(text: widget.name);
 
   /// Every part said, so that none changes along with another.
@@ -176,9 +288,30 @@ class _ThemeEditorState extends State<ThemeEditor> {
           onTap: () => setState(() => _style = style),
           child: letters ? _Letters(style, b) : bars ? _Bars(style, b) : _Mini(style, b),
         );
+    final parts = <String, List<Widget> Function()>{
+      'Bubbles': () => [for (final BubbleColours c in [...Look.values, ...Tint.values]) tile(c.title, _style.copyWith(bubbles: c))],
+      'Shape': () => [for (final x in Shape.values) tile(x.title, _style.copyWith(shape: x))],
+      // Classic has no background.
+      'Background': () => [for (final Backdrop d in [...Look.values, ...Scene.values]) tile(d == Look.classic ? 'Plain' : d.title, _style.copyWith(background: d))],
+      'Motif': () => [for (final p in Pattern.values) tile(p.title, _style.copyWith(motif: p))],
+      'Font': () => [for (final f in Lettering.values) tile(f.title, _style.copyWith(lettering: f), letters: true)],
+      'Buttons and bars': () => [for (final l in Look.values) tile(l.title, _style.copyWith(look: l), bars: true)],
+    };
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Your own theme'),
+        title: TextField(
+          controller: _name,
+          maxLength: SharedTheme.longestName,
+          textCapitalization: TextCapitalization.sentences,
+          textAlignVertical: TextAlignVertical.center,
+          decoration: const InputDecoration(
+            hintText: 'Name',
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(vertical: 8),
+            counterText: '',
+            suffixIcon: Icon(Icons.edit_outlined, size: 18),
+          ),
+        ),
         actions: [Padding(padding: const EdgeInsets.only(right: 12), child: FilledButton(onPressed: _save, child: const Text('Save')))],
       ),
       body: SafeArea(
@@ -188,31 +321,22 @@ class _ThemeEditorState extends State<ThemeEditor> {
             child: Column(
               children: [
                 Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: ThemePreview(_style)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final part in parts.keys)
+                        ChoiceChip(label: Text(part), showCheckmark: false, selected: part == _part, onSelected: (_) => setState(() => _part = part)),
+                    ],
+                  ),
+                ),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.only(bottom: 24),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                        child: TextField(
-                          controller: _name,
-                          maxLength: SharedTheme.longestName,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder(), counterText: ''),
-                        ),
-                      ),
-                      _Row('Bubble colours', [
-                        for (final BubbleColours c in [...Look.values, ...Tint.values]) tile(c.title, _style.copyWith(bubbles: c)),
-                      ]),
-                      _Row('Bubble shape', [for (final s in Shape.values) tile(s.title, _style.copyWith(shape: s))]),
-                      _Row('Background colours', [
-                        // Classic has none.
-                        for (final Backdrop d in [...Look.values, ...Scene.values]) tile(d == Look.classic ? 'Plain' : d.title, _style.copyWith(background: d)),
-                      ]),
-                      _Row('Motif', [for (final p in Pattern.values) tile(p.title, _style.copyWith(motif: p))]),
-                      _Row('Font', [for (final f in Lettering.values) tile(f.title, _style.copyWith(lettering: f), letters: true)]),
-                      _Row('Buttons and bars', [for (final l in Look.values) tile(l.title, _style.copyWith(look: l), bars: true)]),
-                    ],
+                    // Each begins at the top.
+                    key: ValueKey(_part),
+                    padding: const EdgeInsets.only(top: 8, bottom: 24),
+                    children: [_Grid(parts[_part]!())],
                   ),
                 ),
               ],
@@ -245,11 +369,12 @@ class _Bars extends StatelessWidget {
   }
 }
 
-/// Some to choose from, side by side.
-class _Row extends StatelessWidget {
-  const _Row(this.title, this.tiles);
-  final String title;
+/// Some to choose from, as many beside each other as fit.
+class _Grid extends StatelessWidget {
+  const _Grid(this.tiles, {this.title, this.action});
   final List<Widget> tiles;
+  final String? title;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -257,14 +382,24 @@ class _Row extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (title case final title?)
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, action == null ? 20 : 8, action == null ? 16 : 4, action == null ? 8 : 0),
+            child: Row(
+              children: [
+                Expanded(child: Semantics(header: true, child: Text(title, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)))),
+                ?action,
+              ],
+            ),
+          ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-          child: Semantics(header: true, child: Text(title, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary))),
-        ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: tiles),
+          child: LayoutBuilder(builder: (context, box) {
+            const gap = 10.0;
+            final across = ((box.maxWidth + gap) / (78 + gap)).floor().clamp(1, 6);
+            final width = ((box.maxWidth + gap) / across - gap).floorToDouble();
+            return Wrap(spacing: gap, runSpacing: 12, children: [for (final tile in tiles) SizedBox(width: width, child: tile)]);
+          }),
         ),
       ],
     );
@@ -291,9 +426,7 @@ class _Tile extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: SizedBox(
-          width: 92,
-          child: Column(
+        child: Column(
             spacing: 6,
             children: [
               Container(
@@ -313,7 +446,6 @@ class _Tile extends StatelessWidget {
                   style: theme.textTheme.labelMedium?.copyWith(fontWeight: chosen ? FontWeight.bold : null)),
             ],
           ),
-        ),
       ),
     );
   }

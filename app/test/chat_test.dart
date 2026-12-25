@@ -231,6 +231,39 @@ void main() {
       expect(store.messages(home), isEmpty);
     });
 
+    test('what an agent has not dealt with yet can be changed, and other text for a day', () async {
+      open();
+      client.store.startFrom('0', t0);
+      link.online();
+      await settle();
+      client.send(home, 'Paint it red');
+      final id = link.sent.last.id!;
+      ChatMessage sent() => client.store.messages(home).firstWhere((m) => m.id == id);
+      expect(client.canEdit(home, sent()), isTrue, reason: 'it is still on its way');
+      client.onConfirmed(id);
+      expect(client.canEdit(home, sent()), isTrue, reason: 'not read');
+      client
+        ..startEdit(home, sent())
+        ..endEdit(home, 'Paint it blue');
+      await settle();
+      final change = link.sent.last;
+      expect((change.to, change.firstTag('body')!.innerText(), change.firstTag('replace')!.attributes['id']), (home, 'Paint it blue', id));
+      client.onConfirmed(change.id!);
+      link.receive("<message from='$home/s' to='$me' type='chat' id='r'><displayed xmlns='urn:xmpp:chat-markers:0' id='$id'/></message>");
+      expect(client.canEdit(home, sent()), isFalse, reason: 'it is done');
+      expect(client.canEdit(home, sent(), busy: true), isTrue, reason: 'it is at it');
+      client.send(home, 'And the door');
+      expect(client.canEdit(home, sent(), busy: true), isFalse, reason: 'it goes on with the next');
+
+      const mel = 'mel@example.org';
+      final now = DateTime.now();
+      client.store.addAll([
+        for (final (id, hours) in [('new', 23), ('old', 25)])
+          Incoming(chat: mel, mine: true, id: id, at: now.subtract(Duration(hours: hours)), body: id),
+      ]);
+      expect([for (final m in client.store.messages(mel)) (m.id, client.canEdit(mel, m))], unorderedEquals([('new', true), ('old', false)]));
+    });
+
     test('what is still waiting goes out only after the archive was read', () async {
       open();
       client.store.startFrom('0', t0);

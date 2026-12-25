@@ -576,6 +576,10 @@ class ChatStore {
   bool hasReadable(String chat) =>
       _db.select('SELECT 1 FROM messages WHERE chat = ? AND secrecy <> ? LIMIT 1', [chat, Secrecy.unreadable.index]).isNotEmpty;
 
+  /// Whether this is the last message written by this account in the chat.
+  bool isNewest(String chat, ChatMessage m) =>
+      _db.select('SELECT id FROM messages WHERE chat = ? AND mine = 1 ORDER BY at DESC, seq DESC LIMIT 1', [chat]).firstOrNull?['id'] == m.id;
+
   /// How many messages are newer than this one. Null when it isn't here.
   int? newerThan(String chat, String id, {required bool mine}) => _db.select(
       'SELECT (SELECT count(*) FROM messages n WHERE n.chat = m.chat AND (n.at, n.seq) > (m.at, m.seq)) AS n '
