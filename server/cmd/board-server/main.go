@@ -126,6 +126,7 @@ func addPush(ctx context.Context, hub *board.Hub, mux *http.ServeMux, token stri
 	if err != nil {
 		return err
 	}
+	svc.Version = version
 	hub.OnAlerts = func(_ context.Context, alerts []board.Alert) {
 		firing := make([]push.Firing, len(alerts))
 		for i, a := range alerts {

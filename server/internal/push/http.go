@@ -1,10 +1,14 @@
 package push
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -98,6 +102,19 @@ func (s *Service) Internal() http.Handler {
 		fmt.Fprintf(w, "# TYPE dispatch_push_sent_total counter\ndispatch_push_sent_total %d\n"+
 			"# TYPE dispatch_push_failed_total counter\ndispatch_push_failed_total %d\n"+
 			"# TYPE dispatch_push_devices gauge\ndispatch_push_devices %d\n", sent, failed, devices)
+		fmt.Fprintf(w, "# HELP dispatch_board_build_info The board server's version.\n"+
+			"# TYPE dispatch_board_build_info gauge\ndispatch_board_build_info{version=%q} 1\n", s.Version)
+		apps := s.Apps()
+		if len(apps) == 0 {
+			return
+		}
+		fmt.Fprint(w, "# HELP dispatch_app_devices Installed apps with notifications on, by version. An app tells it when it starts.\n"+
+			"# TYPE dispatch_app_devices gauge\n")
+		for _, a := range slices.SortedFunc(maps.Keys(apps), func(a, b App) int {
+			return cmp.Or(strings.Compare(a.Account, b.Account), strings.Compare(a.System, b.System), strings.Compare(a.Version, b.Version))
+		}) {
+			fmt.Fprintf(w, "dispatch_app_devices{account=%q,system=%q,version=%q} %d\n", a.Account, a.System, a.Version, apps[a])
+		}
 	})
 	return mux
 }

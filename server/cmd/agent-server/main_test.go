@@ -92,6 +92,7 @@ func TestHandler(t *testing.T) {
 		"\nagent_server_agent_messages_total{agent=\"demo\",direction=\"sent\"} 2\nagent_server_agent_messages_total{agent=\"demo\",direction=\"received\"} 1\n",
 		"{agent=\"gone\",direction=\"received\"} 1\nagent_server_agent_messages_total{agent=\"quiet\",direction=\"sent\"} 0\n",
 		"\nclaude_usage_ratio{account=\"home\",window=\"five_hour\"} 0.32\n",
+		"\nagent_server_build_info{version=\"dev\"} 1\n",
 		"\nagent_server_timers_last_success_timestamp_seconds 1700000000\n",
 	} {
 		if got := get("/metrics", "").Body.String(); !strings.Contains(got, want) {

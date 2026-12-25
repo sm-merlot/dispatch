@@ -201,6 +201,8 @@ func (v *watch) check(ctx context.Context, tmux interface {
 // metrics leaves the number out while it is not known.
 func (v *watch) metrics(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+	fmt.Fprintf(w, "# HELP agent_server_build_info The agent server's version.\n"+
+		"# TYPE agent_server_build_info gauge\nagent_server_build_info{version=%q} 1\n", version)
 	if s := v.state.Load(); s != 0 {
 		fmt.Fprintf(w, "# HELP agent_server_tmux_version_mismatch 1 when the tmux in this image is not the version that runs in code-server.\n"+
 			"# TYPE agent_server_tmux_version_mismatch gauge\nagent_server_tmux_version_mismatch %d\n", s-1)

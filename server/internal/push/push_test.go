@@ -382,6 +382,23 @@ func TestAccountsApart(t *testing.T) {
 	do(in, "PUT", "/v1/accounts/ana%40x/devices/ana", all("cc"), 204)
 	do(in, "PUT", "/v1/accounts/ana@x/devices/bad", `{"platform":"apple","token":"../x"}`, 400)
 
+	do(in, "PUT", "/v1/accounts/ana@x/devices/new", `{"platform":"android","token":"dd","system":"android","version":"0.43.0"}`, 204)
+	s.Version = "1.2.3"
+	w := httptest.NewRecorder()
+	in.ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	for _, want := range []string{
+		"\ndispatch_board_build_info{version=\"1.2.3\"} 1\n",
+		"\ndispatch_app_devices{account=\"ana\",system=\"android\",version=\"0.43.0\"} 1\n" +
+			"dispatch_app_devices{account=\"ana\",system=\"apple\",version=\"unknown\"} 1\n" +
+			"dispatch_app_devices{account=\"mel\",system=\"apple\",version=\"unknown\"} 1\n" +
+			"dispatch_app_devices{account=\"owner\",system=\"apple\",version=\"unknown\"} 1\n",
+	} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("metrics lack %q: %s", want, w.Body)
+		}
+	}
+	do(in, "DELETE", "/v1/accounts/ana@x/devices/new", "", 204)
+
 	ctx := context.Background()
 	expect := func(what string, want ...string) {
 		t.Helper()

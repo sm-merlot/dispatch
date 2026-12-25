@@ -2,6 +2,7 @@
 package push
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,8 +68,12 @@ type Device struct {
 	Sessions bool `json:"sessions"`
 	Alerts   bool `json:"alerts"`
 	// People is missing from an app that has no chats with people.
-	People bool  `json:"people,omitempty"`
-	Seen   int64 `json:"seen"`
+	People bool `json:"people,omitempty"`
+	// Version and System ("ios", "macos", "android") are missing from an app
+	// before 0.43.
+	Version string `json:"version,omitempty"`
+	System  string `json:"system,omitempty"`
+	Seen    int64  `json:"seen"`
 }
 
 func (d Device) wants(n Note) bool {
@@ -119,6 +124,9 @@ type Service struct {
 	senders map[Platform]Sender
 	log     *slog.Logger
 	file    string
+
+	// Version is the server's own, for the metrics.
+	Version string
 
 	mu    sync.Mutex
 	state state
@@ -206,10 +214,32 @@ func (d Device) check() error {
 	if d.Platform != Apple && d.Platform != Android {
 		return errors.New("unknown platform")
 	}
+	if len(d.Version) > 40 || len(d.System) > 20 {
+		return errors.New("that is no version")
+	}
 	if d.Platform == Apple && strings.Trim(d.Token, "0123456789abcdefABCDEF") != "" {
 		return errors.New("an Apple token is hexadecimal") // it becomes part of a URL
 	}
 	return nil
+}
+
+// App is one kind of installed app.
+type App struct{ Account, System, Version string }
+
+// Apps counts the installed apps that registered within the last 60 days:
+// each does when it starts.
+func (s *Service) Apps() map[App]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[App]int{}
+	for _, d := range s.state.Devices {
+		if time.Since(time.Unix(d.Seen, 0)) > 60*24*time.Hour {
+			continue
+		}
+		who, _, _ := strings.Cut(d.Account, "@")
+		out[App{cmp.Or(who, "owner"), cmp.Or(d.System, string(d.Platform)), cmp.Or(d.Version, "unknown")}]++
+	}
+	return out
 }
 
 // Forget removes a device of an account, or with an empty one of the owner.
