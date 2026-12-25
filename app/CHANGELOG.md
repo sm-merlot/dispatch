@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.52.1
+
+### Patch Changes
+
+- 1511d8f: The text field no longer jumps when the keyboard comes back in the place of the emojis.
+
 ## 0.52.0
 
 ### Minor Changes
