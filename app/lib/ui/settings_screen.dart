@@ -14,6 +14,8 @@ import 'app_lock.dart';
 import 'board_view.dart';
 import 'backup_screen.dart';
 import 'encryption_screen.dart';
+import 'look_screen.dart';
+import 'looks.dart';
 import 'setup_screen.dart';
 
 final appVersionProvider = FutureProvider<String>((_) async {
@@ -68,6 +70,11 @@ class SettingsScreen extends ConsumerWidget {
                   title: const Text('Board server'),
                   subtitle: Text(server?.url.host ?? 'None. Shows Claude agents and alerts'),
                   onTap: () => go(SetupScreen(current: server)),
+                ),
+                ListTile(
+                  title: const Text('Look'),
+                  subtitle: Text(ref.watch(lookProvider).value?.look.title ?? ''),
+                  onTap: () => go(const LookScreen()),
                 ),
                 const _Header('Notifications on this device'),
                 if (push.allowed == false)
