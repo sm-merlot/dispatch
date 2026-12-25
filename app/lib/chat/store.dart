@@ -381,7 +381,6 @@ class ChatStore {
   /// is saved together with them.
   void addAll(Iterable<Incoming> messages, {String? caughtUpTo, void Function()? and}) => _together(() {
         messages.forEach(_add);
-        _findNext();
         and?.call();
         if (caughtUpTo != null) _setMeta('caught_up_to', caughtUpTo);
       });
@@ -389,7 +388,6 @@ class ChatStore {
   /// Takes in a page of a chat's older messages.
   void addOlder(String chat, Iterable<Incoming> messages, {String? from, required bool complete, void Function()? and}) => _together(() {
         messages.forEach(_add);
-        _findNext();
         and?.call();
         _chat(chat);
         _db.execute('UPDATE chats SET older_from = coalesce(?, older_from), complete = ? WHERE chat = ?',
@@ -775,7 +773,6 @@ class ChatStore {
     _db.execute('UPDATE messages SET delivery = ? WHERE id = ? AND mine = 1 AND delivery = ?',
         [Delivery.sent.index, id, Delivery.waiting.index]);
     if (_db.updatedRows > 0) {
-      _findNext();
       return true;
     }
     _db.execute('DELETE FROM changes WHERE id = ?', [id]);
