@@ -50,6 +50,7 @@ import 'encryption_screen.dart';
 import 'looks.dart';
 import 'map_view.dart';
 import 'people_view.dart';
+import 'form_card.dart';
 import 'forward_screen.dart';
 import 'group_screen.dart';
 import 'location_view.dart';
@@ -576,7 +577,9 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
-                if (peer case AgentPeer(:final session) when watch && StepsLine.has(session))
+                if (state?.asking case final asking? when watch)
+                  FormCard(state!.name, asking, title: peer.title)
+                else if (peer case AgentPeer(:final session) when watch && StepsLine.has(session))
                   StepsLine(session, onTap: () => _watch(context, session)),
                 _Composer(client: client, chat: chat, session: peer.title, agent: agent),
               ],

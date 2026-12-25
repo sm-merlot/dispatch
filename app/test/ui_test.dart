@@ -42,6 +42,7 @@ import 'package:client/voice/voice.dart';
 import 'package:client/ui/sealed_file.dart';
 import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
+import 'package:client/ui/form_card.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/people_view.dart';
 import 'package:client/ui/picture_options.dart';
@@ -118,6 +119,13 @@ class _Watch implements AgentWatch {
   @override
   Future<StepDetail> step(String agent, String id, {String? sub}) async => StepDetail(input: 'go test ./...', output: 'ok $id');
   @override
+  Future<String?> reply(String agent, String id, Map<String, String> answers) async {
+    asked.add('$agent $id $answers');
+    return refuses;
+  }
+
+  String? refuses;
+  @override
   Future<String?> stop(String agent) async {
     asked.add('stop $agent');
     return null;
@@ -145,7 +153,7 @@ const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
 DateTime ago(int minutes) => DateTime.now().toUtc().subtract(Duration(minutes: minutes));
 
-Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false, bool canWatch = false}) => Board(
+Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false, bool canWatch = false, Asking? asking}) => Board(
       canWrapUp: canWrapUp,
       canWatch: canWatch,
       now: DateTime.now().toUtc(),
@@ -163,7 +171,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
             status: 'Started the new project. Its agent has its own chat.'),
         Session(name: 'getchops', title: 'Get Chops', state: SessionState.idle, since: ago(38), wrapupAt: ago(-7),
             status: 'Release 0.9.0 is on TestFlight.'),
-        Session(name: 'home', title: 'Home', state: SessionState.busy, since: ago(12), doing: 'Read the changelog', helpers: 2,
+        Session(name: 'home', title: 'Home', state: SessionState.busy, since: ago(12), doing: 'Read the changelog', helpers: 2, asking: asking,
             status: 'Reviewing the Renovate pull requests, two of them need a closer look at the changelog first.'),
         Session(name: 'stitches', title: 'Stitches', state: SessionState.busy, background: true, since: ago(2),
             status: 'Running the test suite'),
@@ -1044,6 +1052,68 @@ void main() {
     }
     debugDisableShadows = true;
     await close(t);
+  });
+
+  testWidgets('an agent\'s questions are answered one at a time', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink(), watch = _Watch()..refuses = 'that question is not open any more';
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, watch: watch);
+    const asking = Asking('q1', [
+      Question('Which day suits you for the update?', [(label: 'Saturday (Recommended)', description: 'Nobody needs the server then.'), (label: 'Monday', description: '')]),
+      Question('What should go along?', [(label: 'The database', description: 'Needs ten minutes more.'), (label: 'The certificates', description: ''), (label: 'The logs', description: '')], many: true),
+    ]);
+    await send(t, feed, board(canWatch: true, asking: asking));
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    expect((find.text('Home asks: 1 of 2').evaluate().length, find.byType(StepsLine).evaluate().length), (1, 0));
+    FilledButton button(String label) => t.widget(find.widgetWithText(FilledButton, label));
+    expect(button('Next').onPressed, isNull);
+    await t.tap(find.text('Monday'));
+    await t.pumpAndSettle();
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/form.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+    // Words of one's own take the place of a choice.
+    final own = find.descendant(of: find.byType(FormCard), matching: find.byType(TextField));
+    await t.enterText(own, 'Sunday');
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.radio_button_checked), findsNothing);
+    await t.tap(find.text('Next'));
+    await t.pumpAndSettle();
+    expect(find.text('Home asks: 2 of 2'), findsOneWidget);
+    // Folded away and back, with what was chosen.
+    await t.tap(find.text('The logs'));
+    await t.tap(find.text('The database'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home asks: 2 of 2'));
+    await t.pumpAndSettle();
+    expect(find.text('The logs'), findsNothing);
+    await t.tap(find.text('Home asks: 2 of 2'));
+    // The board comes again all the time.
+    await send(t, feed, board(canWatch: true, asking: const Asking('q1', [Question('x', [])])));
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.check_box), findsNWidgets(2));
+    await t.ensureVisible(own);
+    await t.enterText(own, 'the mail');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send'));
+    await t.pumpAndSettle();
+    expect(watch.asked.last, 'home q1 {Which day suits you for the update?: Sunday, What should go along?: The database, The logs, the mail}');
+    expect(find.text('Not sent: that question is not open any more.'), findsOneWidget);
+    watch.refuses = null;
+    await t.tap(find.text('Send'));
+    await t.pumpAndSettle();
+    expect(find.text('Sent. Home goes on.'), findsOneWidget);
+    await send(t, feed, board(canWatch: true));
+    await t.pumpAndSettle();
+    expect((find.byType(FormCard).evaluate().length, find.byType(StepsLine).evaluate().length), (0, 1));
   });
 
   for (final wide in [false, true]) {
