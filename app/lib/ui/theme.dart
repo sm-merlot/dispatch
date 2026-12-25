@@ -34,6 +34,7 @@ ThemeData appTheme(Style style, Brightness b) => _made[(style, b)] ??= () {
               final Look l => _looks(l, dark: dark).$2,
               final Tint t => _tinted(t, dark: dark),
             },
+            motif: style.motif,
             background: switch (style.background) {
               null => chat.behind,
               final Look l => _looks(l, dark: dark).$2.behind,
@@ -81,6 +82,7 @@ ChatLook _tinted(Tint tint, {required bool dark}) {
           radius: 20,
           tail: true,
           background: dark ? const [Color(0xFF1D1740), Color(0xFF0D2430)] : const [Color(0xFFECE4FF), Color(0xFFD9F3F0)],
+          pattern: Pattern.stars,
         ),
       );
     case Look.paper:
@@ -130,6 +132,7 @@ ChatLook _tinted(Tint tint, {required bool dark}) {
           onTheirs: dark ? const Color(0xFFFBE4E2) : const Color(0xFF35191D),
           radius: 22,
           background: dark ? const [Color(0xFF331C16), Color(0xFF2C1426)] : const [Color(0xFFFFE6D3), Color(0xFFFFD6E3)],
+          pattern: Pattern.clouds,
         ),
       );
     case Look.ocean:
@@ -145,6 +148,7 @@ ChatLook _tinted(Tint tint, {required bool dark}) {
           radius: 18,
           tail: true,
           background: [pick(0xFFDDF0FA, 0xFF0C2233), pick(0xFFC9E6EE, 0xFF08262B)],
+          pattern: Pattern.waves,
         ),
       );
     case Look.forest:
@@ -159,7 +163,7 @@ ChatLook _tinted(Tint tint, {required bool dark}) {
           onTheirs: pick(0xFF1C2A18, 0xFFE3EBDD),
           radius: 12,
           background: [pick(0xFFE9F0DD, 0xFF1A2317), pick(0xFFDBE8D0, 0xFF12200F)],
-          pattern: Pattern.dots,
+          pattern: Pattern.trees,
         ),
       );
     case Look.nordic:
@@ -174,6 +178,7 @@ ChatLook _tinted(Tint tint, {required bool dark}) {
           onTheirs: pick(0xFF2E3440, 0xFFECEFF4),
           radius: 10,
           background: [pick(0xFFE5E9F0, 0xFF2B303B)],
+          pattern: Pattern.snow,
         ),
       );
     case Look.candy:
@@ -188,7 +193,7 @@ ChatLook _tinted(Tint tint, {required bool dark}) {
           onTheirs: pick(0xFF38183A, 0xFFF9E6F7),
           radius: 24,
           background: [pick(0xFFFFE9F5, 0xFF2D1A34), pick(0xFFE8F3FF, 0xFF1B1C38)],
-          pattern: Pattern.dots,
+          pattern: Pattern.hearts,
         ),
       );
     case Look.mono:

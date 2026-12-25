@@ -4670,6 +4670,9 @@ void main() {
     expect(find.text('Theme with Home'), findsOneWidget);
     expect(find.text('Dark'), findsNothing);
     Future<void> choose(String row, String tile) async {
+      // Those far down are not there yet.
+      await t.dragUntilVisible(find.text(row), find.byType(ListView).last, const Offset(0, -80));
+      await t.pumpAndSettle();
       final group = find.ancestor(of: find.text(row), matching: find.byType(Column)).first;
       final it = find.descendant(of: group, matching: find.text(tile));
       await t.ensureVisible(it);
@@ -4685,16 +4688,17 @@ void main() {
     await choose('Themes', 'New');
     // It begins as the one that was chosen.
     await t.enterText(find.byType(TextField), 'Beach');
-    await choose('Bubble shape', 'Square');
     await choose('Bubble colours', 'Candy');
-    await choose('Background', 'Forest');
+    await choose('Bubble shape', 'Square');
+    await choose('Background colours', 'Forest');
+    await choose('Motif', 'Paw prints');
     await choose('Font', 'Rounded');
     if (shots != null) await _shoot(t, 'look-edit');
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     Object? kept(String key) => jsonDecode(prefs.getString(key)!);
-    final beach = {'look': 'ocean', 'bubbles': 'candy', 'background': 'forest', 'shape': 'square', 'font': 'rounded'};
+    final beach = {'look': 'ocean', 'bubbles': 'candy', 'background': 'forest', 'motif': 'paws', 'shape': 'square', 'font': 'rounded'};
     expect(kept('look_chats'), {'home': beach});
     expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
     if (shots != null) await _shoot(t, 'look-chat');
@@ -4709,7 +4713,7 @@ void main() {
     await t.pageBack();
     await t.pumpAndSettle();
     final own = look(ChatScreen);
-    expect((own.radius, own.pattern, own.mine.length), (2, Pattern.dots, 2));
+    expect((own.radius, own.pattern, own.mine.length), (2, Pattern.paws, 2));
     await t.pageBack();
     await t.pumpAndSettle();
     // Not the rest of the app, nor other chats.
@@ -4770,7 +4774,7 @@ void main() {
       if (shots != null) await _shoot(t, 'list-agents-$mode');
       await t.tap(find.text('Chats').last);
       await t.pumpAndSettle();
-      expect((worn('Ana'), worn('Bo'), worn('Cy')), (Pattern.hearts, null, Pattern.dots));
+      expect((worn('Ana'), worn('Bo'), worn('Cy')), (Pattern.hearts, null, Pattern.trees));
       expect((t.getTopLeft(find.text('Ana')).dx, t.getTopRight(find.byType(Unread).at(1)).dx), (t.getTopLeft(find.text('Bo')).dx, t.getTopRight(find.byType(Unread).at(2)).dx));
       if (shots != null) await _shoot(t, 'list-chats-$mode');
       await close(t);
@@ -4832,16 +4836,18 @@ void main() {
   }
 
   for (final (i, style) in const [
-    Style(bubbles: Tint.cherry, background: Scene.hearts, lettering: Lettering.rounded, shape: Shape.tailed),
-    Style(bubbles: Tint.sky, background: Scene.waves, lettering: Lettering.serif),
-    Style(bubbles: Tint.rainbow, background: Scene.confetti, lettering: Lettering.handwritten, shape: Shape.round),
-    Style(bubbles: Tint.berry, background: Scene.stars),
-    Style(bubbles: Tint.sunflower, background: Scene.honeycomb, lettering: Lettering.rounded),
-    Style(bubbles: Tint.mint, background: Scene.bubbles, lettering: Lettering.handwritten),
-    Style(bubbles: Tint.grape, background: Scene.zigzag),
-    Style(bubbles: Tint.cocoa, background: Scene.stripes, lettering: Lettering.serif),
-    Style(bubbles: Tint.coral, background: Scene.dawn, lettering: Lettering.typewriter),
-    Style(bubbles: Tint.teal, background: Scene.northern, shape: Shape.tailed),
+    Style(look: Look.forest),
+    Style(look: Look.nordic),
+    Style(look: Look.candy),
+    Style(look: Look.ocean),
+    Style(look: Look.sunset),
+    Style(look: Look.aurora),
+    Style(bubbles: Tint.sunflower, background: Scene.dawn, motif: Pattern.flowers, lettering: Lettering.rounded),
+    Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.paws, lettering: Lettering.handwritten),
+    Style(bubbles: Tint.teal, background: Scene.bubbles, motif: Pattern.fish),
+    Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.leaves, lettering: Lettering.serif),
+    Style(bubbles: Tint.royal, background: Scene.stars, motif: Pattern.moons),
+    Style(bubbles: Tint.berry, background: Scene.hearts, motif: Pattern.trees),
   ].indexed) {
     testWidgets('pictures: parts $i', (t) async {
       await _fonts(t);
