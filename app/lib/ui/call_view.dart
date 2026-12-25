@@ -1,0 +1,314 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../calls/calls.dart';
+import '../chat/client.dart';
+import '../chat/state.dart';
+import '../chat/store.dart';
+import '../voice/voice.dart' show clock;
+import 'session_icon.dart';
+
+const _green = Color(0xFF2E9E5B);
+const _red = Color(0xFFD93A3A);
+
+/// Shows a call over the whole app, whatever is open. Made small, it is a bar
+/// above the app. This is outside of the navigator: no tooltips or dialogs.
+class CallCover extends ConsumerStatefulWidget {
+  const CallCover({super.key, required this.child});
+  final Widget child;
+
+  @override
+  ConsumerState<CallCover> createState() => _CallCoverState();
+}
+
+class _CallCoverState extends ConsumerState<CallCover> {
+  /// The call that was made small.
+  String? _small;
+
+  @override
+  Widget build(BuildContext context) {
+    final calls = ref.watch(callsProvider);
+    final client = ref.watch(chatProvider);
+    if (calls == null || client == null) return _around(null, null);
+    return ListenableBuilder(
+      listenable: Listenable.merge([calls, client]),
+      builder: (context, _) {
+        final call = calls.call;
+        if (call == null) return _around(null, null);
+        final small = _small == call.id && !call.isOver;
+        return _around(
+          small ? _CallBar(call, name: _nameOf(client, call), onOpen: () => setState(() => _small = null)) : null,
+          small ? null : _CallScreen(call, calls: calls, client: client, onSmaller: () => setState(() => _small = call.id)),
+        );
+      },
+    );
+  }
+
+  /// The app keeps its place in the tree, or it would start anew.
+  Widget _around(Widget? bar, Widget? cover) => Stack(
+        children: [
+          Column(
+            children: [
+              ?bar,
+              Expanded(
+                key: const ValueKey('app'),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  // The bar has taken it.
+                  removeTop: bar != null,
+                  child: ExcludeSemantics(
+                    excluding: cover != null,
+                    child: ExcludeFocus(excluding: cover != null, child: widget.child),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (cover != null) Positioned.fill(child: cover),
+        ],
+      );
+}
+
+String _nameOf(ChatClient client, Call call) =>
+    call.chat == client.account ? 'Your other device' : client.person(call.chat)?.title ?? call.chat;
+
+String _words(Call call, bool toSelf) => switch (call.phase) {
+      CallPhase.calling => call.rings ? 'Ringing…' : 'Calling…',
+      CallPhase.ringing => toSelf ? 'Calls this device' : 'Calls you',
+      CallPhase.connecting => 'Connecting…',
+      CallPhase.talking when call.interrupted => 'Connecting again…',
+      CallPhase.talking => clock(DateTime.now().difference(call.since!)),
+      CallPhase.over => call.why ?? '',
+    };
+
+/// Builds again every second, for how long the call lasts.
+class _Ticking extends StatefulWidget {
+  const _Ticking(this.builder);
+  final WidgetBuilder builder;
+
+  @override
+  State<_Ticking> createState() => _TickingState();
+}
+
+class _TickingState extends State<_Ticking> {
+  late final _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+
+  @override
+  void initState() {
+    super.initState();
+    _tick;
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
+class _CallBar extends StatelessWidget {
+  const _CallBar(this.call, {required this.name, required this.onOpen});
+  final Call call;
+  final String name;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: _green,
+        child: InkWell(
+          onTap: onOpen,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Icon(call.muted ? Icons.mic_off : Icons.call, size: 18, color: Colors.white),
+                  Expanded(
+                    child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  ),
+                  _Ticking((_) => Text(_words(call, false), style: const TextStyle(color: Colors.white))),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _CallScreen extends StatelessWidget {
+  const _CallScreen(this.call, {required this.calls, required this.client, required this.onSmaller});
+  final Call call;
+  final Calls calls;
+  final ChatClient client;
+  final VoidCallback onSmaller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final toSelf = call.chat == client.account;
+    final phone = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
+    return Material(
+      color: theme.colorScheme.surface,
+      child: SafeArea(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 56,
+              child: call.isOver || call.phase == CallPhase.ringing
+                  ? null
+                  : Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: IconButton(
+                        onPressed: onSmaller,
+                        icon: const Icon(Icons.keyboard_arrow_down, size: 32, semanticLabel: 'Back to the chats'),
+                      ),
+                    ),
+            ),
+            const Spacer(),
+            _Rings(
+              on: call.phase == CallPhase.ringing || call.phase == CallPhase.calling,
+              child: PersonIcon(client.person(call.chat) ?? Contact(address: call.chat), client: client, size: 128),
+            ),
+            const SizedBox(height: 28),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Text(_nameOf(client, call), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.headlineMedium),
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: _Ticking((_) => Text(_words(call, toSelf), textAlign: TextAlign.center, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant))),
+            ),
+            const Spacer(flex: 2),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 24,
+                children: switch (call.phase) {
+                  CallPhase.over => [_Round(Icons.close, 'Close', onPressed: calls.end)],
+                  CallPhase.ringing => [
+                      _Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end),
+                      const SizedBox(width: 40),
+                      _Round(Icons.call, 'Pick up', color: _green, onPressed: calls.pickUp),
+                    ],
+                  _ => [
+                      _Round(call.muted ? Icons.mic_off : Icons.mic, 'Mute', on: call.muted, onPressed: calls.toggleMute),
+                      _Round(Icons.call_end, 'Hang up', color: _red, onPressed: calls.end),
+                      if (phone) _Round(Icons.volume_up, 'Speaker', on: call.speaker, onPressed: calls.toggleSpeaker),
+                    ],
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Round extends StatelessWidget {
+  const _Round(this.icon, this.label, {required this.onPressed, this.color, this.on = false});
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final Color? color;
+
+  /// Switched on.
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return MergeSemantics(
+      child: Semantics(
+        toggled: on ? true : null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            IconButton.filled(
+              onPressed: onPressed,
+              iconSize: 32,
+              padding: const EdgeInsets.all(18),
+              style: IconButton.styleFrom(
+                backgroundColor: color ?? (on ? colors.primary : colors.surfaceContainerHighest),
+                foregroundColor: color != null ? Colors.white : on ? colors.onPrimary : colors.onSurface,
+              ),
+              icon: Icon(icon),
+            ),
+            Text(label),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Circles that spread from the picture while it rings.
+class _Rings extends StatefulWidget {
+  const _Rings({required this.on, required this.child});
+  final bool on;
+  final Widget child;
+
+  @override
+  State<_Rings> createState() => _RingsState();
+}
+
+class _RingsState extends State<_Rings> with SingleTickerProviderStateMixin {
+  late final _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(_Rings old) {
+    super.didUpdateWidget(old);
+    _follow();
+  }
+
+  void _follow() {
+    final on = widget.on && !MediaQuery.disableAnimationsOf(context);
+    if (on && !_wave.isAnimating) unawaited(_wave.repeat());
+    if (!on) _wave.reset();
+  }
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _RingsPainter(_wave, Theme.of(context).colorScheme.primary), child: widget.child);
+}
+
+class _RingsPainter extends CustomPainter {
+  _RingsPainter(this.wave, this.color) : super(repaint: wave);
+  final Animation<double> wave;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (wave.value == 0) return;
+    for (final offset in const [0.0, 0.5]) {
+      final t = (wave.value + offset) % 1;
+      canvas.drawCircle(size.center(Offset.zero), size.width / 2 * (1 + 0.6 * t), Paint()..color = color.withValues(alpha: 0.25 * (1 - t)));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingsPainter old) => old.color != color;
+}

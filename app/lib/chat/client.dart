@@ -514,7 +514,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void onMessage(XMLNode message) {
     if (_closed) return;
     _heardPicture(message);
-    if (groups.heard(message) || omemo.heard(message) || _heardMenu(message)) return;
+    if (groups.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
     if (m.sealed == null && _opening == 0) return _take(m, caughtUp: _caughtUp);
@@ -761,6 +761,49 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     for (final address in groups[chat]?.members.keys ?? [chat]) {
       unawaited(omemo.look(address));
     }
+  }
+
+  // ----------------------------------------------------------------- calls
+
+  /// What a device says about a call: in which chat, and whether it is one of
+  /// this account.
+  void Function(String chat, bool mine, Map<String, Object?> said)? onCall;
+
+  /// Calls go to people, and between the account's own devices.
+  bool canCall(String chat) => !isAgent(chat) && !isBot(chat) && !groups.has(chat) && encryptsTo(chat);
+
+  /// False when it didn't get out.
+  Future<bool> sendCall(String chat, Map<String, Object?> what) async {
+    if (_closed || _state != LinkState.online) return false;
+    try {
+      final sealed = await omemo.seal(chat, jsonEncode(what));
+      return !_closed && sealed != null && await _link.send(callMessage(chat, _newId(), sealed));
+    } on SealError {
+      return false;
+    } on LinkError {
+      return false;
+    }
+  }
+
+  /// True when [message] is about a call.
+  bool _heardCall(XMLNode message) {
+    final m = uncopied(message, account);
+    final call = m?.firstTag('call', xmlns: callNs);
+    if (m == null || call == null) return false;
+    final from = bare('${m.attributes['from'] ?? account}').toLowerCase();
+    final mine = from == account;
+    final chat = mine ? bare('${m.attributes['to'] ?? account}').toLowerCase() : from;
+    final sealed = call.firstTag('encrypted', xmlns: omemoNs);
+    if (sealed == null || m.attributes['type'] == 'error' || !mine && !_contacts.containsKey(from)) return true;
+    unawaited(omemo.inTurn(() async {
+      final opened = await omemo.open(sealed, from);
+      if (_closed) return;
+      store.keys.commit();
+      // Not from a device that was switched off.
+      if (opened == null || opened.secrecy != Secrecy.encrypted) return;
+      if (jsonDecode(opened.text) case final Map<String, Object?> said) onCall?.call(chat, mine, said);
+    }).whenComplete(() => omemo.settle(_answers)).catchError((Object _) {}));
+    return true;
   }
 
   // ------------------------------------------------------- the picture bot

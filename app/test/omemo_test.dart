@@ -3,6 +3,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:client/calls/calls.dart';
+import 'package:client/calls/media.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/picture_menu.dart';
 import 'package:client/chat/store.dart';
@@ -17,6 +19,8 @@ import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:sqlite3/sqlite3.dart';
+
+import 'fake_call.dart';
 
 /// Keeps the published items and passes messages on, with copies for the
 /// sender's other devices.
@@ -275,6 +279,89 @@ void main() {
     expect(await a.client.askPictureMenu(images, patience: const Duration(milliseconds: 50)), isFalse);
     a.link.offline();
     expect(await a.client.askPictureMenu(images), isFalse);
+  });
+
+  test('calls ring on all devices, and one picks up', () async {
+    final a = await user(alice), a2 = await user(alice), b = await user(bob), b2 = await user(bob);
+    a.client.send(bob, 'hi');
+    await until(() => b.texts(alice).isNotEmpty && b2.texts(alice).isNotEmpty && a2.texts(bob).isNotEmpty, 'all know each other');
+    final sounds = <User, List<FakeSound>>{};
+    final ringing = <User>{};
+    Calls callsOf(User u) {
+      final calls = Calls(
+        client: u.client,
+        media: () {
+          final sound = FakeSound();
+          (sounds[u] ??= []).add(sound);
+          return sound;
+        },
+        ringer: FakeRinger((on) => on ? ringing.add(u) : ringing.remove(u)),
+        awake: (_) async {},
+      );
+      addTearDown(calls.dispose);
+      return calls;
+    }
+
+    final ca = callsOf(a), ca2 = callsOf(a2), cb = callsOf(b), cb2 = callsOf(b2);
+    hub.log.clear();
+    unawaited(ca.start(bob));
+    await until(() => cb.call?.phase == CallPhase.ringing && cb2.call?.phase == CallPhase.ringing && ca.call!.rings, 'rings');
+    expect(ringing, {b, b2});
+    expect(ca2.call, isNull);
+    await cb.pickUp();
+    await until(() => ca.call!.phase == CallPhase.connecting && cb2.call!.isOver, 'picked up');
+    expect(cb2.call!.why, 'Answered on another device');
+    expect(ringing, isEmpty);
+    expect((sounds[a]!.single.heard, sounds[b]!.single.heard, sounds[b2]), ('answer', 'offer', null));
+    sounds[a]!.single.onState(MediaState.connected);
+    sounds[b]!.single.onState(MediaState.connected);
+    expect((ca.call!.phase, cb.call!.phase), (CallPhase.talking, CallPhase.talking));
+
+    // Someone who is in a call is busy.
+    unawaited(ca2.start(bob));
+    await until(() => ca2.call?.why == 'They are on another call' && !cb2.busy, 'busy');
+    expect(cb.call!.phase, CallPhase.talking);
+
+    ca.end();
+    await until(() => cb.call!.isOver, 'hung up');
+    expect((ca.call, cb.call!.why), (null, 'Call ended'));
+    expect([sounds[a]!.first.closed, sounds[b]!.first.closed], [true, true]);
+
+    // Declined on one device, for all.
+    unawaited(ca.start(bob));
+    await until(() => cb.call?.phase == CallPhase.ringing && cb2.call?.phase == CallPhase.ringing, 'rings again');
+    cb2.end();
+    await until(() => ca.call!.isOver && cb.call == null, 'declined');
+    expect(ca.call!.why, 'Declined');
+
+    // Both of bob's pick up at the same moment: only one stays.
+    unawaited(ca.start(bob));
+    await until(() => cb.call?.phase == CallPhase.ringing && cb2.call?.phase == CallPhase.ringing, 'rings a third time');
+    unawaited(cb.pickUp());
+    unawaited(cb2.pickUp());
+    await until(() => ca.call!.phase == CallPhase.connecting && [cb, cb2].where((c) => c.busy).length == 1, 'one is left');
+    ca.end();
+    await until(() => !cb.busy && !cb2.busy, 'over');
+
+    // Between one's own devices.
+    unawaited(ca.start(alice));
+    await until(() => ca2.call?.phase == CallPhase.ringing, 'the other rings');
+    await ca2.pickUp();
+    await until(() => ca.call!.phase == CallPhase.connecting, 'and picks up');
+    ca2.end();
+    await until(() => !ca.busy, 'over');
+
+    // Nothing of it can be read on the way or shows up in a chat.
+    expect(hub.log.join(), isNot(contains('offer')));
+    for (final u in [a, a2]) {
+      expect([...u.texts(bob), ...u.texts(alice)], ['hi']);
+    }
+    a.link.offline();
+    a.link.online();
+    await until(() => a.client.state == LinkState.online);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(a.texts(bob), ['hi']);
+    expect(ca.busy, isFalse, reason: 'an old call does not ring');
   });
 
   test('notes to oneself are on all own devices, once, and encrypted', () async {

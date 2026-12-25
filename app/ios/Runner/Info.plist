@@ -7,7 +7,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>To take a photo or video for a chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>To record a voice message or a video.</string>
+	<string>To record a voice message or a video, and for calls.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>To send where you are in a chat, when you choose to.</string>
 	<!-- Never asked for, but Apple wants it: the location plugin could. -->
@@ -38,8 +38,11 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<!-- To take away notifications read on another device. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>To connect a call straight to a device near you.</string>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
 		<string>location</string>
 	</array>

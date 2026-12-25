@@ -16,6 +16,7 @@ import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
+import '../calls/calls.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/picture_menu.dart' show PicturePrompt;
@@ -391,6 +392,12 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
           ],
         ),
         actions: [
+          if (client.canCall(chat))
+            IconButton(
+              onPressed: client.state == LinkState.online ? () => unawaited(ref.read(callsProvider)?.start(chat)) : null,
+              tooltip: 'Call',
+              icon: const Icon(Icons.call_outlined),
+            ),
           if (peer case PersonPeer(:final contact) when client.person(contact.address) != null)
             PersonMenu(contact, client: client, onSearch: _startFind)
           else
