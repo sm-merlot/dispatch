@@ -2763,11 +2763,46 @@ void main() {
     await t.tap(find.byTooltip('Emoji'));
     await t.pumpAndSettle();
     expect(find.text('Recent'), findsOneWidget);
+    // The chat stays in sight, and the panel open.
+    expect(messageField.hitTestable(), findsOneWidget);
+    await t.tap(find.byTooltip('Search emojis'));
+    await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'Search emojis'), 'thumbs');
     await t.pumpAndSettle();
     await t.tap(find.text('👍'));
     await t.pumpAndSettle();
     expect(typed(), 'Nice👍 🎉 🚀');
+    await t.tap(find.byTooltip('All emojis'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Flags'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('🏁'));
+    await t.pumpAndSettle();
+    expect(typed(), 'Nice👍🏁 🎉 🚀');
+    await t.tap(find.bySemanticsLabel('Delete'));
+    await t.tap(find.bySemanticsLabel('Delete'));
+    await t.pumpAndSettle();
+    expect(typed(), 'Nice 🎉 🚀');
+
+    // The keyboard takes its place, at the same height.
+    final field = t.getRect(messageField).bottom;
+    await t.tap(find.byTooltip('Keyboard'));
+    t.view.viewInsets = FakeViewPadding(bottom: 300 * t.view.devicePixelRatio);
+    addTearDown(t.view.resetViewInsets);
+    await t.pump();
+    expect(t.getRect(messageField).bottom, field);
+    await t.pumpAndSettle(const Duration(milliseconds: 700));
+    expect(find.byTooltip('Emoji'), findsOneWidget);
+    expect(t.getRect(messageField).bottom, field);
+    await t.tap(find.byTooltip('Emoji'));
+    t.view.viewInsets = FakeViewPadding.zero;
+    await t.pumpAndSettle();
+    expect(t.getRect(messageField).bottom, field);
+    // The back button closes it before the chat.
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect((find.byTooltip('Emoji').evaluate().length, messageField.evaluate().length), (1, 1));
+    expect(t.getRect(messageField).bottom, greaterThan(field));
     await close(t);
   });
 
@@ -4033,9 +4068,9 @@ void main() {
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
     Iterable<String?> sent() => link.sent.map((m) => m.firstTag('body')?.innerText());
+    await t.tap(find.byTooltip('Emoji'));
+    await t.pumpAndSettle();
     Future<TestGesture> hold() async {
-      await t.tap(find.byTooltip('Emoji'));
-      await t.pumpAndSettle();
       final g = await t.startGesture(t.getCenter(find.text('😀')));
       await t.pump(const Duration(milliseconds: 600));
       await t.pump(const Duration(milliseconds: 2000));
@@ -4044,22 +4079,43 @@ void main() {
 
     // Sliding away cancels.
     var g = await hold();
-    expect(find.text('😀'), findsNWidgets(2));
+    expect(find.byType(DrawnEmoji), findsOneWidget);
     await g.moveBy(const Offset(0, -200));
     await t.pump();
-    expect(find.text('😀'), findsOneWidget);
+    expect(find.byType(DrawnEmoji), findsNothing);
     await g.up();
     await t.pumpAndSettle();
     expect(sent().where((b) => b?.startsWith('😀') ?? false), isEmpty);
-    await t.tapAt(const Offset(10, 60)); // closes the picker
-    await t.pumpAndSettle();
 
     g = await hold();
+    // On its way to its place, and then there.
+    final flying = find.byType(DrawnEmoji);
+    final held = t.getCenter(flying);
     await g.up();
+    await t.pump();
+    await t.pump();
+    expect(t.widget<Visibility>(find.descendant(of: find.byType(BigEmojiView), matching: find.byType(Visibility))).visible, isFalse);
+    await t.pump(const Duration(milliseconds: 339));
+    final place = t.getCenter(find.byType(BigEmojiView));
+    expect((t.getCenter(flying.last) - place).distance, lessThan(3));
+    expect((held - place).distance, greaterThan(20));
     await t.pumpAndSettle();
-    expect(find.text('Hold one to send it big'), findsNothing);
+    expect(flying, findsOneWidget);
     expect(sent().last, const BigEmoji('😀', BigEmoji.most).message);
     expect(t.widget<BigEmojiView>(find.byType(BigEmojiView)).emoji.size, BigEmoji.most);
+    // It stays open for the next one, and what moves is a picture.
+    expect(find.byTooltip('Keyboard'), findsOneWidget);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pump();
+    expect(find.descendant(of: find.byType(BigEmojiView), matching: find.byType(RawImage)), findsOneWidget);
+    if (shots != null) {
+      await t.pumpAndSettle();
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/emoji-panel.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
     await t.tap(find.byType(BigEmojiView));
     await t.pump(const Duration(milliseconds: 100));
     expect(t.hasRunningAnimations, isTrue);
