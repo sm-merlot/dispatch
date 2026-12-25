@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.52.0
+
+### Minor Changes
+
+- 205da98: Five more themes: Ocean, Forest, Nordic, Candy and Mono. The bubbles' colours and shape and the background can be chosen on their own, and each chat can have its own look, from its menu.
+
 ## 0.51.0
 
 ### Minor Changes
