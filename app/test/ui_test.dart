@@ -2250,7 +2250,7 @@ void main() {
     await t.enterText(find.byType(TextField).last, 'You will lose!');
     await t.pumpAndSettle();
     if (shots != null) await _shoot(t, 'game-four');
-    t.view.viewInsets = const FakeViewPadding(bottom: 672);
+    t.view.viewInsets = const FakeViewPadding(bottom: 600);
     addTearDown(t.view.resetViewInsets);
     await t.pumpAndSettle();
     expect(find.text('Four in a row: Your turn'), findsOneWidget);
