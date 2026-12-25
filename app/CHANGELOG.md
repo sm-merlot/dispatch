@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.38.1
+
+### Patch Changes
+
+- cd5ab2c: An offline agent whose chat gets a new message comes to the top of the offline ones.
+
 ## 0.38.0
 
 ### Minor Changes
