@@ -548,6 +548,7 @@ void main() {
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
 
+      t.view.physicalSize = Size(size.width, 1200) * 2; // all of the settings
       await t.tap(find.byTooltip('Settings'));
       await t.pumpAndSettle();
       expect(find.byType(SwitchListTile), findsNWidgets(4)); // people, what they write, and what they see: two
@@ -3507,7 +3508,7 @@ void main() {
   });
 
   testWidgets('no chats when the server does not say where they are', (t) async {
-    final feed = await open(t);
+    final feed = await open(t, size: const Size(390, 1200));
     await send(t, feed, Board(now: DateTime.now().toUtc(), sessionsSource: Source(at: ago(0)), sessions: const [
       Session(name: 'home', title: 'Home', state: SessionState.idle),
     ]));
