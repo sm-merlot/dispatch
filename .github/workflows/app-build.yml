@@ -340,6 +340,26 @@ jobs:
             --release-notes "Dispatch $VERSION ($BUILD_NUMBER)" \
             --groups internal
           echo "### Android: v$VERSION ($BUILD_NUMBER) → Firebase App Distribution" >> "$GITHUB_STEP_SUMMARY"
+      # Where the app looks for its own updates (Update.kt): a public registry,
+      # as an artifact with the APK as its only file.
+      - name: Offer it to the apps that update themselves
+        if: inputs.publish
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-app
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/oras.tgz" https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_darwin_arm64.tar.gz
+          echo "a863b01fcd45366c9eb203a4a3665675d23201ea50c86c180cfcd66c25d00360  $RUNNER_TEMP/oras.tgz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/oras.tgz" -C "$RUNNER_TEMP" oras
+          mkdir -p "$DOCKER_CONFIG"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          echo "$DOCKERHUB_TOKEN" | "$RUNNER_TEMP/oras" login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+          cd build/app/outputs/flutter-apk
+          "$RUNNER_TEMP/oras" push "docker.io/$DOCKERHUB_USERNAME/dispatch-app:$VERSION,latest" \
+            --artifact-type application/vnd.dispatch.app \
+            --annotation "dispatch.version=$VERSION" --annotation "dispatch.code=$BUILD_NUMBER" \
+            "dispatch-$VERSION-android.apk:application/vnd.android.package-archive"
       # The M1 keeps the workspace between runs: the signing key goes with the job.
       - name: Remove the signing config
         if: always()
