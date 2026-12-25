@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
+import '../state.dart';
 import 'forward_screen.dart';
 import 'looks.dart';
 import 'theme.dart';
@@ -69,13 +73,39 @@ class LookScreen extends ConsumerWidget {
                           value: own != null,
                           onChanged: (on) => set(on ? style : null),
                         ),
-                      _Row('Themes', [
+                      _Row('Ready themes', [
                         for (final look in Look.values)
                           _Tile(look.title, chosen: style == Style(look: look), onTap: () => set(Style(look: look)), child: _Mini(Style(look: look), b)),
-                        for (final o in chosen?.own ?? const <OwnTheme>[])
-                          _Tile(o.name, chosen: style == o.style, onTap: () => set(o.style), child: _Mini(o.style, b)),
-                        _Tile('New', chosen: false, onTap: () => edit(null), child: const Center(child: Icon(Icons.add))),
                       ]),
+                      _Row(
+                        'My themes',
+                        action: (chosen?.own.isEmpty ?? true)
+                            ? null
+                            : TextButton(
+                                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyThemesScreen())),
+                                child: const Text('Manage'),
+                              ),
+                        [
+                          _Tile('New', chosen: false, onTap: () => edit(null), child: const Center(child: Icon(Icons.add))),
+                          if (mine == null && !style.ready) _Tile('This one', chosen: true, onTap: () {}, child: _Mini(style, b)),
+                          for (final o in chosen?.own ?? const <OwnTheme>[])
+                            _Tile(o.name, chosen: style == o.style, onTap: () => set(o.style), child: _Mini(o.style, b)),
+                        ],
+                      ),
+                      if (mine == null && !style.ready)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              onPressed: () => ref
+                                  .read(lookProvider.notifier)
+                                  .add((name: ChosenLook.freeName(chosen?.own ?? const []), style: style), choose: false),
+                              icon: const Icon(Icons.bookmark_add_outlined),
+                              label: const Text('Add to my themes'),
+                            ),
+                          ),
+                        ),
                       if (mine != null)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -85,7 +115,7 @@ class LookScreen extends ConsumerWidget {
                               if (ref.watch(chatProvider) case final client?)
                                 IconButton(onPressed: () => _share(context, client, mine), tooltip: 'Share', icon: const Icon(Icons.share_outlined)),
                               IconButton(onPressed: () => edit(mine), tooltip: 'Edit', icon: const Icon(Icons.edit_outlined)),
-                              IconButton(onPressed: () => _remove(context, ref, mine), tooltip: 'Delete', icon: const Icon(Icons.delete_outlined)),
+                              IconButton(onPressed: () => unawaited(removeThemes(context, ref, {mine})), tooltip: 'Delete', icon: const Icon(Icons.delete_outlined)),
                             ],
                           ),
                         ),
@@ -108,19 +138,106 @@ class LookScreen extends ConsumerWidget {
     messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('Sent to ${to.title}')));
   }
 
-  static Future<void> _remove(BuildContext context, WidgetRef ref, OwnTheme theme) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete ${theme.name}?'),
-        content: Text('Where you use it, ${theme.style.look.title} comes instead.'),
+}
+
+/// Takes themes off the user's list, when they are sure. Says whether.
+Future<bool> removeThemes(BuildContext context, WidgetRef ref, Set<OwnTheme> themes) async {
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(themes.length == 1 ? 'Delete ${themes.single.name}?' : 'Delete ${themes.length} themes?'),
+      content: const Text('Chats that use it keep looking the way they do.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+      ],
+    ),
+  );
+  if (sure != true) return false;
+  await ref.read(lookProvider.notifier).remove(themes);
+  return true;
+}
+
+/// The user's list of themes: where each is used, and some to delete at once.
+class MyThemesScreen extends ConsumerStatefulWidget {
+  const MyThemesScreen({super.key});
+
+  @override
+  ConsumerState<MyThemesScreen> createState() => _MyThemesScreenState();
+}
+
+class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
+  final _ticked = <OwnTheme>{};
+
+  /// 'Used for all chats, Home'.
+  String _used(Chosen chosen, Style style) {
+    final sessions = ref.watch(boardProvider).board?.sessions ?? const <Session>[];
+    final people = ref.watch(chatProvider)?.people;
+    String title(String key) =>
+        sessions.where((s) => s.name == key).firstOrNull?.title ?? people?.where((p) => p.address == key).firstOrNull?.title ?? key.split('@').first;
+    final all = [
+      if (chosen.style == style) 'all chats',
+      for (final MapEntry(:key, :value) in chosen.chats.entries)
+        if (value == style) title(key),
+    ];
+    return all.isEmpty ? 'Not used' : 'Used for ${all.join(', ')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chosen = ref.watch(lookProvider).value;
+    final own = chosen?.own ?? const <OwnTheme>[];
+    // Another device can have changed the list.
+    final ticked = _ticked.intersection(own.toSet());
+    final every = own.isNotEmpty && ticked.length == own.length;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(ticked.isEmpty ? 'My themes' : '${ticked.length} chosen'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete')),
+          IconButton(
+            onPressed: own.isEmpty ? null : () => setState(() => every ? _ticked.clear() : _ticked.addAll(own)),
+            tooltip: every ? 'Choose none' : 'Choose all',
+            icon: Icon(every ? Icons.deselect : Icons.select_all),
+          ),
+          IconButton(
+            onPressed: ticked.isEmpty
+                ? null
+                : () async {
+                    if (await removeThemes(context, ref, ticked) && mounted) setState(_ticked.clear);
+                  },
+            tooltip: 'Delete',
+            icon: const Icon(Icons.delete_outlined),
+          ),
         ],
       ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: own.isEmpty
+                ? const Center(child: Text('No themes of your own.'))
+                : ListView(
+                    children: [
+                      for (final o in own)
+                        CheckboxListTile(
+                          value: ticked.contains(o),
+                          onChanged: (on) => setState(() => on! ? _ticked.add(o) : _ticked.remove(o)),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                          secondary: ExcludeSemantics(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(width: 92, height: 72, child: _Mini(o.style, Theme.of(context).brightness)),
+                            ),
+                          ),
+                          title: Text(o.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(_used(chosen!, o.style), maxLines: 2, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
     );
-    if (sure == true) await ref.read(lookProvider.notifier).remove(theme);
   }
 }
 
@@ -247,8 +364,9 @@ class _Bars extends StatelessWidget {
 
 /// Some to choose from, side by side.
 class _Row extends StatelessWidget {
-  const _Row(this.title, this.tiles);
+  const _Row(this.title, this.tiles, {this.action});
   final String title;
+  final Widget? action;
   final List<Widget> tiles;
 
   @override
@@ -258,8 +376,13 @@ class _Row extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-          child: Semantics(header: true, child: Text(title, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary))),
+          padding: EdgeInsets.fromLTRB(16, action == null ? 20 : 8, action == null ? 16 : 4, action == null ? 8 : 0),
+          child: Row(
+            children: [
+              Expanded(child: Semantics(header: true, child: Text(title, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)))),
+              ?action,
+            ],
+          ),
         ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,

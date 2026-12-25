@@ -842,16 +842,16 @@ class _Background extends CustomPainter {
   bool shouldRepaint(_Background old) => !listEquals(old.colors, colors) || old.pattern != pattern || old.line != line;
 }
 
-/// A theme that the user made.
+/// A theme in the user's list: made here, or sent by someone.
 typedef OwnTheme = ({String name, Style style});
 
 /// What was chosen: for all chats, and for some their own, by
-/// the key of who they are with. [own] has every style in use that isn't a
-/// ready theme. All but [mode] are the same on all devices of the account.
+/// the key of who they are with. Those can be in the list [own] or not. All but [mode] are the same on all devices of the account.
 typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats, List<OwnTheme> own});
 
 /// 'Aurora', or what the user called it.
-String themeName(Chosen chosen, Style style) => chosen.own.where((o) => o.style == style).firstOrNull?.name ?? style.look.title;
+String themeName(Chosen chosen, Style style) =>
+    chosen.own.where((o) => o.style == style).firstOrNull?.name ?? (style.ready ? style.look.title : 'Not in your themes');
 
 class ChosenLook extends AsyncNotifier<Chosen> {
   // The first is from when there were only whole themes.
@@ -887,10 +887,6 @@ class ChosenLook extends AsyncNotifier<Chosen> {
         for (final o in own)
           if (o case {'name': final String name, 'style': final Object style}) (name: name, style: Style.fromJson(style)),
     ];
-    // Mixed when parts of a ready theme could be changed.
-    for (final s in {all, ...each.values}) {
-      if (!s.ready && !mine.any((o) => o.style == s)) mine.add((name: freeName(mine), style: s));
-    }
     return (style: all, mode: mode, chats: each, own: mine);
   }
 
@@ -1006,10 +1002,10 @@ class ChosenLook extends AsyncNotifier<Chosen> {
     ]));
   }
 
-  /// Where it was used, the ready theme that it began with comes back.
-  Future<void> remove(OwnTheme theme) async {
+  /// Takes some off the list. Where they are used, they stay.
+  Future<void> remove(Set<OwnTheme> themes) async {
     final was = await future;
-    await _keep(_instead(was, theme.style, Style(look: theme.style.look), [...was.own.where((o) => o != theme)]));
+    await _keep((style: was.style, mode: was.mode, chats: was.chats, own: [...was.own.where((o) => !themes.contains(o))]));
   }
 
   static Chosen _instead(Chosen was, Style from, Style to, List<OwnTheme> own) {
