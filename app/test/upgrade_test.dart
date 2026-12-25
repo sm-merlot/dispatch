@@ -26,6 +26,8 @@ void main() {
       for (final MapEntry(key: table, value: rows) in before.entries) {
         expect(after[table], hasLength(rows.length), reason: table);
         for (final (i, row) in rows.indexed) {
+          // What disappearing messages needed is gone.
+          row.removeWhere((c, _) => c == 'timer' || c == 'timer_at');
           expect({for (final c in row.keys) c: after[table]![i][c]}, row, reason: table);
         }
       }
@@ -39,10 +41,9 @@ void main() {
       expect(of('lost').secrecy, Secrecy.unreadable);
       expect(store.contacts().single.title, 'Ana');
       expect(store.caughtUpTo, 'A9');
-      expect(store.waiting().map((m) => (m.id, m.timer)), [('wait', null)]);
-      expect(store.changes().map((c) => (c.id, c.timer)), [('c1', null)]);
+      expect(store.waiting().map((m) => m.id), ['wait']);
+      expect(store.changes().map((c) => c.id), ['c1']);
       expect(store.settings(), isEmpty);
-      expect(store.nextVanishes, isNull);
       expect(store.keys.preKeys(), hasLength(3));
       expect(await store.keys.containsPreKey(1), isTrue);
       expect(store.keys.devices(ana), hasLength(2));
@@ -50,12 +51,11 @@ void main() {
       // And it goes on.
       final t = DateTime.utc(2026, 12, 24);
       store.addAll([
-        Incoming(chat: ana, mine: false, id: 'new', at: t, body: 'new', timer: 60),
+        Incoming(chat: ana, mine: false, id: 'new', at: t, body: 'new'),
         Incoming(chat: ana, mine: false, at: t, reactsTo: 'two', reactions: const ['👎']),
       ]);
       expect(of('two').reactions, ['👎']);
-      store.sweep(t.add(const Duration(minutes: 2)));
-      expect(store.messages(ana), hasLength(5));
+      expect(store.messages(ana), hasLength(6));
       store.arrange(ana, pinned: true);
       expect(store.settings()[ana]!.pinned, isTrue);
 
