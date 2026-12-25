@@ -4966,6 +4966,15 @@ void main() {
     Style(bubbles: Tint.royal, background: Scene.stars, motif: Pattern.moons),
     Style(bubbles: Tint.berry, background: Scene.hearts, motif: Pattern.trees),
     Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.notes, lettering: Lettering.rounded),
+    Style(bubbles: Tint.royal, background: Scene.northern, motif: Pattern.birds),
+    Style(bubbles: Look.sunset, background: Scene.dawn, motif: Pattern.film),
+    Style(bubbles: Look.nordic, background: Scene.northern, motif: Pattern.cameras),
+    Style(bubbles: Tint.rainbow, background: Scene.dawn, motif: Pattern.paint),
+    Style(bubbles: Tint.peach, background: Scene.northern, motif: Pattern.kitchen),
+    Style(bubbles: Tint.cocoa, background: Scene.dawn, motif: Pattern.tools),
+    Style(bubbles: Tint.sky, background: Scene.northern, motif: Pattern.houses),
+    Style(bubbles: Tint.cherry, background: Scene.dawn, motif: Pattern.stitches),
+    Style(bubbles: Tint.mint, background: Scene.northern, motif: Pattern.ticks),
   ].indexed) {
     testWidgets('pictures: parts $i', (t) async {
       await _fonts(t);

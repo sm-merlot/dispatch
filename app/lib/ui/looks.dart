@@ -110,7 +110,16 @@ enum Pattern {
   snow('Snowflakes'),
   paws('Paw prints'),
   fish('Fish'),
+  birds('Birds'),
   notes('Music notes'),
+  film('Film'),
+  cameras('Cameras'),
+  paint('Paint'),
+  kitchen('Kitchen'),
+  tools('Tools'),
+  houses('Houses'),
+  stitches('Cross-stitch'),
+  ticks('Ticks'),
   waves('Waves'),
   rings('Bubbles'),
   confetti('Confetti'),
@@ -585,6 +594,180 @@ class _Background extends CustomPainter {
             }
           }
           canvas.drawPath(stems, full);
+        },
+      Pattern.birds => (canvas, i) => canvas
+        ..scale(i % 4 < 2 ? 1 : -1, 1)
+        ..scale(i % 3 == 0 ? 1.15 : 0.85)
+        ..drawPath(
+            Path()
+              // The body, from the beak to the tail.
+              ..moveTo(15, -3)
+              ..lineTo(10.5, -4.5)
+              ..cubicTo(8, -9, 3, -7.5, 2, -3)
+              ..lineTo(-15, 6)
+              ..lineTo(-9, 6)
+              ..lineTo(-11, 9)
+              ..cubicTo(2, 9, 10.5, 7, 11, -1.5)
+              ..close()
+              // The wing.
+              ..moveTo(1, -4)
+              ..cubicTo(-2, -8, -7, -12, -10, -13)
+              ..cubicTo(-11, -6, -9, -1, -6, 0)
+              ..close(),
+            full),
+      Pattern.film => (canvas, i) {
+          canvas
+            ..rotate(i.isEven ? -0.12 : 0.1)
+            ..scale(i % 3 == 0 ? 1.1 : 0.9);
+          if (i % 2 == 0) {
+            // A clapperboard, with its stick up.
+            canvas
+              ..drawRRect(RRect.fromLTRBR(-11, -3, 11, 11, const Radius.circular(2)), full)
+              ..save()
+              ..translate(-11, -4.5)
+              ..rotate(-0.3);
+            for (var x = 0.0; x < 20; x += 8) {
+              canvas.drawPath(Path()..addPolygon([Offset(x, 0), Offset(x + 2, -4.5), Offset(x + 6.5, -4.5), Offset(x + 4.5, 0)], true), full);
+            }
+            canvas.restore();
+          } else {
+            // A piece of film.
+            final strip = Path()
+              ..fillType = PathFillType.evenOdd
+              ..addRect(const Rect.fromLTRB(-12, -9, 12, 9))
+              ..addRect(const Rect.fromLTRB(-7, -4.5, 7, 4.5));
+            for (var x = -10.0; x < 11; x += 5) {
+              strip
+                ..addRect(Rect.fromLTWH(x, -7.8, 2.4, 2))
+                ..addRect(Rect.fromLTWH(x, 5.8, 2.4, 2));
+            }
+            canvas.drawPath(strip, full);
+          }
+        },
+      Pattern.cameras => (canvas, i) => canvas
+        ..rotate(i.isEven ? -0.15 : 0.12)
+        ..scale(i % 3 == 0 ? 1.15 : 0.85)
+        ..drawPath(
+            Path()
+              ..fillType = PathFillType.evenOdd
+              ..addRRect(RRect.fromLTRBR(-12, -6, 12, 9, const Radius.circular(3)))
+              ..addPolygon(const [Offset(-5, -6), Offset(-3, -9.5), Offset(3, -9.5), Offset(5, -6)], true)
+              ..addOval(Rect.fromCircle(center: const Offset(0, 1.5), radius: 5.2))
+              ..addOval(Rect.fromCircle(center: const Offset(0, 1.5), radius: 3)),
+            full),
+      Pattern.paint => (canvas, i) {
+          canvas.rotate(const [0.5, 0.0, -0.4][i % 3]);
+          if (i % 3 == 1) {
+            // A drop.
+            canvas.drawPath(
+                Path()
+                  ..moveTo(0, -11)
+                  ..cubicTo(4, -4, 7, -1, 7, 4)
+                  ..cubicTo(7, 13, -7, 13, -7, 4)
+                  ..cubicTo(-7, -1, -4, -4, 0, -11),
+                full);
+          } else {
+            // A brush: the handle, the band and the hair.
+            canvas.drawPath(
+                Path()
+                  ..addRRect(RRect.fromLTRBR(-1.4, -15, 1.4, 0, const Radius.circular(1.4)))
+                  ..addRect(const Rect.fromLTRB(-3, 1, 3, 4.5))
+                  ..moveTo(-3, 5.5)
+                  ..lineTo(3, 5.5)
+                  ..cubicTo(5, 10, 1.5, 11, 0, 15)
+                  ..cubicTo(-1.5, 11, -5, 10, -3, 5.5),
+                full);
+          }
+        },
+      Pattern.kitchen => (canvas, i) {
+          canvas.rotate(const [0.35, -0.3, 0.1][i % 3]);
+          final path = Path();
+          switch (i % 3) {
+            case 0: // a fork
+              path.addRRect(RRect.fromLTRBR(-1.4, -2, 1.4, 14, const Radius.circular(1.4)));
+              for (final x in const [-4.6, -0.9, 2.8]) {
+                path.addRRect(RRect.fromLTRBR(x, -13, x + 1.8, -3, const Radius.circular(0.9)));
+              }
+              path.addRRect(RRect.fromLTRBAndCorners(-4.6, -5, 4.6, 0, bottomLeft: const Radius.circular(4.5), bottomRight: const Radius.circular(4.5)));
+            case 1: // a spoon
+              path
+                ..addOval(const Rect.fromLTRB(-4.6, -14, 4.6, -1))
+                ..addRRect(RRect.fromLTRBR(-1.4, -3, 1.4, 14, const Radius.circular(1.4)));
+            case _: // a pan with two ears
+              path
+                ..addRRect(RRect.fromLTRBAndCorners(-9, -3, 9, 9, bottomLeft: const Radius.circular(4), bottomRight: const Radius.circular(4)))
+                ..addRRect(RRect.fromLTRBR(-13, -1.5, -8, 1.5, const Radius.circular(1.5)))
+                ..addRRect(RRect.fromLTRBR(8, -1.5, 13, 1.5, const Radius.circular(1.5)))
+                ..addRRect(RRect.fromLTRBR(-10, -6.5, 10, -4.2, const Radius.circular(1.2)))
+                ..addOval(Rect.fromCircle(center: const Offset(0, -8.5), radius: 1.8));
+          }
+          canvas.drawPath(path, full);
+        },
+      Pattern.tools => (canvas, i) {
+          canvas.rotate(const [0.6, -0.6, 0.2, -0.2][i % 4]);
+          canvas.drawPath(
+              i.isEven
+                  // A hammer.
+                  ? (Path()
+                    ..addRRect(RRect.fromLTRBR(-1.7, -5, 1.7, 14, const Radius.circular(1.5)))
+                    ..addPolygon(const [Offset(-8, -11), Offset(6, -11), Offset(6, -5.8), Offset(-2, -5.8), Offset(-8, -8)], true)
+                    ..addRect(const Rect.fromLTRB(6.8, -12, 9.5, -4.8)))
+                  // A spanner.
+                  : Path.combine(
+                      PathOperation.difference,
+                      Path.combine(PathOperation.union, Path()..addOval(Rect.fromCircle(center: const Offset(0, -8), radius: 6)),
+                          Path()..addRRect(RRect.fromLTRBR(-2.2, -5, 2.2, 14, const Radius.circular(2.2)))),
+                      Path()..addRect(const Rect.fromLTRB(-2.2, -15, 2.2, -7.5))),
+              full);
+        },
+      Pattern.houses => (canvas, i) => canvas
+        ..scale(i % 3 == 0 ? 1.15 : 0.85)
+        ..drawPath(
+            Path()
+              ..fillType = PathFillType.evenOdd
+              ..addPolygon(const [
+                Offset(0, -12), Offset(5, -7.4), Offset(5, -11), Offset(8, -11), Offset(8, -4.7), Offset(13, 0), Offset(9.5, 0), //
+                Offset(9.5, 10), Offset(-9.5, 10), Offset(-9.5, 0), Offset(-13, 0),
+              ], true)
+              // The door, or two windows.
+              ..addPath(
+                  i.isEven
+                      ? (Path()..addRect(const Rect.fromLTRB(-2.5, 2, 2.5, 10)))
+                      : (Path()
+                        ..addRect(const Rect.fromLTRB(-6, 0.5, -1.5, 5))
+                        ..addRect(const Rect.fromLTRB(1.5, 0.5, 6, 5))),
+                  Offset.zero),
+            full),
+      Pattern.stitches => (canvas, i) {
+          // Small motifs in crosses, as on a pattern: a heart, a flower and a tree.
+          const all = [
+            ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'],
+            ['..x..', '.x.x.', 'x.x.x', '.x.x.', '..x..'],
+            ['..x..', '.xxx.', 'xxxxx', '..x..', '..x..'],
+          ];
+          const cell = 5.2, arm = 1.7;
+          final crosses = Path();
+          for (final (y, row) in all[i % 3].indexed) {
+            for (var x = 0; x < row.length; x++) {
+              if (row[x] == '.') continue;
+              final at = Offset((x - 2) * cell, (y - 2) * cell);
+              crosses
+                ..moveTo(at.dx - arm, at.dy - arm)
+                ..lineTo(at.dx + arm, at.dy + arm)
+                ..moveTo(at.dx + arm, at.dy - arm)
+                ..lineTo(at.dx - arm, at.dy + arm);
+            }
+          }
+          canvas.drawPath(crosses, thin);
+        },
+      Pattern.ticks => (canvas, i) {
+          canvas
+            ..rotate(i.isEven ? 0 : 0.12)
+            ..scale(i % 3 == 0 ? 1.1 : 0.85);
+          final tick = Path()..addPolygon(const [Offset(-6, 0.5), Offset(-3.6, -2), Offset(-1, 0.8), Offset(5, -5.4), Offset(7.2, -3), Offset(-1, 5.6)], true);
+          i % 3 == 0
+              ? canvas.drawPath(Path.combine(PathOperation.difference, Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 11)), tick), full)
+              : canvas.drawPath(tick, full);
         },
       Pattern.confetti => (canvas, i) {
           final paint = Paint()..color = const [Color(0xFFE8506A), Color(0xFF2F9BE0), Color(0xFFE5A100), Color(0xFF35A26B), Color(0xFF8B5CF6)][i % 5].withValues(alpha: 0.3);
