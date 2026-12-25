@@ -16,6 +16,7 @@ class Session {
     this.background = false,
     this.doing = '',
     this.helpers = 0,
+    this.asking,
     this.status = '',
     this.since,
     this.wrapupAt,
@@ -30,6 +31,7 @@ class Session {
         background: j['background'] as bool? ?? false,
         doing: j['doing'] as String? ?? '',
         helpers: j['helpers'] as int? ?? 0,
+        asking: Asking.parse(j['asking']),
         status: j['status'] as String? ?? '',
         since: _time(j['since']),
         wrapupAt: _time(j['wrapup_at']),
@@ -46,6 +48,9 @@ class Session {
   /// What it does now, and how many subagents run for it.
   final String doing;
   final int helpers;
+
+  /// The questions it waits with.
+  final Asking? asking;
   final String status;
   final DateTime? since;
 
@@ -57,6 +62,35 @@ class Session {
 
   /// It runs, and was not asked yet.
   bool get canBeWrappedUp => state != SessionState.offline && wrapupSent == null;
+}
+
+/// Questions that an agent wants answered before it goes on.
+class Asking {
+  const Asking(this.id, this.questions);
+
+  /// Null when there is nothing in it to answer.
+  static Asking? parse(Object? raw) {
+    if (raw is! Json || raw['id'] is! String) return null;
+    final all = _list(raw['questions'], Question.fromJson);
+    return all.isEmpty ? null : Asking(raw['id'] as String, all);
+  }
+
+  final String id;
+  final List<Question> questions;
+}
+
+class Question {
+  const Question(this.text, this.options, {this.many = false});
+  factory Question.fromJson(Json j) => Question(
+        j['question'] as String? ?? '',
+        _list(j['options'], (o) => (label: o['label'] as String? ?? '', description: o['description'] as String? ?? '')),
+        many: j['multiSelect'] == true,
+      );
+  final String text;
+  final List<({String label, String description})> options;
+
+  /// More than one can be chosen.
+  final bool many;
 }
 
 /// Those in [state], in the order they came; the offline ones with the last to

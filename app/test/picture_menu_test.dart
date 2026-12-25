@@ -47,7 +47,12 @@ void main() {
       expect(all.addTo(same), '$same ${end.replaceFirst('--seed 7 ', '')}');
       expect(PictureOptions.isAgain(same), isTrue);
     }
-    for (final prompt in ['same seed, but a car', 'again the same seedling']) {
+    // The bot has these, and one's own options change them.
+    for (final same in ['again same settings', 'Again, with the same settings!', 'same settings.', 'SAME settings again', 'same settings --steps 9']) {
+      expect(all.addTo(same), same);
+      expect((PictureOptions.isAgain(same), PictureOptions.takesSeed(same)), (true, false));
+    }
+    for (final prompt in ['same seed, but a car', 'again the same seedling', 'same settings as a cafe']) {
       expect(all.addTo(prompt), '$prompt $end');
       expect(PictureOptions.isAgain(prompt), isFalse);
     }

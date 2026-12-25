@@ -126,16 +126,21 @@ jobs:
       contents: read
 
   # Lets the board server know that testers can get this version, so the app
-  # can say it is behind: a tag app-<version> on the server's public image.
+  # can say it is behind: a tag app-<version> on the server's public image, with
+  # the changelog of the newest versions as a label (server/internal/board/changes.go).
   app-out:
     needs: [release, app-build]
     runs-on: homelab-2gb
     container: golang:1.27.5
-    permissions: {}
+    permissions:
+      contents: read
     defaults:
       run:
         shell: bash
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: app-v${{ needs.release.outputs.app-version }}
       - name: Install crane
         run: |
           case "$(uname -m)" in aarch64) arch=arm64 ;; *) arch=x86_64 ;; esac
@@ -148,4 +153,6 @@ jobs:
           VERSION: ${{ needs.release.outputs.app-version }}
         run: |
           echo "$DOCKERHUB_TOKEN" | crane auth login index.docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
-          crane tag "$DOCKERHUB_USERNAME/board-server:latest" "app-$VERSION"
+          # base64: crane splits labels at commas.
+          changes=$(awk '/^## /{n++} n>15{exit} {print}' app/CHANGELOG.md | base64 -w0)
+          crane mutate "$DOCKERHUB_USERNAME/board-server:latest" --label "app.changelog=$changes" -t "$DOCKERHUB_USERNAME/board-server:app-$VERSION"

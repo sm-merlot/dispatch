@@ -33,6 +33,8 @@ type Agent struct {
 	// Doing is what it does now, while it works; Helpers how many subagents run.
 	Doing   string `json:"doing,omitempty"`
 	Helpers int    `json:"helpers,omitempty"`
+	// Asking is the form it waits for Scott to fill in.
+	Asking *Asking `json:"asking,omitempty"`
 	// Epoch seconds, or null.
 	Since      *int64 `json:"since"`       // when it went into its state
 	WrapupAt   *int64 `json:"wrapup_at"`   // when it will be asked to wrap up

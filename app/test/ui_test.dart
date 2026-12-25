@@ -42,6 +42,8 @@ import 'package:client/voice/voice.dart';
 import 'package:client/ui/sealed_file.dart';
 import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
+import 'package:client/ui/changes_screen.dart';
+import 'package:client/ui/form_card.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/host_window.dart';
 import 'package:client/ui/people_view.dart';
@@ -142,6 +144,13 @@ class _Watch implements AgentWatch {
   @override
   Future<StepDetail> step(String agent, String id, {String? sub}) async => StepDetail(input: 'go test ./...', output: 'ok $id');
   @override
+  Future<String?> reply(String agent, String id, Map<String, String> answers) async {
+    asked.add('$agent $id $answers');
+    return refuses;
+  }
+
+  String? refuses;
+  @override
   Future<String?> stop(String agent) async {
     asked.add('stop $agent');
     return null;
@@ -169,7 +178,7 @@ const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
 DateTime ago(int minutes) => DateTime.now().toUtc().subtract(Duration(minutes: minutes));
 
-Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false, bool canWatch = false}) => Board(
+Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false, bool canWatch = false, Asking? asking}) => Board(
       canWrapUp: canWrapUp,
       canWatch: canWatch,
       now: DateTime.now().toUtc(),
@@ -187,7 +196,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
             status: 'Started the new project. Its agent has its own chat.'),
         Session(name: 'getchops', title: 'Get Chops', state: SessionState.idle, since: ago(38), wrapupAt: ago(-7),
             status: 'Release 0.9.0 is on TestFlight.'),
-        Session(name: 'home', title: 'Home', state: SessionState.busy, since: ago(12), doing: 'Read the changelog', helpers: 2,
+        Session(name: 'home', title: 'Home', state: SessionState.busy, since: ago(12), doing: 'Read the changelog', helpers: 2, asking: asking,
             status: 'Reviewing the Renovate pull requests, two of them need a closer look at the changelog first.'),
         Session(name: 'stitches', title: 'Stitches', state: SessionState.busy, background: true, since: ago(2),
             status: 'Running the test suite'),
@@ -1147,6 +1156,130 @@ void main() {
     });
   });
 
+  test('the changelog is read', () {
+    expect(releasesOf('# dispatch-app\n\n## 0.2.0\n\n### Minor Changes\n\n- 43bea8d: One.\n\n  More of it.\n- abc: not a commit\n\n### Patch Changes\n\n- 0ad8765: Two.\n\n## 0.1.0\n').map((r) => (r.version, r.changes.join('|'))),
+        [('0.2.0', 'One.\nMore of it.|abc: not a commit|Two.')]);
+  });
+
+  testWidgets('what is new is in the settings', (t) async {
+    final feed = await open(t);
+    await send(t, feed, board());
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Licenses'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('What\'s new'), findsNWidgets(3));
+    await t.runAsync(() => rootBundle.loadString('CHANGELOG.md'));
+    await t.tap(find.text('App'));
+    final releases = releasesOf(File('CHANGELOG.md').readAsStringSync());
+    for (var i = 0; i < 40 && find.text(releases.first.version).evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.pumpAndSettle();
+    expect(find.text(releases.first.version), findsOneWidget);
+    expect(find.text(releases.first.changes.first), findsOneWidget);
+    await t.scrollUntilVisible(find.text(releases.last.version), 1000, scrollable: find.byType(Scrollable).last, maxScrolls: 200);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  test('nobody is named in a changelog, which others can read', () {
+    for (final f in [File('CHANGELOG.md'), File('../server/CHANGELOG.md'), File('../server/cmd/agent-server/CHANGELOG.md'), ...Directory('../.changeset').listSync().whereType<File>()]) {
+      expect(f.readAsStringSync(), isNot(matches(RegExp('scott|quinn', caseSensitive: false))), reason: f.path);
+    }
+  });
+
+  testWidgets('a version that is not installed yet comes first', (t) async {
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        releasesProvider(Part.app).overrideWith((_) async => [(version: '0.2.0', changes: ['B'])]),
+        newerReleasesProvider('0.2.0').overrideWith((_) async => [(version: '0.3.0', changes: ['A'])]),
+      ],
+      child: const MaterialApp(home: ChangesScreen(Part.app, version: '0.2.0')),
+    ));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('0.3.0 · not installed yet')).dy, lessThan(t.getTopLeft(find.text('0.2.0 · this one')).dy));
+    expect([isNewer('0.10.0', '0.9.1'), isNewer('0.9.1', '0.9.1 (42)'), isNewer('', '0.1.0'), isNewer('0.9.0', '0.10.0')], [true, false, false, false]);
+  });
+
+  testWidgets('a server says what is new in it, or not', (t) async {
+    Future<void> show(Future<List<Release>> Function() releases) async {
+      await t.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        overrides: [releasesProvider(Part.agents).overrideWith((_) => releases())],
+        child: const MaterialApp(home: ChangesScreen(Part.agents, version: '0.2.0')),
+      ));
+      await t.pumpAndSettle();
+    }
+
+    await show(() async => [(version: '0.3.0', changes: ['A']), (version: '0.2.0', changes: ['B'])]);
+    expect((find.text('0.3.0').evaluate().length, find.text('0.2.0 · this one').evaluate().length, find.text('Agent server').evaluate().length), (1, 1, 1));
+    await show(() async => throw const ServerFailure('404'));
+    expect(find.textContaining('The server doesn\'t say'), findsOneWidget);
+  });
+
+  testWidgets('an agent\'s questions are answered one at a time', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink(), watch = _Watch()..refuses = 'that question is not open any more';
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, watch: watch);
+    const asking = Asking('q1', [
+      Question('Which day suits you for the update?', [(label: 'Saturday (Recommended)', description: 'Nobody needs the server then.'), (label: 'Monday', description: '')]),
+      Question('What should go along?', [(label: 'The database', description: 'Needs ten minutes more.'), (label: 'The certificates', description: ''), (label: 'The logs', description: '')], many: true),
+    ]);
+    await send(t, feed, board(canWatch: true, asking: asking));
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    expect((find.text('Home asks: 1 of 2').evaluate().length, find.byType(StepsLine).evaluate().length), (1, 0));
+    FilledButton button(String label) => t.widget(find.widgetWithText(FilledButton, label));
+    expect(button('Next').onPressed, isNull);
+    await t.tap(find.text('Monday'));
+    await t.pumpAndSettle();
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/form.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+    // Words of one's own take the place of a choice.
+    final own = find.descendant(of: find.byType(FormCard), matching: find.byType(TextField));
+    await t.enterText(own, 'Sunday');
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.radio_button_checked), findsNothing);
+    await t.tap(find.text('Next'));
+    await t.pumpAndSettle();
+    expect(find.text('Home asks: 2 of 2'), findsOneWidget);
+    // Folded away and back, with what was chosen.
+    await t.tap(find.text('The logs'));
+    await t.tap(find.text('The database'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home asks: 2 of 2'));
+    await t.pumpAndSettle();
+    expect(find.text('The logs'), findsNothing);
+    await t.tap(find.text('Home asks: 2 of 2'));
+    // The board comes again all the time.
+    await send(t, feed, board(canWatch: true, asking: const Asking('q1', [Question('x', [])])));
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.check_box), findsNWidgets(2));
+    await t.ensureVisible(own);
+    await t.enterText(own, 'the mail');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send'));
+    await t.pumpAndSettle();
+    expect(watch.asked.last, 'home q1 {Which day suits you for the update?: Sunday, What should go along?: The database, The logs, the mail}');
+    expect(find.text('Not sent: that question is not open any more.'), findsOneWidget);
+    watch.refuses = null;
+    await t.tap(find.text('Send'));
+    await t.pumpAndSettle();
+    expect(find.text('Sent. Home goes on.'), findsOneWidget);
+    await send(t, feed, board(canWatch: true));
+    await t.pumpAndSettle();
+    expect((find.byType(FormCard).evaluate().length, find.byType(StepsLine).evaluate().length), (0, 1));
+  });
+
   for (final wide in [false, true]) {
     testWidgets('shows what an agent does, ${wide ? 'beside the chat' : 'on a page'}', (t) async {
       if (shots != null) await _fonts(t);
@@ -1500,7 +1633,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('No messages yet.'), findsOneWidget);
     expect(find.byType(SessionsView), findsOneWidget);
-    expect(t.getSize(find.byType(SessionsView)).width, 380);
+    expect(t.getSize(find.byType(SessionsView)).width, twoColumns);
     await t.enterText(messageField, 'half a thought');
 
     // Another chat from the list, and back: what was typed is still there.
@@ -3279,6 +3412,7 @@ void main() {
 
   for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
     testWidgets('the list beside a chat can be made wider, up to two columns, by ${kind.name}', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: FakeLink());
       await send(t, feed, board());
       await t.pumpAndSettle();
@@ -3309,6 +3443,32 @@ void main() {
       await t.tap(find.byTooltip('Close chat'));
       await t.pumpAndSettle();
       expect(find.byType(ChatScreen), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+      await close(t);
+    });
+  }
+
+  for (final (size, list) in const [(Size(1180, 820), twoColumns), (Size(1133, 744), twoColumns), (Size(1024, 1366), 377.2), (Size(834, 1194), 301.2)]) {
+    testWidgets('a tablet of ${size.width} has a fixed list', (t) async {
+      // Not even what was kept.
+      final feed = await open(t, size: size, account: MemoryAccount(signedIn), link: FakeLink(), watch: _Watch(), kept: {'list_width': 500.0});
+      await send(t, feed, board(canWatch: true));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      double width() => t.getSize(find.byType(SessionsView)).width;
+      expect(width(), closeTo(list, 0.1));
+      expect(find.text('Active'), list == twoColumns ? findsOneWidget : findsNothing);
+      await t.dragFrom(Offset(81 + list + 4, 400), const Offset(-80, 0));
+      await t.pumpAndSettle();
+      expect(width(), closeTo(list, 0.1));
+      if (size.width >= 1000) {
+        await t.tap(find.byType(StepsLine));
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        expect((width() <= 360, find.text('Active').evaluate().length, find.byType(StepsView).evaluate().length), (true, 0, 1));
+      }
       await close(t);
     });
   }
@@ -3599,7 +3759,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('Working on your message…'), findsNothing);
         // Done just now, which shows for a while.
-        expect(find.textContaining('Idle for'), findsNWidgets(where == 'phone' ? 1 : 2)); // the card is beside the chat
+        expect(find.textContaining('Idle for'), findsNWidgets(where == 'phone' ? 1 : 3)); // its card is beside the chat, and General's
         expect(find.text(bot), findsNothing);
         // It can't be removed: nothing would show the way back.
         await t.tap(find.byTooltip('More'));
@@ -3806,6 +3966,58 @@ void main() {
       expect(client.pictureOptions(bot, edit).seed, 7);
       expect(client.withPictureOptions(bot, 'again'), 'again --model qwen --seed 7');
       expect(client.pictureOptions(bot, edit).seed, isNull);
+      await close(t);
+    });
+
+    testWidgets('a finished picture is repeated with a button', (t) async {
+      if (shots != null) await _fonts(t);
+      const bot = 'images@chat.merlot.family';
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, files: (_) async => png);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[]},'
+          '{"name":"qwen","makes":["edit"],"usual":["edit"],"loras":[]}]}');
+      String address(String n) => 'aesgcm://files.example.org/$n.png#${'ab' * 44}';
+      Incoming one(String id, String body, int at, {bool mine = false, bool picture = false}) => Incoming(
+          chat: bot, mine: mine, at: ago(at), id: id, body: body, urls: [if (picture) body.split('\n').last], secrecy: Secrecy.encrypted);
+      client.store.addAll([
+        one('m0', address('mine'), 9, mine: true, picture: true),
+        one('p1', 'a boat', 8, mine: true),
+        one('s1', 'Done with krea in 9 s, seed 1', 7),
+        one('i1', address('i1'), 6, picture: true),
+        one('v', 'Step 2/8\n${address('v')}', 1, picture: true),
+      ]);
+      client
+        ..setPictureOptions(bot, PictureKind.fresh, const PictureOptions(model: 'krea', seed: 7))
+        ..setPictureOptions(bot, PictureKind.edit, const PictureOptions(model: 'qwen'));
+      await t.tap(find.text('Images'));
+      await t.pumpAndSettle();
+      // Not for one's own, nor for one that is not finished.
+      expect(find.text('Same seed'), findsOneWidget);
+      if (shots != null) {
+        final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+        await t.runAsync(() async {
+          final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+          await File('$shots/repeat.png').writeAsBytes(png!.buffer.asUint8List());
+        });
+      }
+      client.answerTo(bot, client.store.messages(bot).firstWhere((m) => m.id == 's1'));
+      await t.enterText(messageOrPerson, 'half a thought');
+      await t.pumpAndSettle();
+      for (final how in ['Same settings', 'Same seed', 'Again']) {
+        await t.ensureVisible(find.text(how));
+        await t.tap(find.text(how));
+        await t.pumpAndSettle();
+      }
+      final sent = client.store.messages(bot).where((m) => m.mine && m.quote != null).toList().reversed;
+      expect([for (final m in sent) (m.body, m.quote!.id)],
+          [('again same settings', 'i1'), ('again same seed --model krea', 'i1'), ('again --model krea --seed 7', 'i1')]);
+      expect(client.pictureOptions(bot, PictureKind.fresh).seed, isNull);
+      expect((t.widget<TextField>(messageOrPerson).controller!.text, client.answering(bot)!.id), ('half a thought', 's1'));
       await close(t);
     });
 

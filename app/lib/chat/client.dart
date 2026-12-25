@@ -1092,13 +1092,28 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// [text] with what was chosen. A seed is for one time only: with it kept,
   /// each prompt would give the same picture again.
-  String withPictureOptions(String chat, String text) {
-    if (!takesOptions(chat)) return text;
-    final kind = kindOfPrompt(chat, text);
+  String withPictureOptions(String chat, String text) => takesOptions(chat) ? _withOptions(chat, text, kindOfPrompt(chat, text)) : text;
+
+  String _withOptions(String chat, String text, PictureKind kind) {
     final options = pictureOptions(chat, kind);
     final all = options.addTo(text);
     if (all != text && options.seed != null && PictureOptions.takesSeed(text)) setPictureOptions(chat, kind, options.withSeed(null));
     return all;
+  }
+
+  /// A picture that the bot has finished, so that it can be repeated.
+  bool canRepeat(String chat, ChatMessage message) => takesOptions(chat) && !message.mine && _pictureOf(message) != null;
+
+  /// Asks the bot for [picture] once more. What is being written, and what that
+  /// answers, stays as it is.
+  void repeat(String chat, ChatMessage picture, Repeat how) {
+    if (_closed) return;
+    final quote = Quote(id: picture.id, mine: picture.mine, text: quotable(picture), sender: picture.sender);
+    final text = _withOptions(chat, how.order, _repeated(chat, quote) ?? PictureKind.fresh);
+    _used();
+    store.addWaiting(chat, _newId(), text, _after(chat), quote: quote, encrypted: encryptsTo(chat));
+    _changed();
+    _flush();
   }
 
   /// Adds the messages of a backup. Throws [BackupError].

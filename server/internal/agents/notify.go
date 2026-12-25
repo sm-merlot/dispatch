@@ -26,6 +26,11 @@ func (r *Reader) Question(ctx context.Context, name, text string) error {
 	return r.say(ctx, name, "permission", text)
 }
 
+// Say sends Scott a message in an agent's chat.
+func (r *Reader) Say(ctx context.Context, name, text string) error {
+	return r.say(ctx, name, "session", text)
+}
+
 func (r *Reader) say(ctx context.Context, name, kind, text string) error {
 	var cfg struct {
 		URL string `json:"url"`

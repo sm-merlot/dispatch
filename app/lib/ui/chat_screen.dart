@@ -20,7 +20,7 @@ import '../calls/calls.dart';
 import '../calls/note.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
-import '../chat/picture_menu.dart' show PictureOptions, PicturePrompt;
+import '../chat/picture_menu.dart' show PictureOptions, PicturePrompt, Repeat;
 import '../chat/poll.dart';
 import '../chat/previews.dart' show LinkPreview;
 import '../chat/state.dart';
@@ -50,6 +50,7 @@ import 'encryption_screen.dart';
 import 'looks.dart';
 import 'map_view.dart';
 import 'people_view.dart';
+import 'form_card.dart';
 import 'forward_screen.dart';
 import 'group_screen.dart';
 import 'host_window.dart';
@@ -553,6 +554,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onReactions: () => _whoReacted(context, client, chat, peer.title, [for (final m in rows[i]) m.id], canReact ? () => react(null) : null),
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
+                                if (rows[i].length == 1 && client.canRepeat(chat, m)) _Repeats((how) => client.repeat(chat, m, how)),
                                 if (i == 0)
                                   if (added.where((a) => !a.isBefore(m.at)).length case final n when n > 0)
                                     _Added((peer as PersonPeer).contact, n),
@@ -587,7 +589,9 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
-                if (peer case AgentPeer(:final session) when watch && StepsLine.has(session))
+                if (state?.asking case final asking? when watch)
+                  FormCard(state!.name, asking, title: peer.title)
+                else if (peer case AgentPeer(:final session) when watch && StepsLine.has(session))
                   StepsLine(session, onTap: () => _watch(context, session)),
                 _Composer(client: client, chat: chat, session: peer.title, agent: agent),
               ],
@@ -1596,6 +1600,36 @@ class FileView extends StatelessWidget {
                 )
               : row,
         ),
+      ),
+    );
+  }
+}
+
+/// Below a picture that the bot made: to have it made once more.
+class _Repeats extends StatelessWidget {
+  const _Repeats(this.onRepeat);
+  final void Function(Repeat) onRepeat;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = OutlinedButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      textStyle: Theme.of(context).textTheme.labelMedium,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      child: Wrap(
+        spacing: 6,
+        children: [
+          for (final how in Repeat.values)
+            OutlinedButton.icon(
+              onPressed: () => onRepeat(how),
+              style: style,
+              icon: Icon(switch (how) { Repeat.again => Icons.refresh, Repeat.seed => Icons.grass, Repeat.settings => Icons.tune }, size: 16),
+              label: Text(how.label),
+            ),
+        ],
       ),
     );
   }

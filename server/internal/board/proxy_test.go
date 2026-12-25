@@ -10,12 +10,14 @@ import (
 )
 
 func TestAgentProxy(t *testing.T) {
-	status, asked := 0, ""
+	status, asked, got := 0, "", ""
 	agents := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer inner" {
 			t.Errorf("token %q", r.Header.Get("Authorization"))
 		}
 		asked = r.Method + " " + r.URL.RequestURI()
+		b, _ := io.ReadAll(r.Body)
+		got = string(b)
 		w.WriteHeader(status)
 		io.WriteString(w, "it was already asked")
 	}))
@@ -54,6 +56,13 @@ func TestAgentProxy(t *testing.T) {
 	mux.ServeHTTP(w, r)
 	if w.Code != 200 || w.Body.String() != "it was already asked" || asked != "GET /v1/agents/demo/steps/t1?sub=a%26b" {
 		t.Errorf("steps: %d %q, asked %q", w.Code, w.Body, asked)
+	}
+	// What the app says goes along.
+	status = 202
+	r = httptest.NewRequest(http.MethodPost, "/v1/agents/demo/wrapup", strings.NewReader(`{"id":"1"}`))
+	r.Header.Set("Authorization", "Bearer outer")
+	if mux.ServeHTTP(httptest.NewRecorder(), r); got != `{"id":"1"}` {
+		t.Errorf("passed on %q", got)
 	}
 	agents.Close()
 	if w := post("/v1/agents/demo/wrapup", "outer"); w.Code != 502 {

@@ -58,15 +58,15 @@
 
 ### Minor Changes
 
-- 6e3d1d1: Agents send each other messages through the server, over a socket beside tmux's (`POST /v1/send`): with a number, the sender filled in by the server, answers that name what they answer, and a log of 30 days. They wait for Claude's usage limit like Scott's. After 10 messages between two agents within an hour without one from Scott, the next one is held until Scott writes to either.
+- 6e3d1d1: Agents send each other messages through the server, over a socket beside tmux's (`POST /v1/send`): with a number, the sender filled in by the server, answers that name what they answer, and a log of 30 days. They wait for Claude's usage limit like the user's. After 10 messages between two agents within an hour without one from the user, the next one is held until the user writes to either.
   
-  Nothing is typed behind half-typed text in an agent's input box any more: Scott hears of it, and messages between agents wait.
+  Nothing is typed behind half-typed text in an agent's input box any more: the user hears of it, and messages between agents wait.
 
 ## 0.4.0
 
 ### Minor Changes
 
-- a4ab903: Scott's messages and his answers to permission questions can go through the server: `POST /v1/agents/<name>/messages` and `/answer`. Two things are never typed into one agent at the same time, and a message written right after a usage limit no longer overtakes the ones that waited for it.
+- a4ab903: The user's messages and answers to permission questions can go through the server: `POST /v1/agents/<name>/messages` and `/answer`. Two things are never typed into one agent at the same time, and a message written right after a usage limit no longer overtakes the ones that waited for it.
   
   A permission question that comes up while something is typed can no longer be answered by the Enter that sends it. Messages that waited for a usage limit stay in the queue while an agent asks whether to resume, instead of getting lost.
 
