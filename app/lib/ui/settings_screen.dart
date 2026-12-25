@@ -17,6 +17,7 @@ import 'account_screen.dart';
 import 'app_lock.dart';
 import 'board_view.dart';
 import 'call_devices_screen.dart';
+import 'changes_screen.dart';
 import 'backup_screen.dart';
 import 'encryption_screen.dart';
 import 'look_screen.dart';
@@ -182,15 +183,18 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
                 const _Header('Versions'),
-                _Version('App', ref.watch(appVersionProvider).value ?? '', latest: board?.appLatest),
+                if (ref.watch(appVersionProvider).value ?? '' case final version)
+                  _Version('App', version, latest: board?.appLatest, onTap: () => go(ChangesScreen(Part.app, version: version.split(' ').first))),
                 if (ref.watch(selfUpdateProvider).value != null) const _SelfUpdate(),
                 if (!alone) _Version('Board server', switch (board) {
                   null => 'Not connected',
                   final b when b.serverVersion.isEmpty => 'Unknown',
                   final b => b.serverVersion,
-                }, latest: board?.serverLatest),
+                }, latest: board?.serverLatest,
+                    onTap: board == null ? null : () => go(ChangesScreen(Part.board, version: board.serverVersion.split(' ').first))),
                 if (!alone && board != null && board.agentVersion.isNotEmpty)
-                  _Version('Agent server', board.agentVersion, latest: board.agentLatest),
+                  _Version('Agent server', board.agentVersion, latest: board.agentLatest,
+                      onTap: () => go(ChangesScreen(Part.agents, version: board.agentVersion.split(' ').first))),
                 ListTile(
                   title: const Text('Licenses'),
                   onTap: () => showLicensePage(context: context, applicationName: appName),
@@ -284,13 +288,21 @@ class _SelfUpdateState extends ConsumerState<_SelfUpdate> {
 }
 
 class _Version extends StatelessWidget {
-  const _Version(this.what, this.version, {this.latest});
+  const _Version(this.what, this.version, {this.latest, this.onTap});
+
+  /// Shows what changed.
+  final VoidCallback? onTap;
   final String? latest;
   final String what;
   final String version;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-        child: ListTile(title: Text(what), subtitle: Text([version, ?newsOf(version, latest ?? '')].join(' · '))),
+        child: ListTile(
+          title: Text(what),
+          subtitle: Text([version, ?newsOf(version, latest ?? '')].join(' · ')),
+          trailing: onTap == null ? null : Text('What\'s new', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
+          onTap: onTap,
+        ),
       );
 }

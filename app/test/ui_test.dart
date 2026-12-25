@@ -42,6 +42,8 @@ import 'package:client/voice/voice.dart';
 import 'package:client/ui/sealed_file.dart';
 import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
+import 'package:client/ui/changes_screen.dart';
+import 'package:client/ui/form_card.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/host_window.dart';
 import 'package:client/ui/people_view.dart';
@@ -142,6 +144,13 @@ class _Watch implements AgentWatch {
   @override
   Future<StepDetail> step(String agent, String id, {String? sub}) async => StepDetail(input: 'go test ./...', output: 'ok $id');
   @override
+  Future<String?> reply(String agent, String id, Map<String, String> answers) async {
+    asked.add('$agent $id $answers');
+    return refuses;
+  }
+
+  String? refuses;
+  @override
   Future<String?> stop(String agent) async {
     asked.add('stop $agent');
     return null;
@@ -169,7 +178,7 @@ const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
 DateTime ago(int minutes) => DateTime.now().toUtc().subtract(Duration(minutes: minutes));
 
-Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false, bool canWatch = false}) => Board(
+Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false, bool canWatch = false, Asking? asking}) => Board(
       canWrapUp: canWrapUp,
       canWatch: canWatch,
       now: DateTime.now().toUtc(),
@@ -187,7 +196,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
             status: 'Started the new project. Its agent has its own chat.'),
         Session(name: 'getchops', title: 'Get Chops', state: SessionState.idle, since: ago(38), wrapupAt: ago(-7),
             status: 'Release 0.9.0 is on TestFlight.'),
-        Session(name: 'home', title: 'Home', state: SessionState.busy, since: ago(12), doing: 'Read the changelog', helpers: 2,
+        Session(name: 'home', title: 'Home', state: SessionState.busy, since: ago(12), doing: 'Read the changelog', helpers: 2, asking: asking,
             status: 'Reviewing the Renovate pull requests, two of them need a closer look at the changelog first.'),
         Session(name: 'stitches', title: 'Stitches', state: SessionState.busy, background: true, since: ago(2),
             status: 'Running the test suite'),
@@ -1145,6 +1154,111 @@ void main() {
       await settle(t);
       expect((find.byType(StepsView).evaluate().length, window.width, window.asked.length), (0, 900, 1));
     });
+  });
+
+  test('the changelog is read', () {
+    expect(releasesOf('# dispatch-app\n\n## 0.2.0\n\n### Minor Changes\n\n- 43bea8d: One.\n\n  More of it.\n- abc: not a commit\n\n### Patch Changes\n\n- 0ad8765: Two.\n\n## 0.1.0\n').map((r) => (r.version, r.changes.join('|'))),
+        [('0.2.0', 'One.\nMore of it.|abc: not a commit|Two.')]);
+  });
+
+  testWidgets('what is new is in the settings', (t) async {
+    final feed = await open(t);
+    await send(t, feed, board());
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Licenses'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('What\'s new'), findsNWidgets(3));
+    await t.runAsync(() => rootBundle.loadString('CHANGELOG.md'));
+    await t.tap(find.text('App'));
+    final releases = releasesOf(File('CHANGELOG.md').readAsStringSync());
+    for (var i = 0; i < 40 && find.text(releases.first.version).evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.pumpAndSettle();
+    expect(find.text(releases.first.version), findsOneWidget);
+    expect(find.text(releases.first.changes.first), findsOneWidget);
+    await t.scrollUntilVisible(find.text(releases.last.version), 1000, scrollable: find.byType(Scrollable).last, maxScrolls: 200);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
+
+  testWidgets('a server says what is new in it, or not', (t) async {
+    Future<void> show(Future<List<Release>> Function() releases) async {
+      await t.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        overrides: [releasesProvider(Part.agents).overrideWith((_) => releases())],
+        child: const MaterialApp(home: ChangesScreen(Part.agents, version: '0.2.0')),
+      ));
+      await t.pumpAndSettle();
+    }
+
+    await show(() async => [(version: '0.3.0', changes: ['A']), (version: '0.2.0', changes: ['B'])]);
+    expect((find.text('0.3.0').evaluate().length, find.text('0.2.0 · this one').evaluate().length, find.text('Agent server').evaluate().length), (1, 1, 1));
+    await show(() async => throw const ServerFailure('404'));
+    expect(find.textContaining('The server doesn\'t say'), findsOneWidget);
+  });
+
+  testWidgets('an agent\'s questions are answered one at a time', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink(), watch = _Watch()..refuses = 'that question is not open any more';
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, watch: watch);
+    const asking = Asking('q1', [
+      Question('Which day suits you for the update?', [(label: 'Saturday (Recommended)', description: 'Nobody needs the server then.'), (label: 'Monday', description: '')]),
+      Question('What should go along?', [(label: 'The database', description: 'Needs ten minutes more.'), (label: 'The certificates', description: ''), (label: 'The logs', description: '')], many: true),
+    ]);
+    await send(t, feed, board(canWatch: true, asking: asking));
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    expect((find.text('Home asks: 1 of 2').evaluate().length, find.byType(StepsLine).evaluate().length), (1, 0));
+    FilledButton button(String label) => t.widget(find.widgetWithText(FilledButton, label));
+    expect(button('Next').onPressed, isNull);
+    await t.tap(find.text('Monday'));
+    await t.pumpAndSettle();
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/form.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
+    // Words of one's own take the place of a choice.
+    final own = find.descendant(of: find.byType(FormCard), matching: find.byType(TextField));
+    await t.enterText(own, 'Sunday');
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.radio_button_checked), findsNothing);
+    await t.tap(find.text('Next'));
+    await t.pumpAndSettle();
+    expect(find.text('Home asks: 2 of 2'), findsOneWidget);
+    // Folded away and back, with what was chosen.
+    await t.tap(find.text('The logs'));
+    await t.tap(find.text('The database'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home asks: 2 of 2'));
+    await t.pumpAndSettle();
+    expect(find.text('The logs'), findsNothing);
+    await t.tap(find.text('Home asks: 2 of 2'));
+    // The board comes again all the time.
+    await send(t, feed, board(canWatch: true, asking: const Asking('q1', [Question('x', [])])));
+    await t.pumpAndSettle();
+    expect(find.byIcon(Icons.check_box), findsNWidgets(2));
+    await t.ensureVisible(own);
+    await t.enterText(own, 'the mail');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send'));
+    await t.pumpAndSettle();
+    expect(watch.asked.last, 'home q1 {Which day suits you for the update?: Sunday, What should go along?: The database, The logs, the mail}');
+    expect(find.text('Not sent: that question is not open any more.'), findsOneWidget);
+    watch.refuses = null;
+    await t.tap(find.text('Send'));
+    await t.pumpAndSettle();
+    expect(find.text('Sent. Home goes on.'), findsOneWidget);
+    await send(t, feed, board(canWatch: true));
+    await t.pumpAndSettle();
+    expect((find.byType(FormCard).evaluate().length, find.byType(StepsLine).evaluate().length), (0, 1));
   });
 
   for (final wide in [false, true]) {

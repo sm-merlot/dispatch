@@ -2,6 +2,8 @@
 // firing, and streams it to the apps.
 package board
 
+import "encoding/json"
+
 // State is a session's state as the apps show it.
 type State string
 
@@ -22,6 +24,8 @@ type Session struct {
 	// Doing is what it does now, Helpers how many subagents run for it.
 	Doing   string `json:"doing,omitempty"`
 	Helpers int    `json:"helpers,omitempty"`
+	// Asking is a form it wants filled in, as the agent server gives it.
+	Asking json.RawMessage `json:"asking,omitempty"`
 	// Since is when it went into this state.
 	Since int64 `json:"since,omitempty"`
 	// WrapupAt is when it will be asked to pack up; WrapupSent when it was.

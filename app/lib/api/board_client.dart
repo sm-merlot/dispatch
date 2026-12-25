@@ -82,14 +82,18 @@ Stream<Board> boardStream(
 
 /// Asks the server something about one agent. Throws a [ServerFailure] that says
 /// why it won't, in words for the user.
-Future<String> _ofAgent(ServerConfig config, String method, String agent, String what, {String? sub, required http.Client Function() newClient}) async {
+Future<String> _ofAgent(ServerConfig config, String method, String agent, String what, {String? sub, Json? body, required http.Client Function() newClient}) =>
+    _ask(config, method, '/v1/agents/${Uri.encodeComponent(agent)}/$what', sub: sub, body: body, newClient: newClient);
+
+Future<String> _ask(ServerConfig config, String method, String path, {String? sub, Json? body, required http.Client Function() newClient}) async {
   final client = newClient();
   try {
-    var uri = config.endpoint('/v1/agents/${Uri.encodeComponent(agent)}/$what');
+    var uri = config.endpoint(path);
     if (sub != null) uri = uri.replace(queryParameters: {'sub': sub});
     final req = http.Request(method, uri)
       ..followRedirects = false // a redirect would take the token elsewhere
       ..headers['Authorization'] = 'Bearer ${config.token}';
+    if (body != null) req.body = jsonEncode(body);
     final res = await http.Response.fromStream(await client.send(req)).timeout(const Duration(seconds: 20));
     if (res.statusCode == 200 || res.statusCode == 202) return utf8.decode(res.bodyBytes);
     final said = res.body.trim();
@@ -116,6 +120,13 @@ Future<String?> _why(Future<void> asked) async {
   }
 }
 
+/// The changelog of the board server, or of the agent server. Throws a
+/// [ServerFailure], also when it is too old to have one.
+Future<String> serverChangelog(ServerConfig config, {bool agents = false, http.Client Function() newClient = http.Client.new}) async {
+  final answer = jsonDecode(await _ask(config, 'GET', agents ? '/v1/agent-server/changelog' : '/v1/changelog', newClient: newClient)) as Json;
+  return answer['changelog'] as String;
+}
+
 /// Asks an agent to wrap up. Null when it will be asked, else why not.
 Future<String?> askToWrapUp(ServerConfig config, String agent, {http.Client Function() newClient = http.Client.new}) =>
     _why(_ofAgent(config, 'POST', agent, 'wrapup', newClient: newClient));
@@ -133,6 +144,11 @@ class AgentWatch {
   Future<Steps> steps(String agent, {String? sub}) async => Steps.fromJson(await _get(agent, 'steps', sub));
   Future<StepDetail> step(String agent, String id, {String? sub}) async =>
       StepDetail.fromJson(await _get(agent, 'steps/${Uri.encodeComponent(id)}', sub));
+
+  /// Answers what it asks, by the text of each question. Null when it has them,
+  /// else why not.
+  Future<String?> reply(String agent, String id, Map<String, String> answers) =>
+      _why(_ofAgent(config, 'POST', agent, 'reply', body: {'id': id, 'answers': answers}, newClient: newClient));
 
   /// Null when it was stopped, else why not.
   Future<String?> stop(String agent) => _why(_ofAgent(config, 'POST', agent, 'stop', newClient: newClient));

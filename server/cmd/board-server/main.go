@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sm-merlot/dispatch/server"
 	"github.com/sm-merlot/dispatch/server/internal/board"
 	"github.com/sm-merlot/dispatch/server/internal/push"
 	"github.com/sm-merlot/dispatch/server/internal/tiles"
@@ -77,9 +78,10 @@ func run(log *slog.Logger) error {
 		AgentReleases: board.ImageTags(cmp.Or(os.Getenv("AGENT_TAGS_URL"), agentImageTags), http.DefaultClient),
 	}
 	mux := board.Handler(hub, token, 20*time.Second)
+	mux.Handle("GET /v1/changelog", board.RequireToken(token, server.Changes(server.BoardChanges)))
 	if agentURL != "" {
 		pass := board.RequireToken(token, &board.AgentProxy{URL: agentURL, Token: agentToken, Client: &http.Client{Timeout: 15 * time.Second}, Log: log, Done: hub.Refresh})
-		for _, what := range []string{"POST /v1/agents/{name}/wrapup", "POST /v1/agents/{name}/stop", "GET /v1/agents/{name}/steps", "GET /v1/agents/{name}/steps/{id}"} {
+		for _, what := range []string{"POST /v1/agents/{name}/wrapup", "POST /v1/agents/{name}/stop", "POST /v1/agents/{name}/reply", "GET /v1/agents/{name}/steps", "GET /v1/agents/{name}/steps/{id}", "GET /v1/agent-server/changelog"} {
 			mux.Handle(what, pass)
 		}
 		hub.CanWrapUp, hub.CanWatch = true, true
