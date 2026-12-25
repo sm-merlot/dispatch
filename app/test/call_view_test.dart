@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:client/calls/calls.dart';
@@ -9,6 +10,8 @@ import 'package:client/chat/store.dart';
 import 'package:client/ui/call_view.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
+import 'package:client/ui/voice_view.dart';
+import 'package:client/voice/voice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +42,8 @@ void main() {
         callMediaProvider.overrideWithValue(() => sound),
         ringerProvider.overrideWithValue(FakeRinger((on) => rings = on)),
         stayAwakeProvider.overrideWithValue((_) async {}),
+        beepProvider.overrideWithValue(() => Future<void>.delayed(const Duration(milliseconds: 600))),
+        voiceRecorderProvider.overrideWithValue(_Mic()),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -112,6 +117,28 @@ void main() {
     await t.pump(const Duration(seconds: 7));
     expect(find.text('The connection was lost'), findsNothing);
 
+    // Nobody picks up: a message instead.
+    sent.clear();
+    await calls.start(_ana);
+    answer('ring');
+    await t.pump(const Duration(seconds: 61));
+    expect([for (final s in sent) s['what']], [...List.filled(12, 'call'), 'end'], reason: 'said again for who opens the app late');
+    expect(find.text('No answer'), findsOneWidget);
+    await picture('call-leave');
+    await t.tap(find.byIcon(Icons.voicemail));
+    await t.pump();
+    expect(find.textContaining('after the tone'), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(RecordingBar), findsOneWidget);
+    await picture('call-recording');
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await t.tap(find.byIcon(Icons.arrow_upward));
+    await t.pump();
+    await t.pump();
+    expect(client.voices, [(_ana, 3)]);
+    expect(find.byType(RecordingBar), findsNothing);
+
     // Without the microphone there is no call.
     sound.refused = true;
     await calls.start(_ana);
@@ -142,12 +169,32 @@ class _HomeState extends State<_Home> {
   Widget build(BuildContext context) => const Scaffold(body: Center(child: Text('the app')));
 }
 
+class _Mic implements VoiceRecorder {
+  @override
+  Future<bool> start() async => true;
+  @override
+  Future<void> pause() async {}
+  @override
+  Future<void> resume() async {}
+  @override
+  Future<Uint8List?> stop() async => Uint8List(3);
+  @override
+  Future<void> cancel() async {}
+}
+
 /// What is said about calls, without the encryption: omemo_test.dart has that.
 class _Client extends ChatClient {
   _Client(this._sent, ChatStore store) : super(account: 'me@example.org', domain: '', store: store, link: FakeLink());
   final List<Map<String, Object?>> _sent;
+  final voices = <(String, int)>[];
   @override
-  Future<bool> sendCall(String chat, Map<String, Object?> what) async {
+  Future<bool> sendVoice(String chat, Uint8List bytes) async {
+    voices.add((chat, bytes.length));
+    return true;
+  }
+
+  @override
+  Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false}) async {
     _sent.add(what);
     return true;
   }

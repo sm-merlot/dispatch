@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../calls/calls.dart';
+import '../calls/media.dart' show beepProvider;
 import '../chat/client.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../voice/voice.dart' show clock;
+import 'voice_view.dart' show RecordingBar;
 import 'session_icon.dart';
 
 const _green = Color(0xFF2E9E5B);
@@ -195,7 +197,11 @@ class _CallScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 24,
                 children: switch (call.phase) {
-                  CallPhase.over => [_Round(Icons.close, 'Close', onPressed: calls.end)],
+                  CallPhase.over when call.leaving => [Expanded(child: _Leave(call.chat, client: client, onDone: calls.end))],
+                  CallPhase.over => [
+                      _Round(Icons.close, 'Close', onPressed: calls.end),
+                      if (call.canLeave) _Round(Icons.voicemail, 'Leave a message', color: _green, onPressed: calls.leaveMessage),
+                    ],
                   CallPhase.ringing => [
                       _Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end),
                       const SizedBox(width: 40),
@@ -214,6 +220,59 @@ class _CallScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Records a message after the tone, and sends it to the chat.
+class _Leave extends ConsumerStatefulWidget {
+  const _Leave(this.chat, {required this.client, required this.onDone});
+  final String chat;
+  final ChatClient client;
+  final VoidCallback onDone;
+
+  @override
+  ConsumerState<_Leave> createState() => _LeaveState();
+}
+
+class _LeaveState extends ConsumerState<_Leave> {
+  bool _toned = false;
+  String? _words;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_tone());
+  }
+
+  Future<void> _tone() async {
+    try {
+      await ref.read(beepProvider)();
+    } catch (_) {
+      // Without it, then.
+    }
+    if (mounted) setState(() => _toned = true);
+  }
+
+  Future<void> _done(Uint8List? bytes, {String? problem}) async {
+    if (bytes == null || bytes.isEmpty) {
+      if (problem == null) return widget.onDone();
+      setState(() => _words = problem);
+    } else {
+      setState(() => _words = 'Sending…');
+      if (await widget.client.sendVoice(widget.chat, bytes)) return mounted ? widget.onDone() : null;
+      if (!mounted) return;
+      setState(() => _words = 'It could not be sent. It waits in the chat.');
+    }
+    await Future<void>.delayed(const Duration(seconds: 4));
+    if (mounted) widget.onDone();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_words) {
+        final words? => Text(words, textAlign: TextAlign.center),
+        _ when !_toned => const Text('Speak after the tone…', textAlign: TextAlign.center),
+        // Its buttons have tooltips, and the call is outside of the navigator.
+        _ => SizedBox(height: 56, child: Overlay.wrap(child: Material(type: MaterialType.transparency, child: RecordingBar(onDone: _done)))),
+      };
 }
 
 class _Round extends StatelessWidget {

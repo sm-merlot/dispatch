@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:client/calls/calls.dart';
 import 'package:client/calls/media.dart';
+import 'package:client/calls/note.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/picture_menu.dart';
 import 'package:client/chat/store.dart';
@@ -353,14 +354,20 @@ void main() {
 
     // Nothing of it can be read on the way or shows up in a chat.
     expect(hub.log.join(), isNot(contains('offer')));
+    const missed = CallNote(CallOutcome.missed), failed = CallNote(CallOutcome.failed), declined = CallNote(CallOutcome.declined);
+    await until(() => [a, a2].every((u) => u.texts(bob).length == 5 && u.texts(alice).length == 1), 'a line about each');
     for (final u in [a, a2]) {
-      expect([...u.texts(bob), ...u.texts(alice)], ['hi']);
+      // The busy one was a call of the other device, sent at the same time as others.
+      expect([for (final t in u.texts(bob).skip(1)) CallNote.parse(t)!.outcome.name]..sort(), ['declined', 'failed', 'missed', 'talked']);
+      expect(u.texts(alice), [failed.message]);
     }
+    await until(() => b.texts(alice).length == 5, 'also on their side');
+    expect(b.texts(alice), containsAll([missed.message, declined.message]));
     a.link.offline();
     a.link.online();
     await until(() => a.client.state == LinkState.online);
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(a.texts(bob), ['hi']);
+    expect(a.texts(bob), hasLength(5));
     expect(ca.busy, isFalse, reason: 'an old call does not ring');
   });
 

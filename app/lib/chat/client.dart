@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
 
+import '../calls/note.dart';
 import '../location/location.dart';
 import '../files/backup.dart';
 import '../files/kept.dart';
@@ -548,6 +549,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     store.addAll([m], caughtUpTo: upTo, and: and);
     _confirmReceipt(m);
     _checkInvite(m);
+    if (!m.mine && (CallNote.parse(m.body)?.known ?? false) && unread()[m.chat] == 1) markRead(m.chat);
     if (!m.mine && m.typing != null) _setTyping(m.chat, m.typing!);
     _changed();
   }
@@ -657,7 +659,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Text this account wrote to a person can be changed. An agent has already
   /// acted on what it got.
   bool canEdit(String chat, ChatMessage m) =>
-      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null;
+      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && CallNote.parse(m.body) == null;
   bool canDelete(String chat, ChatMessage m) => m.mine && !m.retracted && !isAgent(chat);
 
   /// The message whose text is being changed in the message box, and what was
@@ -773,11 +775,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   bool canCall(String chat) => !isAgent(chat) && !isBot(chat) && !groups.has(chat) && encryptsTo(chat);
 
   /// False when it didn't get out.
-  Future<bool> sendCall(String chat, Map<String, Object?> what) async {
+  Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false}) async {
     if (_closed || _state != LinkState.online) return false;
     try {
       final sealed = await omemo.seal(chat, jsonEncode(what));
-      return !_closed && sealed != null && await _link.send(callMessage(chat, _newId(), sealed));
+      return !_closed && sealed != null && await _link.send(callMessage(chat, _newId(), sealed, rings: rings));
     } on SealError {
       return false;
     } on LinkError {
@@ -1132,6 +1134,23 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _changed();
     }
     _flush();
+  }
+
+  /// Sends a voice message by itself, encrypted. False when it couldn't: then
+  /// it waits with what is being written in that chat.
+  Future<bool> sendVoice(String chat, Uint8List bytes) async {
+    final voice = Attachment(name: 'voice.m4a', bytes: bytes, mime: 'audio/mp4');
+    try {
+      final url = await _uploadSealed(voice);
+      if (_closed) return false;
+      store.addWaiting(chat, _newId(), url, _after(chat), urls: [url], encrypted: true);
+      _changed();
+      _flush();
+      return true;
+    } on LinkError {
+      attach(chat, voice);
+      return false;
+    }
   }
 
   /// The server learns neither the name nor the kind of the file, except for

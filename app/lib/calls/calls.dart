@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
 import 'media.dart';
+import 'note.dart';
 
 enum CallPhase {
   /// We called, and nobody picked up yet.
@@ -33,6 +34,10 @@ class Call {
   final String chat;
   CallPhase phase;
 
+  /// Our call went out: the chat gets a line about it.
+  bool _went = false;
+  bool _declined = false;
+
   /// Their device rings.
   bool rings = false;
 
@@ -41,6 +46,12 @@ class Call {
   bool muted = false;
   bool speaker = false;
   DateTime? since;
+
+  /// Nobody picked up: a message can be left instead.
+  bool canLeave = false;
+
+  /// That message is being recorded.
+  bool leaving = false;
 
   /// Why it is over.
   String? why;
@@ -79,26 +90,33 @@ class Calls extends ChangeNotifier {
 
   /// The device at the other end, once known.
   String? _peer;
-  Timer? _patience, _goodbye;
+  Timer? _patience, _goodbye, _again;
+
+  /// Calls that are over here. A late copy must not ring again.
+  final _past = <String>{};
   bool _disposed = false;
 
   /// One after the other: an end must not overtake the call.
   Future<void> _sending = Future.value();
 
-  static const patience = Duration(seconds: 45);
+  static const patience = Duration(seconds: 60);
+
+  /// Said again this often, for a device where the app was opened just now,
+  /// from the notification.
+  static const again = Duration(seconds: 5);
 
   bool get busy => _call != null && !_call!.isOver;
 
-  Future<bool> _tell(Call call, String what, [Map<String, String> more = const {}]) => _say(call.chat, call.id, what, more);
+  Future<bool> _tell(Call call, String what, [Map<String, String> more = const {}, bool rings = false]) => _say(call.chat, call.id, what, more, rings);
 
-  Future<bool> _say(String chat, String id, String what, [Map<String, String> more = const {}]) {
+  Future<bool> _say(String chat, String id, String what, [Map<String, String> more = const {}, bool rings = false]) {
     final sent = _sending.then((_) => _client.sendCall(chat, {
           'id': id,
           'what': what,
           'by': _me,
           'at': DateTime.now().toUtc().toIso8601String(),
           ...more,
-        }));
+        }, rings: rings));
     _sending = sent;
     return sent;
   }
@@ -151,7 +169,18 @@ class Calls extends ChangeNotifier {
     }
     if (!_is(call)) return;
     _sound?.mute(call.muted);
-    if (!await _tell(call, 'call', {'sdp': offer})) _finish(call, 'The call didn\'t get through');
+    // From here on it may ring there.
+    call._went = true;
+    if (await _tell(call, 'call', {'sdp': offer}, true)) {
+      if (!_is(call)) return;
+      _again = Timer.periodic(again, (timer) {
+        if (!_is(call) || call.phase != CallPhase.calling) return timer.cancel();
+        unawaited(_tell(call, 'call', {'sdp': offer}));
+      });
+      return;
+    }
+    call._went = false;
+    _finish(call, 'The call didn\'t get through');
   }
 
   static const _noMicrophone = 'Dispatch may not use the microphone. You can allow it in the device\'s settings.';
@@ -196,6 +225,15 @@ class Calls extends ChangeNotifier {
     });
   }
 
+  /// Instead of the call. Whoever shows this records it.
+  void leaveMessage() {
+    final call = _call;
+    if (call == null || !call.canLeave) return;
+    _goodbye?.cancel();
+    call.leaving = true;
+    notifyListeners();
+  }
+
   void toggleMute() {
     final call = _call;
     if (call == null || call.isOver) return;
@@ -217,13 +255,31 @@ class Calls extends ChangeNotifier {
     if (!_is(call)) return;
     // The account's other devices stop ringing too when it is declined.
     if (tell != null) unawaited(_tell(call, 'end', {'why': tell, if (tell != 'declined') 'for': ?_peer}));
+    if (call._went) {
+      final since = call.since;
+      _client.sendAside(
+          call.chat,
+          CallNote(
+            since != null
+                ? CallOutcome.talked
+                : call._declined
+                    ? CallOutcome.declined
+                    : call.phase == CallPhase.connecting
+                        ? CallOutcome.failed
+                        : CallOutcome.missed,
+            since == null ? Duration.zero : DateTime.now().difference(since),
+          ).message);
+    }
     _patience?.cancel();
+    _again?.cancel();
+    _past.add(call.id);
     call
+      ..canLeave = call._went && call.since == null && call.phase == CallPhase.calling && why != null && call.chat != _client.account
       ..phase = CallPhase.over
       ..why = why;
     _release();
     if (why == null) return _close();
-    _goodbye = Timer(const Duration(seconds: 6), _close);
+    _goodbye = Timer(Duration(seconds: call.canLeave ? 30 : 6), _close);
     notifyListeners();
   }
 
@@ -252,7 +308,7 @@ class Calls extends ChangeNotifier {
         final at = DateTime.tryParse('${said['at']}');
         // Kept by the server while this device was away. Clocks differ a bit.
         final late = at == null || DateTime.now().difference(at).abs() > const Duration(minutes: 1);
-        if (mine && !toSelf || late || id == call?.id) return;
+        if (mine && !toSelf || late || id == call?.id || _past.contains(id)) return;
         if (said['sdp'] case final String offer) _ring(id, chat, by, offer);
         return;
       }
@@ -279,6 +335,7 @@ class Calls extends ChangeNotifier {
           if (to != null && to != _me) return;
           // Another device can decline for all, until it is picked up.
           if (_peer != null && by != _peer && phase != CallPhase.ringing) return;
+          call._declined = said['why'] == 'declined';
           _finish(call, switch (said['why']) {
             _ when phase == CallPhase.ringing => null,
             'declined' => 'Declined',
@@ -293,6 +350,7 @@ class Calls extends ChangeNotifier {
 
   void _ring(String id, String chat, String by, String offer) {
     if (busy) {
+      _past.add(id);
       // For all: the account's other devices need not ring either.
       unawaited(_say(chat, id, 'end', {'why': 'busy'}));
       return;
@@ -322,6 +380,7 @@ class Calls extends ChangeNotifier {
       _release();
     }
     _patience?.cancel();
+    _again?.cancel();
     _goodbye?.cancel();
     _client.onCall = null;
     _disposed = true;
