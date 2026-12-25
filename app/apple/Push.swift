@@ -86,7 +86,15 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
   func silent(_ info: [AnyHashable: Any], done: @escaping () -> Void) {
     guard info["kind"] as? String == "clear", let session = info["session"] as? String else { return done() }
     center.getDeliveredNotifications { all in
-      let read = all.filter { $0.request.content.userInfo["session"] as? String == session }
+      // With the id of a call only that is over: see client.dart.
+      let id = info["id"] as? String ?? ""
+      let read = all.filter {
+        let about = $0.request.content.userInfo
+        guard about["session"] as? String == session else { return false }
+        guard id.hasPrefix("callend-") else { return true }
+        guard let call = about["id"] as? String, call.hasPrefix("call-") else { return false }
+        return id.contains(call.dropFirst(5))
+      }
       self.center.removeDeliveredNotifications(withIdentifiers: read.map(\.request.identifier))
       DispatchQueue.main.async(execute: done)
     }
