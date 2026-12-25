@@ -1235,10 +1235,43 @@ void main() {
     expect(find.textContaining('The server doesn\'t say'), findsOneWidget);
   });
 
+  testWidgets('files dragged in on the iPad are added to the message', (t) async {
+    final folder = Directory.systemTemp.createTempSync('drops');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/plan.txt')..writeAsStringSync('x');
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, size: const Size(1194, 834));
+    await send(t, feed, board());
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    Future<void> say(String what, [Object? files]) async {
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'dispatch/drops', const StandardMethodCodec().encodeMethodCall(MethodCall(what, files)), (_) {});
+      await t.pumpAndSettle();
+    }
+
+    final hint = find.text('Drop to add to your message');
+    await say('over');
+    expect(hint, findsOneWidget);
+    await say('left');
+    expect(hint, findsNothing);
+    await say('over');
+    await say('dropped', [{'path': file.path, 'mime': 'text/plain'}]);
+    for (var i = 0; i < 5; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pumpAndSettle();
+    }
+    expect(hint, findsNothing);
+    expect(find.byTooltip('Remove plan.txt'), findsOneWidget);
+    await close(t);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('an agent\'s questions are answered one at a time', (t) async {
     if (shots != null) await _fonts(t);
     final link = FakeLink(), watch = _Watch()..refuses = 'that question is not open any more';
-    final feed = await open(t, account: MemoryAccount(signedIn), link: link, watch: watch);
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, watch: watch, kept: {'look_style': '{"look":"ocean","motif":"fish"}'});
     const asking = Asking('q1', [
       Question('Which day suits you for the update?', [(label: 'Saturday (Recommended)', description: 'Nobody needs the server then.'), (label: 'Monday', description: '')]),
       Question('What should go along?', [(label: 'The database', description: 'Needs ten minutes more.'), (label: 'The certificates', description: ''), (label: 'The logs', description: '')], many: true),

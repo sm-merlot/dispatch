@@ -35,6 +35,7 @@ import '../location/live.dart';
 import '../location/location.dart';
 import '../photos/photos.dart';
 import '../voice/voice.dart' show isSound, isVideo, playingProvider;
+import '../share/drops.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Quote, Secrecy;
@@ -717,6 +718,24 @@ class _DropZone extends StatefulWidget {
 
 class _DropZoneState extends State<_DropZone> {
   bool _over = false;
+  StreamSubscription<FileDrag>? _drags;
+
+  @override
+  void initState() {
+    super.initState();
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    _drags = drags.listen((drag) {
+      if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+      setState(() => _over = drag.over);
+      if (drag.files.isNotEmpty) widget.onFiles(drag.files);
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_drags?.cancel());
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
