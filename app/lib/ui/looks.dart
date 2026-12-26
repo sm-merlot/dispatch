@@ -10,6 +10,7 @@ import '../chat/shared_theme.dart';
 import '../chat/state.dart';
 import '../emoji/emoji.dart';
 import 'code.dart' show codeStyle;
+import 'motifs.dart';
 
 /// Whose colours bubbles can have: a theme's, or some of their own.
 sealed class BubbleColours implements Enum {
@@ -107,7 +108,6 @@ sealed class Motif {
 
 /// A few emojis as the motif, drawn in one colour. Kept as they are.
 class Emojis implements Motif {
-  const Emojis._(this.word);
   Emojis(Iterable<String> emojis) : word = emojis.take(most).join();
   @override
   final String word;
@@ -504,9 +504,6 @@ class _Background extends CustomPainter {
       ..clipRect(Offset.zero & size);
     _scatter(canvas, size, (canvas, i) {
       final one = drawn[i % drawn.length];
-      canvas
-        ..rotate(const [-0.2, 0.12, 0.0, 0.22, -0.08][i % 5])
-        ..scale(i % 3 == 0 ? 1.12 : 0.92);
       one.paint(canvas, Offset(-one.width / 2, -one.height / 2));
     });
     canvas.restore();
@@ -522,125 +519,14 @@ class _Background extends CustomPainter {
       ..color = line.withValues(alpha: line.a * 1.8)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4;
+    if (drawingsOf(pattern) case final drawings?) {
+      return (canvas, i) {
+        final (full: shape, line: lines) = drawings[i % drawings.length];
+        if (shape != null) canvas.drawPath(shape, full);
+        if (lines != null) canvas.drawPath(lines, thin);
+      };
+    }
     return switch (pattern) {
-      Pattern.hearts => (canvas, i) => canvas
-        ..rotate(i.isEven ? 0.25 : -0.3)
-        ..scale(i % 3 == 0 ? 1.3 : 0.9)
-        ..drawPath(
-            Path()
-              ..moveTo(0, 8)
-              ..cubicTo(-14, -2, -7, -12, 0, -4)
-              ..cubicTo(7, -12, 14, -2, 0, 8),
-            full),
-      Pattern.stars => (canvas, i) {
-          final r = i % 3 == 0 ? 8.0 : 4.5, w = r * 0.22;
-          canvas.drawPath(
-              Path()
-                ..moveTo(0, -r)
-                ..lineTo(w, -w)
-                ..lineTo(r, 0)
-                ..lineTo(w, w)
-                ..lineTo(0, r)
-                ..lineTo(-w, w)
-                ..lineTo(-r, 0)
-                ..lineTo(-w, -w)
-                ..close(),
-              full);
-        },
-      Pattern.trees => (canvas, i) {
-          canvas.scale(i % 3 == 0 ? 1.25 : 0.85);
-          // Firs, and here and there a round one.
-          final path = Path()..addRect(const Rect.fromLTRB(-1.6, 9, 1.6, 14));
-          if (i % 4 == 1) {
-            path.addOval(const Rect.fromLTRB(-9, -11, 9, 9.5));
-          } else {
-            for (final (top, wide) in const [(-14.0, 6.0), (-8.0, 8.5), (-1.5, 11.0)]) {
-              path.addPolygon([Offset(0, top), Offset(wide, top + 11), Offset(-wide, top + 11)], true);
-            }
-          }
-          canvas.drawPath(path, full);
-        },
-      Pattern.leaves => (canvas, i) {
-          canvas
-            ..rotate(i * 1.9)
-            ..scale(i % 3 == 0 ? 1.2 : 0.85)
-            ..drawPath(
-                Path()
-                  ..moveTo(0, -12)
-                  ..quadraticBezierTo(11, -2, 0, 11)
-                  ..quadraticBezierTo(-11, -2, 0, -12),
-                full)
-            ..drawLine(const Offset(0, -6), const Offset(0, 15), thin);
-        },
-      Pattern.flowers => (canvas, i) {
-          canvas
-            ..rotate(i * 0.7)
-            ..scale(i % 3 == 0 ? 1.2 : 0.8);
-          for (var p = 0; p < 5; p++) {
-            canvas
-              ..drawOval(const Rect.fromLTRB(-3.6, -12, 3.6, -3.6), full)
-              ..rotate(math.pi * 2 / 5);
-          }
-          canvas.drawCircle(Offset.zero, 2.6, full);
-        },
-      Pattern.moons => (canvas, i) {
-          if (i % 3 != 0) return canvas.drawCircle(Offset.zero, i.isEven ? 1.6 : 2.4, full);
-          canvas
-            ..rotate(-0.4)
-            ..drawPath(
-                Path.combine(PathOperation.difference, Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 10)),
-                    Path()..addOval(Rect.fromCircle(center: const Offset(5, -2), radius: 8.5))),
-                full);
-        },
-      Pattern.clouds => (canvas, i) => canvas
-        ..scale(i % 3 == 0 ? 1.25 : 0.85)
-        ..drawPath(
-            Path()
-              ..addOval(const Rect.fromLTRB(-14, -3, -3, 7))
-              ..addOval(const Rect.fromLTRB(-8, -9, 6, 6))
-              ..addOval(const Rect.fromLTRB(2, -4, 14, 7))
-              ..addRect(const Rect.fromLTRB(-9, 0, 9, 7)),
-            full),
-      Pattern.snow => (canvas, i) {
-          canvas
-            ..rotate(i * 0.4)
-            ..scale(i % 3 == 0 ? 1.2 : 0.75);
-          for (var arm = 0; arm < 6; arm++) {
-            canvas
-              ..drawPath(
-                  Path()
-                    ..moveTo(0, -1.5)
-                    ..lineTo(0, -12)
-                    ..moveTo(-3.5, -11)
-                    ..lineTo(0, -7.5)
-                    ..lineTo(3.5, -11),
-                  thin)
-              ..rotate(math.pi / 3);
-          }
-        },
-      Pattern.paws => (canvas, i) => canvas
-        ..rotate(i.isEven ? 0.35 : -0.25)
-        ..scale(i % 3 == 0 ? 1.15 : 0.85)
-        ..drawPath(
-            Path()
-              ..addOval(const Rect.fromLTRB(-6.5, -1, 6.5, 9))
-              ..addOval(const Rect.fromLTRB(-11, -5, -6, 2))
-              ..addOval(const Rect.fromLTRB(-5.8, -10, -0.8, -2.5))
-              ..addOval(const Rect.fromLTRB(0.8, -10, 5.8, -2.5))
-              ..addOval(const Rect.fromLTRB(6, -5, 11, 2)),
-            full),
-      Pattern.fish => (canvas, i) => canvas
-        ..scale(i % 4 < 2 ? 1 : -1, 1)
-        ..scale(i % 3 == 0 ? 1.2 : 0.85)
-        ..drawPath(
-            Path()
-              ..moveTo(-12, 0)
-              ..quadraticBezierTo(-3, -9, 6, 0)
-              ..lineTo(12, -5)
-              ..lineTo(12, 5)
-              ..lineTo(6, 0)
-              ..quadraticBezierTo(-3, 9, -12, 0),
-            full),
       Pattern.notes => (canvas, i) {
           // One with a flag, two under a beam, and one with neither.
           final kind = i % 3;
@@ -706,26 +592,6 @@ class _Background extends CustomPainter {
             }
           }
         },
-      Pattern.birds => (canvas, i) => canvas
-        ..scale(i % 4 < 2 ? 1 : -1, 1)
-        ..scale(i % 3 == 0 ? 1.15 : 0.85)
-        ..drawPath(
-            Path()
-              // The body, from the beak to the tail.
-              ..moveTo(15, -3)
-              ..lineTo(10.5, -4.5)
-              ..cubicTo(8, -9, 3, -7.5, 2, -3)
-              ..lineTo(-15, 6)
-              ..lineTo(-9, 6)
-              ..lineTo(-11, 9)
-              ..cubicTo(2, 9, 10.5, 7, 11, -1.5)
-              ..close()
-              // The wing.
-              ..moveTo(1, -4)
-              ..cubicTo(-2, -8, -7, -12, -10, -13)
-              ..cubicTo(-11, -6, -9, -1, -6, 0)
-              ..close(),
-            full),
       Pattern.film => (canvas, i) {
           canvas
             ..rotate(i.isEven ? -0.12 : 0.1)
@@ -755,41 +621,6 @@ class _Background extends CustomPainter {
             canvas.drawPath(strip, full);
           }
         },
-      Pattern.cameras => (canvas, i) => canvas
-        ..rotate(i.isEven ? -0.15 : 0.12)
-        ..scale(i % 3 == 0 ? 1.15 : 0.85)
-        ..drawPath(
-            Path()
-              ..fillType = PathFillType.evenOdd
-              ..addRRect(RRect.fromLTRBR(-12, -6, 12, 9, const Radius.circular(3)))
-              ..addPolygon(const [Offset(-5, -6), Offset(-3, -9.5), Offset(3, -9.5), Offset(5, -6)], true)
-              ..addOval(Rect.fromCircle(center: const Offset(0, 1.5), radius: 5.2))
-              ..addOval(Rect.fromCircle(center: const Offset(0, 1.5), radius: 3)),
-            full),
-      Pattern.paint => (canvas, i) {
-          canvas.rotate(const [0.5, 0.0, -0.4][i % 3]);
-          if (i % 3 == 1) {
-            // A drop.
-            canvas.drawPath(
-                Path()
-                  ..moveTo(0, -11)
-                  ..cubicTo(4, -4, 7, -1, 7, 4)
-                  ..cubicTo(7, 13, -7, 13, -7, 4)
-                  ..cubicTo(-7, -1, -4, -4, 0, -11),
-                full);
-          } else {
-            // A brush: the handle, the band and the hair.
-            canvas.drawPath(
-                Path()
-                  ..addRRect(RRect.fromLTRBR(-1.4, -15, 1.4, 0, const Radius.circular(1.4)))
-                  ..addRect(const Rect.fromLTRB(-3, 1, 3, 4.5))
-                  ..moveTo(-3, 5.5)
-                  ..lineTo(3, 5.5)
-                  ..cubicTo(5, 10, 1.5, 11, 0, 15)
-                  ..cubicTo(-1.5, 11, -5, 10, -3, 5.5),
-                full);
-          }
-        },
       Pattern.kitchen => (canvas, i) {
           canvas.rotate(const [0.35, -0.3, 0.1][i % 3]);
           final path = Path();
@@ -814,41 +645,6 @@ class _Background extends CustomPainter {
           }
           canvas.drawPath(path, full);
         },
-      Pattern.tools => (canvas, i) {
-          canvas.rotate(const [0.6, -0.6, 0.2, -0.2][i % 4]);
-          canvas.drawPath(
-              i.isEven
-                  // A hammer.
-                  ? (Path()
-                    ..addRRect(RRect.fromLTRBR(-1.7, -5, 1.7, 14, const Radius.circular(1.5)))
-                    ..addPolygon(const [Offset(-8, -11), Offset(6, -11), Offset(6, -5.8), Offset(-2, -5.8), Offset(-8, -8)], true)
-                    ..addRect(const Rect.fromLTRB(6.8, -12, 9.5, -4.8)))
-                  // A spanner.
-                  : Path.combine(
-                      PathOperation.difference,
-                      Path.combine(PathOperation.union, Path()..addOval(Rect.fromCircle(center: const Offset(0, -8), radius: 6)),
-                          Path()..addRRect(RRect.fromLTRBR(-2.2, -5, 2.2, 14, const Radius.circular(2.2)))),
-                      Path()..addRect(const Rect.fromLTRB(-2.2, -15, 2.2, -7.5))),
-              full);
-        },
-      Pattern.houses => (canvas, i) => canvas
-        ..scale(i % 3 == 0 ? 1.15 : 0.85)
-        ..drawPath(
-            Path()
-              ..fillType = PathFillType.evenOdd
-              ..addPolygon(const [
-                Offset(0, -12), Offset(5, -7.4), Offset(5, -11), Offset(8, -11), Offset(8, -4.7), Offset(13, 0), Offset(9.5, 0), //
-                Offset(9.5, 10), Offset(-9.5, 10), Offset(-9.5, 0), Offset(-13, 0),
-              ], true)
-              // The door, or two windows.
-              ..addPath(
-                  i.isEven
-                      ? (Path()..addRect(const Rect.fromLTRB(-2.5, 2, 2.5, 10)))
-                      : (Path()
-                        ..addRect(const Rect.fromLTRB(-6, 0.5, -1.5, 5))
-                        ..addRect(const Rect.fromLTRB(1.5, 0.5, 6, 5))),
-                  Offset.zero),
-            full),
       Pattern.stitches => (canvas, i) {
           // Small motifs in crosses, as on a pattern: a heart, a flower and a tree.
           const all = [
@@ -870,24 +666,6 @@ class _Background extends CustomPainter {
             }
           }
           canvas.drawPath(crosses, thin);
-        },
-      Pattern.recycle => (canvas, i) {
-          canvas
-            ..rotate(i * 0.5)
-            ..scale(i % 3 == 0 ? 1.15 : 0.9);
-          // Three arrows, each after the next.
-          Offset at(double angle, double r) => Offset.fromDirection(angle, r);
-          for (var a = 0; a < 3; a++) {
-            canvas
-              ..drawPath(
-                  Path()
-                    ..addArc(Rect.fromCircle(center: Offset.zero, radius: 11), 0, 1.15)
-                    ..arcTo(Rect.fromCircle(center: Offset.zero, radius: 7), 1.15, -1.15, false)
-                    ..close()
-                    ..addPolygon([at(1.15, 14), at(1.75, 9), at(1.15, 4)], true),
-                  full)
-              ..rotate(math.pi * 2 / 3);
-          }
         },
       Pattern.charts => (canvas, i) {
           canvas.scale(i % 4 < 2 ? 1 : 0.85);
@@ -916,101 +694,6 @@ class _Background extends CustomPainter {
                     ..close(),
                   full);
           }
-        },
-      Pattern.brass => (canvas, i) {
-          canvas.scale(i % 8 < 4 ? 1 : -1, 1);
-          // A pipe that goes round: what is between two shapes.
-          Path between(Path outer, Path inner) => Path.combine(PathOperation.difference, outer, inner);
-          Path round(double left, double top, double right, double bottom, double r) => Path()..addRRect(RRect.fromLTRBR(left, top, right, bottom, Radius.circular(r)));
-          final parts = <Path>[];
-          switch (i % 4) {
-            case 0: // a trumpet
-              canvas
-                ..rotate(-0.3)
-                ..scale(1.05);
-              parts.addAll([
-                between(round(-9, -3.8, 6, 5, 4.4), round(-7.2, -2, 4.2, 3.2, 2.6)),
-                Path()..addRect(const Rect.fromLTRB(-15, -3.8, 5, -2)),
-                round(-16.5, -5.2, -14.4, -0.6, 0.8),
-                Path()
-                  ..moveTo(4, -3.8)
-                  ..cubicTo(9, -4, 12, -5.5, 14, -10)
-                  ..lineTo(15.5, -10)
-                  ..lineTo(15.5, 4.2)
-                  ..lineTo(14, 4.2)
-                  ..cubicTo(12, -0.3, 9, -1.8, 4, -2)
-                  ..close(),
-                for (final x in const [-5.0, -2.0, 1.0])
-                  Path()
-                    ..addRect(Rect.fromLTRB(x, -6, x + 2, 6.5))
-                    ..addRect(Rect.fromLTRB(x + 0.6, -8, x + 1.4, -6))
-                    ..addRect(Rect.fromLTRB(x - 0.2, -9.2, x + 2.2, -8)),
-              ]);
-            case 1: // a trombone
-              canvas.rotate(-0.35);
-              parts.addAll([
-                between(round(-14, -6.4, 2, 3.8, 4.8), round(-12.4, -4.8, 12, 2.2, 3.4)),
-                Path()
-                  ..moveTo(0, -6.4)
-                  ..cubicTo(5, -6.6, 8, -8, 9.5, -11.5)
-                  ..lineTo(11, -11.5)
-                  ..lineTo(11, 0.3)
-                  ..lineTo(9.5, 0.3)
-                  ..cubicTo(8, -3.2, 5, -4.6, 0, -4.8)
-                  ..close(),
-                between(round(-7, 2.2, 17, 7.8, 2.7), round(-20, 3.8, 15.4, 6.2, 1.2)),
-                Path()..addRect(const Rect.fromLTRB(0, 2.2, 1.5, 7.8)),
-                round(-9, 5, -6.8, 9, 0.8),
-              ]);
-            case 2: // a tuba
-              canvas.rotate(0.12);
-              parts.addAll([
-                between(round(-8, -5, 9, 14, 7.5), round(-5.4, -2.2, 4.8, 11.2, 4.8)),
-                Path()
-                  ..moveTo(4, 2)
-                  ..cubicTo(4, -6, 2, -9, -1.5, -13)
-                  ..lineTo(-1.5, -14.5)
-                  ..lineTo(14, -14.5)
-                  ..lineTo(14, -13)
-                  ..cubicTo(10.5, -9, 9, -6, 9, 2)
-                  ..close(),
-                Path()..addRect(const Rect.fromLTRB(-12, -4.6, -2, -3)),
-                round(-13.6, -6.2, -11.6, -1.4, 0.8),
-                for (final x in const [-3.9, -1.2, 1.5]) round(x, 0, x + 1.9, 8.5, 0.6),
-              ]);
-            case _: // a French horn
-              Path disc(double r) => Path()..addOval(Rect.fromCircle(center: const Offset(-2, -2), radius: r));
-              parts.addAll([
-                between(disc(10.5), disc(8.5)),
-                between(disc(6.4), disc(4.8)),
-                Path()
-                  ..moveTo(1, 6.6)
-                  ..cubicTo(4, 8, 5, 11, 3.5, 14.5)
-                  ..lineTo(5, 15.5)
-                  ..lineTo(15.5, 5)
-                  ..lineTo(14.5, 3.5)
-                  ..cubicTo(11, 5, 8, 4, 6.6, 1)
-                  ..close(),
-                Path()..addPolygon(const [Offset(-6, -11), Offset(-13.5, -13), Offset(-14, -11.4), Offset(-7, -9.4)], true),
-                Path()..addPolygon(const [Offset(-13.4, -14.8), Offset(-15.4, -15.3), Offset(-16.4, -10.6), Offset(-14.4, -10)], true),
-              ]);
-          }
-          canvas.drawPath(parts.reduce((a, b) => Path.combine(PathOperation.union, a, b)), full);
-        },
-      Pattern.documents => (canvas, i) {
-          canvas
-            ..rotate(const [-0.15, 0.12, 0.0][i % 3])
-            ..scale(i % 3 == 0 ? 1.1 : 0.9);
-          // A page with a corner turned down, and what is on it.
-          final page = Path()
-            ..fillType = PathFillType.evenOdd
-            ..addPolygon(const [Offset(-9, -12), Offset(3, -12), Offset(3, -6), Offset(9, -6), Offset(9, 12), Offset(-9, 12)], true)
-            ..addPolygon(const [Offset(4.4, -12), Offset(9, -7.4), Offset(4.4, -7.4)], true);
-          if (i.isOdd) page.addRect(const Rect.fromLTRB(-6, -8.5, 0, -3));
-          for (final (y, right) in i.isOdd ? const [(0.0, 6.0), (3.6, 6.0), (7.2, 2.0)] : const [(-7.5, 0.0), (-3.0, 6.0), (0.6, 6.0), (4.2, 6.0), (7.8, 1.0)]) {
-            page.addRect(Rect.fromLTRB(-6, y, right, y + 1.5));
-          }
-          canvas.drawPath(page, full);
         },
       Pattern.folders => (canvas, i) {
           canvas
@@ -1129,15 +812,6 @@ class _Background extends CustomPainter {
                 ..drawPath(nodes, full);
           }
         },
-      Pattern.ticks => (canvas, i) {
-          canvas
-            ..rotate(i.isEven ? 0 : 0.12)
-            ..scale(i % 3 == 0 ? 1.1 : 0.85);
-          final tick = Path()..addPolygon(const [Offset(-6, 0.5), Offset(-3.6, -2), Offset(-1, 0.8), Offset(5, -5.4), Offset(7.2, -3), Offset(-1, 5.6)], true);
-          i % 3 == 0
-              ? canvas.drawPath(Path.combine(PathOperation.difference, Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 11)), tick), full)
-              : canvas.drawPath(tick, full);
-        },
       Pattern.confetti => (canvas, i) {
           final paint = Paint()..color = const [Color(0xFFE8506A), Color(0xFF2F9BE0), Color(0xFFE5A100), Color(0xFF35A26B), Color(0xFF8B5CF6)][i % 5].withValues(alpha: 0.3);
           canvas.rotate(i * 1.3);
@@ -1148,14 +822,26 @@ class _Background extends CustomPainter {
     };
   }
 
-  /// In rows, every other one shifted by half a step.
+  /// Loosely in rows, every other one shifted by half a step. Each has its own
+  /// size and tilt, and is a bit off its place: small ones more, so that they
+  /// don't touch.
   void _scatter(Canvas canvas, Size size, void Function(Canvas, int) figure) {
-    const step = 46.0;
+    const step = 48.0, wide = 30.0;
     for (var row = 0; row * step < size.height + step; row++) {
       for (var column = 0; column * step < size.width + step; column++) {
+        // From 0 to 1, and the same each time.
+        double any(int what) {
+          final x = math.sin(row * 127.1 + column * 311.7 + what * 74.7) * 43758.5453;
+          return x - x.floorToDouble();
+        }
+
+        final scale = 0.62 + 0.66 * any(1);
+        final off = (step - wide * scale) / 2;
         canvas
           ..save()
-          ..translate((column + (row.isOdd ? 0.5 : 0)) * step, (row + 0.4) * step);
+          ..translate((column + (row.isOdd ? 0.5 : 0)) * step + off * (any(2) * 2 - 1), (row + 0.4) * step + off * (any(3) * 2 - 1))
+          ..rotate((any(4) - 0.5) * 0.7)
+          ..scale(scale);
         figure(canvas, row * 7 + column * 11);
         canvas.restore();
       }

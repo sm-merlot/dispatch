@@ -35,6 +35,7 @@ import 'package:client/gifs/gifs.dart';
 import 'package:client/ui/big_emoji.dart';
 import 'package:client/ui/celebration.dart';
 import 'package:client/ui/looks.dart';
+import 'package:client/ui/motifs.dart';
 import 'package:client/ui/theme.dart';
 import 'package:client/ui/app_lock.dart';
 import 'package:client/ui/board_view.dart';
@@ -5546,6 +5547,29 @@ void main() {
       await _shoot(t, 'parts-$i');
     }, skip: shots == null);
   }
+
+  testWidgets('pictures: motifs', (t) async {
+    await _fonts(t);
+    t.view
+      ..physicalSize = const Size(1800, 1108)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: GridView.count(crossAxisCount: 5, childAspectRatio: 1.3, children: [
+          for (final p in Pattern.values)
+            if (drawingsOf(p) != null)
+              Theme(
+                data: appTheme(Style(look: Look.paper, motif: p), Brightness.light),
+                child: Material(child: ChatBackground(child: Align(alignment: Alignment.bottomLeft, child: Text(p.title)))),
+              ),
+        ]),
+      ),
+    ));
+    await t.pumpAndSettle();
+    await _shoot(t, 'motifs');
+  }, skip: shots == null);
 
   testWidgets('confetti for a party, once, and reactions pop', (t) async {
     if (shots != null) await _fonts(t);
