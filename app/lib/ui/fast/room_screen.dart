@@ -7,6 +7,7 @@ import '../../games/invite.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
 import '../brawl/together.dart';
+import '../football/together.dart';
 import '../group_screen.dart' show nameOf;
 import '../kitchen/together.dart';
 import 'arena.dart';
@@ -24,6 +25,9 @@ abstract class Meeting {
   Map<String, Object?> get rules;
   Widget? rulesView(BuildContext context, int people, VoidCallback onChange) => null;
 
+  /// The server lets eight in.
+  int get most => 8;
+
   /// In a line or two, what it is about.
   String get about;
 
@@ -32,7 +36,7 @@ abstract class Meeting {
   /// Null when what the others say makes no sense.
   Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd});
 
-  static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting(), FastKind.kitchen => KitchenMeeting() };
+  static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting(), FastKind.kitchen => KitchenMeeting(), FastKind.football => FootballMeeting() };
 }
 
 /// Makes a room, invites the chat to it, and goes there.
@@ -127,7 +131,7 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
           };
     final guests = room?.guests ?? const <Guest>[];
     final first = room?.me == 0, old = guests.where((g) => g['rules'] != widget.kind.rules).toList();
-    final ready = guests.length > 1 && old.isEmpty;
+    final many = guests.length > _meeting.most, ready = guests.length > 1 && old.isEmpty && !many;
     return Scaffold(
       appBar: AppBar(title: Text(widget.kind.title), toolbarHeight: 48, actions: [
         if (first && wrong == null) Padding(padding: const EdgeInsets.only(right: 16), child: FilledButton(onPressed: ready ? () => room!.begin(_meeting.rules) : null, child: Text(tr('Go!')))),
@@ -159,6 +163,8 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
                           Text(
                             old.isNotEmpty
                                 ? tr('Not the same version of the app: {0}', [old.map(_nameOf).join(', ')])
+                                : many
+                                    ? tr('Only {0} can play at the same time', [_meeting.most])
                                 : guests.length < 2
                                     ? tr('Waiting for the others…')
                                     : first

@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+
+import '../../games/brawl.dart' show Fighter;
+import '../../games/football.dart';
+import '../../games/netplay.dart';
+import '../../games/room.dart';
+import '../../words/tr.dart';
+import '../brawl/brawl_screen.dart';
+import '../brawl/painter.dart';
+import '../fast/arena.dart';
+import '../fast/controls.dart';
+import '../fast/room_screen.dart';
+import 'painter.dart';
+
+/// Studs up: football without a referee.
+class FootballMeeting extends Meeting {
+  int _skill = 1;
+
+  static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
+  static int _team(Guest g) => g['team'] == 1 ? 1 : 0;
+
+  @override
+  int get most => Football.most;
+
+  @override
+  String get about => tr('Four against four, and no referee. Tackle, grab the crates, and when your star is full your next special is a super shot');
+
+  @override
+  Guest get mine => {'as': Fighter.dot.name, 'team': 0};
+
+  static String _shot(Fighter f) => switch (f) {
+        Fighter.dot => tr('A cannonball that knocks everybody over'),
+        Fighter.spike => tr('The fastest shot of all'),
+        Fighter.brick => tr('So heavy that it takes the keeper with it'),
+        Fighter.plank => tr('Always into the corner where the keeper isn\'t'),
+        Fighter.whirl => tr('A shot that swerves like mad'),
+        Fighter.hoop => tr('When it misses, it comes back'),
+        Fighter.twinkle => tr('High over everybody\'s heads'),
+        Fighter.blob => tr('So wide that nobody gets out of its way'),
+      };
+
+  @override
+  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
+        FighterChoice(_of(mine), (f) => onChange({...mine, 'as': f.name}), moves: false),
+        Text(tr('Super shot: {0}', [_shot(_of(mine))]), textAlign: TextAlign.center),
+        Choice(tr('Which team'), [(0, tr('Reds')), (1, tr('Blues'))], _team(mine), (t) => onChange({...mine, 'team': t})),
+      ]);
+
+  @override
+  Widget sign(Guest guest, int seat) => FighterView(_of(guest), teamSeats[_team(guest)], size: 26);
+
+  @override
+  Map<String, Object?> get rules => {'skill': _skill};
+
+  @override
+  Widget rulesView(BuildContext context, int people, VoidCallback onChange) => Choice(tr('How good the computer is'), skills, _skill, (n) {
+        _skill = n;
+        onChange();
+      });
+
+  @override
+  Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd}) {
+    final view = PitchView();
+    return Arena.alone(
+      game: Football([(fighter: _of(mine), team: _team(mine))], skill: _skill, seed: seed),
+      presses: (_, press) => [press],
+      painter: (g, frame) => PitchPainter(g, view, names: const [], me: 0, repaint: frame),
+      follow: (g, bangs, shape) => view.watch(g, 0, shape, bangs),
+      hud: (g) => _hud(g, 0),
+      buttons: _buttons,
+      go: tr('Kick-off!'),
+      ending: _ending,
+      onAgain: onAgain,
+      onEnd: onEnd,
+    );
+  }
+
+  @override
+  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd}) {
+    final skill = rules['skill'];
+    if (skill is! int || skill < 0 || skill > 2 || guests.length > most) return null;
+    final play = Netplay(Football([for (final g in guests) (fighter: _of(g), team: _team(g))], skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
+    room.join(play);
+    final view = PitchView();
+    return Arena.together(
+      play: play,
+      room: room,
+      painter: (g, frame) => PitchPainter(g, view, names: names, me: play.me, repaint: frame),
+      follow: (g, bangs, shape) => view.watch(g, play.me, shape, bangs),
+      hud: (g) => _hud(g, play.me),
+      buttons: _buttons,
+      go: tr('Kick-off!'),
+      ending: _ending,
+      onEnd: onEnd,
+    );
+  }
+
+  static List<ArenaButton> get _buttons => [
+        (bit: 32, icon: Icons.sports_soccer, label: tr('Shoot or tackle')),
+        (bit: 16, icon: Icons.double_arrow, label: tr('Pass or sprint')),
+        (bit: 64, icon: Icons.auto_awesome, label: tr('Super shot or gift')),
+      ];
+
+  static (String, String?) _ending(Football g) => (
+        '${g.goals[0]} : ${g.goals[1]}',
+        switch (g.winner) { 0 => tr('The reds won'), 1 => tr('The blues won'), _ => tr('A draw') },
+      );
+
+  static List<Widget> _hud(Football g, int me) {
+    final p = g.players[me], left = (Football.lasts - g.time) ~/ 60, power = p.power / Football.full;
+    return [
+      for (final team in const [0, 1]) ...[
+        if (team == 1)
+          _Chip(color: Colors.black45, child: Text(left > 0 ? '${left ~/ 60}:${'${left % 60}'.padLeft(2, '0')}' : tr('Golden goal'), style: arenaStyle.copyWith(fontSize: 18))),
+        _Chip(color: brawlColors[teamSeats[team]], child: Text('${g.goals[team]}', style: arenaStyle.copyWith(fontSize: 22))),
+      ],
+      _Chip(
+        color: power >= 1 ? const Color(0xffffb300) : Colors.black45,
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+          SizedBox.square(dimension: 22, child: power >= 1 ? const Icon(Icons.star, color: Colors.white, size: 24) : CircularProgressIndicator(value: power, strokeWidth: 4, color: const Color(0xffffb300), backgroundColor: Colors.white24)),
+          Text(p.gift?.sign ?? '–', style: const TextStyle(fontSize: 19, color: Colors.white)),
+        ]),
+      ),
+      if (g.cheer > 0) SizedBox(width: double.infinity, child: Text(tr('GOAL!'), textAlign: TextAlign.center, style: arenaStyle)),
+    ];
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.child, required this.color});
+  final Widget child;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(17)),
+        child: Center(widthFactor: 1, child: child),
+      );
+}

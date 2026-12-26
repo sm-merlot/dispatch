@@ -9,7 +9,21 @@ import '../../games/brawl.dart';
 class Pressed {
   int stick = 0, buttons = 0, keys = 0;
   int get all => stick | buttons | keys;
-  void clear() => stick = buttons = keys = 0;
+  void clear() => stick = buttons = keys = _tapped = 0;
+
+  /// Let go again before anybody looked: it counts nevertheless.
+  int _tapped = 0;
+  void push(int now) {
+    _tapped |= now & ~buttons;
+    buttons = now;
+  }
+
+  /// For the next frame.
+  int take() {
+    final now = all | _tapped;
+    _tapped = 0;
+    return now;
+  }
 
   static final _keys = {
     LogicalKeyboardKey.arrowLeft: Press.left,
@@ -141,7 +155,7 @@ class _ButtonsState extends State<Buttons> {
     }
     final now = _fingers.values.fold(0, (a, b) => a | b);
     if (now & ~widget.pressed.buttons != 0) HapticFeedback.selectionClick();
-    if (now != widget.pressed.buttons) setState(() => widget.pressed.buttons = now);
+    if (now != widget.pressed.buttons) setState(() => widget.pressed.push(now));
   }
 
   @override

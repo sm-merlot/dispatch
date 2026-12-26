@@ -3,7 +3,8 @@ import '../words/tr.dart';
 /// The fast games one can meet for on the play server.
 enum FastKind {
   dustUp('dust-up', 'Dust-up', rules: 1),
-  kitchen('kitchen', 'Too many cooks', rules: 1);
+  kitchen('kitchen', 'Too many cooks', rules: 1),
+  football('football', 'Studs up', rules: 1);
 
   const FastKind(this.id, this.english, {required this.rules});
   final String id, english;
