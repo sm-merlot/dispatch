@@ -214,6 +214,15 @@ void main() {
       expect((h.bodies[1].harm, h.bodies[1].bound), (harm(Attack.pinch, Fighter.pretzel), false));
     });
 
+    test('some leave a trail to the side: fire, and melted cheese', () {
+      for (final (who, what) in const [(Fighter.graoully, Attack.embers), (Fighter.gruyere, Attack.goo)]) {
+        final g = after(who, Press.special | Press.right, 40, far: 700);
+        expect(g.shots.where((s) => s.what == what).length, greaterThan(1));
+        run(g, 200);
+        expect(g.shots, isEmpty);
+      }
+    });
+
     test('what is left on the ground: waves, fire, pieces and slime', () {
       // To both sides, and one can jump over them.
       final waves = after(Fighter.brick, Press.special, 40, far: 200);

@@ -70,7 +70,7 @@ enum Fighter {
       jab: Attack.snap, side: Attack.talons, up: Attack.horns, down: Attack.trample, rise: Attack.wingbeat,
       aside: Attack.rage, smashSide: Attack.jaws, smashUp: Attack.fireworks, smashDown: Attack.tailSweep),
   // Hits harder than all of them, and flies farther than all of them.
-  faience('Faïence', run: 1700, air: 1300, jump: 4600, fall: 180, weight: 60, radius: 36, might: 139, special: Attack.shards, below: Attack.shatter,
+  faience('Faïence', run: 1700, air: 1300, jump: 4600, fall: 180, weight: 60, radius: 36, might: 144, special: Attack.shards, below: Attack.shatter,
       jab: Attack.clank, side: Attack.rim, up: Attack.juggle, down: Attack.crockery, rise: Attack.saucer,
       aside: Attack.roll, smashSide: Attack.banquet, smashUp: Attack.pile, smashDown: Attack.turntable);
 
@@ -1067,6 +1067,12 @@ class Brawl implements Fast {
           ..vx = 0
           ..ground = false;
       case final a? when a.rush > 0 && b.hits:
+        // Some leave a trail: fire, or melted cheese.
+        if (b.ground && b.frame % 8 == 0) {
+          final foot = b.y + b.fighter.foot * one;
+          if (a == Attack.rage) _burn(seat, b.x, foot);
+          if (a == Attack.slide) _put(Shot(seat, Attack.goo, b.x, foot, 0, 3 * perSecond), 4);
+        }
         b
           ..vx = b.facing * (a.rush + b.load * 24)
           ..vy = min(b.vy, 0);

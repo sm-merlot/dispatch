@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:client/games/brawl.dart';
 import 'package:client/games/score.dart';
 import 'package:client/ui/brawl/brawl_screen.dart';
@@ -143,6 +145,40 @@ void main() {
       ),
     ));
     await ui.picture(t, 'brawl-specials');
+    expect(t.takeException(), null);
+  });
+
+  testWidgets('what the specials to the side and up look like', (t) async {
+    t.view
+      ..physicalSize = Size(1200, 180.0 * ((Fighter.values.length + 1) ~/ 2))
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    // Each in the middle of it.
+    final games = [
+      for (final f in Fighter.values)
+        for (final (press, frames) in [(Press.special | Press.right, f.aside.before + min(6, f.aside.on)), (Press.special | Press.up, f.rise.before + min(5, f.rise.on - 1))])
+          () {
+            final g = Brawl([f, Fighter.dot], seed: 3);
+            g.bodies[0].x = -110 * Brawl.one;
+            g.bodies[1].x = 330 * Brawl.one;
+            g.step([press, 0]);
+            for (var i = 0; i < frames; i++) {
+              g.step([0, 0]);
+            }
+            return g;
+          }(),
+    ];
+    await t.pumpWidget(RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: GridView.count(
+          crossAxisCount: 4,
+          childAspectRatio: 300 / 180,
+          children: [for (final g in games) CustomPaint(painter: BrawlPainter(g, Show()..camera = const Rect.fromLTWH(-260, -230, 520, 312), dark: false, me: -1))],
+        ),
+      ),
+    ));
+    await ui.picture(t, 'brawl-ways');
     expect(t.takeException(), null);
   });
 
