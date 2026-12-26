@@ -46,6 +46,7 @@ extension Games on ChatClient {
   String _ended(Game game, String play) {
     if (game.word case final word?) return play != GameMessage.resign && game.ending!.winner == account ? 'I got it, it\'s $word! 🎉' : 'it was $word';
     if (play == GameMessage.resign) return 'I give up';
+    if (game.know != null) return 'the answers are in! 🎉';
     return game.ending!.winner == null ? 'it\'s a draw' : 'I won! 🎉';
   }
 }
@@ -58,11 +59,16 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
     if (game.word case final word?) {
       return winner == null || winner == game.by ? 'Nobody got it: it was $word' : '${name(winner)} got it: $word';
     }
+    if (how.isEmpty && game.know != null) return 'The answers are in';
     if (winner == null) return how == 'agreed' || how == 'gave up' ? 'A draw' : 'A draw: $how';
     if (how == 'gave up') return winner == me ? '${name(winner == game.by ? game.other : game.by)} gave up, so you won' : 'You gave up';
     return '${name(winner)} won${how.isEmpty ? '' : ' by $how'}';
   }
   if (game.kind.guessing) return game.by == me ? 'The others are guessing' : game.kind == GameKind.hangman ? 'Guess the word' : 'What is it?';
+  if (game.know case final know?) {
+    if (game.turnOf(me)) return '${know.set.title}: your turn';
+    return game.other == null || game.sideOf(me) == null ? 'Waiting for the answers' : 'Waiting for ${nameOf(game.by == me ? game.other! : game.by)}';
+  }
   if (game.offers case final who? when who != me) return '${name(who)} would like a draw';
   final check = position is Chess && position.check ? ', check' : '';
   if (position is Battleships) {
@@ -84,6 +90,7 @@ String gameLine(GameMessage game, ChatMessage m) {
   if (game.move == null || game.over) return first;
   if (game.play == GameMessage.draw) return '🕹 ${game.kind.title}: a draw?';
   if (game.kind.guessing) return '🕹 ${game.kind.title}: a guess';
+  if (game.kind == GameKind.know) return '🕹 ${game.kind.title} ${m.mine ? 'You have' : m.sender == null ? 'They have' : 'Somebody has'} answered';
   if (m.sender != null) return '🕹 ${game.kind.title}: a move';
   return '🕹 ${game.kind.title}: ${m.mine ? 'their' : 'your'} turn';
 }

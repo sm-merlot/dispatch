@@ -4,7 +4,9 @@ import 'package:client/games/battleships.dart';
 import 'package:client/games/chess.dart';
 import 'package:client/games/game.dart';
 import 'package:client/games/guessing.dart';
+import 'package:client/games/know.dart';
 import 'package:client/games/position.dart';
+import 'package:client/games/questions.dart';
 import 'package:client/games/rows.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -203,6 +205,43 @@ void main() {
       String say(String what) => move(1, hideWord(what), kind: GameKind.drawing);
       final g = game([(me, set), (ana, say('A cloud, or rain')), (bo, say('hot-air BALLOON')), (ana, say('Egg'))], group: true)!;
       expect([g.ending?.winner, g.drawing!.tried, g.guessers], [bo, ['A cloud, or rain', 'hot-air BALLOON'], [ana, bo]]);
+    });
+
+    test('how well do you know me', () {
+      const set = QuestionSet('Us', [Question('Who snores?', Question.us), Question('Best?', ['a', 'b', 'c'])]);
+      expect(QuestionSet.read(set.text)!.text, set.text);
+      final start = GameMessage(kind: GameKind.know, id: 'g1', word: hideWord(set.text)).text();
+      String say(List<int> own, List<int> guess) => move(1, Answers(own, guess).play, kind: GameKind.know);
+      // In either order, and nobody counts.
+      for (final said in [
+        [(me, say([0, 2], [0, 1])), (ana, say([0, 0], [0, 2]))],
+        [(ana, say([0, 0], [0, 2])), (me, say([0, 2], [0, 1]))],
+      ]) {
+        final half = game([(me, start), said.first])!;
+        expect((half.over, half.turnOf(said.first.$1), half.turnOf(said.last.$1)), (false, false, true));
+        final g = game([(me, start), ...said])!;
+        expect((g.know!.score(1), g.know!.score(0), g.know!.percent(0)), (1, 2, 100));
+        expect(g.ending, (winner: ana, how: ''));
+      }
+      // Once is enough, and only what can be answered.
+      final g = game([(me, start), (ana, say([1, 1], [1, 1])), (ana, say([0, 0], [0, 0])), (me, say([2, 0], [0, 0])), (me, say([0], [0])), (me, move(1, 'x', kind: GameKind.know))])!;
+      expect([g.know!.said.keys.single, g.know!.said[0]!.own], [0, [1, 1]]);
+      // In a group: the first to answer plays.
+      final group = game([(me, start), (bo, say([1, 1], [1, 1])), (ana, say([0, 0], [0, 0]))], group: true)!;
+      expect((group.other, group.turnOf(ana), group.turnOf(me), group.moves), (bo, false, true, 1));
+      expect(game([(me, start), (me, move(1, 'resign', kind: GameKind.know))])!.ending?.winner, ana);
+      expect(game([(me, GameMessage(kind: GameKind.know, id: 'g1', word: hideWord('Us')).text())]), isNull);
+    });
+
+    test('the sets of questions', () {
+      for (final s in questionSets) {
+        expect(s.questions.length, greaterThanOrEqualTo(30), reason: s.title);
+        final asks = {for (final q in s.questions) q.line};
+        expect(asks, hasLength(s.questions.length), reason: s.title);
+      }
+      final first = questionSets.first.some({});
+      final second = questionSets.first.some({for (final q in first.questions) q.ask});
+      expect({for (final q in [...first.questions, ...second.questions]) q.ask}, hasLength(20));
     });
   });
 }
