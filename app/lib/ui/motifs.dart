@@ -452,68 +452,74 @@ final _tick = _poly(const [Offset(-6, 0.5), Offset(-3.6, -2), Offset(-1, 0.8), O
 
 final _trumpet = _placed(
     _join([
-    _cut(_box(-9, -3.8, 6, 5, 4.4), _box(-7.2, -2, 4.2, 3.2, 2.6)),
-    Path()..addRect(const Rect.fromLTRB(-15, -3.8, 5, -2)),
-    _box(-16.5, -5.2, -14.4, -0.6, 0.8),
-    Path()
-      ..moveTo(4, -3.8)
-      ..cubicTo(9, -4, 12, -5.5, 14, -10)
-      ..lineTo(15.5, -10)
-      ..lineTo(15.5, 4.2)
-      ..lineTo(14, 4.2)
-      ..cubicTo(12, -0.3, 9, -1.8, 4, -2)
-      ..close(),
-    for (final x in const [-5.0, -2.0, 1.0])
+      _cut(_box(-9, -3.8, 6, 5, 4.4), _box(-7.2, -2, 4.2, 3.2, 2.6)),
+      Path()..addRect(const Rect.fromLTRB(-15, -3.8, 5, -2)),
+      _box(-16.5, -5.2, -14.4, -0.6, 0.8),
       Path()
-        ..addRect(Rect.fromLTRB(x, -6, x + 2, 6.5))
-        ..addRect(Rect.fromLTRB(x + 0.6, -8, x + 1.4, -6))
-        ..addRect(Rect.fromLTRB(x - 0.2, -9.2, x + 2.2, -8)),
+        ..moveTo(4, -3.8)
+        ..cubicTo(9, -4, 12, -5.5, 14, -10)
+        ..lineTo(15.5, -10)
+        ..lineTo(15.5, 4.2)
+        ..lineTo(14, 4.2)
+        ..cubicTo(12, -0.3, 9, -1.8, 4, -2)
+        ..close(),
+      for (final x in const [-5.0, -2.0, 1.0])
+        Path()
+          ..addRect(Rect.fromLTRB(x, -6, x + 2, 6.5))
+          ..addRect(Rect.fromLTRB(x + 0.6, -8, x + 1.4, -6))
+          ..addRect(Rect.fromLTRB(x - 0.2, -9.2, x + 2.2, -8)),
     ]),
     angle: -0.3);
+
 final _trombone = _placed(
     _join([
-    _cut(_box(-14, -6.4, 2, 3.8, 4.8), _box(-12.4, -4.8, 12, 2.2, 3.4)),
-    Path()
-      ..moveTo(0, -6.4)
-      ..cubicTo(5, -6.6, 8, -8, 9.5, -11.5)
-      ..lineTo(11, -11.5)
-      ..lineTo(11, 0.3)
-      ..lineTo(9.5, 0.3)
-      ..cubicTo(8, -3.2, 5, -4.6, 0, -4.8)
-      ..close(),
-    _cut(_box(-7, 2.2, 17, 7.8, 2.7), _box(-20, 3.8, 15.4, 6.2, 1.2)),
-    Path()..addRect(const Rect.fromLTRB(0, 2.2, 1.5, 7.8)),
-    _box(-9, 5, -6.8, 9, 0.8),
+      _cut(_box(-14, -6.4, 2, 3.8, 4.8), _box(-12.4, -4.8, 12, 2.2, 3.4)),
+      Path()
+        ..moveTo(0, -6.4)
+        ..cubicTo(5, -6.6, 8, -8, 9.5, -11.5)
+        ..lineTo(11, -11.5)
+        ..lineTo(11, 0.3)
+        ..lineTo(9.5, 0.3)
+        ..cubicTo(8, -3.2, 5, -4.6, 0, -4.8)
+        ..close(),
+      _box(-9.2, -6.4, 0.5, -4.8),
+      _box(-7, 6.2, 14, 7.8),
+      _cut(_box(-7, 2.2, 17, 7.8, 2.7), _box(-20, 3.8, 15.4, 6.2, 1.2)),
+      Path()..addRect(const Rect.fromLTRB(0, 2.2, 1.5, 7.8)),
+      _box(-9, 5, -6.8, 9, 0.8),
     ]),
     angle: -0.35);
+
 final _tuba = _placed(
     _join([
-    _cut(_box(-8, -5, 9, 14, 7.5), _box(-5.4, -2.2, 4.8, 11.2, 4.8)),
-    Path()
-      ..moveTo(4, 2)
-      ..cubicTo(4, -6, 2, -9, -1.5, -13)
-      ..lineTo(-1.5, -14.5)
-      ..lineTo(14, -14.5)
-      ..lineTo(14, -13)
-      ..cubicTo(10.5, -9, 9, -6, 9, 2)
-      ..close(),
-    Path()..addRect(const Rect.fromLTRB(-12, -4.6, -2, -3)),
-    _box(-13.6, -6.2, -11.6, -1.4, 0.8),
-    for (final x in const [-3.9, -1.2, 1.5]) _box(x, 0, x + 1.9, 8.5, 0.6),
+      _cut(_box(-8, -5, 9, 14, 7.5), _box(-5.4, -2.2, 4.8, 11.2, 4.8)),
+      Path()
+        ..moveTo(4.8, 2.6)
+        ..cubicTo(4.8, -6, 2, -9, -1.5, -13)
+        ..lineTo(-1.5, -14.5)
+        ..lineTo(14, -14.5)
+        ..lineTo(14, -13)
+        ..cubicTo(10.5, -9, 9, -6, 9, 2.6)
+        ..close(),
+      Path()..addRect(const Rect.fromLTRB(-12, -4.6, -2, -3)),
+      _box(-13.6, -6.2, -11.6, -1.4, 0.8),
+      for (final x in const [-3.9, -1.2, 1.5]) _box(x, 0, x + 1.9, 8.5, 0.6),
     ]),
     angle: 0.12);
+
 Path _middle(double r) => _disc(-2, -2, r);
 final _horn = _join([
-    _cut(_middle(10.5), _middle(8.5)),
-    _cut(_middle(6.4), _middle(4.8)),
-    Path()
-      ..moveTo(1, 6.6)
-      ..cubicTo(4, 8, 5, 11, 3.5, 14.5)
-      ..lineTo(5, 15.5)
-      ..lineTo(15.5, 5)
-      ..lineTo(14.5, 3.5)
-      ..cubicTo(11, 5, 8, 4, 6.6, 1)
-      ..close(),
-    Path()..addPolygon(const [Offset(-6, -11), Offset(-13.5, -13), Offset(-14, -11.4), Offset(-7, -9.4)], true),
-    Path()..addPolygon(const [Offset(-13.4, -14.8), Offset(-15.4, -15.3), Offset(-16.4, -10.6), Offset(-14.4, -10)], true),
+  _cut(_middle(10.5), _middle(8.5)),
+  _cut(_middle(6.4), _middle(4.8)),
+  Path()
+    ..moveTo(1, 6.6)
+    ..cubicTo(4, 8, 5, 11, 3.5, 14.5)
+    ..lineTo(5, 15.5)
+    ..lineTo(15.5, 5)
+    ..lineTo(14.5, 3.5)
+    ..cubicTo(11, 5, 8, 4, 6.6, 1)
+    ..lineTo(4.6, 4.6)
+    ..close(),
+  // The mouthpiece and its pipe, in one line.
+  _join([_box(0, -0.85, 8.3, 0.85), _box(-1.05, -2.4, 1.05, 2.4, 0.8)]).turned(0.262).shift(const Offset(-14.6, -12.4)),
 ]);
