@@ -46,18 +46,22 @@ class Show {
 
     final all = [
       for (final b in g.bodies)
-        if (b.here) Offset((b.x / Brawl.one).clamp(-820, 820), (b.y / Brawl.one).clamp(-620, 330)),
+        // Whose shot it is doesn't matter any more once it flies.
+        if (b.here && (g.from == null || b.bag)) g.contest == Contest.longShot ? Offset(b.x / Brawl.one, b.y / Brawl.one) : Offset((b.x / Brawl.one).clamp(-820, 820), (b.y / Brawl.one).clamp(-620, 330)),
+      for (final (x, y) in g.targets) Offset(x.toDouble(), y.toDouble()),
     ];
     if (all.isEmpty) return;
     var box = Rect.fromCenter(center: all.first, width: 0, height: 0);
     for (final p in all.skip(1)) {
       box = box.expandToInclude(Rect.fromCenter(center: p, width: 0, height: 0));
     }
-    box = Rect.fromLTRB(box.left - 210, box.top - 190, box.right + 210, box.bottom + 150);
+    // No target behind the buttons.
+    final side = g.targets.isEmpty ? 210 : 420;
+    box = Rect.fromLTRB(box.left - side, box.top - 190, box.right + side, box.bottom + 150);
     // The shape of the screen, and never too near.
     final w = max(max(box.width, box.height * shape), 760.0);
     final to = Rect.fromCenter(center: box.center, width: w, height: w / shape);
-    camera = camera == null ? to : Rect.lerp(camera, to, 0.075);
+    camera = camera == null ? to : Rect.lerp(camera, to, g.from == null ? 0.075 : 0.2);
   }
 }
 
@@ -90,9 +94,21 @@ class BrawlPainter extends CustomPainter {
       ..translate(size.width / 2 + sin(game.time * 1.9) * show.shake, size.height / 2 + cos(game.time * 2.3) * show.shake)
       ..scale(scale)
       ..translate(-camera.center.dx, -camera.center.dy);
-    _stage(canvas);
+    game.contest == Contest.longShot ? _field(canvas, camera) : _stage(canvas);
+    for (final (x, y) in game.targets) {
+      final at = Offset(x.toDouble(), y.toDouble());
+      for (final (r, color) in const [(26.0, Colors.white), (20.0, Color(0xffe5533a)), (13.0, Colors.white), (7.0, Color(0xffe5533a))]) {
+        canvas.drawCircle(at, r, Paint()..color = color);
+      }
+    }
     for (final s in game.shots) {
       final at = Offset(s.x / Brawl.one, s.y / Brawl.one), color = brawlColors[s.by % brawlColors.length];
+      if (s.hoop) {
+        canvas
+          ..drawOval(Rect.fromCenter(center: at, width: 48, height: 48 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = Color.lerp(color, Colors.black, 0.35)!..style = PaintingStyle.stroke..strokeWidth = 13)
+          ..drawOval(Rect.fromCenter(center: at, width: 48, height: 48 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 8);
+        continue;
+      }
       canvas
         ..drawLine(at, at - Offset(s.vx.sign * 38, 0), Paint()..color = color.withValues(alpha: 0.4)..strokeWidth = 14..strokeCap = StrokeCap.round)
         ..drawCircle(at, 14, Paint()..color = color)
@@ -123,11 +139,28 @@ class BrawlPainter extends CustomPainter {
     }
   }
 
+  /// Grass without an end, and a flag every twenty metres.
+  void _field(Canvas canvas, Rect camera) {
+    canvas
+      ..drawRect(Rect.fromLTRB(camera.left - 40, 0, camera.right + 40, max(camera.bottom + 40, 1)), Paint()..color = dark ? const Color(0xff5b4152) : const Color(0xff9a6f4e))
+      ..drawRect(Rect.fromLTRB(camera.left - 40, 0, camera.right + 40, 18), Paint()..color = dark ? const Color(0xff5fae6b) : const Color(0xff62b35a));
+    final from = (game.from ?? 0) / Brawl.one, each = 20.0 * Brawl.metre;
+    if (game.from == null) return;
+    for (var n = ((camera.left - from) / each).floor(); n <= ((camera.right - from) / each).ceil(); n++) {
+      final x = from + n * each;
+      canvas
+        ..drawLine(Offset(x, 0), Offset(x, -70), Paint()..color = Colors.white..strokeWidth = 4)
+        ..drawPath(Path()..addPolygon([Offset(x, -70), Offset(x + 34, -58), Offset(x, -46)], true), Paint()..color = n == 0 ? Colors.white : const Color(0xffe5533a));
+      final words = TextPainter(text: TextSpan(text: '${n.abs() * 20}', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)), textDirection: TextDirection.ltr)..layout();
+      words.paint(canvas, Offset(x - words.width / 2, 24));
+    }
+  }
+
   void _stage(Canvas canvas) {
     final grass = Paint()..color = dark ? const Color(0xff5fae6b) : const Color(0xff62b35a);
     final earth = Paint()..color = dark ? const Color(0xff5b4152) : const Color(0xff9a6f4e);
     final deep = Paint()..color = dark ? const Color(0xff432f42) : const Color(0xff7d573c);
-    for (final l in Brawl.ledges) {
+    for (final l in game.ledges) {
       final at = Rect.fromLTRB(l.left.toDouble(), l.y.toDouble(), l.right.toDouble(), l.y + (l.solid ? 70 : 18));
       if (l.solid) {
         final below = Path()
@@ -151,8 +184,40 @@ class BrawlPainter extends CustomPainter {
     }
   }
 
+  void _bag(Canvas canvas, Body b) {
+    final r = b.fighter.radius.toDouble(), line = Paint()..color = const Color(0xff7a5a33)..style = PaintingStyle.stroke..strokeWidth = 4..strokeCap = StrokeCap.round;
+    canvas
+      ..save()
+      ..translate(b.x / Brawl.one, b.y / Brawl.one)
+      ..rotate(b.ground && b.vx.abs() < 200 ? 0 : b.x / Brawl.one / r);
+    final sack = Path()
+      ..moveTo(-r * 0.35, -r * 0.8)
+      ..cubicTo(-r * 1.3, -r * 0.2, -r * 1.1, r, -r * 0.7, r)
+      ..lineTo(r * 0.7, r)
+      ..cubicTo(r * 1.1, r, r * 1.3, -r * 0.2, r * 0.35, -r * 0.8)
+      ..lineTo(r * 0.5, -r * 1.15)
+      ..lineTo(-r * 0.5, -r * 1.15)
+      ..close();
+    canvas
+      ..drawPath(sack, Paint()..color = Color.lerp(const Color(0xffd9b47a), const Color(0xffe5533a), (b.harm / 300).clamp(0, 0.7))!)
+      ..drawPath(sack, line)
+      ..drawLine(Offset(-r * 0.4, -r * 0.8), Offset(r * 0.4, -r * 0.8), line);
+    for (final side in const [-1, 1]) {
+      final at = Offset(side * r * 0.32, 0), d = r * 0.12;
+      canvas
+        ..drawLine(at + Offset(-d, -d), at + Offset(d, d), line)
+        ..drawLine(at + Offset(-d, d), at + Offset(d, -d), line);
+    }
+    canvas
+      ..drawLine(Offset(-r * 0.25, r * 0.45), Offset(r * 0.25, r * 0.45), line)
+      ..restore();
+  }
+
   void _body(Canvas canvas, Body b, int seat) {
-    final at = Offset(b.x / Brawl.one, b.y / Brawl.one), r = b.fighter.radius.toDouble(), color = brawlColors[seat % brawlColors.length];
+    if (b.bag) return _bag(canvas, b);
+    final at = Offset(b.x / Brawl.one, b.y / Brawl.one), r = b.fighter.radius.toDouble(), tall = b.fighter.foot.toDouble();
+    final color = b.attack == Attack.stone && b.hits ? const Color(0xff8f9299) : brawlColors[seat % brawlColors.length];
+    if (b.attack == Attack.tornado && !b.hits || b.hits && b.attack == Attack.mirror) _around(canvas, b, at, color);
     if (b.hits) _swing(canvas, b, at, color);
     // Stretched when it falls or flies, flat when it lands.
     final fast = (b.vy.abs() / 9000).clamp(0.0, 0.22);
@@ -161,30 +226,67 @@ class BrawlPainter extends CustomPainter {
       ..save()
       ..translate(at.dx + (b.hold > 0 && b.stun > 0 ? sin(game.time * 3.0) * 4 : 0), at.dy);
     // Feet first: they are behind.
-    if (b.stun == 0) {
+    if (b.stun == 0 && !b.flat && b.fighter != Fighter.whirl && b.attack != Attack.topple) {
       for (final side in const [-1, 1]) {
         final lift = b.ground ? max(0.0, walk * side) * 9 : -5.0;
-        canvas.drawOval(Rect.fromCenter(center: Offset(side * r * 0.42 + walk * side * 6, r * 0.92 - lift), width: r * 0.5, height: r * 0.3), Paint()..color = Color.lerp(color, Colors.black, 0.35)!);
+        canvas.drawOval(Rect.fromCenter(center: Offset(side * r * 0.42 + walk * side * 6, tall - r * 0.08 - lift), width: r * 0.5, height: r * 0.3), Paint()..color = Color.lerp(color, Colors.black, 0.35)!);
       }
     }
     canvas.rotate(b.stun > 0
         ? game.time * 0.32 * (b.vx < 0 ? -1 : 1)
         : b.attack == Attack.dash
             ? game.time * 0.6 * b.facing
+            : b.attack == Attack.comet && b.hits
+                ? game.time * 0.4 * b.facing
             : (b.vx / 1500 * 0.13).clamp(-0.25, 0.25));
     canvas.scale(1 - fast, 1 + fast);
+    switch (b.attack) {
+      case Attack.topple:
+        // Falls over its foot, lies there, and gets up again.
+        final t = b.frame, lies = t < 9 ? -t / 60 : t < Attack.topple.before + 1 ? (t - 9) / 7 : t < 40 ? 1.0 : 1 - (t - 40) / 11;
+        canvas
+          ..translate(b.facing * r, tall)
+          ..rotate(b.facing * lies.clamp(-0.2, 1) * pi / 2)
+          ..translate(-b.facing * r, -tall);
+      case Attack.pole when b.hits:
+        canvas
+          ..translate(0, tall)
+          ..scale(0.8, 1.55)
+          ..translate(0, -tall);
+      case Attack.puddle when b.frame < Attack.puddle.before + Attack.puddle.on:
+        canvas
+          ..translate(0, tall)
+          ..scale(b.hits ? 0.8 : 1.5, b.hits ? 1.7 : 0.22)
+          ..translate(0, -tall);
+      case Attack.spin || Attack.tornado:
+        canvas.scale(cos(game.time * 0.9), 1);
+      case Attack.drill when b.hits:
+        canvas.scale(1, -1);
+      default:
+    }
     if (b.safe > 0 && b.safe ~/ 6 % 2 == 0) {
       canvas.drawCircle(Offset.zero, r * 1.35, Paint()..color = Colors.white.withValues(alpha: 0.4));
     }
     final shape = switch (b.fighter) {
       Fighter.dot => Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)),
       Fighter.brick => Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCircle(center: Offset.zero, radius: r * 0.94), Radius.circular(r * 0.24))),
-      Fighter.spike => Path()
-        ..moveTo(0, -r * 1.2)
-        ..quadraticBezierTo(r * 0.35, -r * 0.5, r * 1.05, r * 0.7)
-        ..quadraticBezierTo(r * 0.9, r * 0.98, 0, r)
-        ..quadraticBezierTo(-r * 0.9, r * 0.98, -r * 1.05, r * 0.7)
-        ..quadraticBezierTo(-r * 0.35, -r * 0.5, 0, -r * 1.2),
+      Fighter.plank => Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: r * 1.9, height: tall * 1.96), Radius.circular(r * 0.35))),
+      Fighter.spike => _cone(r),
+      Fighter.whirl => _cone(r).transform(Matrix4.diagonal3Values(1, -1, 1).storage),
+      Fighter.hoop => Path()
+        ..fillType = PathFillType.evenOdd
+        ..addOval(Rect.fromCircle(center: Offset.zero, radius: r))
+        ..addOval(Rect.fromCircle(center: Offset(0, r * 0.42), radius: r * 0.34)),
+      Fighter.twinkle => Path()
+        ..addPolygon([for (var i = 0; i < 10; i++) Offset.fromDirection(pi * i / 5 - pi / 2, i.isEven ? r * 1.2 : r * 0.68)], true),
+      Fighter.blob => Path()
+        ..moveTo(-r, r * 0.95)
+        ..cubicTo(-r * 1.25, -r * 0.2, -r * 0.6, -r, 0, -r)
+        ..cubicTo(r * 0.6, -r, r * 1.25, -r * 0.2, r, r * 0.95)
+        ..quadraticBezierTo(r * 0.75, r * 0.7, r * 0.5, r * 0.95)
+        ..quadraticBezierTo(r * 0.25, r * 0.7, 0, r * 0.95)
+        ..quadraticBezierTo(-r * 0.25, r * 0.7, -r * 0.5, r * 0.95)
+        ..quadraticBezierTo(-r * 0.75, r * 0.7, -r, r * 0.95),
     };
     canvas
       ..drawPath(shape, Paint()..color = color)
@@ -198,13 +300,32 @@ class BrawlPainter extends CustomPainter {
     _face(canvas, b, r);
     canvas.restore();
     if (seat == me) {
-      final top = at + Offset(0, -r - 26);
+      final top = at + Offset(0, -tall - 26);
       canvas.drawPath(Path()..addPolygon([top + const Offset(-10, -8), top + const Offset(10, -8), top + const Offset(0, 6)], true), Paint()..color = color);
     }
   }
 
+  static Path _cone(double r) => Path()
+    ..moveTo(0, -r * 1.2)
+    ..quadraticBezierTo(r * 0.35, -r * 0.5, r * 1.05, r * 0.7)
+    ..quadraticBezierTo(r * 0.9, r * 0.98, 0, r)
+    ..quadraticBezierTo(-r * 0.9, r * 0.98, -r * 1.05, r * 0.7)
+    ..quadraticBezierTo(-r * 0.35, -r * 0.5, 0, -r * 1.2);
+
+  /// The wind that sucks in, or the shine of the mirror.
+  void _around(Canvas canvas, Body b, Offset at, Color color) {
+    if (b.attack == Attack.mirror) {
+      canvas.drawCircle(at, 52, Paint()..color = Colors.white.withValues(alpha: 0.55)..style = PaintingStyle.stroke..strokeWidth = 6);
+      return;
+    }
+    for (var i = 0; i < 5; i++) {
+      final wide = 50.0 + i * 38 - (game.time * 3 % 38);
+      canvas.drawOval(Rect.fromCenter(center: at + Offset(0, 24 - i * 22), width: wide * 2, height: 26), Paint()..color = color.withValues(alpha: 0.5 - i * 0.07)..style = PaintingStyle.stroke..strokeWidth = 5);
+    }
+  }
+
   void _face(Canvas canvas, Body b, double r) {
-    final look = b.facing * r * 0.18, y = b.fighter == Fighter.spike ? r * 0.18 : -r * 0.08;
+    final look = b.facing * r * 0.18, y = switch (b.fighter) { Fighter.spike => r * 0.18, Fighter.whirl => -r * 0.5, Fighter.hoop => -r * 0.45, Fighter.plank => -b.fighter.foot * 0.5, _ => -r * 0.08 };
     final ink = Paint()
       ..color = const Color(0xff26262b)
       ..style = PaintingStyle.stroke
@@ -224,6 +345,8 @@ class BrawlPainter extends CustomPainter {
       // Angry while hitting.
       if (b.attack != null) canvas.drawLine(eye + Offset(-side * r * 0.2, -r * 0.16), eye + Offset(side * r * 0.2, -r * 0.34), ink);
     }
+    // Its hole is mouth enough.
+    if (b.fighter == Fighter.hoop) return;
     final mouth = Offset(look, y + r * 0.42);
     if (b.stun > 0 || b.attack != null) {
       canvas.drawOval(Rect.fromCenter(center: mouth, width: r * 0.3, height: r * (b.stun > 0 ? 0.36 : 0.22)), Paint()..color = const Color(0xff26262b));
@@ -236,7 +359,7 @@ class BrawlPainter extends CustomPainter {
   void _swing(Canvas canvas, Body b, Offset at, Color color) {
     final a = b.attack!, done = (b.frame - a.before) / a.on;
     if (a.size == 0) return;
-    final to = at + Offset(b.facing * a.x.toDouble(), a.y.toDouble()), size = a.size.toDouble();
+    final to = at + Offset(b.facing * (a.x + (a.x > 20 ? b.fighter.reach : 0)).toDouble(), a.y.toDouble()), size = a.size.toDouble();
     final glow = Paint()..color = Color.lerp(color, Colors.white, 0.55)!.withValues(alpha: 0.75 * (1 - done * 0.6));
     switch (a) {
       case Attack.jab || Attack.side || Attack.up || Attack.down:
@@ -286,7 +409,7 @@ class _FighterPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas
       ..translate(size.width / 2, size.height / 2)
-      ..scale(size.width / 104);
+      ..scale(size.width / (fighter.foot > 45 ? 128 : 100));
     final game = Brawl([fighter], seed: 1);
     BrawlPainter(game, Show(), dark: false, me: -1)._body(canvas, game.bodies.single..x = 0..y = 0, seat);
   }

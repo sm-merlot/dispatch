@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../games/game.dart' show GameMessage;
+import '../games/score.dart' show Score;
 import '../omemo/keys.dart';
 import '../xmpp/message.dart';
 import '../words/tr.dart';
@@ -805,6 +806,14 @@ class ChatStore {
         for (final r in _db.select('SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m '
             'WHERE chat = ? AND substr(body, 1, 2) IN (?, ?) AND retracted = 0 ORDER BY at, seq',
             [chat, GameMessage.shown, GameMessage.hidden]))
+          _read(r, 0),
+      ];
+
+  /// The results shared in a chat, oldest first.
+  List<ChatMessage> scores(String chat) => [
+        for (final r in _db.select('SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m '
+            'WHERE chat = ? AND substr(body, 1, 2) = ? AND retracted = 0 ORDER BY at, seq',
+            [chat, Score.sign]))
           _read(r, 0),
       ];
 

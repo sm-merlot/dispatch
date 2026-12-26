@@ -8,57 +8,144 @@ abstract final class Press {
 }
 
 /// Who one can fight as. Speeds are in 1/256 of a step for each frame, and a
-/// hundred is the usual weight.
+/// hundred is the usual weight and might. [radius] is half as wide as it is,
+/// [foot] half as tall.
 enum Fighter {
-  dot('Dot', run: 1500, air: 1150, jump: 4500, fall: 190, weight: 100, radius: 34),
-  spike('Spike', run: 1900, air: 1450, jump: 4800, fall: 205, weight: 80, radius: 31),
-  brick('Brick', run: 1150, air: 900, jump: 4250, fall: 215, weight: 130, radius: 40);
+  dot('Dot', run: 1500, air: 1150, jump: 4500, fall: 190, weight: 96, radius: 34, special: Attack.dash, below: Attack.bounce),
+  spike('Spike', run: 1900, air: 1450, jump: 4800, fall: 205, weight: 87, radius: 31, might: 107, special: Attack.shot, below: Attack.drill),
+  brick('Brick', run: 1150, air: 900, jump: 4250, fall: 215, weight: 118, radius: 40, might: 97, special: Attack.slam, below: Attack.stone),
+  plank('Plank', run: 1250, air: 950, jump: 4500, fall: 200, weight: 116, radius: 24, might: 105, foot: 56, reach: 26, special: Attack.topple, below: Attack.pole),
+  whirl('Whirl', run: 1700, air: 1300, jump: 4600, fall: 185, weight: 98, radius: 34, grip: 243, dizzy: 120, special: Attack.spin, below: Attack.tornado),
+  hoop('Hoop', run: 1600, air: 1250, jump: 4600, fall: 180, weight: 90, radius: 35, reach: -12, might: 93, special: Attack.hoop, below: Attack.mirror),
+  twinkle('Twinkle', run: 1600, air: 1450, jump: 4000, fall: 140, weight: 80, radius: 33, jumps: 4, might: 112, special: Attack.comet, below: Attack.burst),
+  blob('Blob', run: 1400, air: 1200, jump: 4500, fall: 180, weight: 104, radius: 36, might: 91, special: Attack.puddle, below: Attack.spring);
 
-  const Fighter(this.title, {required this.run, required this.air, required this.jump, required this.fall, required this.weight, required this.radius});
+  const Fighter(this.title,
+      {required this.run,
+      required this.air,
+      required this.jump,
+      required this.fall,
+      required this.weight,
+      required this.radius,
+      int? foot,
+      this.reach = 0,
+      this.might = 100,
+      this.jumps = 2,
+      this.grip = 200,
+      this.dizzy = 100,
+      required this.special,
+      required this.below})
+      : foot = foot ?? radius;
   final String title;
-  final int run, air, jump, fall, weight, radius;
+  final int run, air, jump, fall, weight, radius, foot;
+
+  /// How much further it hits than others, and how hard in percent.
+  final int reach, might;
+
+  /// In all until it lands again.
+  final int jumps;
+
+  /// How much of its speed it keeps on the ground when it wants to stand, of
+  /// 256, and for how long it is stunned, in percent.
+  final int grip, dizzy;
+
+  /// By itself, and with down.
+  final Attack special, below;
 }
 
 /// One way to hit. [x], [y] from the middle of who hits, forward and down;
-/// [push] where it sends somebody, in 1/256.
+/// [push] where it sends somebody, in 1/256. With [around] that is away from
+/// the middle.
 enum Attack {
   jab(before: 3, on: 4, after: 9, x: 44, y: 0, size: 30, harm: 4, base: 900, growth: 13, push: (225, -120)),
   side(before: 8, on: 5, after: 16, x: 58, y: 0, size: 36, harm: 11, base: 1500, growth: 32, push: (215, -140)),
   up(before: 6, on: 6, after: 14, x: 8, y: -52, size: 38, harm: 9, base: 1500, growth: 28, push: (40, -253)),
   down(before: 7, on: 6, after: 16, x: 16, y: 46, size: 36, harm: 10, base: 1200, growth: 26, push: (90, 240)),
-  rise(before: 2, on: 14, after: 6, x: 0, y: -20, size: 42, harm: 7, base: 1500, growth: 18, push: (90, -240)),
-  dash(before: 6, on: 18, after: 16, x: 14, y: 0, size: 44, harm: 10, base: 1500, growth: 27, push: (200, -160)),
-  slam(before: 10, on: 40, after: 18, x: 0, y: 26, size: 58, harm: 14, base: 1700, growth: 31, push: (170, -190)),
-  shot(before: 10, on: 1, after: 14, x: 0, y: 0, size: 0, harm: 6, base: 1000, growth: 12, push: (240, -90));
 
-  const Attack({required this.before, required this.on, required this.after, required this.x, required this.y, required this.size, required this.harm, required this.base, required this.growth, required this.push});
+  /// With up, for all: back to the stage.
+  rise(before: 2, on: 14, after: 6, x: 0, y: -20, size: 42, harm: 7, base: 1500, growth: 18, push: (90, -240), around: true),
+
+  dash(before: 6, on: 18, after: 16, x: 14, y: 0, size: 44, harm: 10, base: 1500, growth: 27, push: (200, -160)),
+  bounce(before: 6, on: 45, after: 8, x: 0, y: 18, size: 40, harm: 9, base: 1500, growth: 24, push: (120, -225), around: true),
+  shot(before: 10, on: 1, after: 14, x: 0, y: 0, size: 0, harm: 6, base: 1000, growth: 12, push: (240, -90)),
+  drill(before: 7, on: 40, after: 22, x: 0, y: 24, size: 32, harm: 12, base: 1500, growth: 27, push: (150, -205), around: true),
+  slam(before: 10, on: 40, after: 18, x: 0, y: 26, size: 58, harm: 14, base: 1700, growth: 31, push: (170, -190), around: true),
+  stone(before: 4, on: 40, after: 12, x: 0, y: 0, size: 0, harm: 0, base: 0, growth: 0, push: (0, 0)),
+  topple(before: 15, on: 6, after: 30, x: 82, y: 22, size: 60, harm: 16, base: 1800, growth: 34, push: (210, -150)),
+  pole(before: 8, on: 8, after: 18, x: 0, y: -88, size: 44, harm: 11, base: 1600, growth: 29, push: (30, -254)),
+  spin(before: 5, on: 26, after: 18, x: 0, y: 0, size: 56, harm: 9, base: 1500, growth: 24, push: (220, -130), around: true),
+  tornado(before: 30, on: 6, after: 18, x: 0, y: -14, size: 62, harm: 12, base: 1600, growth: 28, push: (60, -250), around: true),
+  hoop(before: 9, on: 1, after: 14, x: 0, y: 0, size: 0, harm: 8, base: 1200, growth: 17, push: (215, -140)),
+  mirror(before: 3, on: 24, after: 16, x: 0, y: 0, size: 0, harm: 12, base: 1600, growth: 26, push: (215, -140)),
+  comet(before: 9, on: 40, after: 16, x: 12, y: 14, size: 42, harm: 11, base: 1500, growth: 27, push: (190, -170)),
+  burst(before: 12, on: 6, after: 20, x: 0, y: 0, size: 78, harm: 11, base: 1600, growth: 27, push: (190, -170), around: true),
+  puddle(before: 30, on: 7, after: 16, x: 0, y: -12, size: 54, harm: 13, base: 1700, growth: 32, push: (50, -251), around: true),
+  spring(before: 9, on: 16, after: 8, x: 0, y: -26, size: 44, harm: 9, base: 1500, growth: 24, push: (60, -248), around: true);
+
+  const Attack(
+      {required this.before,
+      required this.on,
+      required this.after,
+      required this.x,
+      required this.y,
+      required this.size,
+      required this.harm,
+      required this.base,
+      required this.growth,
+      required this.push,
+      this.around = false});
 
   /// Frames until it can hit, while it can, and until something else can be
   /// done.
   final int before, on, after;
   final int x, y, size, harm, base, growth;
   final (int, int) push;
+  final bool around;
   int get frames => before + on + after;
+
+  /// Goes on until it lands.
+  bool get falls => this == slam || this == bounce || this == drill || this == comet;
 }
 
 /// Something to stand on. The big one can't be jumped through.
 typedef Ledge = ({int left, int right, int y, bool solid});
 
+/// What one plays: against others, or alone for the best result.
+enum Contest {
+  fight,
+
+  /// Hurt a sandbag for ten seconds, then send it as far as possible.
+  longShot,
+
+  /// Break ten targets, quickly.
+  targets,
+
+  /// They keep coming, and one has a single life.
+  horde;
+
+  /// Whether a result of [a] is better than [b].
+  bool better(int a, int b) => this == targets ? a < b : a > b;
+}
+
 class Body {
-  Body(this.fighter, this.x, this.y, this.facing);
+  Body(this.fighter, this.x, this.y, this.facing, {this.bag = false});
   Body._of(Body o)
       : fighter = o.fighter, x = o.x, y = o.y, facing = o.facing, vx = o.vx, vy = o.vy, harm = o.harm, lives = o.lives, jumps = o.jumps,
         ground = o.ground, attack = o.attack, frame = o.frame, struck = o.struck, stun = o.stun, hold = o.hold, safe = o.safe, away = o.away,
-        risen = o.risen, before = o.before, by = o.by, drop = o.drop;
+        risen = o.risen, flung = o.flung, bag = o.bag, before = o.before, by = o.by, drop = o.drop;
 
   final Fighter fighter;
+
+  /// A sandbag: it can't do anything, and rolls far.
+  final bool bag;
 
   /// In 1/256 steps, down is more.
   int x, y, facing;
   int vx = 0, vy = 0;
 
   /// The more, the further one flies.
-  int harm = 0, lives = Brawl.livesAtStart, jumps = 2;
+  int harm = 0, lives = Brawl.livesAtStart;
+  late int jumps = fighter.jumps;
   bool ground = false;
   Attack? attack;
 
@@ -73,6 +160,9 @@ class Body {
   int stun = 0, hold = 0, safe = 0, away = 0, drop = 0;
   bool risen = false;
 
+  /// By a hit, and nothing done against it yet.
+  bool flung = false;
+
   /// What was pressed the frame before.
   int before = 0;
 
@@ -82,12 +172,20 @@ class Body {
   bool get gone => lives <= 0;
   bool get here => !gone && away == 0;
   bool get hits => attack != null && frame >= attack!.before && frame < attack!.before + attack!.on;
+
+  /// Flat on the ground: hits go over it.
+  bool get flat => attack == Attack.puddle && frame > 4 && !hits && frame < Attack.puddle.before;
 }
 
 class Shot {
-  Shot(this.by, this.x, this.y, this.vx, this.left);
-  final int by;
+  Shot(this.by, this.x, this.y, this.vx, this.left, {this.hoop = false, this.struck = 0});
+  int by;
   int x, y, vx, left;
+
+  /// It turns around and comes back, and hits everybody on its way once each
+  /// way. Bits of those it has hit.
+  final bool hoop;
+  int struck;
 }
 
 /// For the eyes and ears only: a hit and how hard, or that somebody is out.
@@ -98,15 +196,45 @@ typedef Bang = ({int x, int y, int power, bool out, int seat});
 /// one can go back to a [copy] when a press arrives late.
 class Brawl {
   Brawl(List<Fighter> fighters, {required int seed})
-      : _dice = Dice(seed),
+      : contest = Contest.fight,
+        _dice = Dice(seed),
         bodies = [
           for (final (i, f) in fighters.indexed)
-            Body(f, _startOf(i, fighters.length), -f.radius * one, _startOf(i, fighters.length) <= 0 ? 1 : -1)..ground = true,
+            Body(f, _startOf(i, fighters.length), -f.foot * one, _startOf(i, fighters.length) <= 0 ? 1 : -1)..ground = true,
         ];
-  Brawl._(this.bodies, this.shots, this.time, this._dice);
+  Brawl._(this.contest, this.bodies, this.shots, this.time, this._dice);
 
+  /// Alone, or against the many of the horde.
+  Brawl.alone(this.contest, Fighter me, {required int seed})
+      : _dice = Dice(seed),
+        bodies = [
+          Body(me, contest == Contest.longShot ? -120 * one : 0, -me.foot * one, 1)..ground = true,
+          if (contest == Contest.longShot) Body(Fighter.brick, 0, -Fighter.brick.foot * one, -1, bag: true)..ground = true,
+        ] {
+    if (contest == Contest.targets) targets = [..._targets];
+    if (contest == Contest.horde) {
+      bodies.first.lives = 1;
+      _more();
+    }
+  }
+
+  /// In steps, for the long shot.
+  static const metre = 12;
   static const one = 256, perSecond = 60, livesAtStart = 3, most = 8;
-  static const ledges = <Ledge>[
+  static const _targets = [
+    (-285, -215), (285, -215), (0, -380), (0, -560), (-470, -40),
+    (640, -120), (-650, -260), (610, 90), (-300, -470), (440, -400),
+  ];
+
+  /// How long one can hurt the sandbag, and then has to hit it once more.
+  static const beating = 10 * perSecond, last = 6 * perSecond;
+
+  final Contest contest;
+  List<Ledge> get ledges => contest == Contest.longShot ? _field : _stage;
+
+  /// Long enough for the longest shot.
+  static const _field = <Ledge>[(left: -90000, right: 90000, y: 0, solid: true)];
+  static const _stage = <Ledge>[
     (left: -520, right: 520, y: 0, solid: true),
     (left: -400, right: -170, y: -165, solid: false),
     (left: 170, right: 400, y: -165, solid: false),
@@ -123,10 +251,30 @@ class Brawl {
   int time = 0;
   final Dice _dice;
 
+  /// Those that are still whole.
+  List<(int, int)> targets = [];
+
+  /// How many of the horde are out.
+  int knocked = 0;
+
+  /// Where the sandbag was when the last hit sent it off.
+  int? from;
+
+  /// Steps for the long shot, frames for the targets, how many for the horde.
+  int get result => switch (contest) {
+        Contest.fight => 0,
+        Contest.longShot => from == null ? 0 : (bodies[1].x - from!).abs() ~/ one,
+        Contest.targets => time,
+        Contest.horde => knocked,
+      };
+
   /// What the last frame did.
   final bangs = <Bang>[];
 
-  Brawl copy() => Brawl._([for (final b in bodies) Body._of(b)], [for (final s in shots) Shot(s.by, s.x, s.y, s.vx, s.left)], time, Dice(_dice.state));
+  Brawl copy() => Brawl._(contest, [for (final b in bodies) Body._of(b)], [for (final s in shots) Shot(s.by, s.x, s.y, s.vx, s.left, hoop: s.hoop, struck: s.struck)], time, Dice(_dice.state))
+    ..targets = [...targets]
+    ..knocked = knocked
+    ..from = from;
 
   /// To see whether two devices still agree.
   int get check {
@@ -143,7 +291,12 @@ class Brawl {
   }
 
   List<int> get standing => [for (final (i, b) in bodies.indexed) if (!b.gone) i];
-  bool get over => standing.length < (bodies.length == 1 ? 1 : 2);
+  bool get over => switch (contest) {
+        Contest.fight => standing.length < (bodies.length == 1 ? 1 : 2),
+        Contest.longShot => from == null ? time >= beating + last : bodies[1].hold == 0 && bodies[1].ground && bodies[1].vx.abs() < 40,
+        Contest.targets => targets.isEmpty,
+        Contest.horde => bodies.first.gone,
+      };
 
   /// Null while it goes on, or when the last ones went at the same time.
   int? get winner => over ? standing.firstOrNull : null;
@@ -161,8 +314,50 @@ class Brawl {
       if (b.here && b.hits && b.hold == 0) _strike(i, b);
     }
     for (final (i, b) in bodies.indexed) {
-      if (b.here && (b.x.abs() > wide * one || b.y < high * one || b.y > deep * one)) _lose(i, b);
+      if (contest != Contest.longShot && b.here && (b.x.abs() > wide * one || b.y < high * one && b.flung || b.y > deep * one)) _lose(i, b);
     }
+    if (contest == Contest.targets) _break();
+    if (contest == Contest.horde) {
+      for (var i = 1; i < bodies.length; i++) {
+        if (bodies[i].gone) {
+          knocked++;
+          bodies[i] = _another();
+        }
+      }
+      _more();
+    }
+  }
+
+  /// The more are out, the more come at the same time.
+  void _more() {
+    while (bodies.length - 1 < const [0, 3, 8, 15, 25].where((n) => knocked >= n).length) {
+      bodies.add(_another());
+    }
+  }
+
+  Body _another() => Body(Fighter.values[_dice.next(Fighter.values.length)], 0, 0, 1)
+    ..lives = 1
+    // Tired from the way, so that they fly.
+    ..harm = 50
+    ..away = 50;
+
+  void _break() {
+    bool hit((int, int) t) {
+      final (x, y) = (t.$1 * one, t.$2 * one);
+      bool near(int ax, int ay, int size) {
+        final dx = (x - ax) ~/ one, dy = (y - ay) ~/ one;
+        return dx * dx + dy * dy < (size + 26) * (size + 26);
+      }
+
+      final b = bodies.first, a = b.attack;
+      return b.here && b.hits && a!.size > 0 && near(b.x + b.facing * (a.x + (a.x > 20 ? b.fighter.reach : 0)) * one, b.y + a.y * one, a.size) || shots.any((s) => near(s.x, s.y, s.hoop ? 24 : 14));
+    }
+
+    targets.removeWhere((t) {
+      if (!hit(t)) return false;
+      bangs.add((x: t.$1, y: t.$2, power: 2500, out: false, seat: 2));
+      return true;
+    });
   }
 
   void _act(int seat, Body b, int press) {
@@ -197,16 +392,17 @@ class Brawl {
         if (b.frame >= attack.frames) b.attack = null;
       }
       if (b.attack == null) _choose(b, press, fresh, way);
-      if (b.attack == null || !b.ground) _move(b, way, f);
+      if (b.attack == null || !b.ground || b.attack == Attack.spin || b.flat) _move(b, way, f);
       _during(seat, b);
     }
     // Slower by itself: quickly on the ground, hardly in the air.
-    if (b.ground && (way == 0 || b.attack != null) && b.attack != Attack.dash) {
-      b.vx = b.vx * 200 ~/ 256;
+    if (b.ground && (way == 0 || b.attack != null) && b.attack != Attack.dash && b.attack != Attack.spin) {
+      b.vx = b.vx * (b.bag ? 247 : b.fighter.grip) ~/ 256;
     } else if (b.stun > 0) {
       b.vx = b.vx * 251 ~/ 256;
     }
-    if (!b.ground) b.vy = min(b.vy + f.fall, b.attack == Attack.slam ? 6400 : max(b.vy, press & Press.down != 0 && b.stun == 0 ? 4300 : 3000));
+    // Sent flying all fall alike, or the one that floats would never come down.
+    if (!b.ground) b.vy = min(b.vy + (b.stun > 0 ? 190 : f.fall), b.attack != null && b.attack!.falls && b.hits ? 6400 : max(b.vy, press & Press.down != 0 && b.stun == 0 ? 4300 : 3000));
     _fly(b);
   }
 
@@ -218,16 +414,19 @@ class Brawl {
         b.risen = true;
         _begin(b, Attack.rise);
       } else {
-        _begin(b, switch (b.fighter) { Fighter.dot => Attack.dash, Fighter.spike => Attack.shot, Fighter.brick => Attack.slam });
+        final what = press & Press.down != 0 ? b.fighter.below : b.fighter.special;
+        // Without its ring there is nothing to throw.
+        if (what != Attack.hoop || !shots.any((s) => s.hoop && identical(bodies[s.by], b))) _begin(b, what);
       }
     } else if (fresh & Press.hit != 0) {
       _begin(b, press & Press.up != 0 ? Attack.up : press & Press.down != 0 ? Attack.down : way != 0 ? Attack.side : Attack.jab);
     } else if (fresh & Press.jump != 0 && b.jumps > 0) {
       b
         ..jumps -= 1
+        ..flung = false
         ..vy = b.ground ? -b.fighter.jump : -b.fighter.jump * 230 ~/ 256
         ..ground = false;
-    } else if (fresh & Press.down != 0 && b.ground && b.y + b.fighter.radius * one < 0) {
+    } else if (fresh & Press.down != 0 && b.ground && b.y + b.fighter.foot * one < 0) {
       b
         ..drop = 12
         ..ground = false;
@@ -235,6 +434,7 @@ class Brawl {
   }
 
   void _begin(Body b, Attack attack) => b
+    ..flung = false
     ..attack = attack
     ..frame = 0
     ..struck = 0;
@@ -259,24 +459,50 @@ class Brawl {
         b
           ..vx = b.facing * 3000
           ..vy = min(b.vy, 0);
-      case Attack.slam when !b.hits && b.frame < Attack.slam.before:
+      case Attack.slam || Attack.drill || Attack.bounce when b.frame < b.attack!.before:
         b
-          ..vx = 0
+          ..vx = b.attack == Attack.slam ? 0 : b.vx ~/ 2
           ..vy = b.ground ? -2600 : -900
           ..ground = false;
-      case Attack.slam when first:
-        b.vy = 6400;
-      case Attack.slam when b.hits && b.ground:
+      case Attack.comet when b.frame < Attack.comet.before:
+        b
+          ..vx = 0
+          ..vy = b.ground ? -3600 : -1000
+          ..ground = false;
+      case Attack.comet when first:
+        b
+          ..vx = b.facing * 3000
+          ..vy = 4300;
+      case Attack.slam || Attack.drill || Attack.bounce when first:
+        b.vy = b.attack == Attack.drill ? 5600 : 6400;
+      case Attack.slam || Attack.drill || Attack.comet when b.hits && b.ground:
         // It lands: that is the end of it.
-        b.frame = Attack.slam.before + Attack.slam.on - 1;
+        b.frame = b.attack!.before + b.attack!.on - 1;
+      case Attack.bounce when b.hits && b.ground:
+        b
+          ..vy = -5000
+          ..ground = false
+          ..frame = Attack.bounce.before + Attack.bounce.on - 1;
       case Attack.shot when first:
         shots.add(Shot(seat, b.x + b.facing * 40 * one, b.y, b.facing * 2700, 70));
+      case Attack.hoop when first:
+        shots.add(Shot(seat, b.x + b.facing * 40 * one, b.y, b.facing * 3000, 150, hoop: true));
+      case Attack.spring when first:
+        b
+          ..vy = -5400
+          ..ground = false;
+      case Attack.tornado when b.frame < Attack.tornado.before && b.frame > 6:
+        for (final (i, o) in bodies.indexed) {
+          final far = b.x - o.x;
+          if (i == seat || !o.here || o.safe > 0 || o.hold > 0 || far.abs() > 230 * one || (o.y - b.y).abs() > 150 * one) continue;
+          o.x += far.sign * min(far.abs(), 620);
+        }
       default:
     }
   }
 
   void _fly(Body b) {
-    final r = b.fighter.radius * one, foot = b.y + r;
+    final r = b.fighter.radius * one, tall = b.fighter.foot * one, foot = b.y + tall;
     b.x += b.vx;
     b.y += b.vy;
     final wasOn = b.ground;
@@ -285,29 +511,30 @@ class Brawl {
       for (final l in ledges) {
         if (b.x < l.left * one || b.x > l.right * one || !l.solid && b.drop > 0) continue;
         final y = l.y * one;
-        if (foot > y || b.y + r < y) continue;
+        if (foot > y || b.y + tall < y) continue;
         // Hit hard into the floor one bounces.
         if (b.stun > 0 && b.vy > 2600) {
           b
-            ..y = y - r
+            ..y = y - tall
             ..vy = -b.vy * 150 ~/ 256;
           return;
         }
         b
-          ..y = y - r
+          ..y = y - tall
           ..vy = 0
           ..ground = true
-          ..jumps = 2
+          ..flung = false
+          ..jumps = b.fighter.jumps
           ..risen = b.risen && b.attack == Attack.rise;
         return;
       }
     }
     // The big one is solid from the side and from below.
     final main = ledges.first, depth = 70 * one;
-    if (b.y + r > main.y * one + one && b.y - r < main.y * one + depth && b.x.abs() < main.right * one + r) {
-      if (foot - r > main.y * one + depth ~/ 2 && b.vy < 0 && b.x.abs() < main.right * one) {
+    if (b.y + tall > main.y * one + one && b.y - tall < main.y * one + depth && b.x.abs() < main.right * one + r) {
+      if (foot - tall > main.y * one + depth ~/ 2 && b.vy < 0 && b.x.abs() < main.right * one) {
         b
-          ..y = main.y * one + depth + r
+          ..y = main.y * one + depth + tall
           ..vy = 0;
       } else if (b.x.abs() > main.right * one - r) {
         b
@@ -315,23 +542,34 @@ class Brawl {
           ..vx = 0;
       }
     }
-    // Who walks off an edge has one jump left.
-    if (wasOn && b.jumps == 2) b.jumps = 1;
+    // Who walks off an edge has one jump less.
+    if (wasOn && b.jumps == b.fighter.jumps) b.jumps--;
   }
 
-  bool _touch(int ax, int ay, int ar, int bx, int by, int br) {
-    final dx = (ax - bx) ~/ one, dy = (ay - by) ~/ one, r = ar + br;
+  /// The horde sticks together.
+  bool _friends(int a, int b) => contest == Contest.horde && a > 0 && b > 0;
+
+  /// Whether something round touches somebody, who can be tall.
+  bool _touch(int x, int y, int size, Body b) {
+    final more = b.fighter.foot - b.fighter.radius, up = (y - b.y) ~/ one;
+    final dx = (x - b.x) ~/ one, dy = up - up.clamp(-more, more), r = size + b.fighter.radius;
     return dx * dx + dy * dy < r * r;
   }
 
   void _strike(int seat, Body b) {
     final a = b.attack!;
     if (a.size == 0) return;
-    final x = b.x + b.facing * a.x * one, y = b.y + a.y * one;
+    final reach = a.x > 20 ? b.fighter.reach : 0, x = b.x + b.facing * (a.x + reach) * one, y = b.y + a.y * one;
     for (final (i, o) in bodies.indexed) {
-      if (i == seat || b.struck & (1 << i) != 0 || !_touch(x, y, a.size, o.x, o.y, o.fighter.radius)) continue;
+      if (i == seat || b.struck & (1 << i) != 0 || _friends(i, seat) || !_touch(x, y, a.size, o)) continue;
       // For those that go to all sides, away from the middle.
-      final way = a == Attack.slam || a == Attack.rise ? (o.x == b.x ? b.facing : (o.x - b.x).sign) : b.facing;
+      final way = a.around ? (o.x == b.x ? b.facing : (o.x - b.x).sign) : b.facing;
+      if (o.attack == Attack.mirror && o.hits && o.safe == 0) {
+        // Back at who hit.
+        b.struck |= 1 << i;
+        _hurt(seat, b, i, Attack.mirror, -way);
+        return;
+      }
       if (_hurt(i, o, seat, a, way)) {
         b
           ..struck |= 1 << i
@@ -350,26 +588,65 @@ class Brawl {
   bool _flies(Shot s) {
     s.x += s.vx;
     if (--s.left <= 0) return false;
+    if (s.hoop) {
+      final owner = bodies[s.by], was = s.vx.sign;
+      s.vx += (s.left > 110 ? -was : (owner.x - s.x).sign) * 75;
+      if (s.vx.sign != was) s.struck = 0;
+      if (s.left <= 110) {
+        s.y += (owner.y - s.y) ~/ 12;
+        if (_touch(s.x, s.y, 20, owner)) return false;
+      }
+    }
     for (final (i, o) in bodies.indexed) {
-      if (i != s.by && _touch(s.x, s.y, 14, o.x, o.y, o.fighter.radius) && _hurt(i, o, s.by, Attack.shot, s.vx.sign)) return false;
+      if (i == s.by || !o.here || _friends(i, s.by) || s.struck & (1 << i) != 0 || !_touch(s.x, s.y, s.hoop ? 24 : 14, o)) continue;
+      if (o.hits && (o.attack == Attack.spin || o.attack == Attack.mirror)) {
+        // Now it is theirs.
+        s
+          ..by = i
+          ..vx = -s.vx
+          ..struck = 0
+          ..left = 70;
+        // A ring goes home to who threw it only.
+        return !s.hoop;
+      }
+      // Right through the hole.
+      if (o.fighter == Fighter.hoop && !s.hoop) continue;
+      s.struck |= 1 << i;
+      if (_hurt(i, o, s.by, s.hoop ? Attack.hoop : Attack.shot, s.vx == 0 ? 1 : s.vx.sign) && !s.hoop) return false;
     }
     return true;
   }
 
   bool _hurt(int seat, Body o, int by, Attack a, int way) {
-    if (!o.here || o.safe > 0) return false;
-    o.harm = min(o.harm + a.harm, 999);
-    final power = (a.base + a.growth * o.harm) * 100 ~/ o.fighter.weight;
+    if (!o.here || o.safe > 0 || o.flat || o.bag && from != null) return false;
+    final might = bodies[by].fighter.might;
+    if (o.attack == Attack.stone && o.hits) {
+      // It hardly feels it.
+      o.harm = min(o.harm + a.harm ~/ 3, 999);
+      bangs.add((x: o.x ~/ one, y: o.y ~/ one, power: 600, out: false, seat: seat));
+      return true;
+    }
+    o.harm = min(o.harm + max(1, a.harm * might ~/ 100), 999);
+    var power = (a.base + a.growth * o.harm) * might ~/ o.fighter.weight;
+    if (o.bag && from == null) {
+      // It stays near until its time has come.
+      if (time < beating) {
+        power = min(power, 1500);
+      } else {
+        from = o.x;
+      }
+    }
     o
       ..vx = way * power * a.push.$1 ~/ 256
       ..vy = power * a.push.$2 ~/ 256
       ..attack = null
       ..ground = false
-      ..stun = min(8 + power ~/ 200, 70)
+      ..flung = true
+      ..stun = min((8 + power ~/ 200) * o.fighter.dizzy ~/ 100, 80)
       ..hold = min(4 + power ~/ 900, 12)
       ..by = by;
     // From the floor one can't be sent into it.
-    if (o.vy > 0 && ledges.any((l) => (o.y + o.fighter.radius * one - l.y * one).abs() < one * 2 && o.x.abs() < 520 * one)) o.vy = -o.vy * 3 ~/ 4;
+    if (o.vy > 0 && ledges.any((l) => (o.y + o.fighter.foot * one - l.y * one).abs() < one * 2 && o.x.abs() < l.right * one)) o.vy = -o.vy * 3 ~/ 4;
     bangs.add((x: o.x ~/ one, y: o.y ~/ one, power: power, out: false, seat: seat));
     return true;
   }
@@ -377,14 +654,15 @@ class Brawl {
   void _lose(int seat, Body b) {
     bangs.add((x: (b.x ~/ one).clamp(-wide, wide), y: (b.y ~/ one).clamp(high, deep), power: 9000, out: true, seat: seat));
     b
-      ..lives -= 1
+      ..lives -= contest == Contest.targets ? 0 : 1
       ..harm = 0
       ..stun = 0
       ..hold = 0
       ..attack = null
       ..ground = false
-      ..jumps = 2
+      ..jumps = b.fighter.jumps
       ..risen = false
+      ..flung = false
       ..vx = 0
       ..vy = 0
       ..away = 75;
@@ -407,6 +685,14 @@ class Rival {
   }
 
   int _think(Brawl g) {
+    final press = _wish(g), me = g.bodies[seat], x = me.x ~/ Brawl.one;
+    // Nothing that carries it over the edge.
+    if (press & Press.special == 0 || press & Press.up != 0 || !me.here) return press;
+    final way = press & Press.right != 0 ? 1 : press & Press.left != 0 ? -1 : me.facing;
+    return x * way > (me.fighter == Fighter.twinkle && press & Press.down == 0 ? 60 : 330) ? press & ~Press.special | Press.hit : press;
+  }
+
+  int _wish(Brawl g) {
     final me = g.bodies[seat];
     if (!me.here) return 0;
     final x = me.x ~/ Brawl.one, y = me.y ~/ Brawl.one;
@@ -418,16 +704,27 @@ class Rival {
     }
     Body? near;
     for (final (i, o) in g.bodies.indexed) {
-      if (i == seat || !o.here) continue;
+      if (i == seat || !o.here || g._friends(i, seat)) continue;
       if (near == null || (o.x - me.x).abs() + (o.y - me.y).abs() < (near.x - me.x).abs() + (near.y - me.y).abs()) near = o;
     }
     if (near == null) return 0;
     final dx = near.x ~/ Brawl.one - x, dy = near.y ~/ Brawl.one - y, to = dx > 0 ? Press.right : Press.left;
+    final f = me.fighter;
     // Doesn't run after somebody into the abyss.
     if (near.x.abs() > 540 * Brawl.one) return x.abs() > 400 ? (x > 0 ? Press.left : Press.right) : 0;
     // Now and then it dreams.
     if (_dice.next(10) >= const [5, 7, 9][skill]) return _dice.next(3) == 0 ? to ^ (Press.left | Press.right) : 0;
-    if (dx.abs() < 95 && dy.abs() < 50) return _dice.next(3) == 0 ? Press.hit : to | (_dice.next(5) == 0 ? Press.special : Press.hit);
+    // What is thrown at it, or a hit that comes: who can, does something.
+    if ((f == Fighter.hoop || f == Fighter.brick) && near.attack != null && dx.abs() < 130 && dy.abs() < 70 && _dice.next(3) == 0) return Press.down | Press.special;
+    if (f == Fighter.whirl && g.shots.any((s) => s.by != seat && (s.x - me.x).abs() < 160 * Brawl.one)) return Press.special;
+    if (dx.abs() < 95 && dy.abs() < 60) {
+      return switch (_dice.next(8)) {
+        0 || 1 => Press.hit,
+        2 => to | Press.special,
+        3 when me.ground && f != Fighter.brick && f != Fighter.hoop => Press.down | Press.special,
+        _ => to | Press.hit,
+      };
+    }
     if (dx.abs() < 60 && dy < 0 && dy > -120) return Press.up | (_dice.next(4) == 0 ? Press.special : Press.hit);
     if (dx.abs() < 60 && dy > 0 && dy < 110) return Press.down | Press.hit;
     if (dy < -90 && me.jumps > 0 && me.vy >= 0) return to | Press.jump;

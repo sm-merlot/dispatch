@@ -1,14 +1,21 @@
 import 'package:client/games/brawl.dart';
+import 'package:client/games/score.dart';
 import 'package:client/ui/brawl/brawl_screen.dart';
+import 'package:client/ui/brawl/painter.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moxxmpp/moxxmpp.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fake_link.dart';
 import 'ui_test.dart' as ui;
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   Future<void> open(WidgetTester t, {Brightness light = Brightness.light}) async {
     t.view
       ..physicalSize = const Size(844, 390) * 2
@@ -104,4 +111,122 @@ void main() {
       expect(t.takeException(), null);
     });
   }
+
+  testWidgets('all fighters, and what their specials look like', (t) async {
+    t.view
+      ..physicalSize = const Size(1200, 720)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    // Each in the middle of their two specials.
+    final games = [
+      for (final f in Fighter.values)
+        for (final (press, frames) in [(Press.special, f.special.before + (f == Fighter.blob ? -8 : 3)), (Press.special | Press.down, f.below.before + (f == Fighter.whirl ? -6 : 3))])
+          () {
+            final g = Brawl([f, Fighter.dot], seed: 3);
+            g.bodies[0].x = -60 * Brawl.one;
+            g.bodies[1].x = 330 * Brawl.one;
+            g.step([press, 0]);
+            for (var i = 0; i < frames; i++) {
+              g.step([0, 0]);
+            }
+            return g;
+          }(),
+    ];
+    await t.pumpWidget(RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: GridView.count(
+          crossAxisCount: 4,
+          childAspectRatio: 300 / 180,
+          children: [for (final g in games) CustomPaint(painter: BrawlPainter(g, Show()..camera = const Rect.fromLTWH(-260, -230, 520, 312), dark: false, me: -1))],
+        ),
+      ),
+    ));
+    await ui.picture(t, 'brawl-specials');
+    expect(t.takeException(), null);
+  });
+
+  testWidgets('alone: a record is kept, and shared once', (t) async {
+    await open(t);
+    await t.tap(find.text('Targets'));
+    await t.pumpAndSettle();
+    await ui.look(t, 'brawl-alone');
+    await t.ensureVisible(find.text('Go!'));
+    await t.tap(find.text('Go!'));
+    await frames(t, 140);
+    expect(game(t).targets, hasLength(10));
+    await ui.picture(t, 'brawl-targets');
+    final first = game(t), me = first.bodies[0];
+    first.targets = [(me.x ~/ Brawl.one + 45, me.y ~/ Brawl.one)];
+    await t.sendKeyEvent(LogicalKeyboardKey.keyX);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.keyX);
+    await frames(t, 12);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    await frames(t, 3);
+    expect(find.textContaining('🎉'), findsOneWidget);
+    // Opened from no chat.
+    expect(find.text('Share in the chat'), findsNothing);
+    await t.tap(find.text('Stop'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Your best with Dot'), findsOneWidget);
+    await t.tap(find.text('Long shot'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Your best with Dot'), findsNothing);
+    await t.ensureVisible(find.text('Go!'));
+    await t.tap(find.text('Go!'));
+    await frames(t, 100);
+    final g = game(t);
+    g.bodies[1].harm = 150;
+    await t.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    while (g.time < Brawl.beating || g.from == null) {
+      if (g.time > Brawl.beating + Brawl.last - 5) fail('no hit');
+      // Beside it, and a hit.
+      g.bodies[0].x = g.bodies[1].x - 70 * Brawl.one;
+      if (g.time == 300) await ui.picture(t, 'brawl-bag');
+      if (g.time >= Brawl.beating) await t.sendKeyDownEvent(LogicalKeyboardKey.keyX);
+      await frames(t, 1);
+      if (g.time >= Brawl.beating) await t.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+    }
+    await frames(t, 45);
+    await ui.picture(t, 'brawl-flies');
+    for (var i = 0; !g.over && i < 900; i++) {
+      await frames(t, 1);
+    }
+    await frames(t, 20);
+    await ui.picture(t, 'brawl-record');
+    expect(g.over, true);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+  });
+
+  testWidgets('results in a chat: a table, and beating it', (t) async {
+    final link = FakeLink();
+    await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    const ana = 'ana@example.net';
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': ana, 'name': 'Ana', 'subscription': 'both'}));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    void from(String id, Score score) => link.receive("<message from='$ana/x' to='me@example.org' type='chat' id='$id'><body>${score.text()}</body></message>");
+    from('s1', const Score(Contest.longShot, Fighter.plank, 960));
+    from('s2', const Score(Contest.longShot, Fighter.hoop, 720));
+    await t.pumpAndSettle();
+    final client = ui.clientOf(t);
+    client.sendAside(ana, const Score(Contest.longShot, Fighter.blob, 1200).text());
+    await t.pumpAndSettle();
+    expect([for (final s in client.scores(ana, Contest.longShot)) (s.who, s.score.fighter)], [('me@example.org', Fighter.blob), (ana, Fighter.plank)]);
+    expect(client.scores(ana, Contest.targets), isEmpty);
+    expect(find.text('🏆 Long shot with Blob: 100.0 m'), findsWidgets);
+    expect(find.textContaining('dust-up:'), findsNothing);
+    await ui.look(t, 'score-card');
+    await t.tap(find.text('Beat it').last);
+    await frames(t, 40);
+    expect(find.textContaining('sandbag'), findsOneWidget);
+    expect(find.text('80.0 m'), findsOneWidget);
+    await ui.picture(t, 'score-table');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await ui.close(t);
+  });
 }

@@ -18,6 +18,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/sm-merlot/dispatch/server"
 	"github.com/sm-merlot/dispatch/server/internal/board"
+	"github.com/sm-merlot/dispatch/server/internal/play"
 	"github.com/sm-merlot/dispatch/server/internal/push"
 	"github.com/sm-merlot/dispatch/server/internal/tiles"
 	"github.com/sm-merlot/dispatch/server/internal/usage"
@@ -96,10 +98,11 @@ func run(log *slog.Logger) error {
 		hub.CanWrapUp, hub.CanWatch = true, true
 	}
 	internal := http.NewServeMux()
-	if err := addMap(mux, internal, log); err != nil {
+	games, err := addMap(mux, internal, log)
+	if err != nil {
 		return err
 	}
-	if err := addPush(ctx, hub, mux, internal, token, log); err != nil {
+	if err := addPush(ctx, hub, mux, internal, token, games, log); err != nil {
 		return err
 	}
 	go hub.Run(ctx)
@@ -118,13 +121,14 @@ func run(log *slog.Logger) error {
 	return nil
 }
 
-// addMap passes on the map, when there is a place to keep it. Not behind the
-// board's token: also people who have no part in the board look at it.
-func addMap(mux, inside *http.ServeMux, log *slog.Logger) error {
+// addMap passes on the map, when there is a place to keep it, and lets people
+// play together. Not behind the board's token: also people who have no part in
+// the board do that. The chat server gives them a password, for both.
+func addMap(mux, inside *http.ServeMux, log *slog.Logger) (*play.Server, error) {
 	dir, contact := os.Getenv("TILES_DIR"), os.Getenv("TILES_CONTACT")
 	if dir == "" || contact == "" {
 		log.Info("no map: TILES_DIR or TILES_CONTACT is not set")
-		return nil
+		return nil, nil
 	}
 	m := &tiles.Server{
 		Dir:     filepath.Join(dir, "tiles"),
@@ -135,16 +139,18 @@ func addMap(mux, inside *http.ServeMux, log *slog.Logger) error {
 		Log:     log,
 	}
 	if err := m.Start(); err != nil {
-		return err
+		return nil, err
 	}
 	mux.Handle("GET /v1/tiles/{z}/{x}/{y}", m)
 	inside.HandleFunc("GET /v1/tiles/password", m.Password)
-	return nil
+	games := &play.Server{Allowed: m.Allowed, Away: 15 * time.Second}
+	mux.Handle("GET /v1/play/{room}", games)
+	return games, nil
 }
 
 // addPush turns notifications on when they are set up. Either service may be
 // missing.
-func addPush(ctx context.Context, hub *board.Hub, mux, inside *http.ServeMux, token string, log *slog.Logger) error {
+func addPush(ctx context.Context, hub *board.Hub, mux, inside *http.ServeMux, token string, games *play.Server, log *slog.Logger) error {
 	file := os.Getenv("PUSH_STATE")
 	if file == "" {
 		log.Info("no notifications: PUSH_STATE is not set")
@@ -177,7 +183,12 @@ func addPush(ctx context.Context, hub *board.Hub, mux, inside *http.ServeMux, to
 		return err
 	}
 	mux.Handle("POST /v1/usage", used)
-	svc.Extra = used.Metrics
+	svc.Extra = func(w io.Writer) {
+		used.Metrics(w)
+		if games != nil {
+			games.Metrics(w)
+		}
+	}
 	hub.OnAlerts = func(_ context.Context, alerts []board.Alert) {
 		firing := make([]push.Firing, len(alerts))
 		for i, a := range alerts {

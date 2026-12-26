@@ -1,0 +1,223 @@
+package play
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+const name = "0123456789abcdef"
+
+type app struct {
+	t  *testing.T
+	ws *websocket.Conn
+	// What it was told of the game.
+	seats int
+	ticks [][]uint16
+}
+
+func serve(t *testing.T) (*Server, string) {
+	s := &Server{Allowed: func(r *http.Request) bool { return r.Header.Get("No") == "" }, Away: 300 * time.Millisecond}
+	mux := http.NewServeMux()
+	mux.Handle("GET /v1/play/{room}", s)
+	h := httptest.NewServer(mux)
+	t.Cleanup(h.Close)
+	return s, "ws" + strings.TrimPrefix(h.URL, "http") + "/v1/play/"
+}
+
+func join(t *testing.T, url, who string, from int) *app {
+	t.Helper()
+	ws, _, err := websocket.Dial(t.Context(), url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ws.CloseNow() })
+	a := &app{t: t, ws: ws}
+	a.say(map[string]any{"key": "secret-of-the-app-" + who, "about": who, "from": from})
+	return a
+}
+
+func (a *app) say(what any) {
+	raw, _ := json.Marshal(what)
+	if err := a.ws.Write(a.t.Context(), websocket.MessageText, raw); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+func (a *app) press(p uint16) {
+	if err := a.ws.Write(a.t.Context(), websocket.MessageBinary, binary.BigEndian.AppendUint16(nil, p)); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+func (a *app) read() (websocket.MessageType, []byte, error) {
+	ctx, cancel := context.WithTimeout(a.t.Context(), 3*time.Second)
+	defer cancel()
+	return a.ws.Read(ctx)
+}
+
+// hear waits for something said, and keeps the ticks on the way.
+func (a *app) hear(with string) map[string]any {
+	a.t.Helper()
+	for {
+		kind, raw, err := a.read()
+		if err != nil {
+			a.t.Fatalf("waiting for %q: %v", with, err)
+		}
+		if kind == websocket.MessageBinary {
+			a.take(raw)
+			continue
+		}
+		var m map[string]any
+		json.Unmarshal(raw, &m)
+		if s, ok := m["seats"]; ok {
+			a.seats = int(s.(float64))
+		}
+		if strings.Contains(string(raw), with) {
+			return m
+		}
+	}
+}
+
+func (a *app) take(raw []byte) {
+	a.t.Helper()
+	if a.seats == 0 {
+		a.t.Fatal("ticks before the start")
+	}
+	if from := int(binary.BigEndian.Uint32(raw)); from != len(a.ticks) {
+		a.t.Fatalf("ticks from %d after %d", from, len(a.ticks))
+	}
+	for raw = raw[4:]; len(raw) > 0; {
+		var now []uint16
+		for range a.seats {
+			now = append(now, binary.BigEndian.Uint16(raw))
+			raw = raw[2:]
+		}
+		a.ticks = append(a.ticks, now)
+	}
+}
+
+func (a *app) until(done func(last []uint16) bool) {
+	a.t.Helper()
+	for len(a.ticks) == 0 || !done(a.ticks[len(a.ticks)-1]) {
+		kind, raw, err := a.read()
+		if err != nil {
+			a.t.Fatal(err)
+		}
+		if kind == websocket.MessageBinary {
+			a.take(raw)
+		}
+	}
+}
+
+func TestAllSeeTheSame(t *testing.T) {
+	s, url := serve(t)
+	ana := join(t, url+name, "ana", 0)
+	ana.hear(`["ana"]`)
+	ben := join(t, url+name, "ben", 0)
+	if m := ben.hear(`["ana","ben"]`); m["you"] != 1.0 {
+		t.Error(m)
+	}
+	ana.hear(`["ana","ben"]`)
+	ben.say(map[string]any{"about": "ben as Brick"})
+	ana.hear("Brick")
+	// Only the first can begin.
+	ben.say(map[string]any{"start": "no"})
+	ana.say(map[string]any{"start": "go"})
+	a, b := ana.hear("seed"), ben.hear("seed")
+	if a["start"] != "go" || b["start"] != "go" || a["seed"] != b["seed"] || a["seats"] != 2.0 {
+		t.Error(a, b)
+	}
+	if rooms, players := s.count(); rooms != 1 || players != 2 {
+		t.Error(rooms, players)
+	}
+	began := time.Now()
+	ana.press(5)
+	ben.press(Gone) // can't be said
+	ben.press(9)
+	both := func(last []uint16) bool { return slices.Equal(last, []uint16{5, 9}) }
+	ana.until(both)
+	ben.until(both)
+	ana.until(func([]uint16) bool { return len(ana.ticks) >= 60 })
+	ben.until(func([]uint16) bool { return len(ben.ticks) >= 60 })
+	if took := time.Since(began); took < 900*time.Millisecond || took > 1600*time.Millisecond {
+		t.Errorf("60 ticks took %v", took)
+	}
+	for i := range 60 {
+		if !slices.Equal(ana.ticks[i], ben.ticks[i]) {
+			t.Fatalf("tick %d: %v and %v", i, ana.ticks[i], ben.ticks[i])
+		}
+	}
+	// Then back to where they were, and once more.
+	ben.say(map[string]any{"stop": true})
+	ana.hear("players")
+	ana.ticks = nil
+	ana.say(map[string]any{"start": "again"})
+	ana.hear("again")
+	ana.until(func([]uint16) bool { return len(ana.ticks) > 4 })
+}
+
+func TestComesBackOrIsGone(t *testing.T) {
+	_, url := serve(t)
+	ana := join(t, url+name, "ana", 0)
+	ana.hear("ana")
+	ben := join(t, url+name, "ben", 0)
+	ana.hear("ben")
+	ana.say(map[string]any{"start": "go"})
+	ana.hear("seed")
+	ben.hear("seed")
+	ben.until(func([]uint16) bool { return len(ben.ticks) >= 10 })
+	had := ben.ticks
+	ben.ws.CloseNow()
+	time.Sleep(100 * time.Millisecond)
+	// It is told what it missed, from where it was.
+	again := join(t, url+name, "ben", len(had))
+	again.ticks = had
+	again.hear("seed")
+	again.press(3)
+	again.until(func(last []uint16) bool { return last[1] == 3 })
+	again.ws.CloseNow()
+	ana.until(func(last []uint16) bool { return last[1] == Gone })
+	late := join(t, url+name, "ben", 0)
+	if _, _, err := late.read(); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+		t.Error(err)
+	}
+}
+
+func TestWhoIsLetIn(t *testing.T) {
+	s, url := serve(t)
+	if _, r, err := websocket.Dial(t.Context(), url+name, &websocket.DialOptions{HTTPHeader: http.Header{"No": {"1"}}}); err == nil || r.StatusCode != http.StatusUnauthorized {
+		t.Error(err)
+	}
+	if _, r, err := websocket.Dial(t.Context(), url+"short", nil); err == nil || r.StatusCode != http.StatusNotFound {
+		t.Error(err)
+	}
+	var all []*app
+	for i := range mostSeats {
+		a := join(t, url+name, string(rune('a'+i)), 0)
+		a.hear("players")
+		all = append(all, a)
+	}
+	ninth := join(t, url+name, "i", 0)
+	if _, _, err := ninth.read(); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+		t.Error(err)
+	}
+	for _, a := range all {
+		a.ws.CloseNow()
+	}
+	for range 40 {
+		if rooms, _ := s.count(); rooms == 0 {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Error("the empty room is still there")
+}
