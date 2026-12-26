@@ -43,9 +43,9 @@ final emojiPlaceProvider = NotifierProvider.autoDispose<EmojiPlaceNotifier, Emoj
 /// The emojis in the place of the keyboard, and as high as that: so the text
 /// field stays where it is when one makes way for the other.
 class EmojiPanel extends ConsumerStatefulWidget {
-  const EmojiPanel({super.key, required this.onPick, required this.onDelete, this.onHeld, this.onGif});
+  const EmojiPanel({super.key, required this.onPick, required this.onDelete, required this.onKeyboard, this.onHeld, this.onGif});
   final void Function(String emoji) onPick;
-  final VoidCallback onDelete;
+  final VoidCallback onDelete, onKeyboard;
 
   /// Null where none can be sent.
   final void Function(Gif)? onGif;
@@ -156,7 +156,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
                       alignment: Alignment.topCenter,
                       minHeight: full - _edge,
                       maxHeight: full - _edge,
-                      child: widget.onGif == null || ref.watch(gifKeyProvider).isEmpty ? _all() : _tabs(),
+                      child: _page(gifs: widget.onGif != null && ref.watch(gifKeyProvider).isNotEmpty),
                     ),
                   ),
                 ),
@@ -165,7 +165,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
     );
   }
 
-  Widget _tabs() {
+  Widget _page({required bool gifs}) {
     final scheme = Theme.of(context).colorScheme;
     Widget tab(String name, bool gifs) => Semantics(
           button: true,
@@ -183,14 +183,40 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
             ),
           ),
         );
+    final keyboard = defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+    if (!gifs && !keyboard) return _all();
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 8, children: [tab('Emojis', false), tab('GIFs', true)]),
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 56,
+                child: keyboard
+                    ? Tooltip(
+                        message: 'Back to the keyboard',
+                        child: TextButton(
+                          onPressed: widget.onKeyboard,
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                          child: const Text('ABC', semanticsLabel: 'Back to the keyboard'),
+                        ),
+                      )
+                    : null,
+              ),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 8,
+                  children: [if (gifs) ...[tab('Emojis', false), tab('GIFs', true)]],
+                ),
+              ),
+              const SizedBox(width: 56),
+            ],
+          ),
         ),
         Expanded(
-          child: _gifs
+          child: gifs && _gifs
               ? GifPicker(
                   words: _gifWords,
                   onPick: widget.onGif!,

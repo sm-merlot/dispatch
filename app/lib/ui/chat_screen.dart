@@ -596,6 +596,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           _ => null,
                         },
                       ),
+                      if (!client.takesOptions(chat)) GameButton(client: client, chat: chat),
                     ],
                   ),
                 ),
@@ -2326,6 +2327,7 @@ class _ComposerState extends ConsumerState<_Composer> {
             child: EmojiPanel(
               onPick: (emoji) => _put(null, emoji),
               onDelete: _delete,
+              onKeyboard: _switch,
               // An agent gets text typed in, a picture bot a prompt.
               onHeld: widget.agent || widget.client.takesOptions(widget.chat) ? null : _held,
               onGif: widget.agent || widget.client.takesOptions(widget.chat) ? null : (gif) => widget.client.send(widget.chat, gif.url),
