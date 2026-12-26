@@ -17,7 +17,7 @@ import (
 
 const boardJSON = `{"sessions":[
  {"name":"zeta","title":"Zeta","state":"working","idle":"","status":"Building","since":100,"wrapup_at":null,"wrapup_sent":null},
- {"name":"old","title":"Old","state":"closed","idle":"2h","status":"","since":50,"wrapup_at":null,"wrapup_sent":null},
+ {"name":"old","title":"Old","state":"closed","idle":"2h","status":"","since":50,"wrapup_at":null,"wrapup_sent":null,"wrapped":{"at":49,"outcome":"done","note":"Nothing left"}},
  {"name":"alpha","title":"alpha","state":"idle","idle":"3m","status":"Done","since":200,"wrapup_at":2900,"wrapup_sent":null},
  {"name":"bg","title":"Bg","state":"background","idle":"1m","status":""},
  {"name":"general","title":"General","state":"closed","idle":"","status":""}],
@@ -41,6 +41,9 @@ func TestParseBoard(t *testing.T) {
 	}
 	if b := got[2]; b.State != Busy || !b.Background || b.Since != 0 {
 		t.Errorf("bg (board without times): %+v", b)
+	}
+	if w := string(got[4].Wrapped); w != `{"at":49,"outcome":"done","note":"Nothing left"}` || got[1].Wrapped != nil {
+		t.Errorf("wrapped: %s", w)
 	}
 	if got[4].State != Offline || usage != "Claude: 5h 5%" {
 		t.Errorf("old %+v, usage %q", got[4], usage)

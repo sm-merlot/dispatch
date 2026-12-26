@@ -39,6 +39,15 @@ type Agent struct {
 	Since      *int64 `json:"since"`       // when it went into its state
 	WrapupAt   *int64 `json:"wrapup_at"`   // when it will be asked to wrap up
 	WrapupSent *int64 `json:"wrapup_sent"` // when it was asked
+	// Wrapped is what it said at the end of its last wrap-up.
+	Wrapped *Wrapped `json:"wrapped,omitempty"`
+}
+
+// Wrapped is how a wrap-up ended. Outcome is waiting, done or busy.
+type Wrapped struct {
+	At      int64  `json:"at"`
+	Outcome string `json:"outcome"`
+	Note    string `json:"note"`
 }
 
 // Board is every agent and the Claude plan's usage.
@@ -93,7 +102,7 @@ func (r *Reader) Read(ctx context.Context) (Board, error) {
 	for n := range names {
 		e, l := reg[n], lines[n]
 		status, _, _ := strings.Cut(l.Status, "\n")
-		a := Agent{Name: n, Title: cmp.Or(e.Title, l.Title, titleCase(n)), State: Closed, Status: cut(status, 120)}
+		a := Agent{Name: n, Title: cmp.Or(e.Title, l.Title, titleCase(n)), State: Closed, Status: cut(status, 120), Wrapped: l.Wrapped}
 		c, ok := running[n]
 		if !ok {
 			if at := l.ClosedAt.seconds(); at > 0 {

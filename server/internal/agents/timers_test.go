@@ -189,7 +189,7 @@ func TestWrapUps(t *testing.T) {
 	tm, told := timers(r, pod)
 	tick(t, tm)
 	if len(pod.written) != 1 || !strings.HasPrefix(pod.written["%3"], wrapupMark) || strings.Contains(pod.written["%3"], "\n") ||
-		!strings.Contains(pod.written["%3"], "wrapped demo waiting") || strings.Contains(pod.written["%3"], "%!") {
+		!strings.Contains(pod.written["%3"], `wrapped demo waiting "<note>"`) || strings.Contains(pod.written["%3"], "notify-send") || strings.Contains(pod.written["%3"], "%!") {
 		t.Errorf("typed %q, want only demo asked", pod.written)
 	}
 	if s := field(t, r, "demo", "wrapup_sent"); s != fmt.Sprint(now) || field(t, r, "demo", "cwd") != "/x" {
@@ -690,7 +690,7 @@ func TestScottAsksForAWrapUp(t *testing.T) {
 	tick(t, tm)
 	p := pod.written["%5"]
 	if len(pod.written) != 1 || strings.Count(p, wrapupMark) != 1 || !strings.Contains(p, "Scott asked for it") || strings.Contains(p, "is idle") ||
-		!strings.Contains(p, `"fresh stays open"`) || strings.Contains(p, "%!") {
+		!strings.Contains(p, `wrapped fresh done "<note>"`) || strings.Contains(p, "%!") {
 		t.Errorf("typed %q", pod.written)
 	}
 	if field(t, r, "fresh", "wrapup_wanted") != "" || field(t, r, "fresh", "wrapup_sent") != fmt.Sprint(now) {

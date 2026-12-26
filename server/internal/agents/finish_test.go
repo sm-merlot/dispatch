@@ -16,7 +16,7 @@ import (
 
 func wrapped(t *testing.T, tm *Timers, pane, name, outcome string) string {
 	t.Helper()
-	line, err := tm.Wrapped(context.Background(), Leaving{pane, name, outcome})
+	line, err := tm.Wrapped(context.Background(), Leaving{Pane: pane, Name: name, Outcome: outcome})
 	if err != nil {
 		t.Errorf("%s of %s: %v", outcome, name, err)
 	}
@@ -106,6 +106,30 @@ func TestWrappedCloses(t *testing.T) {
 	}
 }
 
+func TestWrappedNote(t *testing.T) {
+	r, pod, _ := leaving(t, nil)
+	tm, told := timers(r, pod)
+	say := func(outcome, note string) *Wrapped {
+		if _, err := tm.Wrapped(context.Background(), Leaving{"%3", "demo", outcome, note}); err != nil {
+			t.Fatal(err)
+		}
+		tm.endings.Wait()
+		return read(t, r)["demo"].Wrapped
+	}
+	if w := say("busy", " Tests run.\n Then the release. "); w == nil || *w != (Wrapped{now, "busy", "Tests run. Then the release."}) {
+		t.Errorf("busy: %+v", w)
+	}
+	if w := say("busy", ""); w == nil || w.Outcome != "busy" {
+		t.Errorf("without a note the last one stays: %+v", w)
+	}
+	if w := say("waiting", strings.Repeat("é", 600)); w == nil || w.Outcome != "waiting" || len([]rune(w.Note)) != 500 {
+		t.Errorf("waiting: %+v", w)
+	}
+	if d := read(t, r)["demo"]; d.State != Closed || d.Title != "Demo!" || len(*told) != 0 {
+		t.Errorf("%+v, told %q", d, *told)
+	}
+}
+
 func TestWrappedBusy(t *testing.T) {
 	r, pod, _ := leaving(t, nil)
 	tm, told := timers(r, pod)
@@ -121,12 +145,12 @@ func TestOnlyTheAgentItself(t *testing.T) {
 	r, pod, _ := leaving(t, nil)
 	tm, _ := timers(r, pod)
 	var no Refusal
-	for _, l := range []Leaving{{"%1", "demo", "done"}, {"", "demo", "done"}, {"%3", "demo", "gone"}} {
+	for _, l := range []Leaving{{"%1", "demo", "done", ""}, {"", "demo", "done", ""}, {"%3", "demo", "gone", ""}} {
 		if _, err := tm.Wrapped(context.Background(), l); !errors.As(err, &no) {
 			t.Errorf("%+v: %v", l, err)
 		}
 	}
-	if _, err := tm.Wrapped(context.Background(), Leaving{"%3", "nobody", "done"}); !errors.Is(err, ErrUnknown) {
+	if _, err := tm.Wrapped(context.Background(), Leaving{Pane: "%3", Name: "nobody", Outcome: "done"}); !errors.Is(err, ErrUnknown) {
 		t.Error(err)
 	}
 	tm.endings.Wait()

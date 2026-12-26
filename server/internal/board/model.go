@@ -31,6 +31,8 @@ type Session struct {
 	// WrapupAt is when it will be asked to pack up; WrapupSent when it was.
 	WrapupAt   int64 `json:"wrapup_at,omitempty"`
 	WrapupSent int64 `json:"wrapup_sent,omitempty"`
+	// Wrapped is how its last wrap-up ended, as the agent server gives it.
+	Wrapped json.RawMessage `json:"wrapped,omitempty"`
 }
 
 // Alert is one alert firing in Alertmanager.

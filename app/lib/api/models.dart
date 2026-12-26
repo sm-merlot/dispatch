@@ -21,6 +21,7 @@ class Session {
     this.since,
     this.wrapupAt,
     this.wrapupSent,
+    this.wrapped,
   });
 
   factory Session.fromJson(Json j) => Session(
@@ -36,6 +37,7 @@ class Session {
         since: _time(j['since']),
         wrapupAt: _time(j['wrapup_at']),
         wrapupSent: _time(j['wrapup_sent']),
+        wrapped: Wrapped.parse(j['wrapped']),
       );
 
   final String name;
@@ -58,10 +60,37 @@ class Session {
   final DateTime? wrapupAt;
   final DateTime? wrapupSent;
 
+  /// How its last wrap-up ended.
+  final Wrapped? wrapped;
+
   bool get isGeneral => name == 'general';
+
+  /// What it said when it closed. Not from a time before that.
+  String? get closingNote => switch ((wrapped, since)) {
+        (final said?, final closed?) when state == SessionState.offline && closed.difference(said.at).inMinutes < 30 => said.note,
+        _ => null,
+      };
 
   /// It runs, and was not asked yet.
   bool get canBeWrappedUp => state != SessionState.offline && wrapupSent == null;
+}
+
+/// What an agent says at the end of a wrap-up. It is no message: it is there for
+/// when the agent is needed again.
+class Wrapped {
+  const Wrapped(this.at, this.note, {this.stays = false});
+
+  static Wrapped? parse(Object? raw) => switch (raw) {
+        {'at': final int at, 'note': final String note, 'outcome': final Object? outcome} when note.isNotEmpty =>
+          Wrapped(_time(at)!, note, stays: outcome == 'busy'),
+        _ => null,
+      };
+
+  final DateTime at;
+  final String note;
+
+  /// Something it started still runs, so it stays open.
+  final bool stays;
 }
 
 /// Questions that an agent wants answered before it goes on.
