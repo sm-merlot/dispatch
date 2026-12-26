@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.80.0
+
+### Minor Changes
+
+- 231da8f: Dust-up alone: send a sandbag flying in Long shot, break ten Targets as fast as you can, or stand against The horde. Your best with each fighter is kept, and a result shared in a chat goes into its table of the best.
+- 5be6723: Dust-up has eight fighters now, each with two special moves of their own and a weakness: Plank topples like a tree, Whirl is a spinning top, Hoop throws a ring that comes back, Twinkle jumps four times, and Blob melts into a puddle.
+
 ## 0.79.0
 
 ### Minor Changes
