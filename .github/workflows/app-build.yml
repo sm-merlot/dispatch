@@ -353,14 +353,12 @@ jobs:
           echo "### Android: v$VERSION ($BUILD_NUMBER) → Firebase App Distribution" >> "$GITHUB_STEP_SUMMARY"
       # Where the app looks for its own updates (Update.kt): a public registry,
       # as an artifact with the APK as its only file.
-      # On Docker Hub too, for the versions before 0.68.0, which look there: this
-      # one tells them where to look from now on. The release after it needn't.
+      # Versions before 0.68.0 look on Docker Hub (scottyjoe9/dispatch-app), where
+      # 0.68.0 stays the newest: it looks here.
       - name: Offer it to the apps that update themselves
         if: inputs.publish
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           DOCKER_CONFIG: ${{ runner.temp }}/docker-app
         run: |
           curl -fsSLo "$RUNNER_TEMP/oras.tgz" https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_darwin_arm64.tar.gz
@@ -369,14 +367,11 @@ jobs:
           mkdir -p "$DOCKER_CONFIG"
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
           echo "$GITHUB_TOKEN" | "$RUNNER_TEMP/oras" login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          echo "$DOCKERHUB_TOKEN" | "$RUNNER_TEMP/oras" login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
           cd build/app/outputs/flutter-apk
-          for place in ghcr.io/sm-merlot "docker.io/$DOCKERHUB_USERNAME"; do
-            "$RUNNER_TEMP/oras" push "$place/dispatch-app:$VERSION,latest" \
-              --artifact-type application/vnd.dispatch.app \
-              --annotation "dispatch.version=$VERSION" --annotation "dispatch.code=$BUILD_NUMBER" \
-              "dispatch-$VERSION-android.apk:application/vnd.android.package-archive"
-          done
+          "$RUNNER_TEMP/oras" push "ghcr.io/sm-merlot/dispatch-app:$VERSION,latest" \
+            --artifact-type application/vnd.dispatch.app \
+            --annotation "dispatch.version=$VERSION" --annotation "dispatch.code=$BUILD_NUMBER" \
+            "dispatch-$VERSION-android.apk:application/vnd.android.package-archive"
       # The M1 keeps the workspace between runs: the signing key goes with the job.
       - name: Remove the signing config
         if: always()
