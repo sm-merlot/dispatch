@@ -1,0 +1,653 @@
+import 'dart:math';
+
+import 'brawl.dart' show Fighter;
+import 'fast.dart';
+import 'table.dart' show Dice;
+
+/// What comes out of a crate.
+enum Gift {
+  /// Left behind: who steps on it slips.
+  banana('🍌'),
+
+  /// Flies ahead and freezes the first one it meets.
+  ice('🧊'),
+
+  /// Twice as fast for a while.
+  bolt('⚡'),
+
+  /// Lands ahead, and all around fall over.
+  bomb('💣'),
+
+  /// The ball comes by itself.
+  magnet('🧲');
+
+  const Gift(this.sign);
+  final String sign;
+}
+
+class Player {
+  Player(this.fighter, this.team, this.role, this.x, this.y, {this.person = false});
+  Player._of(Player o)
+      : fighter = o.fighter, team = o.team, role = o.role, person = o.person, x = o.x, y = o.y, vx = o.vx, vy = o.vy, fx = o.fx, fy = o.fy,
+        down = o.down, ice = o.ice, lunge = o.lunge, rest = o.rest, quick = o.quick, magnet = o.magnet, charge = o.charge, power = o.power,
+        gift = o.gift, before = o.before, wait = o.wait, wish = o.wish;
+  final Fighter fighter;
+  final int team;
+
+  /// 0 is the keeper, then who is at the back, in the middle, and in front.
+  final int role;
+
+  /// Otherwise the computer plays.
+  bool person;
+  int x, y, vx = 0, vy = 0, fx = 1, fy = 0;
+
+  /// Frames: on the ground, frozen, in a tackle, until the next one, fast, and
+  /// drawing the ball.
+  int down = 0, ice = 0, lunge = 0, rest = 0, quick = 0, magnet = 0;
+
+  /// How long the shot is held already.
+  int charge = 0;
+
+  /// For the super shot, full at [Football.full].
+  int power = 0;
+  Gift? gift;
+  int before = 0;
+
+  /// Of the computer: what it does until it thinks again.
+  int wait = 0, wish = 0;
+  bool get stands => down == 0 && ice == 0;
+}
+
+class Ball {
+  Ball();
+  Ball._of(Ball o) : x = o.x, y = o.y, vx = o.vx, vy = o.vy, by = o.by, last = o.last, free = o.free, magic = o.magic, age = o.age, high = o.high;
+  int x = 0, y = 0, vx = 0, vy = 0;
+
+  /// Who has it, or -1, and who had it last, who can't have it back at once.
+  int by = -1, last = -1, free = 0;
+
+  /// While it is a super shot: whose.
+  Fighter? magic;
+  int age = 0;
+
+  /// Frames above their heads.
+  int high = 0;
+}
+
+/// Lying on the pitch or flying over it.
+class Trap {
+  Trap(this.gift, this.x, this.y, this.vx, this.vy, this.left, this.by);
+  Trap._of(Trap o) : gift = o.gift, x = o.x, y = o.y, vx = o.vx, vy = o.vy, left = o.left, by = o.by;
+  final Gift gift;
+  int x, y, vx, vy, left;
+  final int by;
+}
+
+/// Four against four, with a wall around the pitch and without a referee. Each
+/// person is one player for the whole match, and the computer is the others.
+class Football implements Fast {
+  /// [people] by their place: two in a team are at different ones.
+  Football(List<({Fighter fighter, int team})> people, {required this.skill, required int seed}) : _dice = Dice(seed), seats = people.length {
+    final mine = <Player>[];
+    final taken = [<int>{}, <int>{}];
+    for (final p in people) {
+      final team = taken[p.team].length < 3 ? p.team : 1 - p.team;
+      final role = [3, 2, 1].firstWhere((r) => !taken[team].contains(r));
+      taken[team].add(role);
+      mine.add(Player(p.fighter, team, role, 0, 0, person: true));
+    }
+    players.addAll(mine);
+    for (var team = 0; team < 2; team++) {
+      for (var role = 0; role < 4; role++) {
+        if (role == 0 || !taken[team].contains(role)) players.add(Player(Fighter.values[(seed + team * 4 + role * 3) % Fighter.values.length], team, role, 0, 0));
+      }
+    }
+    _kickOff(_dice.next(2));
+  }
+  Football._(this.skill, this.seats, this._dice);
+
+  static const one = 256, wide = 700, deep = 370, mouth = 105, full = 28 * Fast.perSecond;
+  static const lasts = 180 * Fast.perSecond, extra = 60 * Fast.perSecond, _body = 27;
+
+  /// Six people, so that the computer keeps the goals.
+  static const most = 6;
+  final int skill, seats;
+  final Dice _dice;
+  final players = <Player>[];
+  Ball ball = Ball();
+  final traps = <Trap>[];
+  final crates = <(int, int)>[];
+  final goals = [0, 0];
+
+  /// Frames of cheering after a goal, and who gets the ball then.
+  int time = 0, cheer = 0, _next = 0, scorer = -1;
+
+  @override
+  final bangs = <Bang>[];
+  @override
+  bool get over => cheer == 0 && time >= lasts && (goals[0] != goals[1] || time >= lasts + extra);
+  int? get winner => goals[0] == goals[1] ? null : goals[0] > goals[1] ? 0 : 1;
+
+  @override
+  Football copy() {
+    final f = Football._(skill, seats, Dice(_dice.state))
+      ..players.addAll([for (final p in players) Player._of(p)])
+      ..ball = Ball._of(ball)
+      ..traps.addAll([for (final t in traps) Trap._of(t)])
+      ..crates.addAll(crates)
+      ..time = time
+      ..cheer = cheer
+      .._next = _next
+      ..scorer = scorer;
+    f.goals.setAll(0, goals);
+    return f;
+  }
+
+  @override
+  int get check {
+    var n = time;
+    void add(int v) => n = (n * 31 + v) & 0x3fffffff;
+    for (final p in players) {
+      [p.x, p.y, p.vx, p.vy, p.down, p.ice, p.power].forEach(add);
+    }
+    [ball.x, ball.y, ball.by, goals[0], goals[1], traps.length, crates.length, _dice.state].forEach(add);
+    return n;
+  }
+
+  /// Which way a team plays.
+  static int way(int team) => team == 0 ? 1 : -1;
+
+  static int _root(int n) {
+    if (n <= 0) return 0;
+    var x = n, y = (x + 1) ~/ 2;
+    while (y < x) {
+      x = y;
+      y = (x + n ~/ x) ~/ 2;
+    }
+    return x;
+  }
+
+  /// In steps.
+  static int _far(int ax, int ay, int bx, int by) {
+    final dx = (ax - bx) ~/ one, dy = (ay - by) ~/ one;
+    return _root(dx * dx + dy * dy);
+  }
+
+  void _kickOff(int team) {
+    ball = Ball();
+    traps.clear();
+    for (final p in players) {
+      final back = -way(p.team);
+      p
+        ..x = back * const [660, 430, 230, 90][p.role] * one
+        ..y = const [0, -120, 150, 0][p.role] * one
+        ..vx = 0
+        ..vy = 0
+        ..fx = -back
+        ..fy = 0
+        ..down = 0
+        ..ice = 0
+        ..lunge = 0
+        ..charge = 0;
+    }
+    ball.by = players.indexWhere((p) => p.team == team && p.role == 3);
+  }
+
+  void _bang(int x, int y, int power, int seat, {bool out = false}) => bangs.add((x: x ~/ one, y: y ~/ one, power: power, out: out, seat: seat));
+
+  @override
+  void step(List<int> presses) {
+    bangs.clear();
+    if (over) return;
+    if (cheer > 0) {
+      if (--cheer == 0 && !over) _kickOff(1 - players[scorer].team);
+      return;
+    }
+    time++;
+    if (--_next <= 0) {
+      _next = 6 * Fast.perSecond + _dice.next(240);
+      if (crates.length < 3) crates.add(((_dice.next(9) - 4) * 120, (_dice.next(5) - 2) * 130));
+    }
+    for (final (i, p) in players.indexed) {
+      if (i < seats && presses[i] == Fast.gone) p.person = false;
+      _act(i, p, p.person ? presses[i] : p.role == 0 ? _keep(i, p) : _think(i, p));
+    }
+    _apart();
+    _traps();
+    _roll();
+  }
+
+  int _speed(Player p) => p.role == 0 ? 980 : (560 + p.fighter.run ~/ 5) * (p.quick > 0 ? 17 : 10) ~/ 10;
+
+  void _act(int i, Player p, int press) {
+    final fresh = press & ~p.before, let = p.before & ~press, has = ball.by == i;
+    p.before = press;
+    if (p.power < full) p.power++;
+    if (p.rest > 0) p.rest--;
+    if (p.quick > 0) p.quick--;
+    if (p.magnet > 0) p.magnet--;
+    if (!p.stands) {
+      if (p.down > 0) p.down--;
+      if (p.ice > 0) p.ice--;
+      p
+        ..charge = 0
+        ..vx = p.vx * 230 ~/ 256
+        ..vy = p.vy * 230 ~/ 256;
+      _run(p);
+      return;
+    }
+    final wx = (press & 2 != 0 ? 1 : 0) - (press & 1 != 0 ? 1 : 0), wy = (press & 8 != 0 ? 1 : 0) - (press & 4 != 0 ? 1 : 0);
+    if (p.lunge > 0) {
+      p.lunge--;
+      _tackle(i, p);
+    } else {
+      if (wx != 0 || wy != 0) {
+        p
+          ..fx = wx
+          ..fy = wy;
+      }
+      // With the ball a little slower, and slower still when aiming.
+      final v = _speed(p) * (p.charge > 0 ? 6 : has ? 9 : 10) ~/ 10, d = wx != 0 && wy != 0 ? 181 : 256;
+      p
+        ..vx = (p.vx * 5 + wx * v * d ~/ 256 * 3) ~/ 8
+        ..vy = (p.vy * 5 + wy * v * d ~/ 256 * 3) ~/ 8;
+    }
+    _run(p);
+    if (has) {
+      if (press & 32 != 0 && (p.charge > 0 || fresh & 32 != 0)) p.charge = min(p.charge + 1, 45);
+      if (let & 32 != 0 && p.charge > 0) return _shoot(i, p, wy);
+      if (fresh & 16 != 0) return _pass(i, p);
+      if (fresh & 64 != 0 && p.power >= full) return _super(i, p, wy);
+    } else {
+      p.charge = 0;
+      if (fresh & 32 != 0 && p.rest == 0) {
+        final d = p.fx != 0 && p.fy != 0 ? 181 : 256;
+        p
+          ..lunge = 15
+          ..rest = 50
+          ..vx = p.fx * 1900 * d ~/ 256
+          ..vy = p.fy * 1900 * d ~/ 256;
+      }
+      if (fresh & 16 != 0 && p.rest == 0) {
+        p
+          ..rest = 70
+          ..quick = max(p.quick, 16);
+      }
+    }
+    if (fresh & 64 != 0 && p.gift != null) _give(i, p);
+  }
+
+  void _run(Player p) {
+    p
+      ..x = (p.x + p.vx).clamp(-(wide - _body) * one, (wide - _body) * one)
+      ..y = (p.y + p.vy).clamp(-(deep - _body) * one, (deep - _body) * one);
+    // The keepers have their goal to themselves.
+    if (p.role != 0 && p.x.abs() > (wide - 60) * one && p.y.abs() < (mouth + 10) * one) p.x = p.x.sign * (wide - 60) * one;
+  }
+
+  void _fell(int i, Player p, int frames, int vx, int vy) {
+    p
+      ..down = frames * 100 ~/ p.fighter.weight
+      ..lunge = 0
+      ..vx = vx
+      ..vy = vy;
+    _bang(p.x, p.y, 1200, i);
+    if (ball.by == i) {
+      _loose(i);
+      ball
+        ..vx = vx ~/ 2 + (_dice.next(5) - 2) * 200
+        ..vy = vy ~/ 2 + (_dice.next(5) - 2) * 200;
+    }
+  }
+
+  void _loose(int i, {int free = 22}) => ball
+    ..by = -1
+    ..last = i
+    ..free = free
+    ..magic = null
+    ..high = 0
+    ..age = 0;
+
+  void _tackle(int i, Player p) {
+    for (final (j, o) in players.indexed) {
+      if (o.team == p.team || !o.stands || o.role == 0 || _far(p.x, p.y, o.x, o.y) > _body * 2 + 4) continue;
+      _fell(j, o, 45, p.vx ~/ 2, p.vy ~/ 2);
+      p
+        ..power = min(full, p.power + 120)
+        ..lunge = min(p.lunge, 3);
+    }
+  }
+
+  /// Towards a place, in steps. High balls can't be stopped on their way.
+  void _kick(int i, int x, int y, int speed, {int high = 0}) {
+    final p = players[i], far = max(1, _far(x * one, y * one, p.x, p.y));
+    _loose(i);
+    ball
+      ..x = p.x
+      ..y = p.y
+      ..high = high
+      ..vx = (x - p.x ~/ one) * speed ~/ far
+      ..vy = (y - p.y ~/ one) * speed ~/ far;
+    p.charge = 0;
+    _bang(p.x, p.y, speed ~/ 6, i);
+  }
+
+  /// At the goal, up, down or in the middle of it as the stick says.
+  void _shoot(int i, Player p, int wy) {
+    // The longer it was held the harder, and the less exact.
+    final wild = p.charge ~/ 4;
+    _kick(i, way(p.team) * (wide + 20), wy * 78 + _dice.next(wild * 2 + 1) - wild, 1250 + p.charge * 26 * p.fighter.might ~/ 100);
+  }
+
+  void _super(int i, Player p, int wy) {
+    p.power = 0;
+    final keeper = players.firstWhere((o) => o.team != p.team && o.role == 0);
+    final (speed, y) = switch (p.fighter) {
+      Fighter.dot => (2500, wy * 70),
+      Fighter.spike => (3300, wy * 80),
+      Fighter.brick => (2000, wy * 40),
+      // Into the corner where the keeper isn't.
+      Fighter.plank => (2300, keeper.y > 0 ? -88 : 88),
+      Fighter.whirl => (2100, wy * 60),
+      Fighter.hoop => (2300, wy * 80),
+      Fighter.twinkle => (2300, wy * 80),
+      Fighter.blob => (2000, wy * 80),
+    };
+    _kick(i, way(p.team) * (wide + 20), y, speed, high: p.fighter == Fighter.twinkle ? 400 : 0);
+    ball.magic = p.fighter;
+    _bang(p.x, p.y, 6000, i);
+  }
+
+  /// To the one of the team that the player looks at best.
+  void _pass(int i, Player p) {
+    int? best;
+    var most = -1 << 30;
+    for (final (j, o) in players.indexed) {
+      if (j == i || o.team != p.team || o.role == 0) continue;
+      final dx = (o.x - p.x) ~/ one, dy = (o.y - p.y) ~/ one, far = max(1, _root(dx * dx + dy * dy));
+      final good = (dx * p.fx + dy * p.fy) * 256 ~/ far - far ~/ 4;
+      if (good > most) (best, most) = (j, good);
+    }
+    if (best == null) return;
+    final o = players[best], far = _far(p.x, p.y, o.x, o.y);
+    // Where they will be.
+    _kick(i, (o.x + o.vx * far ~/ 7) ~/ one, (o.y + o.vy * far ~/ 7) ~/ one, 1350 + far, high: far > 330 ? far ~/ 11 : 0);
+    p.power = min(full, p.power + 50);
+  }
+
+  void _give(int i, Player p) {
+    final gift = p.gift!, d = p.fx != 0 && p.fy != 0 ? 181 : 256;
+    p.gift = null;
+    switch (gift) {
+      case Gift.banana:
+        traps.add(Trap(gift, p.x - p.fx * 50 * one, p.y - p.fy * 50 * one, 0, 0, 20 * Fast.perSecond, i));
+      case Gift.ice:
+        traps.add(Trap(gift, p.x + p.fx * 40 * one, p.y + p.fy * 40 * one, p.fx * 2000 * d ~/ 256, p.fy * 2000 * d ~/ 256, 70, i));
+      case Gift.bomb:
+        traps.add(Trap(gift, p.x + p.fx * 40 * one, p.y + p.fy * 40 * one, p.fx * 1700 * d ~/ 256, p.fy * 1700 * d ~/ 256, 40, i));
+      case Gift.bolt:
+        p.quick = 5 * Fast.perSecond;
+      case Gift.magnet:
+        p.magnet = 3 * Fast.perSecond;
+    }
+    _bang(p.x, p.y, 600, i);
+  }
+
+  void _traps() {
+    crates.removeWhere((c) {
+      for (final (i, p) in players.indexed) {
+        if (p.role == 0 || !p.stands || p.gift != null || _far(p.x, p.y, c.$1 * one, c.$2 * one) > 46) continue;
+        p.gift = Gift.values[_dice.next(Gift.values.length)];
+        _bang(p.x, p.y, 500, i);
+        return true;
+      }
+      return false;
+    });
+    traps.removeWhere((t) {
+      t
+        ..x += t.vx
+        ..y += t.vy;
+      if (t.x.abs() > (wide - 10) * one) t.vx = -t.vx;
+      if (t.y.abs() > (deep - 10) * one) t.vy = -t.vy;
+      t.left--;
+      if (t.gift == Gift.bomb) {
+        if (t.left > 0) return false;
+        _bang(t.x, t.y, 7000, t.by, out: true);
+        for (final (i, p) in players.indexed) {
+          final far = _far(p.x, p.y, t.x, t.y);
+          if (far > 135 || !p.stands || p.role == 0) continue;
+          _fell(i, p, 70, (p.x - t.x) * 9 ~/ max(20, far), (p.y - t.y) * 9 ~/ max(20, far));
+        }
+        return true;
+      }
+      for (final (i, p) in players.indexed) {
+        // Also one's own banana, but not at once.
+        if (!p.stands || i == t.by && (t.gift == Gift.ice || t.left > 19 * Fast.perSecond) || _far(p.x, p.y, t.x, t.y) > 38) continue;
+        if (t.gift == Gift.ice && p.team == players[t.by].team) continue;
+        if (t.gift == Gift.ice) {
+          _fell(i, p, 0, 0, 0);
+          p.ice = 110;
+        } else {
+          _fell(i, p, 65, p.vx, p.vy);
+        }
+        return true;
+      }
+      return t.left <= 0;
+    });
+  }
+
+  void _apart() {
+    for (var i = 0; i < players.length; i++) {
+      for (var j = i + 1; j < players.length; j++) {
+        final a = players[i], b = players[j], dx = b.x - a.x, dy = b.y - a.y, near = _body * 2 * one;
+        if (dx.abs() >= near || dy.abs() >= near || a.down > 0 || b.down > 0) continue;
+        final far = _far(a.x, a.y, b.x, b.y);
+        if (far >= _body * 2) continue;
+        final px = far == 0 ? 200 : dx ~/ far * 2, py = far == 0 ? 0 : dy ~/ far * 2;
+        if (a.role != 0) {
+          a
+            ..x -= px
+            ..y -= py;
+        }
+        if (b.role != 0) {
+          b
+            ..x += px
+            ..y += py;
+        }
+      }
+    }
+  }
+
+  void _roll() {
+    final b = ball;
+    if (b.free > 0) b.free--;
+    b.age++;
+    if (b.by >= 0) {
+      final p = players[b.by];
+      b
+        ..x = p.x + p.fx * (p.fy != 0 ? 24 : 32) * one
+        ..y = p.y + p.fy * (p.fx != 0 ? 24 : 32) * one + 8 * one;
+      // It stays in the pitch, also when its player looks at the wall.
+      b
+        ..x = b.x.clamp(-(wide - 12) * one, (wide - 12) * one)
+        ..y = b.y.clamp(-(deep - 12) * one, (deep - 12) * one);
+      return;
+    }
+    if (b.high > 0) b.high--;
+    for (final p in players) {
+      if (p.magnet == 0 || !p.stands || b.magic != null) continue;
+      final far = max(1, _far(p.x, p.y, b.x, b.y));
+      b
+        ..vx = (b.vx * 9 + (p.x - b.x) ~/ far * 5) ~/ 10
+        ..vy = (b.vy * 9 + (p.y - b.y) ~/ far * 5) ~/ 10;
+    }
+    if (b.magic == Fighter.whirl) b.y += const [1, 2, 1, -1, -2, -1][b.age ~/ 7 % 6] * 1100;
+    b
+      ..x += b.vx
+      ..y += b.vy;
+    if (b.magic == null && b.high == 0) {
+      b
+        ..vx = b.vx * 252 ~/ 256
+        ..vy = b.vy * 252 ~/ 256;
+    }
+    if (b.y.abs() > (deep - 12) * one) {
+      b
+        ..y = b.y.sign * (deep - 12) * one
+        ..vy = -b.vy * 200 ~/ 256;
+    }
+    if (_caught()) return;
+    if (b.x.abs() > wide * one) {
+      if (b.y.abs() < mouth * one) return _goal(b.x > 0 ? 0 : 1);
+      b
+        ..x = b.x.sign * wide * one
+        ..vx = -b.vx * 200 ~/ 256;
+      if (b.magic == Fighter.hoop) return _back();
+      b.magic = null;
+    }
+  }
+
+  /// The ring's shot comes back to who shot it.
+  void _back() {
+    final p = players[ball.last], far = max(1, _far(p.x, p.y, ball.x, ball.y));
+    ball
+      ..magic = null
+      ..free = 0
+      ..high = far ~/ 9
+      ..vx = (p.x - ball.x) ~/ far * 8
+      ..vy = (p.y - ball.y) ~/ far * 8;
+  }
+
+  bool _caught() {
+    final b = ball, speed = _root(b.vx * b.vx + b.vy * b.vy);
+    for (final (i, p) in players.indexed) {
+      if (!p.stands || i == b.last && b.free > 0) continue;
+      final far = _far(p.x, p.y, b.x, b.y);
+      if (p.role == 0) {
+        if (far > _body + 15) continue;
+        // The harder the shot the likelier it slips through.
+        final holds = switch (b.magic) {
+          null => 134 - max(0, speed - 1000) * 6 ~/ 100,
+          Fighter.brick => 25,
+          Fighter.dot || Fighter.spike => 40,
+          _ => 52,
+        };
+        if (b.last >= 0 && players[b.last].team != p.team && _dice.next(100) >= holds) {
+          if (b.magic == Fighter.brick || b.magic == Fighter.dot) _fell(i, p, 50, b.vx ~/ 2, 0);
+          // This one is through, whatever comes.
+          b
+            ..last = i
+            ..free = 30;
+          continue;
+        }
+        if (b.magic == Fighter.hoop) {
+          _back();
+          return true;
+        }
+        _bang(p.x, p.y, 900, i);
+        _take(i);
+        p.wait = 50;
+        return true;
+      }
+      if (b.high > 6 || far > (b.magic == Fighter.blob ? 80 : _body + 13)) continue;
+      if (b.magic != null) {
+        // Better not stand in its way.
+        if (b.last >= 0 && p.team != players[b.last].team) _fell(i, p, 50, b.vx ~/ 3, b.vy ~/ 3);
+        continue;
+      }
+      // A hard one only bounces off.
+      if (speed > 2100 && b.last >= 0 && players[b.last].team != p.team && _dice.next(3) > 0) {
+        b
+          ..vx = -b.vx ~/ 3
+          ..vy = b.vy ~/ 2 + (_dice.next(5) - 2) * 150
+          ..last = i
+          ..free = 12;
+        _bang(p.x, p.y, 900, i);
+        continue;
+      }
+      _take(i);
+      return true;
+    }
+    return false;
+  }
+
+  void _take(int i) => ball
+    ..by = i
+    ..last = i
+    ..free = 0
+    ..magic = null
+    ..high = 0
+    ..vx = 0
+    ..vy = 0;
+
+  void _goal(int team) {
+    goals[team]++;
+    cheer = 150;
+    scorer = players.indexWhere((p) => p.team == team);
+    // Who shot it, when it was one of them.
+    if (ball.last >= 0 && players[ball.last].team == team) scorer = ball.last;
+    _bang(ball.x, ball.y, 9000, scorer, out: true);
+  }
+
+  int _to(Player p, int x, int y, {int near = 14}) {
+    final dx = x - p.x ~/ one, dy = y - p.y ~/ one;
+    return (dx > near && dx.abs() * 5 > dy.abs() * 2 ? 2 : 0) | (dx < -near && dx.abs() * 5 > dy.abs() * 2 ? 1 : 0) | (dy > near && dy.abs() * 5 > dx.abs() * 2 ? 8 : 0) | (dy < -near && dy.abs() * 5 > dx.abs() * 2 ? 4 : 0);
+  }
+
+  int _keep(int i, Player p) {
+    if (ball.by == i) {
+      // Out to somebody, a moment after it was caught.
+      if (--p.wait > 0) return 0;
+      p
+        ..fx = way(p.team)
+        ..fy = _dice.next(3) - 1;
+      p.before = 0;
+      return 16;
+    }
+    final y = (ball.y ~/ one).clamp(-mouth + 12, mouth - 12), line = -way(p.team) * (wide - 26);
+    return _to(p, line, y, near: 7);
+  }
+
+  int _think(int i, Player p) {
+    if (--p.wait > 0) return p.wish & ~16 & (ball.by == i ? ~0 : ~32);
+    p.wait = const [15, 9, 5][skill] + _dice.next(5);
+    return p.wish = _wish(i, p);
+  }
+
+  int _wish(int i, Player p) {
+    final w = way(p.team), x = p.x ~/ one, y = p.y ~/ one, bx = ball.x ~/ one, by = ball.y ~/ one;
+    final foes = [for (final o in players) if (o.team != p.team && o.role != 0 && o.stands) o];
+    final near = foes.isEmpty ? 999 : foes.map((o) => _far(o.x, o.y, p.x, p.y)).reduce(min);
+    if (ball.by == i) {
+      final left = wide - x * w;
+      if (left < 520 && p.power >= full && _dice.next(3) == 0) return 64 | (_dice.next(2) == 0 ? 4 : 8);
+      // Lets the shot go when it is held, or begins one.
+      if (p.charge > 0) return p.charge > 12 + _dice.next(20) ? const [0, 4, 8][_dice.next(3)] : 32 | const [0, 4, 8][_dice.next(3)];
+      if (left < 330 && _dice.next(5) <= skill) return 32;
+      if (near < 95 && _dice.next(5) <= skill + 1) return 16 | (w > 0 ? 2 : 1);
+      if (p.gift != null && near < 200 && _dice.next(3) == 0) return 64 | (w > 0 ? 2 : 1);
+      // Forward, around who stands there.
+      final ahead = foes.where((o) => (o.x ~/ one - x) * w > 0 && (o.x ~/ one - x) * w < 150 && (o.y ~/ one - y).abs() < 60).firstOrNull;
+      final to = ahead == null ? y * 3 ~/ 4 : (ahead.y ~/ one > y ? y - 120 : y + 120);
+      return _to(p, x + w * 150, to.clamp(-deep + 60, deep - 60));
+    }
+    if (p.gift case final g? when g != Gift.banana && _dice.next(12) == 0 || p.gift == Gift.banana && near < 130 && _dice.next(6) == 0) {
+      return 64 | (g == Gift.ice || g == Gift.bomb ? _to(p, bx, by) : 0);
+    }
+    final ours = ball.by >= 0 && players[ball.by].team == p.team;
+    // The nearest of the computer goes for the ball.
+    var first = true;
+    for (final (j, o) in players.indexed) {
+      if (j != i && o.team == p.team && o.role != 0 && !o.person && o.stands && _far(o.x, o.y, ball.x, ball.y) < _far(p.x, p.y, ball.x, ball.y)) first = false;
+    }
+    if (!ours && first) {
+      final to = _to(p, bx + ball.vx * 8 ~/ one, by + ball.vy * 8 ~/ one, near: 6);
+      return ball.by >= 0 && players[ball.by].role != 0 && _far(p.x, p.y, ball.x, ball.y) < 95 && _dice.next(4) <= skill ? to | 32 : to;
+    }
+    for (final c in crates) {
+      if (p.gift == null && _far(p.x, p.y, c.$1 * one, c.$2 * one) < 170) return _to(p, c.$1, c.$2);
+    }
+    // To where they are needed: ahead of the ball with it, behind it without.
+    final (ahead, side) = switch (p.role) { 1 => (ours ? -170 : -260, -130), 2 => (ours ? 60 : -130, 170), _ => (ours ? 210 : -40, -60) };
+    return _to(p, (bx + w * ahead).clamp(-wide + 90, wide - 110), (by ~/ 2 + side).clamp(-deep + 50, deep - 50), near: 24);
+  }
+}

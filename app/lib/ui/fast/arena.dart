@@ -159,7 +159,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
       if (_over) {
         // Only the sparks fly on.
       } else if (_play case final play?) {
-        if (play.tick(_pressed.all) case final told?) widget.room!.press(told.frame, told.press);
+        if (play.tick(_pressed.take()) case final told?) widget.room!.press(told.frame, told.press);
         bangs = [...play.bangs];
         play.bangs.clear();
         _count = max(0, play.ready - play.frame);
@@ -168,7 +168,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
         _count--;
       } else {
         _since++;
-        widget.game!.step(widget.presses!(widget.game!, _pressed.all));
+        widget.game!.step(widget.presses!(widget.game!, _pressed.take()));
         bangs = widget.game!.bangs;
       }
       for (final b in bangs) {

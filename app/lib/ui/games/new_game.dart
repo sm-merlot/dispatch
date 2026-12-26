@@ -99,6 +99,12 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
             subtitle: Text(tr('Chop, cook and serve together, against the clock')),
             onTap: () => Navigator.of(context).pop(FastKind.kitchen),
           ),
+          ListTile(
+            leading: const SizedBox(width: 48, child: Center(child: ExcludeSemantics(child: Text('⚽', style: TextStyle(fontSize: 32))))),
+            title: Text(FastKind.football.title),
+            subtitle: Text(tr('Football with super shots, bananas and no referee')),
+            onTap: () => Navigator.of(context).pop(FastKind.football),
+          ),
         ],
       ),
     ),
