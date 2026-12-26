@@ -384,7 +384,7 @@ class Party implements Fast {
 
   void _hit(Guy by, Guy g, int dx, int dy) {
     // In the air nobody gets at it.
-    if (g.dizzy > 0 || g.fighter == Fighter.roo && g.lunge > 0) return;
+    if (g.dizzy > 0 || (g.fighter == Fighter.roo || g.fighter == Fighter.nessie) && g.lunge > 0) return;
     // Further on the slippery platform.
     final v = (game == Mini.shove ? 7 : 4) * (by.fighter == Fighter.whirl ? 4 : 3) ~/ (g.fighter == Fighter.brick ? 6 : 3);
     // On the hook it comes along, to the other side.
@@ -393,16 +393,18 @@ class Party implements Fast {
         ..x = by.x * 2 - g.x
         ..y = by.y * 2 - g.y;
     }
-    final way = by.fighter == Fighter.zwerg ? -1 : 1, hard = switch (by.fighter) { Fighter.klomp || Fighter.toro => 4, Fighter.pie => 0, _ => by.fighter == Fighter.faience || g.fighter == Fighter.faience ? 3 : 2 };
+    final way = by.fighter == Fighter.zwerg ? -1 : 1, hard = switch (by.fighter) { Fighter.klomp || Fighter.toro => 4, Fighter.pie || Fighter.medusa => 0, Fighter.yaga => 3, _ => by.fighter == Fighter.faience || g.fighter == Fighter.faience ? 3 : 2 };
     // Splashed away to the side.
     if (by.fighter == Fighter.bath) (dx, dy) = (-dy, dx);
     g
       ..vx = dx * v * way * hard ~/ 2
       ..vy = dy * v * way * hard ~/ 2
       ..lunge = 0
-      ..dizzy = (game == Mini.shove ? 26 : 32) * (by.fighter == Fighter.kip || by.fighter == Fighter.pie ? 3 : 2) ~/ (g.fighter == Fighter.brick || g.fighter == Fighter.nata ? 4 : 2);
+      ..dizzy = (game == Mini.shove ? 26 : 32) * (by.fighter == Fighter.kip || by.fighter == Fighter.pie || by.fighter == Fighter.medusa ? 3 : 2) ~/ (g.fighter == Fighter.brick || g.fighter == Fighter.nata || g.fighter == Fighter.daruma ? 4 : 2);
     // Too disgusted to dash.
-    if (by.fighter == Fighter.gruyere) g.rest = 150;
+    if (by.fighter == Fighter.gruyere || by.fighter == Fighter.poutine) g.rest = 150;
+    // A face full of sweets.
+    if (g.fighter == Fighter.pinata) by.tipsy = 90;
     // Straight on to the next one, or a headache.
     if (by.fighter == Fighter.freya) by.rest = 8;
     if (by.fighter == Fighter.toro) by.dizzy = 14;

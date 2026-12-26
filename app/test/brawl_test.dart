@@ -267,6 +267,61 @@ void main() {
       }
     });
 
+    test('from further away: a dive, a look, snakes, a pestle, blocks, sweets and a snowball', () {
+      // Under water nobody hits it, and it comes up below whoever is near.
+      final loch = after(Fighter.nessie, below, 15, far: 330);
+      expect(loch.bodies[0].flat, true);
+      run(loch, 20);
+      expect(loch.bodies[1].harm, harm(Attack.lochDive, Fighter.nessie));
+      expect(after(Fighter.nessie, Press.special, 40, far: 200).bodies[1].harm, harm(Attack.bagpipes, Fighter.nessie));
+      final stone = after(Fighter.medusa, Press.special, 26, far: 200), x = stone.bodies[1].x;
+      expect(stone.bodies[1].bound, true);
+      run(stone, 20, 0, Press.right);
+      expect(stone.bodies[1].x, x);
+      // Her looks don't reach that far.
+      expect(after(Fighter.medusa, Press.special, 60, far: 620).bodies[1].bound, false);
+      for (final far in const [-62, 124]) {
+        expect(after(Fighter.medusa, below, 40, far: far).bodies[1].harm, harm(Attack.snakes, Fighter.medusa), reason: '$far');
+      }
+      final brew = after(Fighter.yaga, Press.special, 60, far: 240);
+      expect((brew.bodies[1].harm, brew.bodies[1].tipsy > 0), (harm(Attack.potion, Fighter.yaga), true));
+      expect(after(Fighter.yaga, below, 60, far: 250).bodies[1].harm, harm(Attack.pestle, Fighter.yaga));
+      expect(after(Fighter.daruma, Press.special, 12, far: 600).shots, hasLength(3));
+      // Tilting, it sends back what comes.
+      final back = close(Fighter.daruma, Fighter.spike)..bodies[1].x = 300 * one;
+      back.bodies[1].facing = -1;
+      run(back, 1, 0, Press.special);
+      run(back, 6);
+      run(back, 1, below);
+      run(back, 60);
+      expect((back.bodies[0].harm, back.bodies[1].harm > 0), (0, true));
+      // Down again twice as soon.
+      int dizzy(Fighter who) {
+        final g = close(Fighter.dot, who);
+        run(g, 1, Press.right | Press.hit);
+        var most = 0;
+        for (var i = 0; i < 30; i++) {
+          run(g, 1);
+          most = max(most, g.bodies[1].stun);
+        }
+        return most;
+      }
+
+      expect(dizzy(Fighter.daruma), lessThan(dizzy(Fighter.klomp)));
+      // Whoever hits it gets sweets.
+      final hit = close(Fighter.dot, Fighter.pinata);
+      run(hit, 1, Press.right | Press.hit);
+      run(hit, 14);
+      expect(hit.shots.single.what, Attack.sweets);
+      expect(hit.shots.single.by, 1);
+      expect(after(Fighter.pinata, below, 30, far: 700).shots, hasLength(5));
+      final gravy = after(Fighter.poutine, Press.special, 60, far: 900);
+      expect(gravy.shots.single.what, Attack.goo);
+      final ball = after(Fighter.poutine, below, 18, far: 900), size = ball.shots.single.size;
+      run(ball, 60);
+      expect(ball.shots.single.size, greaterThan(size + 8));
+    });
+
     test('some leave a trail to the side: fire, and melted cheese', () {
       for (final (who, what) in const [(Fighter.graoully, Attack.embers), (Fighter.gruyere, Attack.goo)]) {
         final g = after(who, Press.special | Press.right, 40, far: 700);

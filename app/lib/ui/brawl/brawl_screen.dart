@@ -238,6 +238,12 @@ class FighterChoice extends StatelessWidget {
           Fighter.moka => (tr('An Italian coffee pot'), tr('Hot steam, and when it boils over the lid flies off and comes down again'), tr('Slow to boil')),
           Fighter.toro => (tr('A Spanish bull'), tr('Charges the further the longer you hold it, throws you up, and brings the herd'), tr('Finds it hard to stop at the edge')),
           Fighter.nata => (tr('A custard tart from Lisbon'), tr('Small and quick, blows cinnamon in your face, and calls the tram'), tr('Crumbles easily')),
+          Fighter.nessie => (tr('The monster of a Scottish lake'), tr('Dives, and comes up right below you. Plays the bagpipes, badly'), tr('Shy, and not very quick')),
+          Fighter.medusa => (tr('A Greek lady with snakes for hair'), tr('One look turns you to stone. Snakes come out of the ground around her'), tr('Her looks don’t reach far')),
+          Fighter.yaga => (tr('A witch’s hut on the legs of a hen'), tr('Kicks, throws potions that mix up left and right, and drops a giant pestle'), tr('A big target')),
+          Fighter.daruma => (tr('A lucky doll from Japan'), tr('Always gets up again: hits stun it only half as long. Tilts, and sends shots back'), tr('Has no arms to speak of')),
+          Fighter.pinata => (tr('A piñata from Mexico'), tr('Hit it, and sweets fly in your face. It can make them rain, too'), tr('Everybody wants to hit it')),
+          Fighter.poutine => (tr('Chips with gravy, from Québec'), tr('Gravy on the floor, a toboggan, and a snowball that grows and grows'), tr('Very filling')),
         };
     // In rows of the same length, on a phone that is held sideways two.
     final all = Fighter.values.length, room = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 40;

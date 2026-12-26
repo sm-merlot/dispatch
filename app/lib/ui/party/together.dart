@@ -62,6 +62,12 @@ class PartyMeeting extends Meeting {
         Fighter.moka => tr('ready sooner and sooner, the longer the game goes'),
         Fighter.toro => tr('hits twice as hard, and has a headache after'),
         Fighter.nata => tr('gets up again before anybody else'),
+        Fighter.nessie => tr('under water, where nobody can hit it'),
+        Fighter.medusa => tr('whoever it hits is stone for a while'),
+        Fighter.yaga => tr('with the kick of a very big hen'),
+        Fighter.daruma => tr('and back up before anybody else'),
+        Fighter.pinata => tr('whoever hits it gets sweets in the face'),
+        Fighter.poutine => tr('whoever it hits is too sticky to dash'),
       };
 
   @override

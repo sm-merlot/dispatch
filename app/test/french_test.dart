@@ -61,8 +61,10 @@ void main() {
     expect([for (final MapEntry(:key, :value) in inPlatt.entries) if ('${places(key)}' != '${places(value)}') key], isEmpty);
     language = Language.platt;
     expect(tr('No answer'), 'Kènni Òntwòrt');
-    final missing = inFrench.keys.firstWhere((t) => !inPlatt.containsKey(t));
-    expect(tr(missing), inFrench[missing]);
+    // There may be some that nobody has said in Platt yet.
+    for (final missing in inFrench.keys.where((t) => !inPlatt.containsKey(t) && places(t).isEmpty)) {
+      expect(tr(missing), inFrench[missing]);
+    }
     expect(untranslated, isEmpty);
   });
 

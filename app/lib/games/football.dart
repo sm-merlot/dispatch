@@ -70,7 +70,7 @@ class Player {
   bool get stands => down == 0 && ice == 0 && ring == 0;
 
   /// Can't be tackled, and nothing on the pitch bothers it.
-  bool get safe => trick > 0 && (fighter == Fighter.dot || fighter == Fighter.twinkle || fighter == Fighter.roo || fighter == Fighter.shiraz || fighter == Fighter.cigo || fighter == Fighter.toro || fighter == Fighter.nata);
+  bool get safe => trick > 0 && (fighter == Fighter.dot || fighter == Fighter.twinkle || fighter == Fighter.roo || fighter == Fighter.shiraz || fighter == Fighter.cigo || fighter == Fighter.toro || fighter == Fighter.nata || fighter == Fighter.daruma);
 }
 
 class Ball {
@@ -145,7 +145,7 @@ class Duel {
   int get count => 6 - reach.indexWhere((far) => (needle - sweet).abs() <= far);
 
   /// Frames before a ball is there in which it can be saved.
-  int get window => fighter == Fighter.brick || fighter == Fighter.toro ? 7 : 10;
+  int get window => const {Fighter.brick, Fighter.toro, Fighter.medusa}.contains(fighter) ? 7 : 10;
 }
 
 /// Lying on the pitch or flying over it.
@@ -463,7 +463,7 @@ class Football implements Fast {
     switch (p.fighter!) {
       case Fighter.dot || Fighter.toro:
         p.trick = 24;
-      case Fighter.nata:
+      case Fighter.nata || Fighter.daruma:
         p.trick = 80;
       case Fighter.moka:
         // One for each of them.
@@ -490,7 +490,7 @@ class Football implements Fast {
         p.trick = 20;
       case Fighter.whirl:
         p.trick = 55;
-      case Fighter.hoop || Fighter.melusine:
+      case Fighter.hoop || Fighter.melusine || Fighter.medusa:
         (int, Player)? near;
         for (final (j, o) in _foes(p)) {
           if (_far(p.x, p.y, o.x, o.y) < (near == null ? 330 : _far(p.x, p.y, near.$2.x, near.$2.y))) near = (j, o);
@@ -507,7 +507,7 @@ class Football implements Fast {
         p.trick = 45;
       case Fighter.cigo:
         p.trick = 55;
-      case Fighter.pretzel:
+      case Fighter.pretzel || Fighter.pinata:
         for (final (_, o) in _foes(p)) {
           if (_far(p.x, p.y, o.x, o.y) < 260) o.slow = 100;
         }
@@ -536,7 +536,7 @@ class Football implements Fast {
           _fell(j, o, 40, dx * 2400 ~/ max(20, far), dy * 2400 ~/ max(20, far));
         }
         _bang(p.x, p.y, 5000, i);
-      case Fighter.klomp:
+      case Fighter.klomp || Fighter.yaga:
         (int, Player)? near;
         for (final (j, o) in _foes(p)) {
           if (_far(p.x, p.y, o.x, o.y) < (near == null ? 170 : _far(p.x, p.y, near.$2.x, near.$2.y))) near = (j, o);
@@ -557,6 +557,16 @@ class Football implements Fast {
           final dx = (o.x - p.x) ~/ one, dy = (o.y - p.y) ~/ one;
           if (_far(p.x, p.y, o.x, o.y) < 360 && dx * p.fx + dy * p.fy > 0) o.slow = 120;
         }
+      case Fighter.nessie:
+        // Down here, and up where the ball is.
+        final by = ball.by;
+        if (_far(p.x, p.y, ball.x, ball.y) > 460 || by >= 0 && !_foes(p).any((o) => o.$1 == by)) return;
+        p
+          ..x = ball.x
+          ..y = ball.y;
+        if (by >= 0) _fell(by, players[by], 40, 0, 0);
+        _take(i);
+        _bang(p.x, p.y, 4000, i);
       case Fighter.zwerg:
         final by = ball.by;
         if (_far(p.x, p.y, ball.x, ball.y) > 430 || by >= 0 && !_foes(p).any((o) => o.$1 == by)) return;
@@ -586,7 +596,7 @@ class Football implements Fast {
           o.slow = 45;
         }
         _bang(p.x, p.y, 4000, i);
-      case Fighter.blob:
+      case Fighter.blob || Fighter.poutine:
         traps.add(Trap(Gift.slime, p.x, p.y, 0, 0, 8 * Fast.perSecond, i));
     }
   }

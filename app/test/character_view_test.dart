@@ -43,6 +43,12 @@ void main() {
       Fighter.moka: 'Italian coffee pot',
       Fighter.toro: 'Spanish bull',
       Fighter.nata: 'custard tart from Lisbon',
+      Fighter.nessie: 'monster of a Scottish lake',
+      Fighter.medusa: 'Greek, and not to be looked at',
+      Fighter.yaga: 'hut of a witch, on hen legs',
+      Fighter.daruma: 'lucky doll from Japan',
+      Fighter.pinata: 'full of Mexican sweets',
+      Fighter.poutine: 'chips and gravy from Québec',
     };
     TextStyle style(double size, FontWeight weight) => TextStyle(fontFamily: 'Roboto', fontSize: size, fontWeight: weight, color: const Color(0xff2a2430));
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Scaffold(
