@@ -51,6 +51,14 @@ type Detail struct {
 	Title  string `json:"title"`
 	Input  string `json:"input,omitempty"`
 	Output string `json:"output,omitempty"`
+	// Images that came out, or were in what was asked.
+	Images []Image `json:"images,omitempty"`
+}
+
+// Image is a picture, in base64.
+type Image struct {
+	Type string `json:"media_type"`
+	Data string `json:"data"`
 }
 
 const (
@@ -59,10 +67,15 @@ const (
 	tailOfLog  = 8 << 20
 	tailForNow = 512 << 10
 	longOutput = 20000
+	// All images of a step together, in base64.
+	manyBytes = 12 << 20
+	// A subagent that ended isn't listed for longer than this, in seconds.
+	subsStay = 3600
 )
 
 var (
 	subID   = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	started = regexp.MustCompile(`\bwith ID: ([A-Za-z0-9_-]+)`)
 	ended   = regexp.MustCompile(`<tool-use-id>([A-Za-z0-9_-]+)</tool-use-id>`)
 	secrets = []*regexp.Regexp{
 		regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$)`),
@@ -90,6 +103,27 @@ type block struct {
 	ToolUse string          `json:"tool_use_id"`
 	Content json.RawMessage `json:"content"`
 	Failed  bool            `json:"is_error"`
+	Source  struct {
+		Kind string `json:"type"`
+		Image
+	} `json:"source"`
+}
+
+// images are those in a content, up to a size.
+func images(raw json.RawMessage) []Image {
+	var list []block
+	json.Unmarshal(raw, &list)
+	var all []Image
+	size := 0
+	for _, b := range list {
+		if b.Type != "image" || b.Source.Kind != "base64" {
+			continue
+		}
+		if size += len(b.Source.Data); size <= manyBytes {
+			all = append(all, b.Source.Image)
+		}
+	}
+	return all
 }
 
 // logLine is a line of a transcript, as far as steps need it.
@@ -132,6 +166,7 @@ type input struct {
 	URL         string `json:"url"`
 	Skill       string `json:"skill"`
 	Background  bool   `json:"run_in_background"`
+	Task        string `json:"task_id"`
 }
 
 // did names a step in a few words.
@@ -176,7 +211,9 @@ func stepsIn(path string, size int64, busy bool) ([]Step, error) {
 	var steps []Step
 	at := map[string]int{} // by the id of the tool's use
 	over := map[string]int64{}
-	turn := 0 // where the turn begins
+	tasks := map[string]string{} // what runs in the background, by the task's id
+	stops := map[string]string{} // the task's id, by the use that stops it
+	turn := 0                    // where the turn begins
 	err := tail(path, size, func(b []byte) {
 		if !bytes.Contains(b, []byte(`"assistant"`)) && !bytes.Contains(b, []byte(`"user"`)) && !bytes.Contains(b, []byte(`<tool-use-id>`)) && !bytes.Contains(b, []byte(`"queued_command"`)) {
 			return
@@ -198,6 +235,9 @@ func stepsIn(path string, size int64, busy bool) ([]Step, error) {
 					var in input
 					json.Unmarshal(c.Input, &in)
 					at[c.ID] = len(steps)
+					if c.Name == "TaskStop" {
+						stops[c.ID] = in.Task
+					}
 					steps = append(steps, Step{ID: c.ID, Kind: "did", Title: short(did(c.Name, in), 200), Tool: c.Name, At: when, Background: in.Background})
 				}
 			}
@@ -207,6 +247,15 @@ func stepsIn(path string, size int64, busy bool) ([]Step, error) {
 					steps[i].Failed = c.Failed
 					if !steps[i].Background || c.Failed {
 						steps[i].End = when
+					}
+					if steps[i].Background {
+						if m := started.FindStringSubmatch(words(c.Content)); m != nil {
+							tasks[m[1]] = c.ToolUse
+						}
+					}
+					// No message tells of the end of what was stopped.
+					if use, ok := tasks[stops[c.ToolUse]]; ok && !c.Failed {
+						over[use] = when
 					}
 				}
 			}
@@ -317,7 +366,7 @@ func (r *Reader) Steps(ctx context.Context, name, sub string) (Steps, error) {
 	}
 	busy := c.busy()
 	if sub == "" {
-		out.Subs = r.subs(path)
+		out.Subs = slices.DeleteFunc(r.subs(path), func(s Sub) bool { return !s.Running && r.Now().Unix()-s.At > subsStay })
 	} else {
 		busy = slices.ContainsFunc(r.subs(filepath.Dir(filepath.Dir(path))), func(s Sub) bool { return s.ID == sub && s.Running })
 	}
@@ -355,7 +404,7 @@ func (r *Reader) Step(ctx context.Context, name, sub, id string) (Detail, error)
 			return
 		}
 		if l.UUID == id {
-			d.Title, d.Output = " ", words(l.Message.Content)
+			d.Title, d.Output, d.Images = " ", words(l.Message.Content), images(l.Message.Content)
 			return
 		}
 		var list []block
@@ -372,7 +421,7 @@ func (r *Reader) Step(ctx context.Context, name, sub, id string) (Detail, error)
 					d.Input = nice.String()
 				}
 			case c.Type == "tool_result" && c.ToolUse == id:
-				d.Output = words(c.Content)
+				d.Output, d.Images = words(c.Content), images(c.Content)
 			}
 		}
 	})

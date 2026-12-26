@@ -135,6 +135,7 @@ const _french = {
   'All of their devices are switched off': 'Tous ses appareils sont désactivés',
   "The keys of their devices can't be fetched": 'Impossible de récupérer les clés de ses appareils',
   // stickers/cut.dart
+  "This picture can't be shown": 'Impossible d’afficher cette photo',
   "This picture can't be opened.": 'Impossible d’ouvrir cette photo.',
   'Nobody stands out in this picture. Try another one.': 'Personne ne se détache sur cette photo. Essaies-en une autre.',
   'Your phone is still fetching what it needs for this. Try again in a minute.': 'Ton téléphone télécharge encore ce qu’il lui faut pour ça. Réessaie dans une minute.',

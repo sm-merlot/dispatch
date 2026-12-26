@@ -175,7 +175,9 @@ class _Watch implements AgentWatch {
   }
 
   @override
-  Future<StepDetail> step(String agent, String id, {String? sub}) async => StepDetail(input: 'go test ./...', output: 'ok $id');
+  Future<StepDetail> step(String agent, String id, {String? sub}) async => id == 'e'
+      ? StepDetail.fromJson(const {'input': 'shot.png', 'output': '[image]', 'images': [{'media_type': 'image/png', 'data': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}]})
+      : StepDetail(input: 'go test ./...', output: 'ok $id');
   @override
   Future<String?> reply(String agent, String id, Map<String, String> answers) async {
     asked.add('$agent $id $answers');
@@ -1482,6 +1484,18 @@ void main() {
       await t.tap(find.text('Run the tests'));
       await settle();
       expect(find.text('ok d'), findsNothing);
+      // A picture shows as one, and larger with a tap.
+      await t.tap(find.descendant(of: find.byType(StepsView), matching: find.text('Read the changelog')));
+      await settle();
+      expect((find.text('[image]').evaluate().length, find.text('No output yet.').evaluate().length, find.bySemanticsLabel('Picture').evaluate().length), (0, 0, 1));
+      // It has no size here, as it isn't decoded.
+      t.widget<GestureDetector>(find.ancestor(of: find.byType(Image), matching: find.byType(GestureDetector)).first).onTap!();
+      await settle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await t.tap(find.byType(CloseButton));
+      await settle();
+      await t.tap(find.descendant(of: find.byType(StepsView), matching: find.text('Read the changelog')));
+      await settle();
       // It is read again while the agent works.
       watch.asked.clear();
       await t.pump(const Duration(seconds: 3));
