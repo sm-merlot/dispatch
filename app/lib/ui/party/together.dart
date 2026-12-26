@@ -68,6 +68,7 @@ class PartyMeeting extends Meeting {
         Fighter.daruma => tr('and back up before anybody else'),
         Fighter.pinata => tr('whoever hits it gets sweets in the face'),
         Fighter.poutine => tr('whoever it hits is too sticky to dash'),
+        Fighter.kiwi => tr('with a proper rugby tackle'),
       };
 
   @override

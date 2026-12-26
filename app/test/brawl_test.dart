@@ -322,6 +322,22 @@ void main() {
       expect(ball.shots.single.size, greaterThan(size + 8));
     });
 
+    test('an oval ball, and an egg that breaks or hatches', () {
+      expect(after(Fighter.kiwi, Press.special, 60, far: 240).bodies[1].harm, greaterThan(0));
+      // Whoever comes near has it all over.
+      final broken = after(Fighter.kiwi, below, 60, far: 300);
+      expect(broken.shots.single.what, Attack.egg);
+      broken.bodies[1].x = broken.shots.single.x;
+      run(broken, 3);
+      expect(broken.shots, isEmpty);
+      expect(broken.bodies[1].harm, harm(Attack.egg, Fighter.kiwi));
+      // Left alone, it hatches, and what comes out runs to the nearest.
+      final hatched = after(Fighter.kiwi, below, 200, far: 300);
+      expect(hatched.bodies[1].harm, 0);
+      run(hatched, 130);
+      expect(hatched.bodies[1].harm, harm(Attack.chick, Fighter.kiwi));
+    });
+
     test('some leave a trail to the side: fire, and melted cheese', () {
       for (final (who, what) in const [(Fighter.graoully, Attack.embers), (Fighter.gruyere, Attack.goo)]) {
         final g = after(who, Press.special | Press.right, 40, far: 700);

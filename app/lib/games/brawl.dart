@@ -120,7 +120,10 @@ enum Fighter {
       aside: Attack.swingBy, smashSide: Attack.bigBuck, smashUp: Attack.party, smashDown: Attack.confetti),
   poutine('Poutine', run: 1450, air: 1150, jump: 4400, fall: 195, weight: 113, radius: 36, might: 113, foot: 44, special: Attack.gravy, below: Attack.snowball,
       jab: Attack.fries, side: Attack.picker, up: Attack.steamUp, down: Attack.box, rise: Attack.sirup,
-      aside: Attack.toboggan, smashSide: Attack.slapShot, smashUp: Attack.hotTop, smashDown: Attack.allIn);
+      aside: Attack.toboggan, smashSide: Attack.slapShot, smashUp: Attack.hotTop, smashDown: Attack.allIn),
+  kiwi('Kiwi', run: 1650, air: 1100, jump: 4300, fall: 200, weight: 100, radius: 33, might: 116, foot: 46, special: Attack.dropGoal, below: Attack.egg,
+      jab: Attack.billPoke, side: Attack.jandal, up: Attack.topKnot, down: Attack.scratchAbout, rise: Attack.bungee,
+      aside: Attack.tackle, smashSide: Attack.gumboot, smashUp: Attack.lineout, smashDown: Attack.scrum);
 
   const Fighter(this.title,
       {required this.run,
@@ -620,6 +623,19 @@ enum Attack {
   sirup(before: 5, on: 16, after: 8, x: 0, y: -14, size: 46, harm: 8, base: 1480, growth: 19, push: (70, -246), lifts: true, around: true),
   snowball(before: 13, on: 1, after: 20, x: 0, y: 0, size: 0, harm: 9, base: 1350, growth: 23, push: (180, -181)),
 
+  // From New Zealand. It can't fly, and doesn't want to talk about it.
+  billPoke(before: 4, on: 5, after: 9, x: 53, y: -2, size: 31, harm: 4, base: 920, growth: 13, push: (226, -118), normal: true),
+  jandal(before: 8, on: 6, after: 15, x: 68, y: 0, size: 37, harm: 9, base: 1490, growth: 23, push: (212, -143), normal: true),
+  topKnot(before: 7, on: 7, after: 13, x: 4, y: -58, size: 40, harm: 8, base: 1490, growth: 20, push: (30, -254), normal: true),
+  scratchAbout(before: 8, on: 7, after: 16, x: 8, y: 44, size: 41, harm: 10, base: 1380, growth: 27, push: (100, 235), normal: true),
+  gumboot(before: 15, on: 7, after: 25, x: 75, y: 0, size: 43, harm: 15, base: 1930, growth: 42, push: (220, -131), normal: true, smash: true),
+  lineout(before: 12, on: 8, after: 23, x: 0, y: -74, size: 46, harm: 13, base: 1780, growth: 38, push: (18, -255), normal: true, smash: true),
+  scrum(before: 12, on: 9, after: 24, x: 0, y: 34, size: 74, harm: 11, base: 1580, growth: 33, push: (215, -138), normal: true, smash: true, around: true),
+  dropGoal(before: 10, on: 1, after: 17, x: 0, y: 0, size: 0, harm: 8, base: 1250, growth: 20, push: (190, -170)),
+  tackle(before: 8, on: 20, after: 18, x: 28, y: 6, size: 42, harm: 11, base: 1500, growth: 26, push: (195, -165)),
+  bungee(before: 5, on: 16, after: 8, x: 0, y: -14, size: 46, harm: 9, base: 1480, growth: 19, push: (70, -246), lifts: true, around: true),
+  egg(before: 11, on: 1, after: 18, x: 0, y: 0, size: 0, harm: 14, base: 1650, growth: 29, push: (150, -207)),
+
   // What is called with special and down, and does the rest by itself: balls
   // that bounce,
   volley(before: 9, on: 1, after: 16, x: 0, y: 0, size: 0, harm: 6, base: 1000, growth: 15, push: (180, -181)),
@@ -642,6 +658,9 @@ enum Attack {
   sweets(before: 0, on: 0, after: 0, x: 0, y: 0, size: 0, harm: 4, base: 700, growth: 9, push: (120, -226)),
   // What a pot under pressure loses.
   potLid(before: 0, on: 0, after: 0, x: 0, y: 0, size: 0, harm: 9, base: 1350, growth: 22, push: (120, -226)),
+
+  // What is in the egg, if nobody breaks it before.
+  chick(before: 0, on: 0, after: 0, x: 0, y: 0, size: 0, harm: 8, base: 1250, growth: 19, push: (150, -207)),
 
   // What is left behind: the ground shakes, burns, is full of pieces or sticks.
   wave(before: 0, on: 0, after: 0, x: 0, y: 0, size: 0, harm: 7, base: 1150, growth: 15, push: (90, -240)),
@@ -681,7 +700,7 @@ enum Attack {
   int get frames => before + on + after;
 
   /// Carries who does it forward, at this speed.
-  int get rush => switch (this) { dash => 3000, flurry => 1300, thrust => 4600, ram => 2500, glide => 2300, dropKick => 3900, cling => 2500, slide => 2900, bulldoze => 2700, stagger => 3000, wheelie || roll => 3000, barrow => 2800, swoop => 3700, rage => 2600, foamSlide => 2900, clogDance => 2200, ride => 3300, tubRide => 2600, steamRoll => 2700, surf => 3100, catCart => 2900, saucerRide => 3000, charge => 3900, toss => 2600, crumbRoll => 3200, humps => 2700, slither => 3000, henRun => 3100, tumble => 2900, swingBy => 3300, toboggan => 3000, fleche => 4400, _ => 0 };
+  int get rush => switch (this) { dash => 3000, flurry => 1300, thrust => 4600, ram => 2500, glide => 2300, dropKick => 3900, cling => 2500, slide => 2900, bulldoze => 2700, stagger => 3000, wheelie || roll => 3000, barrow => 2800, swoop => 3700, rage => 2600, foamSlide => 2900, clogDance => 2200, ride => 3300, tubRide => 2600, steamRoll => 2700, surf => 3100, catCart => 2900, saucerRide => 3000, charge => 3900, toss => 2600, crumbRoll => 3200, humps => 2700, slither => 3000, henRun => 3100, tumble => 2900, swingBy => 3300, toboggan => 3000, tackle => 3700, fleche => 4400, _ => 0 };
 
   /// Goes on until it lands.
   bool get falls => this == slam || this == drill || this == comet || this == dropBear || this == crash;
@@ -696,7 +715,7 @@ enum Attack {
   bool get wets => this == splash || this == spill || this == cloud || this == hearts || this == potion;
 
   /// Falls down and stays where it lands.
-  bool get lies => this == cube || this == gnome || this == bits;
+  bool get lies => this == cube || this == gnome || this == bits || this == egg;
 }
 
 /// Something to stand on. The big one can't be jumped through.
@@ -807,7 +826,7 @@ class Shot {
 
   /// As the one of who shot it.
   final int load;
-  int get size => switch (what) { Attack.hoop || Attack.boomerang || Attack.axe => 24, Attack.note => 28, Attack.stink => 32, Attack.flask => 17, Attack.croissant || Attack.splash || Attack.cube => 18, Attack.bundle => 20, Attack.salt => 10, Attack.shards => 13, Attack.volley || Attack.bits => 12, Attack.wave => 26, Attack.starfall => 34, Attack.joey => 17, Attack.roller => 34, Attack.gnome => 18, Attack.flock || Attack.embers => 20, Attack.goo => 34, Attack.keg => 24, Attack.clog => 18, Attack.flood => 34, Attack.bell => 30, Attack.flowers => 22, Attack.soap => 13, Attack.duck => 40, Attack.peas => 11, Attack.floater => 30, Attack.bubble => 26, Attack.whirlpool => 34, Attack.javelin => 16, Attack.hearts => 15, Attack.potLid => 20, Attack.herd => 20, Attack.cinnamon => 30, Attack.tram => 46, Attack.bagpipes => 30, Attack.gaze => 18, Attack.snakes => 22, Attack.potion => 17, Attack.pestle => 34, Attack.otoshi => 15, Attack.candy || Attack.fiesta || Attack.sweets => 12, Attack.gravy => 18, Attack.snowball => 14 + (150 - left) ~/ 6, _ => 14 } + load ~/ 3;
+  int get size => switch (what) { Attack.hoop || Attack.boomerang || Attack.axe => 24, Attack.note => 28, Attack.stink => 32, Attack.flask => 17, Attack.croissant || Attack.splash || Attack.cube => 18, Attack.bundle => 20, Attack.salt => 10, Attack.shards => 13, Attack.volley || Attack.bits => 12, Attack.wave => 26, Attack.starfall => 34, Attack.joey => 17, Attack.roller => 34, Attack.gnome => 18, Attack.flock || Attack.embers => 20, Attack.goo => 34, Attack.keg => 24, Attack.clog => 18, Attack.flood => 34, Attack.bell => 30, Attack.flowers => 22, Attack.soap => 13, Attack.duck => 40, Attack.peas => 11, Attack.floater => 30, Attack.bubble => 26, Attack.whirlpool => 34, Attack.javelin => 16, Attack.hearts => 15, Attack.potLid => 20, Attack.herd => 20, Attack.cinnamon => 30, Attack.tram => 46, Attack.bagpipes => 30, Attack.gaze => 18, Attack.snakes => 22, Attack.potion => 17, Attack.pestle => 34, Attack.otoshi => 15, Attack.candy || Attack.fiesta || Attack.sweets => 12, Attack.gravy => 18, Attack.dropGoal => 16, Attack.egg => 26, Attack.chick => 14, Attack.snowball => 14 + (150 - left) ~/ 6, _ => 14 } + load ~/ 3;
 
   /// What comes back hits everybody on its way once each way. Sound and smell
   /// only go through them. Bits of those it has hit.
@@ -1477,6 +1496,10 @@ class Brawl implements Fast {
         _put(Shot(seat, Attack.snowball, b.x + b.facing * 44 * one, b.y - 10 * one, b.facing * 1700, 150), 1);
       case Attack.cloud when first:
         _put(Shot(seat, Attack.cloud, b.x + b.facing * 130 * one, b.y - 170 * one, b.facing * 260, 3 * perSecond), 1);
+      case Attack.dropGoal when first:
+        _put(Shot(seat, Attack.dropGoal, b.x + b.facing * 34 * one, b.y + 6 * one, b.facing * (2500 + b.load * 16), 110, vy: -1700, load: b.load), 2);
+      case Attack.egg when first:
+        _put(Shot(seat, Attack.egg, b.x - b.facing * 26 * one, b.y, b.facing * -300, 4 * perSecond, vy: -300), 1);
       case Attack.gnome when first:
         _put(Shot(seat, Attack.gnome, b.x + b.facing * 30 * one, b.y, b.facing * 900, 4 * perSecond, vy: -900), 1);
       case Attack.flock when first:
@@ -1517,7 +1540,7 @@ class Brawl implements Fast {
         for (final (vx, vy) in const [(-1500, -1700), (-600, -2300), (600, -2300), (1500, -1700)]) {
           _put(Shot(seat, Attack.bits, b.x, b.y, vx, 5 * perSecond, vy: vy), 8);
         }
-      case Attack.fizz || Attack.saucer || Attack.untwist || Attack.hatRocket || Attack.wingbeat || Attack.flap || Attack.fountain || Attack.bunnyHop || Attack.hotSpring || Attack.lidOff || Attack.spout || Attack.feathers || Attack.pressure || Attack.ole || Attack.updraft || Attack.spray || Attack.snakeLift || Attack.mortar || Attack.stack || Attack.swingUp || Attack.sirup when first:
+      case Attack.fizz || Attack.saucer || Attack.untwist || Attack.hatRocket || Attack.wingbeat || Attack.flap || Attack.fountain || Attack.bunnyHop || Attack.hotSpring || Attack.lidOff || Attack.spout || Attack.feathers || Attack.pressure || Attack.ole || Attack.updraft || Attack.spray || Attack.snakeLift || Attack.mortar || Attack.stack || Attack.swingUp || Attack.sirup || Attack.bungee when first:
         b
           ..vy = switch (b.attack) { Attack.hatRocket => -6700, Attack.wingbeat => -6500, Attack.flap => -5000, _ => -6300 }
           ..vx = b.facing * (b.attack == Attack.flap ? 1500 : 800)
@@ -1713,7 +1736,17 @@ class Brawl implements Fast {
             ..y = y * one
             ..vy = s.what == Attack.joey ? -2300 : -s.vy * 215 ~/ 256;
         }
-      case Attack.roller || Attack.keg || Attack.soap || Attack.snowball:
+      case Attack.dropGoal:
+        s.vy += 130;
+        if (landed() case final y?) {
+          // It isn't round: nobody knows where it goes next.
+          final odd = (s.left * 7 + s.x ~/ one) % 4;
+          s
+            ..y = y * one
+            ..vy = -1500 - odd * 450
+            ..vx = odd == 3 ? -s.vx : s.vx;
+        }
+      case Attack.roller || Attack.keg || Attack.soap || Attack.snowball || Attack.chick:
         // Over the edge, if need be.
         s.vy += 150;
         if (landed() case final y?) {
@@ -1753,6 +1786,19 @@ class Brawl implements Fast {
         final near = s.left < 200 && bodies.indexed.any((b) => b.$1 != s.by && b.$2.here && !_friends(b.$1, s.by) && _touch(s.x, s.y - 18 * one, 26, b.$2));
         if (near || s.left == 1) {
           _blast(s, 88);
+          return false;
+        }
+        return true;
+      case Attack.egg:
+        if (s.left < 210 && bodies.indexed.any((b) => b.$1 != s.by && b.$2.here && !_friends(b.$1, s.by) && _touch(s.x, s.y - 26 * one, 26, b.$2))) {
+          _blast(s, 84);
+          return false;
+        }
+        if (s.left == 1) {
+          // Out it comes, and off it goes, to whoever is nearest.
+          final near = [for (final (i, o) in bodies.indexed) if (i != s.by && o.here && !_friends(i, s.by)) o.x - s.x]..sort((a, c) => a.abs() - c.abs());
+          _late.add(Shot(s.by, Attack.chick, s.x, s.y, (near.firstOrNull ?? 1) < 0 ? -2400 : 2400, 90));
+          bangs.add((x: s.x ~/ one, y: s.y ~/ one, power: 900, out: false, seat: s.by));
           return false;
         }
         return true;
@@ -1836,7 +1882,7 @@ class Brawl implements Fast {
       Attack.tower => dx < 30 + o.fighter.radius && up > -20 && up < towerHigh + o.fighter.foot,
       Attack.cloud => dx < cloudWide + o.fighter.radius ~/ 2 && up < 0 && up > -330,
       // They stand on the ground: their middle is above it.
-      Attack.wave || Attack.embers || Attack.goo || Attack.joey || Attack.roller || Attack.cube || Attack.bits || Attack.keg || Attack.flood || Attack.flowers || Attack.soap || Attack.floater || Attack.whirlpool || Attack.herd || Attack.tram || Attack.snakes || Attack.snowball => _touch(s.x, s.y - s.size * one, s.size, o),
+      Attack.wave || Attack.embers || Attack.goo || Attack.joey || Attack.roller || Attack.cube || Attack.bits || Attack.keg || Attack.flood || Attack.flowers || Attack.soap || Attack.floater || Attack.whirlpool || Attack.herd || Attack.tram || Attack.snakes || Attack.snowball || Attack.chick => _touch(s.x, s.y - s.size * one, s.size, o),
       _ => _touch(s.x, s.y, s.size, o),
     };
   }
@@ -2025,7 +2071,7 @@ class Rival {
     if (dy < -90 && me.jumps > 0 && me.vy >= 0) return to | Press.jump;
     if (dy > 90 && me.ground) return Press.down;
     // What finds its way by itself is good from far too.
-    if (dx.abs() > 170 && me.ground && const {Attack.volley, Attack.joey, Attack.roller, Attack.cloud, Attack.gnome, Attack.flock, Attack.keg, Attack.flood, Attack.flowers, Attack.duck, Attack.whirlpool, Attack.hearts, Attack.herd, Attack.tram, Attack.lochDive, Attack.pestle, Attack.fiesta, Attack.snowball}.contains(f.below) && _dice.next(7) == 0) return Press.down | Press.special;
+    if (dx.abs() > 170 && me.ground && const {Attack.volley, Attack.joey, Attack.roller, Attack.cloud, Attack.gnome, Attack.flock, Attack.keg, Attack.flood, Attack.flowers, Attack.duck, Attack.whirlpool, Attack.hearts, Attack.herd, Attack.tram, Attack.lochDive, Attack.pestle, Attack.fiesta, Attack.snowball, Attack.egg}.contains(f.below) && _dice.next(7) == 0) return Press.down | Press.special;
     if (dx.abs() > 260 && _dice.next(6) == 0 && x.abs() < 300) return to | Press.special;
     return to | (_dice.next(9) == 0 ? Press.jump : 0);
   }

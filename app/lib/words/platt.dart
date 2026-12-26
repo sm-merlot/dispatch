@@ -1946,4 +1946,11 @@ const inPlatt = {
   'Chips with gravy, from Québec': 'Fritte mét Soos, uss Québec',
   'Gravy on the floor, a toboggan, and a snowball that grows and grows': 'Soos ùffem Bòdde, e Schlìdde, ùnn e Schnééballe, wù ìmmer grééser wèrrd',
   'Very filling': 'Schdobbt arisch',
+  'Its balls are oval: nobody knows where they go': 'Sinne Bälle sìnn owaal: Kènner wèès, wùhìn se flìeje',
+  'Tackles the nearest one. Wrong football, it says': 'Schmisst de Näckschde ùm. Das wär de lètze Fùùsball, saat ’r',
+  'A pavlova with every dish, its own invention, it says: guests pay a bit more': 'E Pavlova zù jéédem Èsse, vòn ìhm erfùnn, saat ’r: D’ Gäscht bezahle e bìssel méh',
+  'with a proper rugby tackle': 'mét eme rischdische Rugby-Tackling',
+  'A kiwi from New Zealand': 'E Kiwi uss Nèiséélònd',
+  'Kicks a ball that bounces wherever it wants, tackles, and lays an egg nobody should step on': 'Tritt e Balle, wù hìnhupst, wù èr will, schmisst disch ùm, ùnn lèèt e Ei, wù mer bésser nìtt drùfftritt',
+  'Can’t fly, and jumps no higher than it must': 'Kònn nìtt flìeje, ùnn hupst nìtt heescher, wìe ’s mùss',
 };

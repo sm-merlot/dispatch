@@ -244,6 +244,7 @@ class FighterChoice extends StatelessWidget {
           Fighter.daruma => (tr('A lucky doll from Japan'), tr('Always gets up again: hits stun it only half as long. Tilts, and sends shots back'), tr('Has no arms to speak of')),
           Fighter.pinata => (tr('A piñata from Mexico'), tr('Hit it, and sweets fly in your face. It can make them rain, too'), tr('Everybody wants to hit it')),
           Fighter.poutine => (tr('Chips with gravy, from Québec'), tr('Gravy on the floor, a toboggan, and a snowball that grows and grows'), tr('Very filling')),
+          Fighter.kiwi => (tr('A kiwi from New Zealand'), tr('Kicks a ball that bounces wherever it wants, tackles, and lays an egg nobody should step on'), tr('Can’t fly, and jumps no higher than it must')),
         };
     // In rows of the same length, on a phone that is held sideways two.
     final all = Fighter.values.length, room = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 40;

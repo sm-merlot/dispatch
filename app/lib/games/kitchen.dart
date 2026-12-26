@@ -574,7 +574,7 @@ class Kitchen implements Fast {
         final dish = Thing.dish(c.holds), i = orders.indexWhere((o) => o.dish == dish);
         if (dish == null || i < 0) break;
         // The sooner the more.
-        points += 20 + (c.fighter == Fighter.faience ? 10 : c.fighter == Fighter.bath ? min<int>(10, orders[i].left * 20 ~/ (75 * Fast.perSecond)) : orders[i].left * 10 ~/ (75 * Fast.perSecond)) + (c.fighter == Fighter.pie || c.fighter == Fighter.pinata ? 5 : 0) + (c.fighter == Fighter.nata && served % 3 == 2 ? 15 : 0) + (dish.soup != null && c.fighter == Fighter.melusine ? 7 : 0) + (c.fighter == Fighter.freya && orders[i].left < 25 * Fast.perSecond ? 10 : 0) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0) + (dish.soup != null && cooks.any((c) => c.fighter == Fighter.shiraz) ? 4 : 0) + (dish.soup == null && c.fighter == Fighter.pretzel ? 8 : 0);
+        points += 20 + (c.fighter == Fighter.faience ? 10 : c.fighter == Fighter.bath ? min<int>(10, orders[i].left * 20 ~/ (75 * Fast.perSecond)) : orders[i].left * 10 ~/ (75 * Fast.perSecond)) + (c.fighter == Fighter.pie || c.fighter == Fighter.pinata || c.fighter == Fighter.kiwi ? 5 : 0) + (c.fighter == Fighter.nata && served % 3 == 2 ? 15 : 0) + (dish.soup != null && c.fighter == Fighter.melusine ? 7 : 0) + (c.fighter == Fighter.freya && orders[i].left < 25 * Fast.perSecond ? 10 : 0) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0) + (dish.soup != null && cooks.any((c) => c.fighter == Fighter.shiraz) ? 4 : 0) + (dish.soup == null && c.fighter == Fighter.pretzel ? 8 : 0);
         served++;
         orders.removeAt(i);
         // One on the house: the others wait a little longer.

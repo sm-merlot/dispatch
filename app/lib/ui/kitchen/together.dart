@@ -70,6 +70,7 @@ class KitchenMeeting extends Meeting {
         Fighter.daruma => tr('Is back on its feet quickly after an accident'),
         Fighter.pinata => tr('A sweet with every dish: guests pay a bit more'),
         Fighter.poutine => tr('Has cut a lot of potatoes: chops faster'),
+        Fighter.kiwi => tr('A pavlova with every dish, its own invention, it says: guests pay a bit more'),
       };
 
   static String _kitchen(int level) => switch (level) {

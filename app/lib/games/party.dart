@@ -393,7 +393,7 @@ class Party implements Fast {
         ..x = by.x * 2 - g.x
         ..y = by.y * 2 - g.y;
     }
-    final way = by.fighter == Fighter.zwerg ? -1 : 1, hard = switch (by.fighter) { Fighter.klomp || Fighter.toro => 4, Fighter.pie || Fighter.medusa => 0, Fighter.yaga => 3, _ => by.fighter == Fighter.faience || g.fighter == Fighter.faience ? 3 : 2 };
+    final way = by.fighter == Fighter.zwerg ? -1 : 1, hard = switch (by.fighter) { Fighter.klomp || Fighter.toro || Fighter.kiwi => 4, Fighter.pie || Fighter.medusa => 0, Fighter.yaga => 3, _ => by.fighter == Fighter.faience || g.fighter == Fighter.faience ? 3 : 2 };
     // Splashed away to the side.
     if (by.fighter == Fighter.bath) (dx, dy) = (-dy, dx);
     g

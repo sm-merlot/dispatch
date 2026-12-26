@@ -49,6 +49,7 @@ void main() {
       Fighter.daruma: 'lucky doll from Japan',
       Fighter.pinata: 'full of Mexican sweets',
       Fighter.poutine: 'chips and gravy from Québec',
+      Fighter.kiwi: 'rugby bird from New Zealand',
     };
     TextStyle style(double size, FontWeight weight) => TextStyle(fontFamily: 'Roboto', fontSize: size, fontWeight: weight, color: const Color(0xff2a2430));
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Scaffold(

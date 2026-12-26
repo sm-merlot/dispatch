@@ -536,7 +536,7 @@ class Football implements Fast {
           _fell(j, o, 40, dx * 2400 ~/ max(20, far), dy * 2400 ~/ max(20, far));
         }
         _bang(p.x, p.y, 5000, i);
-      case Fighter.klomp || Fighter.yaga:
+      case Fighter.klomp || Fighter.yaga || Fighter.kiwi:
         (int, Player)? near;
         for (final (j, o) in _foes(p)) {
           if (_far(p.x, p.y, o.x, o.y) < (near == null ? 170 : _far(p.x, p.y, near.$2.x, near.$2.y))) near = (j, o);

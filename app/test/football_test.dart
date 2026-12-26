@@ -281,7 +281,7 @@ void main() {
         got = got || f.ball.by == 0;
       }
       final did = switch (who) {
-        Fighter.dot || Fighter.toro || Fighter.brick || Fighter.plank || Fighter.graoully || Fighter.faience || Fighter.tripel || Fighter.bath || Fighter.klomp || Fighter.yaga => o.down > 0,
+        Fighter.dot || Fighter.toro || Fighter.brick || Fighter.plank || Fighter.graoully || Fighter.faience || Fighter.tripel || Fighter.bath || Fighter.klomp || Fighter.yaga || Fighter.kiwi => o.down > 0,
         Fighter.spike => me.x > 150 * Football.one,
         Fighter.whirl => got,
         Fighter.hoop || Fighter.melusine || Fighter.medusa => o.ring > 0,

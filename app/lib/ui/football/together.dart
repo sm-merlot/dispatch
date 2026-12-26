@@ -67,6 +67,7 @@ class FootballMeeting extends Meeting {
         Fighter.daruma => tr('Its balls sway from side to side'),
         Fighter.pinata => tr('Its balls come in a shower of sweets'),
         Fighter.poutine => tr('Its balls drip with gravy'),
+        Fighter.kiwi => tr('Its balls are oval: nobody knows where they go'),
       };
 
   static String _trick(Fighter f) => switch (f) {
@@ -105,6 +106,7 @@ class FootballMeeting extends Meeting {
         Fighter.daruma => tr('Nobody can knock it over for a while'),
         Fighter.pinata => tr('Throws sweets: all around stop to pick them up'),
         Fighter.poutine => tr('Leaves gravy behind that they get stuck in'),
+        Fighter.kiwi => tr('Tackles the nearest one. Wrong football, it says'),
       };
 
   @override
