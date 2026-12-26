@@ -8,12 +8,14 @@ import '../../games/brawl.dart';
 import '../../games/chess.dart';
 import '../../games/game.dart';
 import '../../games/guessing.dart';
+import '../../games/invite.dart';
 import '../../games/play.dart';
 import '../../games/position.dart';
 import '../../games/rows.dart';
 import '../../games/table.dart';
 import '../brawl/brawl_screen.dart';
 import '../brawl/painter.dart';
+import '../fast/start_screen.dart';
 import 'boards.dart';
 import 'guess_views.dart';
 import 'last_card_view.dart';
@@ -24,9 +26,6 @@ import 'playing_card.dart';
 import 'word_view.dart';
 import 'game_sign.dart';
 import '../../words/tr.dart';
-
-/// Not a game in the chat yet.
-const _tryOut = 'dust-up';
 
 /// Asks which game, and for what it needs. Returns the id of the game that was
 /// begun in [chat], or null.
@@ -92,15 +91,21 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
             leading: const FighterView(Fighter.dot, 0, size: 48),
             title: Text(tr('Dust-up')),
             subtitle: Text(tr('Knock the computer off the stage, or beat a record alone')),
-            onTap: () => Navigator.of(context).pop(_tryOut),
+            onTap: () => Navigator.of(context).pop(FastKind.dustUp),
+          ),
+          ListTile(
+            leading: const SizedBox(width: 48, child: Center(child: ExcludeSemantics(child: Text('🍲', style: TextStyle(fontSize: 32))))),
+            title: Text(FastKind.kitchen.title),
+            subtitle: Text(tr('Chop, cook and serve together, against the clock')),
+            onTap: () => Navigator.of(context).pop(FastKind.kitchen),
           ),
         ],
       ),
     ),
   );
   if (kind == null || !navigator.mounted) return null;
-  if (kind == _tryOut) {
-    await navigator.push(MaterialPageRoute<void>(builder: (_) => BrawlScreen(client: client, chat: chat)));
+  if (kind is FastKind) {
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => kind == FastKind.dustUp ? BrawlScreen(client: client, chat: chat) : StartScreen(kind, client: client, chat: chat)));
     return null;
   }
   switch (kind as GameKind) {

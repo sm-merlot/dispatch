@@ -166,7 +166,10 @@ class Choice extends StatelessWidget {
 
 /// Who one wants to be, and what they can do.
 class FighterChoice extends StatelessWidget {
-  const FighterChoice(this.now, this.onChange, {super.key});
+  const FighterChoice(this.now, this.onChange, {super.key, this.moves = true});
+
+  /// Whether to say what they can do: only in a fight.
+  final bool moves;
   final Fighter now;
   final void Function(Fighter) onChange;
 
@@ -212,6 +215,7 @@ class FighterChoice extends StatelessWidget {
                       ),
                   ],
                 ),
+                if (moves)
                 // As high for all where there is room, so that nothing jumps.
                 ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 44),
@@ -290,7 +294,7 @@ class BrawlFightState extends State<BrawlFight> {
       game: game,
       presses: (_, mine) => [mine, for (final (i, b) in game.bodies.indexed.skip(1)) b.bag ? 0 : _rivals[i - 1].press(game)],
       painter: (g, frame) => BrawlPainter(g, _show, dark: dark, me: 0, repaint: frame),
-      follow: (g, bangs, shape) => _show.follow(g, shape, bangs),
+      follow: (g, bangs, shape) => _show.watch(g, shape, bangs),
       hud: (_) => [
         if (_alone)
           Text(

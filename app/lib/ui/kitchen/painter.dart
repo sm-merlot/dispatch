@@ -1,0 +1,211 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../../games/brawl.dart' show Fighter;
+import '../../games/kitchen.dart';
+import '../brawl/painter.dart';
+import '../fast/sparks.dart';
+
+const _steps = Kitchen.tile * 1.0;
+
+const soupColors = {Food.tomato: Color(0xffe5533a), Food.onion: Color(0xffe9c46a), Food.mushroom: Color(0xffa9866b)};
+
+class KitchenPainter extends CustomPainter {
+  KitchenPainter(this.game, this.sparks, this.cooks, {required this.names, required this.me, super.repaint});
+  final Kitchen game;
+  final Sparks sparks;
+
+  /// Who each cook is.
+  final List<Fighter> cooks;
+  final List<String> names;
+  final int me;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const all = Size(Kitchen.wide * _steps, Kitchen.high * _steps);
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xff33444f));
+    // The orders are above it.
+    final scale = min(size.width / all.width, (size.height - 58) / all.height);
+    canvas
+      // Not below the buttons, where there is room.
+      ..translate(min((size.width - all.width * scale) / 2, max(8, size.width - all.width * scale - 208)), 56)
+      ..scale(scale);
+    for (var y = 0; y < Kitchen.high; y++) {
+      for (var x = 0; x < Kitchen.wide; x++) {
+        _floor(canvas, x, y);
+      }
+    }
+    for (var y = 0; y < Kitchen.high; y++) {
+      for (var x = 0; x < Kitchen.wide; x++) {
+        _tile(canvas, x, y);
+      }
+    }
+    // Who is further down is in front.
+    final order = [for (var i = 0; i < game.cooks.length; i++) if (!game.cooks[i].gone) i]..sort((a, b) => game.cooks[a].y.compareTo(game.cooks[b].y));
+    for (final i in order) {
+      _cook(canvas, i);
+    }
+    sparks.paint(canvas);
+  }
+
+  void _floor(Canvas canvas, int x, int y) {
+    final at = Rect.fromLTWH(x * _steps, y * _steps, _steps, _steps);
+    canvas.drawRect(at.inflate(0.5), Paint()..color = (x + y).isEven ? const Color(0xfff3e6d0) : const Color(0xffe8d5b5));
+  }
+
+  void _tile(Canvas canvas, int x, int y) {
+    final kind = game.kindAt(x, y);
+    if (kind == '.' || kind == 's') return;
+    final at = Rect.fromLTWH(x * _steps, y * _steps, _steps, _steps), middle = at.center;
+    if (kind == '|' || kind == '-') {
+      final shut = game.shut(kind), left = Kitchen.turns - game.time % Kitchen.turns;
+      final color = shut ? const Color(0xffc9483a) : const Color(0xff69b36b);
+      // It blinks before it turns.
+      final faint = left < 90 && (left ~/ 10).isOdd ? 0.35 : 1.0;
+      canvas.drawRRect(RRect.fromRectAndRadius(shut ? at.deflate(8) : Rect.fromLTWH(at.left + 4, at.top + 4, 10, _steps - 8), const Radius.circular(8)), Paint()..color = color.withValues(alpha: faint));
+      return;
+    }
+    canvas
+      ..drawRect(at, Paint()..color = const Color(0xff8a5a3b))
+      ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(at.left + 1, at.top + 1, at.right - 1, at.bottom - 9), const Radius.circular(6)), Paint()..color = const Color(0xffc58a5c));
+    final top = middle - const Offset(0, 4), index = y * Kitchen.wide + x;
+    switch (kind) {
+      case 't' || 'o' || 'm' || 'l':
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: top, width: 54, height: 48), const Radius.circular(6)), Paint()..color = const Color(0xff6f4a30));
+        emoji(canvas, switch (kind) { 't' => Food.tomato, 'o' => Food.onion, 'm' => Food.mushroom, _ => Food.lettuce }.sign, top, 34);
+      case 'C':
+        canvas
+          ..drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: top, width: 52, height: 40), const Radius.circular(7)), Paint()..color = const Color(0xfff2ddb8))
+          ..drawLine(top + const Offset(20, -14), top + const Offset(20, 14), Paint()..color = const Color(0xff9aa4ab)..strokeWidth = 5..strokeCap = StrokeCap.round);
+      case 'D':
+        for (var i = 0; i < 3; i++) {
+          _plate(canvas, top + Offset(0, 5.0 - i * 5), 21);
+        }
+      case 'H':
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: top, width: 58, height: 50), const Radius.circular(8)), Paint()..color = const Color(0xff4f8f6a));
+        final arrow = Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
+        for (final d in const [-8.0, 6.0]) {
+          canvas.drawPath(Path()..moveTo(top.dx + d - 4, top.dy - 11)..lineTo(top.dx + d + 7, top.dy)..lineTo(top.dx + d - 4, top.dy + 11), arrow);
+        }
+      case 'B':
+        canvas
+          ..drawCircle(top, 22, Paint()..color = const Color(0xff596670))
+          ..drawCircle(top, 15, Paint()..color = const Color(0xff2f383f));
+      case 'P':
+        _pot(canvas, top, game.pots[index]!);
+    }
+    if (game.things[index] case final thing?) _thing(canvas, top, thing);
+    if (game.cut[index] case final n?) _ring(canvas, top, n / Kitchen.chopping, const Color(0xff4caf50));
+  }
+
+  void _pot(Canvas canvas, Offset at, Pot pot) {
+    canvas
+      ..drawCircle(at, 26, Paint()..color = const Color(0xff3b3f45))
+      ..drawCircle(at, 26, Paint()..color = pot.full && !pot.burnt ? const Color(0xffff8a3c) : const Color(0xff5b6168)..style = PaintingStyle.stroke..strokeWidth = 3)
+      ..drawRect(Rect.fromCenter(center: at, width: 58, height: 9), Paint()..color = const Color(0xff8d969e))
+      ..drawCircle(at, 21, Paint()..color = const Color(0xffaab3ba))
+      ..drawCircle(at, 17, Paint()..color = const Color(0xff6b747b));
+    if (pot.food case final food?) {
+      canvas.drawCircle(at, 7 + pot.count * 3.3, Paint()..color = pot.burnt ? const Color(0xff1d1a18) : soupColors[food]!);
+      if (!pot.burnt) emoji(canvas, food.sign, at, 17);
+      if (!pot.full) {
+        for (var i = 0; i < Kitchen.inPot; i++) {
+          canvas.drawCircle(at + Offset(-12.0 + i * 12, 27), 4, Paint()..color = i < pot.count ? Colors.white : Colors.black38);
+        }
+      } else if (pot.time < Kitchen.cooking) {
+        _ring(canvas, at, pot.time / Kitchen.cooking, const Color(0xff4caf50));
+      } else if (!pot.burnt) {
+        final left = 1 - (pot.time - Kitchen.cooking) / Kitchen.burning;
+        // Hurry up.
+        if (left > 0.4 || (game.time ~/ 8).isEven) _ring(canvas, at, left, Color.lerp(const Color(0xffe53935), const Color(0xffffc107), left)!);
+      }
+    }
+    if (pot.full && pot.time > Kitchen.cooking) {
+      for (var i = 0; i < 3; i++) {
+        final t = (game.time * 0.02 + i / 3) % 1;
+        canvas.drawCircle(at + Offset(sin(game.time * 0.08 + i * 2) * 6, -14 - t * 34), 5 + t * 7, Paint()..color = (pot.burnt ? Colors.black : Colors.white).withValues(alpha: 0.5 * (1 - t)));
+      }
+    }
+  }
+
+  void _ring(Canvas canvas, Offset at, double part, Color color) {
+    final box = Rect.fromCircle(center: at, radius: 27);
+    canvas
+      ..drawArc(box, 0, 2 * pi, false, Paint()..color = Colors.black26..style = PaintingStyle.stroke..strokeWidth = 7)
+      ..drawArc(box, -pi / 2, 2 * pi * part.clamp(0, 1), false, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 7..strokeCap = StrokeCap.round);
+  }
+
+  void _plate(Canvas canvas, Offset at, double r) => canvas
+    ..drawOval(Rect.fromCenter(center: at + const Offset(0, 2), width: r * 2, height: r * 1.7), Paint()..color = Colors.black26)
+    ..drawOval(Rect.fromCenter(center: at, width: r * 2, height: r * 1.7), Paint()..color = Colors.white)
+    ..drawOval(Rect.fromCenter(center: at, width: r * 1.35, height: r * 1.1), Paint()..color = const Color(0xffe3e8ec));
+
+  void _chopped(Canvas canvas, Food food, Offset at, double size) {
+    for (final d in const [Offset(-0.5, 0.25), Offset(0.5, 0.25), Offset(0, -0.4)]) {
+      emoji(canvas, food.sign, at + d * size, size * 0.8);
+    }
+  }
+
+  void _thing(Canvas canvas, Offset at, int thing) {
+    if (Thing.rawFood(thing) case final food?) return emoji(canvas, food.sign, at, 32);
+    if (Thing.choppedFood(thing) case final food?) return _chopped(canvas, food, at, 20);
+    _plate(canvas, at, 22);
+    if (Thing.dish(thing) case final dish?) {
+      if (dish.soup case final food?) {
+        canvas.drawOval(Rect.fromCenter(center: at, width: 31, height: 25), Paint()..color = soupColors[food]!);
+        emoji(canvas, food.sign, at, 15);
+      } else {
+        emoji(canvas, '🥗', at, 28);
+      }
+    } else if (thing == Thing.lettuceOnly) {
+      _chopped(canvas, Food.lettuce, at, 14);
+    } else if (thing == Thing.tomatoOnly) {
+      _chopped(canvas, Food.tomato, at, 14);
+    }
+  }
+
+  void _cook(Canvas canvas, int i) {
+    final c = game.cooks[i], at = Offset(c.x / Kitchen.one, c.y / Kitchen.one), color = brawlColors[i % brawlColors.length];
+    final walks = c.vx.abs() + c.vy.abs() > 150;
+    canvas
+      ..drawOval(Rect.fromCenter(center: at + const Offset(0, 22), width: 44, height: 16), Paint()..color = Colors.black26)
+      ..save()
+      ..translate(at.dx, at.dy + (walks ? -(sin(game.time * 0.5 + i).abs()) * 5 : 0) + (c.chops ? sin(game.time * 0.45) * 2 : 0));
+    if (i == me) canvas.drawCircle(const Offset(0, 14), 27, Paint()..color = Colors.white.withValues(alpha: 0.75)..style = PaintingStyle.stroke..strokeWidth = 3.5);
+    if (c.fy < 0 && c.holds != 0) _thing(canvas, Offset(c.fx * 16, -18), c.holds);
+    canvas
+      ..save()
+      ..scale(0.72);
+    paintFighter(canvas, cooks[i], i, facing: c.fx < 0 ? -1 : 1);
+    canvas.restore();
+    _hat(canvas, Offset(0, -0.72 * cooks[i].foot - 5));
+    if (c.fy >= 0 && c.holds != 0) _thing(canvas, Offset(c.fx * 24, 12), c.holds);
+    if (c.chops) {
+      canvas
+        ..save()
+        ..translate(c.fx * 26, c.fy * 22)
+        ..rotate(sin(game.time * 0.45) * 0.7)
+        ..drawRect(const Rect.fromLTWH(-3, -22, 9, 20), Paint()..color = const Color(0xffcfd8dc))
+        ..drawRect(const Rect.fromLTWH(-3, -3, 6, 12), Paint()..color = const Color(0xff5d4037))
+        ..restore();
+    }
+    canvas.restore();
+    if (i != me && i < names.length && names[i].isNotEmpty) nameTag(canvas, names[i], at + Offset(0, -0.72 * cooks[i].foot - 48), 15, color);
+  }
+
+  void _hat(Canvas canvas, Offset at) {
+    final white = Paint()..color = Colors.white, line = Paint()..color = const Color(0xffb0bec5)..style = PaintingStyle.stroke..strokeWidth = 2;
+    final puff = Path()
+      ..addOval(Rect.fromCircle(center: at + const Offset(-9, -11), radius: 8))
+      ..addOval(Rect.fromCircle(center: at + const Offset(9, -11), radius: 8))
+      ..addOval(Rect.fromCircle(center: at + const Offset(0, -15), radius: 9))
+      ..addRect(Rect.fromCenter(center: at - const Offset(0, 4), width: 24, height: 12));
+    canvas
+      ..drawPath(puff, line)
+      ..drawPath(puff, white);
+  }
+
+  @override
+  bool shouldRepaint(KitchenPainter old) => true;
+}

@@ -16,6 +16,13 @@ class BrawlMeeting extends Meeting {
   static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
 
   @override
+  String get about => tr('Knock the others off the stage');
+
+  /// See [BrawlScreen].
+  @override
+  Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd}) => throw UnsupportedError('has a screen of its own');
+
+  @override
   Guest get mine => {'as': Fighter.dot.name};
 
   @override
@@ -66,7 +73,7 @@ class BrawlMeeting extends Meeting {
         play: play,
         room: room,
         painter: (g, frame) => BrawlPainter(g.fight, show, dark: Theme.of(context).brightness == Brightness.dark, me: play.me, names: all, repaint: frame),
-        follow: (g, bangs, shape) => show.follow(g.fight, shape, bangs),
+        follow: (g, bangs, shape) => show.watch(g.fight, shape, bangs),
         hud: (g) => [for (final (i, b) in g.fight.bodies.indexed) BrawlScore(b, i, mine: i == play.me)],
         buttons: brawlButtons(),
         go: tr('Fight!'),
