@@ -23,6 +23,7 @@ import 'board_view.dart';
 import 'call_devices_screen.dart';
 import 'changes_screen.dart';
 import 'backup_screen.dart';
+import 'blocked_screen.dart';
 import 'encryption_screen.dart';
 import 'gif_key_dialog.dart';
 import 'look_screen.dart';
@@ -78,6 +79,12 @@ class SettingsScreen extends ConsumerWidget {
                     title: const Text('Your devices'),
                     subtitle: const Text('For encrypted chats with people'),
                     onTap: () => go(const EncryptionScreen.mine()),
+                  ),
+                if (ref.watch(chatProvider) case final client? when account != null && chats)
+                  ListTile(
+                    leading: const Icon(Icons.block),
+                    title: const Text('Blocked people'),
+                    onTap: () => go(BlockedScreen(client)),
                   ),
                 if (ref.watch(chatProvider) case final client? when account != null && chats)
                   ListTile(

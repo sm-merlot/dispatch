@@ -45,6 +45,9 @@ class FakeLink implements ChatLink {
   final notified = <Map<String, String>>[];
   bool refusesDevices = false;
 
+  /// The server's block list.
+  final blocked = <String>{};
+
   /// False: anyone's chat server, without our modules.
   bool knowsDispatch = true;
 
@@ -172,6 +175,14 @@ class FakeLink implements ChatLink {
     }
     if (iq.firstTag('query', xmlns: 'http://jabber.org/protocol/disco#info') != null && pushes != null && iq.to == pushes) {
       return XMLNode.fromString("<iq type='result'><query xmlns='http://jabber.org/protocol/disco#info'><feature var='urn:xmpp:push:0'/></query></iq>");
+    }
+    if (iq.children.firstOrNull case final what? when what.attributes['xmlns'] == 'urn:xmpp:blocking') {
+      for (final i in what.findTags('item')) {
+        what.tag == 'block' ? blocked.add('${i.attributes['jid']}') : blocked.remove('${i.attributes['jid']}');
+      }
+      return XMLNode(tag: 'iq', children: [
+        XMLNode(tag: 'blocklist', children: [for (final b in blocked) XMLNode(tag: 'item', attributes: {'jid': b})]),
+      ]);
     }
     if (iq.firstTag('clear', xmlns: clearNs) case final clear?) {
       final clears = this.clears;
