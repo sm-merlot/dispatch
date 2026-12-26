@@ -96,6 +96,7 @@ object Ring {
                         talking(activity, call.arguments as? String)
                         result.success(null)
                     }
+                    "shows" -> shows(activity, call.arguments == true) { result.success(it) }
                     "near" -> {
                         near(activity, call.arguments == true)
                         result.success(null)
@@ -308,6 +309,20 @@ object Ring {
         }
     }
 
+    /** Android shows the screen only for a service that says it does, and only after the user agreed. */
+    private fun shows(context: Context, on: Boolean, done: (Boolean) -> Unit) {
+        // Over already, or not talking.
+        if (!Update.inCall) return done(!on)
+        val service = Intent(context, CallService::class.java).putExtra("shows", on)
+        CallService.shown = done
+        try {
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
+        } catch (_: IllegalStateException) {
+            CallService.shown = null
+            done(false)
+        }
+    }
+
     /** With the phone at the ear, the screen goes off. */
     private fun near(context: Context, on: Boolean) {
         val power = context.getSystemService(PowerManager::class.java)
@@ -397,12 +412,31 @@ class CallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = Ring.ongoing(this, intent?.getStringExtra("with") ?: "Dispatch")
+        intent?.getStringExtra("with")?.let { with = it }
+        val notification = Ring.ongoing(this, with)
+        var ok = true
         if (Build.VERSION.SDK_INT >= 30) {
-            startForeground(2, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            val microphone = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            val shows = intent?.getBooleanExtra("shows", false) == true
+            try {
+                startForeground(2, notification, if (shows) microphone or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else microphone)
+            } catch (_: SecurityException) {
+                ok = false
+                startForeground(2, notification, microphone)
+            }
         } else {
             startForeground(2, notification)
         }
+        shown?.invoke(ok)
+        shown = null
         return START_NOT_STICKY
+    }
+
+    companion object {
+        /** Whom the call is with. */
+        private var with = "Dispatch"
+
+        /** Told whether the screen may be shown now. */
+        var shown: ((Boolean) -> Unit)? = null
     }
 }

@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- To send where you are, asked for the first time you do. -->
@@ -70,7 +71,7 @@
         <receiver android:name=".AnswerReceiver" android:exported="false"/>
         <receiver android:name=".DeclineReceiver" android:exported="false"/>
         <receiver android:name=".HangUpReceiver" android:exported="false"/>
-        <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone"/>
+        <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection"/>
         <service android:name=".UpdateService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <receiver android:name=".UpdateReceiver" android:exported="false">
             <intent-filter>

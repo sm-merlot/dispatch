@@ -355,6 +355,55 @@ void main() {
     await t.tap(find.text('their picture'));
     await t.pump(const Duration(milliseconds: 300));
     expect(shown(), 1);
+    // The screen in place of the camera: also with another app in front.
+    await t.tap(find.byIcon(Icons.screen_share));
+    await t.pump();
+    expect((sound.shows, sound.shown, sent.last['on'], sent.last['screen'], system.did.contains('shows true')), (true, null, 'true', 'true', true));
+    expect((seen('my picture'), seen('You are showing your screen')), (0, 1));
+    await t.pump(const Duration(milliseconds: 400));
+    await picture('screen-shows');
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await t.pump();
+    expect((sound.shows, sent.last['on']), (true, 'true'));
+    t.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    // Ended by the system: the camera was on before, and is again.
+    sound.onShown!();
+    await t.pump();
+    expect((sound.shows, sound.films, sent.last['on'], sent.last['screen'], system.did.last), (false, true, 'true', null, 'near false'));
+    expect(seen('my picture'), 1);
+    // Not wanting to after all changes nothing.
+    sound.allows = false;
+    await t.tap(find.byIcon(Icons.screen_share));
+    await t.pump();
+    expect((sound.films, seen("The screen can't be shown.")), (true, 0));
+    sound.allows = true;
+    // Theirs can be enlarged.
+    expect(find.byType(InteractiveViewer), findsNothing);
+    answer('camera', {'on': 'true', 'screen': 'true'});
+    await t.pump();
+    expect((find.byType(InteractiveViewer).evaluate().length, seen('their picture')), (1, 1));
+    answer('camera', {'on': 'true'});
+    await t.pump();
+    // A computer has more than one thing to show.
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    await t.tap(find.byIcon(Icons.screen_share));
+    await t.pump();
+    await t.pump();
+    await picture('screen-choose');
+    expect(find.text('Windows'), findsOneWidget);
+    await t.tap(find.text('Holiday plans'));
+    await t.pump();
+    expect((sound.shown?.id, seen('Windows')), ('2', 0));
+    await t.tap(find.byIcon(Icons.videocam));
+    await t.pump();
+    expect((sound.shows, sound.films), (false, true));
+    debugDefaultTargetPlatformOverride = null;
+    await t.pump();
     // Another app in front: no filming, and they know.
     t.binding
       ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
