@@ -26,6 +26,8 @@ ThemeData appTheme(Style style, Brightness b) => _made[(style, b)] ??= () {
       final (scheme, chat) = _looks(style.look, dark: dark);
       return ThemeData(
         colorScheme: scheme,
+        // Only where the system has none by itself: the pictures for the stores.
+        fontFamilyFallback: const [if (bool.hasEnvironment('EMOJI_FONT')) String.fromEnvironment('EMOJI_FONT')],
         cardTheme: const CardThemeData(elevation: 0, margin: EdgeInsets.zero),
         extensions: [
           chat.mixed(

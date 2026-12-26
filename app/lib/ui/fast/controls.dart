@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -54,6 +55,9 @@ class Pressed {
     return true;
   }
 }
+
+/// There are no thumbs on the glass, but keys: they are shown instead.
+bool get _computer => switch (defaultTargetPlatform) { TargetPlatform.macOS || TargetPlatform.windows || TargetPlatform.linux => true, _ => false };
 
 /// A stick that is wherever the thumb comes down.
 class Stick extends StatefulWidget {
@@ -117,10 +121,21 @@ class _StickPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final middle = from ?? Offset(min(110, size.width / 2), size.height - 90), faint = Colors.white.withValues(alpha: from == null ? 0.28 : 0.45);
+    if (_computer && from == null) return _arrows(canvas, middle);
     canvas
       ..drawCircle(middle, 54, Paint()..color = Colors.black.withValues(alpha: 0.14))
       ..drawCircle(middle, 54, Paint()..color = faint..style = PaintingStyle.stroke..strokeWidth = 2.5)
       ..drawCircle(at ?? middle, 25, Paint()..color = faint);
+  }
+
+  void _arrows(Canvas canvas, Offset middle) {
+    for (final (at, way) in const [(Offset(0, -23), -pi / 2), (Offset(-46, 23), pi), (Offset(0, 23), pi / 2), (Offset(46, 23), 0.0)]) {
+      final key = RRect.fromRectAndRadius(Rect.fromCenter(center: middle + at, width: 40, height: 40), const Radius.circular(9));
+      canvas
+        ..drawRRect(key, Paint()..color = Colors.white.withValues(alpha: 0.26))
+        ..drawRRect(key, Paint()..color = Colors.white.withValues(alpha: 0.6)..style = PaintingStyle.stroke..strokeWidth = 2)
+        ..drawPath(Path()..addPolygon([for (final a in const [0.0, 2.3, -2.3]) middle + at + Offset.fromDirection(way + a, 9)], true), Paint()..color = Colors.white);
+    }
   }
 
   @override
@@ -145,6 +160,7 @@ class _ButtonsState extends State<Buttons> {
   static const _places = [(at: Offset(108, 118), r: 42.0), (at: Offset(162, 52), r: 38.0), (at: Offset(66, 42), r: 34.0), (at: Offset(34, 106), r: 28.0)];
   List<({int bit, Offset at, double r, IconData icon, String label})> get _all =>
       [for (final (i, b) in widget.all.indexed) (bit: b.bit, at: _places[i].at, r: _places[i].r, icon: b.icon, label: b.label)];
+  static const _keys = {Press.hit: 'J', Press.special: 'K', 128: 'L'};
   final _fingers = <int, int>{};
 
   void _set(PointerEvent e, {bool up = false}) {
@@ -183,7 +199,13 @@ class _ButtonsState extends State<Buttons> {
                         color: Colors.white.withValues(alpha: widget.pressed.buttons & b.bit != 0 ? 0.6 : 0.26),
                         border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 2.5),
                       ),
-                      child: Icon(b.icon, color: Colors.white, size: b.r),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(b.icon, color: Colors.white, size: _computer ? b.r * 0.75 : b.r),
+                        if (_computer)
+                          _keys[b.bit] == null
+                              ? const Icon(Icons.space_bar, color: Colors.white, size: 18)
+                              : Text(_keys[b.bit]!, style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.1, fontWeight: FontWeight.w900)),
+                      ]),
                     ),
                   ),
                 ),
