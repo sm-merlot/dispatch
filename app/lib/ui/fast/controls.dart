@@ -43,6 +43,8 @@ class Pressed {
     PhysicalKeyboardKey.keyK: Press.special,
     PhysicalKeyboardKey.keyX: Press.hit,
     PhysicalKeyboardKey.keyC: Press.special,
+    PhysicalKeyboardKey.keyL: 128,
+    PhysicalKeyboardKey.keyV: 128,
   };
 
   bool key(KeyEvent e) {
@@ -125,7 +127,7 @@ class _StickPainter extends CustomPainter {
   bool shouldRepaint(_StickPainter old) => (old.from, old.at) != (from, at);
 }
 
-/// One of up to three, the first for the thumb where it rests.
+/// One of up to four, the first for the thumb where it rests.
 typedef ArenaButton = ({int bit, IconData icon, String label});
 
 /// A thumb can slide from one to the other.
@@ -139,8 +141,8 @@ class Buttons extends StatefulWidget {
 }
 
 class _ButtonsState extends State<Buttons> {
-  static const _size = Size(190, 170);
-  static const _places = [(at: Offset(88, 118), r: 42.0), (at: Offset(142, 52), r: 38.0), (at: Offset(46, 42), r: 34.0)];
+  static const _size = Size(210, 170);
+  static const _places = [(at: Offset(108, 118), r: 42.0), (at: Offset(162, 52), r: 38.0), (at: Offset(66, 42), r: 34.0), (at: Offset(34, 106), r: 28.0)];
   List<({int bit, Offset at, double r, IconData icon, String label})> get _all =>
       [for (final (i, b) in widget.all.indexed) (bit: b.bit, at: _places[i].at, r: _places[i].r, icon: b.icon, label: b.label)];
   final _fingers = <int, int>{};

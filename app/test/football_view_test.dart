@@ -44,8 +44,11 @@ void main() {
       ..x = 330 * Football.one
       ..y = -80 * Football.one
       ..power = Football.full;
-    await t.tap(find.bySemanticsLabel('Super shot or gift'));
-    await frames(t, 9);
+    await frames(t, 2);
+    final shot = await t.startGesture(t.getCenter(find.bySemanticsLabel('Shoot or tackle')));
+    await frames(t, 48);
+    await shot.up();
+    await frames(t, 7);
     await ui.picture(t, 'football-super');
     g.goals[0] = 3;
     g.time = Football.lasts - 2;
@@ -67,11 +70,11 @@ void main() {
 
   testWidgets('with Ana in the other team, and not more than six', (t) async {
     final s = await meet(t, FastKind.football, ana: {'as': 'brick', 'team': 1});
-    s.says({'you': 0, 'players': [for (var i = 0; i < 7; i++) {'who': 'p$i@example.net', 'rules': 1}]});
+    s.says({'you': 0, 'players': [for (var i = 0; i < 7; i++) {'who': 'p$i@example.net', 'rules': FastKind.football.rules}]});
     await t.pump();
     await t.pump();
     expect(find.text('Only 6 can play at the same time'), findsOneWidget);
-    s.says({'you': 0, 'players': [for (var i = 0; i < 2; i++) {'who': i == 0 ? 'me@example.org' : 'ana@example.net', 'rules': 1, 'team': i}]});
+    s.says({'you': 0, 'players': [for (var i = 0; i < 2; i++) {'who': i == 0 ? 'me@example.org' : 'ana@example.net', 'rules': FastKind.football.rules, 'team': i}]});
     await t.pump();
     await t.pump();
     await t.tap(find.text('Go!'));

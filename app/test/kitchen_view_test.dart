@@ -1,7 +1,9 @@
+import 'package:client/games/brawl.dart' show Fighter;
 import 'package:client/games/fast.dart';
 import 'package:client/games/invite.dart';
 import 'package:client/games/kitchen.dart';
 import 'package:client/ui/fast/start_screen.dart';
+import 'package:client/ui/fast/sparks.dart';
 import 'package:client/ui/kitchen/painter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +31,9 @@ void main() {
     await t.tap(find.text('Twinkle'));
     await t.pumpAndSettle();
     await ui.look(t, 'kitchen-choose');
+    await t.ensureVisible(find.text('The corner café'));
+    await t.tap(find.text('The corner café'));
+    await t.pump();
     await t.tap(find.text('Alone'));
     await frames(t, 95);
     Kitchen game() => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<KitchenPainter>().first.game;
@@ -57,8 +62,24 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('how the crazy ones look', (t) async {
+    t.view
+      ..physicalSize = const Size(1688, 780)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    for (var level = 3; level < Kitchen.levels; level++) {
+      final k = Kitchen(level, Fighter.values, seed: 5), robots = [for (var i = 0; i < 8; i++) Robot(i)];
+      while (k.time < (level == 3 ? 135 : 900)) {
+        k.step([for (final r in robots) r.press(k)]);
+      }
+      await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: CustomPaint(size: Size.infinite, painter: KitchenPainter(k, Sparks(), names: const [], me: 0)))));
+      await ui.picture(t, 'kitchen-$level');
+    }
+  });
+
   testWidgets('four in a kitchen, with their names', (t) async {
     final s = await meet(t, FastKind.kitchen, ana: {'as': 'brick'}, others: 3);
+    await t.ensureVisible(find.text('Two rooms'));
     await t.tap(find.text('Two rooms'));
     await t.pump();
     await t.tap(find.text('Go!'));
@@ -68,7 +89,7 @@ void main() {
     await t.pump();
     s.ticks(0, List.filled(120, [0, 0, 0, 0]));
     // Robots at the other end.
-    final there = Kitchen(1, 4, seed: 12), robots = [for (var i = 0; i < 4; i++) Robot(i)];
+    final there = Kitchen(1, [Fighter.dot, Fighter.brick, Fighter.brick, Fighter.brick], seed: 12), robots = [for (var i = 0; i < 4; i++) Robot(i)];
     var at = 120;
     for (var i = 0; i < 900; i++) {
       final p = [for (final r in robots) r.press(there)];
