@@ -26,7 +26,7 @@ class BrawlMeeting extends Meeting {
   Guest get mine => {'as': Fighter.dot.name};
 
   @override
-  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => FighterChoice(_of(mine), (f) => onChange({'as': f.name}));
+  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 8, children: [FighterChoice(_of(mine), (f) => onChange({'as': f.name})), const FightHint()]);
 
   @override
   Widget sign(Guest guest, int seat) => FighterView(_of(guest), seat, size: 26);

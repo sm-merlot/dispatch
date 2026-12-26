@@ -295,7 +295,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
 /// For the tests in other files: a picture, when they are asked for.
 Future<void> look(WidgetTester t, String name) async {
   if (shots == null) return;
-  await _fonts(t);
+  await fonts(t);
   await t.pumpAndSettle();
   await _shoot(t, name);
 }
@@ -303,7 +303,7 @@ Future<void> look(WidgetTester t, String name) async {
 /// The same while something moves.
 Future<void> picture(WidgetTester t, String name) async {
   if (shots == null) return;
-  await _fonts(t);
+  await fonts(t);
   await _shoot(t, name);
 }
 
@@ -473,7 +473,7 @@ class _Large extends CustomPainter {
   bool shouldRepaint(_Large old) => old.path != path;
 }
 
-Future<void> _fonts(WidgetTester t) async {
+Future<void> fonts(WidgetTester t) async {
   await t.runAsync(() async {
     final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
     // A Mac's own font has other names, and is not here.
@@ -992,7 +992,7 @@ void main() {
   });
 
   testWidgets('Quinn asks with buttons, and the answer is a reply', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     const bot = 'quinn@chat.merlot.family';
     final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Quinn'};
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -1170,7 +1170,7 @@ void main() {
 
   testWidgets('Markdown in a message of an agent, also in what is searched', (t) async {
     debugDisableShadows = shots == null;
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
     await send(t, feed, board());
@@ -1216,7 +1216,7 @@ void main() {
     }
 
     Future<_Window?> start(WidgetTester t, double width, {bool mac = false}) async {
-      if (shots != null) await _fonts(t);
+      if (shots != null) await fonts(t);
       final link = FakeLink(), watch = _Watch(), window = mac ? _Window(t) : null;
       watch.now = Steps(steps: [AgentStep(id: 'e', kind: StepKind.did, title: 'Read the changelog', at: ago(2), running: true)], subagents: const []);
       final feed = await open(t, size: Size(width, 820), account: MemoryAccount(signedIn), link: link, watch: watch, window: window);
@@ -1380,7 +1380,7 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('an agent\'s questions are answered one at a time', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink(), watch = _Watch()..refuses = 'that question is not open any more';
     final feed = await open(t, account: MemoryAccount(signedIn), link: link, watch: watch, kept: {'look_style': '{"look":"ocean","motif":"fish"}'});
     const asking = Asking('q1', [
@@ -1443,7 +1443,7 @@ void main() {
 
   for (final wide in [false, true]) {
     testWidgets('shows what an agent does, ${wide ? 'beside the chat' : 'on a page'}', (t) async {
-      if (shots != null) await _fonts(t);
+      if (shots != null) await fonts(t);
       final link = FakeLink(), watch = _Watch();
       watch.now = Steps(steps: [
         AgentStep(id: 'a', kind: StepKind.asked, title: 'Look at the pull requests', at: ago(12), end: ago(12)),
@@ -2319,7 +2319,7 @@ void main() {
 
   /// A chat with Ana, open.
   Future<FakeLink> withAna(WidgetTester t, {Size size = const Size(390, 844)}) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink();
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, size: size);
     link.online();
@@ -2639,7 +2639,7 @@ void main() {
   });
 
   testWidgets('pictures: the games in motion', (t) async {
-    await _fonts(t);
+    await fonts(t);
     t.view
       ..physicalSize = const Size(1840, 940)
       ..devicePixelRatio = 2;
@@ -2865,7 +2865,7 @@ void main() {
   });
 
   testWidgets('a live location moves on the map, until the map is moved', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink()..hasMap = true;
     MapServer? asked;
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
@@ -3736,7 +3736,7 @@ void main() {
     ProviderContainer container(WidgetTester t) => ProviderScope.containerOf(t.element(find.byType(ClientApp)));
 
     Future<StreamController<Board>> two(WidgetTester t, {Size size = const Size(390, 844)}) async {
-      if (shots != null) await _fonts(t);
+      if (shots != null) await fonts(t);
       mine = FakeLink()..roster['ana@example.net'] = {'subscription': 'both', 'name': 'Ana'};
       theirs = FakeLink()..roster['bo@example.net'] = {'subscription': 'both', 'name': 'Bo'};
       push = FakePush();
@@ -3879,7 +3879,7 @@ void main() {
     });
 
     testWidgets('one more is added, and shown', (t) async {
-      if (shots != null) await _fonts(t);
+      if (shots != null) await fonts(t);
       final link = FakeLink();
       accounts = MemoryAccount(signedIn);
       final feed = await open(t, account: accounts, links: {signedIn.address: FakeLink(), work.address: link});
@@ -4083,7 +4083,7 @@ void main() {
   });
 
   testWidgets('emojis: by name while typing, and from the picker', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
     await send(t, feed, board());
@@ -4208,7 +4208,7 @@ void main() {
   });
 
   testWidgets('a sticker is sent by itself, has no bubble, and one from others can be kept', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final folder = (await t.runAsync(() => Directory.systemTemp.createTemp('stickers')))!;
     addTearDown(() => folder.deleteSync(recursive: true));
     final icon = File('../design/icon/icon-192.png').readAsBytesSync();
@@ -4250,7 +4250,7 @@ void main() {
   });
 
   testWidgets('GIFs: trending, searched for with Enter, held and sent', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final asked = <String>[];
     var limit = false;
     String url(String id) => 'https://media1.giphy.com/media/v1.a/${id.replaceAll(' ', '-')}/giphy-downsized.gif?cid=1&rid=giphy-downsized.gif';
@@ -5080,7 +5080,7 @@ void main() {
     });
 
     testWidgets('a finished picture is repeated with a button', (t) async {
-      if (shots != null) await _fonts(t);
+      if (shots != null) await fonts(t);
       const bot = 'images@chat.merlot.family';
       final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
       final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
@@ -5133,7 +5133,7 @@ void main() {
 
     testWidgets('many LoRAs are searched and chosen in a list of their own', (t) async {
       debugDisableShadows = shots == null;
-      if (shots != null) await _fonts(t);
+      if (shots != null) await fonts(t);
       const bot = 'images@chat.merlot.family';
       final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
       await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
@@ -5442,7 +5442,7 @@ void main() {
     ('picked-mac', const Size(1200, 760), true, 12),
   ]) {
     testWidgets('pictures: $name', (t) async {
-      await _fonts(t);
+      await fonts(t);
       t.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
       addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
       debugDisableShadows = false;
@@ -5590,7 +5590,7 @@ void main() {
   });
 
   testWidgets('the list of themes says where each is used, and some go at once', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     const mint = '{"look":"aurora","bubbles":"mint"}', paws = '{"look":"paper","motif":"paws"}', birds = '{"look":"nordic","motif":"birds"}';
     final feed = await open(t, account: MemoryAccount(signedIn), kept: {
       'look_style': mint,
@@ -5645,7 +5645,7 @@ void main() {
   });
 
   testWidgets('a theme is sent to someone, and one that came is used here', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link, kept: {
       'look_style': '{"look":"ocean","motif":"fish"}',
@@ -5696,7 +5696,7 @@ void main() {
   });
 
   testWidgets('the theme of a chat goes straight to that person, on the list or not', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link, kept: {
       'look_chats': '{"ana@example.net":{"look":"ocean","motif":"fish"}}',
@@ -5767,7 +5767,7 @@ void main() {
   });
 
   testWidgets('what an agent said when it wrapped up is in its chat and in the list', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
     Future<void> now(String outcome) => send(t, feed, Board.fromJson({
@@ -5811,7 +5811,7 @@ void main() {
   });
 
   testWidgets('a chat has a look of its own, made of parts', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     // From before there were parts.
     final feed = await open(t, account: MemoryAccount(signedIn), kept: {'look': 'paper'});
     await send(t, feed, board());
@@ -5952,7 +5952,7 @@ void main() {
 
   for (final mode in ['light', 'dark']) {
     testWidgets('a chat with a theme of its own shows it in the list, $mode', (t) async {
-      if (shots != null) await _fonts(t);
+      if (shots != null) await fonts(t);
       final link = FakeLink();
       final feed = await open(t, link: link, account: MemoryAccount(signedIn), kept: {
         'look_mode': mode,
@@ -5987,7 +5987,7 @@ void main() {
   for (final look in Look.values) {
     for (final mode in ['light', 'dark']) {
       testWidgets('pictures: look ${look.name} $mode', (t) async {
-        await _fonts(t);
+        await fonts(t);
         debugDisableShadows = false;
         final link = FakeLink();
         final feed = await open(t, link: link, account: MemoryAccount(signedIn), kept: {'look': look.name, 'look_mode': mode});
@@ -6077,7 +6077,7 @@ void main() {
     Style(bubbles: Tint.grape, background: Scene.zigzag, motif: Emojis(const ['🦄'])),
   ].indexed) {
     testWidgets('pictures: parts $i', (t) async {
-      await _fonts(t);
+      await fonts(t);
       t.view
         ..physicalSize = const Size(800, 480)
         ..devicePixelRatio = 2;
@@ -6140,7 +6140,7 @@ void main() {
   });
 
   testWidgets('pictures: games', (t) async {
-    await _fonts(t);
+    await fonts(t);
     t.view
       ..physicalSize = const Size(2200, 1840)
       ..devicePixelRatio = 1;
@@ -6180,7 +6180,7 @@ void main() {
   }, skip: shots == null);
 
   testWidgets('pictures: motifs', (t) async {
-    await _fonts(t);
+    await fonts(t);
     final all = [for (final p in Pattern.values) for (final (i, d) in (drawingsOf(p) ?? const <Path>[]).indexed) (i == 0 ? p.title : '', d)];
     const across = 8, down = 5;
     t.view
@@ -6205,7 +6205,7 @@ void main() {
   }, skip: shots == null);
 
   testWidgets('confetti for a party, once, and reactions pop', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink();
     final feed = await open(t, link: link, account: MemoryAccount(signedIn));
     await send(t, feed, board());
@@ -6253,7 +6253,7 @@ void main() {
   });
 
   testWidgets('a video that waits to go is cut', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final (link, video) = (FakeLink(), FakeVideo());
     VideoPlayerPlatform.instance = video;
     final folder = Directory.systemTemp.createTempSync();
@@ -6309,7 +6309,7 @@ void main() {
   });
 
   testWidgets('an emoji that is held is sent big', (t) async {
-    if (shots != null) await _fonts(t);
+    if (shots != null) await fonts(t);
     final link = FakeLink();
     final feed = await open(t, link: link, account: MemoryAccount(signedIn));
     await send(t, feed, board());

@@ -2,7 +2,7 @@ import '../words/tr.dart';
 
 /// The fast games one can meet for on the play server.
 enum FastKind {
-  dustUp('dust-up', 'Dust-up', rules: 2),
+  dustUp('dust-up', 'Dust-up', rules: 3),
   kitchen('kitchen', 'Too many cooks', rules: 2),
   football('football', 'Studs up', rules: 3),
   party('party', 'Party games', rules: 2);

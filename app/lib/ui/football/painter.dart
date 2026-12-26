@@ -275,7 +275,10 @@ class PitchPainter extends CustomPainter {
   void _player(Canvas canvas, int i) => _there(canvas, _far(game.players[i].x), _right(game.players[i].y), () {
         final p = game.players[i], seat = teamSeats[p.team], color = brawlColors[seat], runs = p.vx.abs() + p.vy.abs() > 120, side = p.fy * _way, up = p.fx * _way;
         final foot = p.fighter.foot * 0.85, middle = -foot - 2;
-        canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 60, height: 22), Paint()..color = Colors.black26);
+        canvas
+          ..drawOval(Rect.fromCenter(center: Offset.zero, width: 60, height: 22), Paint()..color = Colors.black26)
+          // Whose side it is on.
+          ..drawOval(Rect.fromCenter(center: Offset.zero, width: 68, height: 26), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 6);
         final by = game.at.indexOf(i);
         if (by == me) canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 84, height: 34), Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 4);
         if (p.quick > 20) {
@@ -305,13 +308,21 @@ class PitchPainter extends CustomPainter {
           canvas.rotate(side == 0 ? 0.3 * up : side * 0.75);
         }
         canvas.scale(0.85);
-        paintFighter(canvas, p.fighter, seat, facing: side < 0 ? -1 : 1);
-        if (p.role == 0) {
-          // Gloves.
-          for (final s in const [-1, 1]) {
-            canvas.drawCircle(Offset(s * (p.fighter.radius + 10), 4), 11, Paint()..color = const Color(0xffffe066));
-          }
-        }
+        final t = game.time.toDouble(), cheers = game.cheer > 0 && p.team == game.players[game.scorer].team;
+        final pose = p.down > 0 || p.ice > 0 || p.ring > 0
+            ? Pose.hurt(p.down > 0 ? t : 0)
+            : cheers
+                ? Pose(lead: const Offset(0.1, -1.5), other: const Offset(-0.1, -1.7), mood: Mood.wild)
+                : p.lunge > 0
+                    ? const Pose(front: Offset(1.1, 0), back: Offset(-0.2, -0.1), lead: Offset(-0.3, -0.7), other: Offset(-0.5, -0.5), mood: Mood.wild)
+                    : p.charge > 0
+                        ? Pose.shoot(-p.charge / Football.charged)
+                        : runs
+                            ? Pose.run(t + i * 4)
+                            : p.role == 0
+                                ? const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.2, 0), back: Offset(-0.2, 0), squash: 0.05)
+                                : Pose.stand(t + i * 20);
+        paintFighter(canvas, p.fighter, seat, facing: side < 0 ? -1 : 1, pose: pose, time: t, gloves: p.role == 0);
         if (p.ice > 0) {
           canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: p.fighter.radius * 2 + 26, height: p.fighter.foot * 2 + 24), const Radius.circular(12)), Paint()..color = const Color(0xaab8e6ff));
         }
@@ -321,7 +332,7 @@ class PitchPainter extends CustomPainter {
           }
         }
         canvas.restore();
-        final top = Offset(0, middle - foot - 14);
+        final top = Offset(0, middle - foot - 34);
         if (p.magnet > 0) emoji(canvas, '🧲', top - const Offset(0, 8), 24);
         if (p.charge > 0) {
           canvas

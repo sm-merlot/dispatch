@@ -409,7 +409,7 @@ const _french = {
   'Next star at {0}': 'Prochaine étoile à {0}',
   'Together': 'Ensemble',
   'Alone': 'Seul',
-  'Hold the special to charge it. Jump again in the air, and special with up saves you from falling': 'Garde le coup spécial appuyé pour le charger. Saute encore en l’air, et spécial avec haut te sauve de la chute',
+  'Flick the stick and hit for a smash: hold it, and the special, to charge. Jump again in the air, and special with up saves you from falling': 'Un petit coup de stick avec la frappe, et c’est un smash\u00A0: garde-le appuyé, comme le coup spécial, pour le charger. Saute encore en l’air, et spécial avec haut te sauve de la chute',
   'Dash: {0}': 'Fonce\u00A0: {0}',
   'the furthest of all': 'plus loin que tous',
   'ready again sooner': 'de nouveau prêt plus vite',

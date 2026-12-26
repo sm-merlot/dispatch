@@ -47,9 +47,9 @@ void _windUp(Canvas canvas, Size size, Football game, Duel d, int me) {
   canvas
     ..save()
     ..translate(middle.dx - h * 0.12 + sin(d.age * 2.3) * shake, middle.dy + sin(d.age * 0.08) * 6)
-    ..rotate(-0.25 + kick * (0.7 + (locked ? pi * 2 : 0)))
+    ..rotate(-0.12 + kick * 0.2)
     ..scale(h / 215 * grow);
-  paintFighter(canvas, d.fighter, seat);
+  paintFighter(canvas, d.fighter, seat, time: d.age.toDouble(), pose: Pose.shoot(locked ? (since < 10 ? since / 5 - 1 : 1.0) : -min(1.0, d.age / 24)));
   canvas.restore();
   // The ball: glowing, and gone when it is kicked.
   final ball = middle + Offset(h * 0.2, h * 0.06) + Offset(size.width, -h * 0.5) * (locked ? Curves.easeIn.transform(((since - 10) / 26).clamp(0, 1)) : 0);
@@ -127,7 +127,8 @@ void _saving(Canvas canvas, Size size, Football game, Duel d, int me) {
     ..save()
     ..translate(far.dx, far.dy)
     ..scale(h / 560);
-  paintFighter(canvas, d.fighter, teamSeats[shooter.team]);
+  final next = d.shots.where((s) => s.from > d.age).firstOrNull, soon = next == null ? 99 : next.from - d.age;
+  paintFighter(canvas, d.fighter, teamSeats[shooter.team], time: d.age.toDouble(), pose: Pose.shoot(soon < 10 ? -1 + soon / 14 : soon < 99 ? 0.8 : 0.2));
   canvas.restore();
   // The goal, from inside.
   final frame = Rect.fromLTRB(w * 0.13, h * 0.17, w * 0.77, h * 1.1), net = Paint()..color = Colors.white24..strokeWidth = 1.2;

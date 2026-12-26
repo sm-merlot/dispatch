@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../games/brawl.dart';
 import '../fast/sparks.dart';
+import 'character.dart';
+
+export 'character.dart' show Pose, Mood;
 
 const brawlColors = [
   Color(0xffe5533a), Color(0xff18a294), Color(0xffd68c00), Color(0xff8a5ad8), //
@@ -94,6 +97,10 @@ class BrawlPainter extends CustomPainter {
           ..drawOval(Rect.fromCenter(center: at, width: s.size * 2, height: s.size * 2 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 8);
         continue;
       }
+      if (s.what != Attack.shot) {
+        _thrown(canvas, s, at, color);
+        continue;
+      }
       canvas
         ..drawLine(at, at - Offset(s.vx.sign * 38, 0), Paint()..color = color.withValues(alpha: 0.4)..strokeWidth = s.size * 1.0..strokeCap = StrokeCap.round)
         ..drawCircle(at, s.size * 1.0, Paint()..color = color)
@@ -105,6 +112,44 @@ class BrawlPainter extends CustomPainter {
     show.paint(canvas);
     canvas.restore();
     _outside(canvas, size, camera, scale);
+  }
+
+  void _thrown(Canvas canvas, Shot s, Offset at, Color color) {
+    final edge = Paint()..color = const Color(0xff2a2430)..style = PaintingStyle.stroke..strokeWidth = 3..strokeJoin = StrokeJoin.round, r = s.size.toDouble();
+    if (s.what == Attack.note) {
+      // Sound, that gets wider on its way.
+      for (var i = 0; i < 3; i++) {
+        final arc = Rect.fromCenter(center: at - Offset(s.vx.sign * i * 13, 0), width: r * 0.9, height: r * (2.2 - i * 0.4));
+        canvas.drawArc(arc, s.vx > 0 ? -pi / 2 : pi / 2, pi, false, Paint()..color = Color.lerp(color, Colors.white, i * 0.25)!.withValues(alpha: 0.9 - i * 0.2)..style = PaintingStyle.stroke..strokeWidth = 7..strokeCap = StrokeCap.round);
+      }
+      return emoji(canvas, '🎵', at, 28);
+    }
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(game.time * 0.4 * s.vx.sign);
+    if (s.what == Attack.axe) {
+      final blade = Path()
+        ..moveTo(-4, -r)
+        ..lineTo(8, -r)
+        ..lineTo(24, -r - 8)
+        ..quadraticBezierTo(31, -r + 9, 24, -r + 27)
+        ..lineTo(8, -r + 15)
+        ..lineTo(-4, -r + 15)
+        ..close();
+      canvas
+        ..drawLine(Offset(0, -r), Offset(0, r + 4), Paint()..color = const Color(0xff2a2430)..strokeWidth = 11..strokeCap = StrokeCap.round)
+        ..drawLine(Offset(0, -r), Offset(0, r + 4), Paint()..color = const Color(0xffb07a43)..strokeWidth = 6..strokeCap = StrokeCap.round)
+        ..drawPath(blade, Paint()..color = const Color(0xffdfe7ef))
+        ..drawPath(blade, edge);
+    } else {
+      final flask = Path()..addPolygon([Offset(-5, -r - 6), Offset(5, -r - 6), Offset(5, -4), Offset(r, r), Offset(-r, r), const Offset(-5, -4)], true);
+      canvas
+        ..drawPath(flask, Paint()..color = const Color(0xffe6fbff))
+        ..drawPath(Path()..addPolygon([Offset(-r * 0.55, r * 0.25), Offset(r * 0.55, r * 0.25), Offset(r, r), Offset(-r, r)], true), Paint()..color = const Color(0xff9dff57))
+        ..drawPath(flask, edge);
+    }
+    canvas.restore();
   }
 
   /// Far away, so they move less.
@@ -196,33 +241,114 @@ class BrawlPainter extends CustomPainter {
       ..restore();
   }
 
+  /// How far an attack is: from 0 to -1 while drawing back, 1 when it hits, and
+  /// back to 0.
+  static double _through(Body b) {
+    final a = b.attack!;
+    if (b.frame < a.before) return -min(1.0, (b.frame + 1) / min(a.before, 7));
+    return b.hits ? min(1.0, (b.frame - a.before + 1) / 2) : 1 - (b.frame - a.before - a.on) / a.after;
+  }
+
+  /// Where what is in the hand points when it is held quietly, and how long it is.
+  static (double, double) _tool(Fighter f) => switch (f) {
+        Fighter.spike => (-0.95, 46),
+        Fighter.plank => (-1.15, 34),
+        Fighter.hoop => (-1.25, 26),
+        Fighter.twinkle => (-1.8, 20),
+        Fighter.blob => (-1.35, 18),
+        _ => (0, 6),
+      };
+
+  static const _throws = {Attack.axe, Attack.flask};
+
+  Pose _pose(Body b, double t) {
+    final f = b.fighter, a = b.attack;
+    if (b.stun > 0) return Pose.hurt(t);
+    if (b.hang > 0) return Pose(reach: Offset(f.radius + 4, -22), other: const Offset(1.4, -1.5), front: Offset(-0.1, sin(t * 0.1) * 0.12), back: Offset(0.1, -sin(t * 0.1) * 0.12));
+    if (a == null) return !b.ground ? Pose.air(-b.vy.toDouble(), t) : b.vx.abs() > 200 ? Pose.run(t) : Pose.stand(t);
+    final k = _through(b), out = max(0.0, k);
+    if (_throws.contains(a)) {
+      final arm = Pose.smash(k);
+      return Pose(lead: arm.lead, other: arm.other, front: arm.front, back: arm.back, lean: arm.lean, swing: arm.swing, mood: Mood.wild, empty: k > 0);
+    }
+    final (rest, long) = _tool(f);
+    final to = Offset((a.x + (a.x > 20 ? f.reach : 0)).toDouble(), a.y.toDouble()), way = to.distance < 1 ? 0.0 : to.direction;
+    // The hand is there where it hits, with what it holds at the end of it.
+    final hand = to - Offset.fromDirection(way, long);
+    if (a == f.smashDown || a == f.down && b.ground || f == Fighter.whirl && (a == f.side || a == f.smashSide)) {
+      final foot = a.around ? Offset(f.radius * 1.7, f.foot - 8.0) : to;
+      return Pose(
+        kick: k > 0 ? Offset.lerp(Offset(f.radius * 0.4, f.foot - 5.0), foot, out) : null,
+        front: Offset(min(0, k) * 0.7, min(0, k) * 0.3),
+        lead: Offset(-0.5 * out + 0.4 * min(0, k), -0.7),
+        other: const Offset(-0.5, -0.7),
+        lean: -0.3 * k,
+        squash: 0.1,
+        mood: Mood.wild,
+      );
+    }
+    if (a.normal && a.around) return Pose(lead: Offset(0.75, -0.55 + 0.2 * k), other: Offset(-0.75, -0.55 + 0.2 * k), front: const Offset(0.3, 0), back: const Offset(-0.3, 0), swing: -rest, mood: Mood.wild);
+    if (a.lifts) {
+      return Pose(
+        reach: k > 0 ? Offset(f.radius * 0.5, -f.foot - 16.0) : null,
+        other: const Offset(-0.25, 0.25),
+        front: Offset(0.05, 0.1 - out * 0.5),
+        back: const Offset(-0.15, 0.1),
+        squash: k < 0 ? 0.16 * -k : -0.12,
+        swing: (-pi / 2 - rest) * out,
+        mood: Mood.wild,
+      );
+    }
+    if (a.normal || a == Attack.lasso || a == Attack.pole) {
+      if (k < 0) {
+        final back = Pose.smash(a == f.jab ? k * 0.45 : k);
+        // Down on its knees before it goes up.
+        return a.y < -30 ? Pose(lead: Offset(-0.2 * -k, 0.5 * -k), other: Offset(0, 0.2 * -k), lean: 0.2 * k, squash: -0.16 * k, swing: 0.8 * -k, mood: Mood.wild) : back;
+      }
+      final body = Pose.smash(k), high = a.y < -30;
+      return Pose(
+        reach: Offset.lerp(Offset(f.radius * 1.2, 4), hand, k),
+        other: high ? const Offset(-0.3, 0.1) : body.other,
+        front: high ? const Offset(0.1, 0) : body.front,
+        back: high ? const Offset(-0.2, 0) : body.back,
+        lean: high ? 0.05 : body.lean * (a == f.jab ? 0.5 : 1),
+        squash: high ? -0.12 * k : body.squash,
+        swing: (way - rest) * k,
+        mood: Mood.wild,
+      );
+    }
+    return switch (a) {
+      Attack.ram => Pose(lead: const Offset(-0.4, 0.1), other: const Offset(0.2, 0.1), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.75, mood: Mood.wild),
+      Attack.flurry => Pose(lead: Offset(0.6 + sin(t * 1.3) * 0.7, -0.25), other: Offset(1.6 - sin(t * 1.3) * 0.8, -0.3), front: const Offset(0.35, 0), back: const Offset(-0.45, 0), lean: 0.25, mood: Mood.wild),
+      Attack.shot || Attack.hoop || Attack.note || Attack.thrust || Attack.burst => Pose(lead: Offset(0.9 * k, -0.3 * k.abs()), other: Offset(-0.5 * k, -0.1), front: Offset(0.4 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.25 * k, swing: -rest * out, mood: Mood.wild),
+      Attack.mirror || Attack.stone => const Pose(lead: Offset(-0.5, -0.3), other: Offset(0.6, -0.3), squash: 0.06, mood: Mood.wild),
+      _ => const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.15, -0.3), back: Offset(-0.15, -0.3), mood: Mood.wild),
+    };
+  }
+
+  /// Whether what one sees of a hit is in front of who does it.
+  static bool _over(Attack a) => a.smash && !a.around || a == Attack.lasso;
+
+  static const _grey = ColorFilter.matrix([0.3, 0.45, 0.1, 0, 14, 0.3, 0.45, 0.1, 0, 14, 0.3, 0.45, 0.1, 0, 20, 0, 0, 0, 1, 0]);
+
   void _body(Canvas canvas, Body b, int seat) {
     if (b.bag) return _bag(canvas, b);
-    final at = Offset(b.x / Brawl.one, b.y / Brawl.one), r = b.fighter.radius.toDouble(), tall = b.fighter.foot.toDouble();
-    final color = b.attack == Attack.stone && b.hits ? const Color(0xff8f9299) : brawlColors[seat % brawlColors.length];
+    final at = Offset(b.x / Brawl.one, b.y / Brawl.one), r = b.fighter.radius.toDouble(), tall = b.fighter.foot.toDouble(), color = brawlColors[seat % brawlColors.length];
+    if (b.hits && !_over(b.attack!)) _swing(canvas, b, at, color);
     if (b.attack == Attack.tornado && !b.hits || b.hits && b.attack == Attack.mirror) _around(canvas, b, at, color);
-    if (b.hits) _swing(canvas, b, at, color);
     // Stretched when it falls or flies, flat when it lands.
-    final fast = (b.vy.abs() / 9000).clamp(0.0, 0.22);
-    final walk = b.ground && b.vx.abs() > 200 ? sin(game.time * 0.45) : 0.0;
+    final fast = (b.vy.abs() / 9000).clamp(0.0, 0.16);
     canvas
       ..save()
-      ..translate(at.dx + (b.hold > 0 && b.stun > 0 ? sin(game.time * 3.0) * 4 : 0), at.dy);
-    // Feet first: they are behind.
-    if (b.stun == 0 && !b.flat && b.fighter != Fighter.whirl && b.attack != Attack.topple) {
-      for (final side in const [-1, 1]) {
-        final lift = b.ground ? max(0.0, walk * side) * 9 : -5.0;
-        canvas.drawOval(Rect.fromCenter(center: Offset(side * r * 0.42 + walk * side * 6, tall - r * 0.08 - lift), width: r * 0.5, height: r * 0.3), Paint()..color = Color.lerp(color, Colors.black, 0.35)!);
-      }
-    }
-    canvas.rotate(b.stun > 0
-        ? game.time * 0.32 * (b.vx < 0 ? -1 : 1)
-        : b.attack == Attack.dash
-            ? game.time * 0.6 * b.facing
-            : b.attack == Attack.comet && b.hits
-                ? game.time * 0.4 * b.facing
-            : (b.vx / 1500 * 0.13).clamp(-0.25, 0.25));
-    canvas.scale(1 - fast, 1 + fast);
+      ..translate(at.dx + (b.hold > 0 && b.stun > 0 ? sin(game.time * 3.0) * 4 : 0), at.dy)
+      ..rotate(b.stun > 0
+          ? game.time * 0.32 * (b.vx < 0 ? -1 : 1)
+          : b.attack == Attack.dash
+              ? game.time * 0.6 * b.facing
+              : b.attack == Attack.comet && b.hits
+                  ? game.time * 0.4 * b.facing
+                  : 0)
+      ..scale(1 - fast, 1 + fast);
     if (b.loads) {
       // The stronger it gets the more it shakes.
       final n = b.load / Brawl.loaded;
@@ -254,10 +380,9 @@ class BrawlPainter extends CustomPainter {
         canvas.scale(0.4 + (b.frame - Attack.portal.before).abs() / 9, 1.2);
       case Attack.flip || Attack.cartwheel || Attack.soar when b.hits:
         canvas.rotate(game.time * 0.4 * b.facing);
-      case Attack.haymaker || Attack.swing || Attack.stretch when b.frame < b.attack!.before:
-        // Takes a swing.
-        canvas.rotate(-b.facing * 0.35 * b.frame / b.attack!.before);
-      case Attack.spin || Attack.tornado || Attack.copter || Attack.buzz || Attack.blades || Attack.corkscrew:
+      case Attack.headspin when b.hits:
+        canvas.scale(cos(game.time * 0.9), -1);
+      case Attack.spin || Attack.tornado || Attack.copter || Attack.buzz || Attack.blades || Attack.corkscrew || Attack.glide || Attack.windmill:
         canvas.scale(cos(game.time * 0.9), 1);
       case Attack.drill when b.hits:
         canvas.scale(1, -1);
@@ -266,54 +391,21 @@ class BrawlPainter extends CustomPainter {
     if (b.safe > 0 && b.safe ~/ 6 % 2 == 0) {
       canvas.drawCircle(Offset.zero, r * 1.35, Paint()..color = Colors.white.withValues(alpha: 0.4));
     }
-    final shape = switch (b.fighter) {
-      Fighter.dot => Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)),
-      Fighter.brick => Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCircle(center: Offset.zero, radius: r * 0.94), Radius.circular(r * 0.24))),
-      Fighter.plank => Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: r * 1.9, height: tall * 1.96), Radius.circular(r * 0.35))),
-      Fighter.spike => _cone(r),
-      Fighter.whirl => _cone(r).transform(Matrix4.diagonal3Values(1, -1, 1).storage),
-      Fighter.hoop => Path()
-        ..fillType = PathFillType.evenOdd
-        ..addOval(Rect.fromCircle(center: Offset.zero, radius: r))
-        ..addOval(Rect.fromCircle(center: Offset(0, r * 0.42), radius: r * 0.34)),
-      Fighter.twinkle => Path()
-        ..addPolygon([for (var i = 0; i < 10; i++) Offset.fromDirection(pi * i / 5 - pi / 2, i.isEven ? r * 1.2 : r * 0.68)], true),
-      Fighter.blob => Path()
-        ..moveTo(-r, r * 0.95)
-        ..cubicTo(-r * 1.25, -r * 0.2, -r * 0.6, -r, 0, -r)
-        ..cubicTo(r * 0.6, -r, r * 1.25, -r * 0.2, r, r * 0.95)
-        ..quadraticBezierTo(r * 0.75, r * 0.7, r * 0.5, r * 0.95)
-        ..quadraticBezierTo(r * 0.25, r * 0.7, 0, r * 0.95)
-        ..quadraticBezierTo(-r * 0.25, r * 0.7, -r * 0.5, r * 0.95)
-        ..quadraticBezierTo(-r * 0.75, r * 0.7, -r, r * 0.95),
-    };
-    canvas
-      ..drawPath(shape, Paint()..color = color)
-      ..drawPath(
-          shape,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 4
-            ..strokeJoin = StrokeJoin.round
-            ..color = Color.lerp(color, Colors.black, 0.42)!);
-    _face(canvas, b, r);
+    final stone = b.attack == Attack.stone && b.hits;
+    if (stone) canvas.saveLayer(null, Paint()..colorFilter = _grey);
+    paintCharacter(canvas, b.fighter, color, _pose(b, game.time.toDouble()), facing: b.facing, time: game.time.toDouble());
+    if (stone) canvas.restore();
     canvas.restore();
+    if (b.hits && _over(b.attack!)) _swing(canvas, b, at, color);
     final name = seat < names.length && seat != me ? names[seat] : '';
     if (name.isNotEmpty) {
-      nameTag(canvas, name, at + Offset(0, -tall - 38), 19);
+      nameTag(canvas, name, at + Offset(0, -tall - 62), 19);
     }
     if (seat == me) {
-      final top = at + Offset(0, -tall - 26);
+      final top = at + Offset(0, -tall - 50);
       canvas.drawPath(Path()..addPolygon([top + const Offset(-10, -8), top + const Offset(10, -8), top + const Offset(0, 6)], true), Paint()..color = color);
     }
   }
-
-  static Path _cone(double r) => Path()
-    ..moveTo(0, -r * 1.2)
-    ..quadraticBezierTo(r * 0.35, -r * 0.5, r * 1.05, r * 0.7)
-    ..quadraticBezierTo(r * 0.9, r * 0.98, 0, r)
-    ..quadraticBezierTo(-r * 0.9, r * 0.98, -r * 1.05, r * 0.7)
-    ..quadraticBezierTo(-r * 0.35, -r * 0.5, 0, -r * 1.2);
 
   /// The wind that sucks in, or the shine of the mirror.
   void _around(Canvas canvas, Body b, Offset at, Color color) {
@@ -327,56 +419,34 @@ class BrawlPainter extends CustomPainter {
     }
   }
 
-  void _face(Canvas canvas, Body b, double r) {
-    final look = b.facing * r * 0.18, y = switch (b.fighter) { Fighter.spike => r * 0.18, Fighter.whirl => -r * 0.5, Fighter.hoop => -r * 0.45, Fighter.plank => -b.fighter.foot * 0.5, _ => -r * 0.08 };
-    final ink = Paint()
-      ..color = const Color(0xff26262b)
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = r * 0.1;
-    for (final side in const [-1, 1]) {
-      final eye = Offset(side * r * 0.32 + look, y);
-      if (b.stun > 0) {
-        canvas
-          ..drawLine(eye + Offset(-r * 0.12, -r * 0.12), eye + Offset(r * 0.12, r * 0.12), ink)
-          ..drawLine(eye + Offset(-r * 0.12, r * 0.12), eye + Offset(r * 0.12, -r * 0.12), ink);
-        continue;
-      }
-      canvas
-        ..drawCircle(eye, r * 0.21, Paint()..color = Colors.white)
-        ..drawCircle(eye + Offset(b.facing * r * 0.07, 0), r * 0.11, Paint()..color = const Color(0xff26262b));
-      // Angry while hitting.
-      if (b.attack != null) canvas.drawLine(eye + Offset(-side * r * 0.2, -r * 0.16), eye + Offset(side * r * 0.2, -r * 0.34), ink);
-    }
-    // Its hole is mouth enough.
-    if (b.fighter == Fighter.hoop) return;
-    final mouth = Offset(look, y + r * 0.42);
-    if (b.stun > 0 || b.attack != null) {
-      canvas.drawOval(Rect.fromCenter(center: mouth, width: r * 0.3, height: r * (b.stun > 0 ? 0.36 : 0.22)), Paint()..color = const Color(0xff26262b));
-    } else {
-      canvas.drawArc(Rect.fromCenter(center: mouth - Offset(0, r * 0.1), width: r * 0.5, height: r * 0.34), 0.4, 2.34, false, ink);
-    }
-  }
-
   /// Where it hits.
   void _swing(Canvas canvas, Body b, Offset at, Color color) {
     final a = b.attack!, done = (b.frame - a.before) / a.on;
     if (a.size == 0) return;
     final to = at + Offset(b.facing * (a.x + (a.x > 20 ? b.fighter.reach : 0)).toDouble(), a.y.toDouble()), size = a.size + b.load / 3;
     final glow = Paint()..color = Color.lerp(color, Colors.white, 0.55)!.withValues(alpha: 0.75 * (1 - done * 0.6));
-    switch (a) {
-      case _ when a.normal && a.around:
-        // All around it.
+    if (a == Attack.lasso) {
+      // Around whoever is there, and back with them.
+      final loop = Rect.fromCenter(center: to, width: size * 2, height: size * 0.9);
+      for (final (tint, wide) in const [(Color(0xff2a2430), 8.0), (Color(0xffe8c07a), 4.0)]) {
+        final rope = Paint()..color = tint..strokeWidth = wide..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
         canvas
-          ..drawCircle(to, size * (0.9 + done * 0.15), glow..style = PaintingStyle.stroke..strokeWidth = 14)
-          ..drawCircle(to, size * 0.8, Paint()..color = Color.lerp(color, Colors.white, 0.4)!.withValues(alpha: 0.35));
-      case _ when a.normal:
-        canvas
-          ..drawLine(at, to, Paint()..color = Color.lerp(color, Colors.black, 0.35)!..strokeWidth = 12..strokeCap = StrokeCap.round)
-          ..drawCircle(to, size * (0.8 + done * 0.3), glow)
-          ..drawCircle(to, size * 0.52, Paint()..color = Color.lerp(color, Colors.black, 0.2)!);
-      default:
-        canvas.drawCircle(to, size * (0.9 + 0.25 * sin(done * pi)), glow);
+          ..drawLine(at + Offset(b.facing * 60.0, a.y.toDouble()), Offset(to.dx - b.facing * size, to.dy), rope)
+          ..drawOval(loop, rope);
+      }
+      return;
+    }
+    if (a.normal && a.around) {
+      // All around it.
+      canvas.drawOval(Rect.fromCenter(center: to, width: size * (1.9 + done * 0.3), height: size * (a.y > 20 ? 0.8 : 1.9)), glow..style = PaintingStyle.stroke..strokeWidth = 10);
+      return;
+    }
+    canvas.drawCircle(to, size * (0.75 + done * 0.35), glow..color = glow.color.withValues(alpha: glow.color.a * (a.normal ? 0.6 : 0.8)));
+    if (!a.smash) return;
+    // One hears it, nearly.
+    for (var i = 0; i < 8; i++) {
+      final ray = Offset.fromDirection(i * pi / 4 + 0.3);
+      canvas.drawLine(to + ray * size * (0.8 + done * 0.4), to + ray * size * (1.15 + done * 0.6), Paint()..color = Colors.white.withValues(alpha: 1 - done)..strokeWidth = 6..strokeCap = StrokeCap.round);
     }
   }
 
@@ -398,10 +468,8 @@ class BrawlPainter extends CustomPainter {
 }
 
 /// A fighter by itself, with its middle at the middle.
-void paintFighter(Canvas canvas, Fighter fighter, int seat, {int facing = 1}) {
-  final game = Brawl([fighter], seed: 1);
-  BrawlPainter(game, Show(), dark: false, me: -1)._body(canvas, game.bodies.single..x = 0..y = 0..facing = facing, seat);
-}
+void paintFighter(Canvas canvas, Fighter fighter, int seat, {int facing = 1, Pose? pose, double time = 0, bool armed = false, bool hat = true, bool gloves = false}) =>
+    paintCharacter(canvas, fighter, brawlColors[seat % brawlColors.length], pose ?? Pose.stand(time), facing: facing, time: time, armed: armed, hat: hat, gloves: gloves);
 
 /// A fighter by itself, to choose one.
 class FighterView extends StatelessWidget {
@@ -422,9 +490,11 @@ class _FighterPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas
+      // Room for a hat.
       ..translate(size.width / 2, size.height / 2)
-      ..scale(size.width / (fighter.foot > 45 ? 128 : 100));
-    paintFighter(canvas, fighter, seat);
+      ..scale(size.width / (fighter.foot > 45 ? 156 : 122))
+      ..translate(-4, 17);
+    paintFighter(canvas, fighter, seat, armed: true);
   }
 
   @override

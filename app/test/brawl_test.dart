@@ -54,9 +54,13 @@ void main() {
     int flown(int harm, [Fighter who = Fighter.dot]) {
       final g = close(Fighter.dot, who);
       g.bodies[1].harm = harm;
+      run(g, 8, Press.right);
+      g.bodies[0]
+        ..x = 0
+        ..vx = 0;
       run(g, 1, Press.right | Press.hit);
       run(g, 45);
-      expect(g.bodies[1].harm, harm + 11);
+      expect(g.bodies[1].harm, harm + Fighter.dot.side.harm);
       return g.bodies[1].x;
     }
 
@@ -193,6 +197,74 @@ void main() {
         }
         expect(g.bodies[1].harm, harm(attack, f), reason: '${f.title} ${attack.name}');
       }
+    }
+  });
+
+  test('with a flick it is a smash: stronger, slower, and stronger still when held', () {
+    expect({for (final f in Fighter.values) ...[f.smashSide, f.smashUp, f.smashDown, f.aside]}, hasLength(32));
+    /// How far the other flies, and what hit them.
+    (Attack?, int) flies(Fighter f, int way, {required bool flick, int held = 1}) {
+      final g = Brawl([f, Fighter.dot], seed: 5), a = g.bodies[0], b = g.bodies[1];
+      a
+        ..x = 0
+        ..facing = 1;
+      b.x = 700 * one;
+      if (!flick) run(g, 9, way);
+      a
+        ..x = 0
+        ..vx = 0;
+      run(g, 1, way | Press.hit);
+      final attack = a.attack;
+      for (var i = 0; i < 160 && b.harm == 0; i++) {
+        b
+          ..x = a.x + (attack!.x + 20) * one
+          ..y = a.y + min(0, attack.y) * one
+          ..vx = 0
+          ..vy = 0
+          ..harm = 0;
+        run(g, 1, i < held ? way | Press.hit : 0);
+      }
+      return (attack, b.vx.abs() + b.vy.abs());
+    }
+
+    for (final f in Fighter.values) {
+      for (final (way, smash, tilt) in [(Press.right, f.smashSide, f.side), (Press.up, f.smashUp, f.up), (Press.down, f.smashDown, f.down)]) {
+        final quick = flies(f, way, flick: false), hard = flies(f, way, flick: true), held = flies(f, way, flick: true, held: 60);
+        expect((quick.$1, hard.$1, held.$1), (tilt, smash, smash), reason: f.title);
+        expect(smash.before, greaterThan(tilt.before), reason: smash.name);
+        expect(held.$2, greaterThan(hard.$2 * 5 ~/ 4), reason: smash.name);
+        // Those that hit again and again finish with the last one.
+        if (smash.again == 0 && way != Press.down) expect(hard.$2, greaterThan(quick.$2), reason: smash.name);
+      }
+    }
+    // Not in the air.
+    final g = two(), b = g.bodies[0]
+      ..y = -300 * one
+      ..ground = false;
+    run(g, 1, Press.right | Press.hit);
+    expect(b.attack, Fighter.dot.side);
+  });
+
+  test('to a side everybody has another special, in the air once', () {
+    for (final f in Fighter.values) {
+      final g = close(f);
+      // The flask comes down further away.
+      g.bodies[1].x = (f == Fighter.blob ? 230 : 130) * one;
+      run(g, 1, Press.right | Press.special);
+      expect(g.bodies[0].attack, f.aside);
+      run(g, 70);
+      expect(g.bodies[1].harm, greaterThan(0), reason: f.title);
+      final h = two(f), b = h.bodies[0]
+        ..y = -700 * one
+        ..ground = false;
+      var times = 0;
+      for (var i = 0; i < 90 && !b.ground; i++) {
+        final was = b.attack;
+        run(h, 1, i.isEven ? Press.right | Press.special : 0);
+        if (was == null && b.attack == f.aside) times++;
+        b.x = 0;
+      }
+      expect(times, 1, reason: f.title);
     }
   });
 
