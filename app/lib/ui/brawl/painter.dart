@@ -843,6 +843,71 @@ class BrawlPainter extends CustomPainter {
             shape(Path()..addOval(Rect.fromCircle(center: drop, radius: r * 0.9)), const Color(0xff8a5226));
           }
         }
+      case Attack.crackers:
+        canvas
+          ..save()
+          ..translate(at.dx, at.dy)
+          ..rotate(t * 0.3 * way);
+        for (var i = -1; i < 2; i++) {
+          shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(i * 9, i.isEven ? 0 : 4), width: 8, height: 22), const Radius.circular(2))), const Color(0xffe0352f));
+        }
+        canvas
+          ..drawCircle(Offset(13, -13), 4 + t % 3, Paint()..color = const Color(0xffffe066))
+          ..restore();
+      case Attack.crackle:
+        for (var i = 0; i < 5; i++) {
+          final k = (t * 0.16 + i * 0.37) % 1, c = at + Offset(sin(i * 2.4 + t ~/ 6) * r * 1.1, -8 - (i * 17 + t ~/ 6 * 13) % 34);
+          canvas.drawPath(Path()..addPolygon([for (var j = 0; j < 12; j++) c + Offset.fromDirection(j * pi / 6, (j.isEven ? 15 : 6) * (1 - k * 0.6))], true), Paint()..color = (i.isEven ? const Color(0xffffcf33) : const Color(0xffff5a36)).withValues(alpha: 1 - k * 0.7));
+        }
+      case Attack.hindHalf:
+        // Two legs, a tail, and nobody to say where it goes.
+        final c = at - Offset(0, r * 0.4), swing = sin(t * 0.7) * 11;
+        for (final x in [swing, -swing]) {
+          for (final (tint, wide) in const [(_ink, 13.0), (Color(0xffffcf33), 7.5)]) {
+            canvas.drawLine(Offset(c.dx + x * 0.4, c.dy - 14), Offset(c.dx + x, c.dy + r * 0.3), Paint()..color = tint..strokeWidth = wide..strokeCap = StrokeCap.round);
+          }
+        }
+        for (final (tint, wide) in const [(_ink, 12.0), (Color(0xffffcf33), 6.0)]) {
+          canvas.drawPath(Path()..moveTo(c.dx - way * 24, c.dy - 26)..quadraticBezierTo(c.dx - way * 46, c.dy - 34, c.dx - way * 42, c.dy - 58 + sin(t * 0.4) * 6), Paint()..color = tint..style = PaintingStyle.stroke..strokeWidth = wide..strokeCap = StrokeCap.round);
+        }
+        shape(Path()..addOval(Rect.fromCenter(center: c - const Offset(0, 28), width: 66, height: 40)), const Color(0xffe0352f));
+        for (var i = 0; i < 5; i++) {
+          canvas.drawCircle(c + Offset(-24.0 + i * 12, -12), 5, Paint()..color = const Color(0xfffffdf5));
+        }
+      case Attack.wisp:
+        for (var i = 5; i >= 0; i--) {
+          final up = i / 6, c = at + Offset(sin(t * 0.3 + i) * 5 - s.vx.sign * i * 5, -up * r * 1.8);
+          canvas.drawCircle(c, r * (1.1 - up * 0.9), Paint()..color = Color.lerp(const Color(0xffeaf6ff), const Color(0xff3f7bff), up)!.withValues(alpha: 0.85 - up * 0.4));
+        }
+        for (final x in const [-4.0, 4.0]) {
+          canvas.drawCircle(at + Offset(x + way * 2, -1), 2.4, Paint()..color = _ink);
+        }
+      case Attack.sixer:
+        canvas.drawLine(at - Offset(s.vx / Brawl.one, s.vy / Brawl.one) * 3.4, at, Paint()..color = Colors.white60..strokeWidth = r * 1.2..strokeCap = StrokeCap.round);
+        shape(Path()..addOval(Rect.fromCircle(center: at, radius: r)), const Color(0xffb8262a));
+        canvas.drawArc(Rect.fromCircle(center: at + Offset(sin(t * 0.8) * 4, 0), radius: r * 0.7), -1.2, 2.4, false, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 2.6);
+      case Attack.honk:
+        for (var i = 0; i < 3; i++) {
+          canvas.drawArc(Rect.fromCircle(center: at - Offset(way * (r + i * 15), 0), radius: r * (1.25 - i * 0.2)), way > 0 ? -0.8 : pi - 0.8, 1.6, false, Paint()..color = const Color(0xffffcf33).withValues(alpha: 1 - i * 0.25)..style = PaintingStyle.stroke..strokeWidth = 7..strokeCap = StrokeCap.round);
+        }
+        emoji(canvas, '📯', at - Offset(way * 14, 0), 26);
+      case Attack.exhaust:
+        final thick = min(1.0, s.left / 40);
+        for (var i = 0; i < 7; i++) {
+          final c = at + Offset(cos(i * 2.4 + t * 0.03) * r * 0.75, sin(i * 1.9 + t * 0.04) * r * 0.55);
+          canvas.drawCircle(c, r * (0.5 + i % 3 * 0.12), Paint()..color = (i.isEven ? const Color(0xff4a4a55) : const Color(0xff6d6d7a)).withValues(alpha: 0.72 * thick));
+        }
+      case Attack.broth:
+        // It boils over.
+        final high = r * 2.2 * min(1.0, s.left / 9);
+        shape(Path()..moveTo(at.dx - way * 46, at.dy)..quadraticBezierTo(at.dx - way * 6, at.dy - high * 0.6, at.dx + way * 6, at.dy - high)..quadraticBezierTo(at.dx + way * 40, at.dy - high * 0.86, at.dx + way * 26, at.dy)..close(), const Color(0xffe3a24a));
+        for (var i = 0; i < 3; i++) {
+          final up = (t * 0.06 + i / 3) % 1;
+          canvas.drawCircle(at + Offset(-way * i * 13, -high * 0.7 - up * 34), 5 + up * 7, Paint()..color = Colors.white.withValues(alpha: 0.7 * (1 - up)));
+        }
+      case Attack.thorn:
+        final to = Offset.fromDirection(atan2(s.vy.toDouble(), s.vx.toDouble()));
+        shape(Path()..addPolygon([at + to * r * 1.8, at + Offset(-to.dy, to.dx) * r * 0.62 - to * r * 0.6, at - Offset(-to.dy, to.dx) * r * 0.62 - to * r * 0.6], true), const Color(0xffb5b043));
       case Attack.dropGoal:
         canvas
           ..save()
@@ -962,11 +1027,14 @@ class BrawlPainter extends CustomPainter {
         Fighter.yaga => (-1.5, 40),
         Fighter.pinata || Fighter.poutine => (-1.5, 28),
         Fighter.kiwi => (-0.6, 20),
+        Fighter.dokkaebi => (-1.5, 40),
+        Fighter.bagh => (-1.5, 46),
+        Fighter.pho => (-1.5, 34),
         Fighter.melusine || Fighter.moka => (-1.5, 14),
         _ => (0, 6),
       };
 
-  static const _throws = {Attack.axe, Attack.flask, Attack.croissant, Attack.boomerang, Attack.splash, Attack.bundle, Attack.shards, Attack.clog, Attack.peas, Attack.soap, Attack.cinnamon, Attack.bubble, Attack.potion, Attack.candy, Attack.gravy, Attack.dropGoal};
+  static const _throws = {Attack.axe, Attack.flask, Attack.croissant, Attack.boomerang, Attack.splash, Attack.bundle, Attack.shards, Attack.clog, Attack.peas, Attack.soap, Attack.cinnamon, Attack.bubble, Attack.potion, Attack.candy, Attack.gravy, Attack.dropGoal, Attack.crackers, Attack.wisp};
 
   Pose _pose(Body b, double t) {
     final f = b.fighter, a = b.attack;
@@ -1013,7 +1081,7 @@ class BrawlPainter extends CustomPainter {
         mood: Mood.wild,
       );
     }
-    if (a.normal || a == Attack.lasso || a == Attack.angling || a == Attack.pole) {
+    if (a.normal || a == Attack.lasso || a == Attack.angling || a == Attack.noodle || a == Attack.coverDrive || a == Attack.pole) {
       if (k < 0) {
         final back = Pose.smash(a == f.jab ? k * 0.45 : k);
         // Down on its knees before it goes up.
@@ -1034,7 +1102,7 @@ class BrawlPainter extends CustomPainter {
     return switch (a) {
       Attack.ram => Pose(lead: const Offset(-0.4, 0.1), other: const Offset(0.2, 0.1), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.75, mood: Mood.wild),
       Attack.flurry => Pose(lead: Offset(0.6 + sin(t * 1.3) * 0.7, -0.25), other: Offset(1.6 - sin(t * 1.3) * 0.8, -0.3), front: const Offset(0.35, 0), back: const Offset(-0.45, 0), lean: 0.25, mood: Mood.wild),
-      Attack.shot || Attack.hoop || Attack.note || Attack.cork || Attack.bell || Attack.javelin || Attack.steam || Attack.bagpipes || Attack.otoshi || Attack.gaze || Attack.thrust => Pose(lead: Offset(0.9 * k, -0.3 * k.abs()), other: Offset(-0.5 * k, -0.1), front: Offset(0.4 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.25 * k, swing: -rest * out, mood: Mood.wild),
+      Attack.shot || Attack.hoop || Attack.note || Attack.cork || Attack.bell || Attack.javelin || Attack.steam || Attack.bagpipes || Attack.otoshi || Attack.gaze || Attack.honk || Attack.thorn || Attack.sixer || Attack.thrust => Pose(lead: Offset(0.9 * k, -0.3 * k.abs()), other: Offset(-0.5 * k, -0.1), front: Offset(0.4 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.25 * k, swing: -rest * out, mood: Mood.wild),
       Attack.dropKick || Attack.henRun => const Pose(front: Offset(1.2, -0.9), back: Offset(1.5, -0.6), lead: Offset(-0.7, -0.4), other: Offset(-0.5, -0.6), lean: -0.7, mood: Mood.wild),
       Attack.cube => Pose(front: Offset(0.3 * k, 0), back: Offset(-0.3 * k, 0), lead: const Offset(-0.2, -0.3), other: const Offset(0.2, -0.3), lean: 0.55 * k.abs(), squash: 0.12 * k, mood: Mood.wild),
       Attack.clogDance => Pose(lead: Offset(sin(t * 0.7) * 0.6, -1.0), other: Offset(-sin(t * 0.7) * 0.6, -1.0), front: Offset(0.3, -max(0, sin(t * 0.9)) * 0.9), back: Offset(-0.3, -max(0, -sin(t * 0.9)) * 0.9), mood: Mood.wild),
@@ -1043,8 +1111,8 @@ class BrawlPainter extends CustomPainter {
       Attack.charge || Attack.toss => Pose(lead: const Offset(-0.6, 0.2), other: const Offset(-0.3, 0.2), front: Pose.run(t).front, back: Pose.run(t).back, lean: a == Attack.toss && k > 0 ? -0.35 : 0.6, mood: Mood.wild),
       Attack.catCart => const Pose(lead: Offset(0.5, -1.4), other: Offset(1.2, -0.5), front: Offset(0.2, 0), back: Offset(-0.1, 0), lean: 0.08, mood: Mood.wild),
       Attack.boil => Pose(lead: const Offset(0.1, -0.4), other: const Offset(-0.1, -0.4), squash: k < 0 ? 0.1 + sin(t * 2.4) * 0.06 : -0.12, mood: Mood.wild),
-      Attack.surf || Attack.toboggan || Attack.saucerRide || Attack.tubRide || Attack.foamSlide => const Pose(front: Offset(0.9, 0), back: Offset(0.5, -0.1), lead: Offset(0.2, -1.5), other: Offset(-0.4, -1.4), lean: -0.25, mood: Mood.wild),
-      Attack.bulldoze || Attack.tackle => Pose(lead: const Offset(-0.3, 0.2), other: const Offset(0.4, 0.2), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.65, mood: Mood.wild),
+      Attack.surf || Attack.toboggan || Attack.bowlSlide || Attack.fullThrottle || Attack.saucerRide || Attack.tubRide || Attack.foamSlide => const Pose(front: Offset(0.9, 0), back: Offset(0.5, -0.1), lead: Offset(0.2, -1.5), other: Offset(-0.4, -1.4), lean: -0.25, mood: Mood.wild),
+      Attack.bulldoze || Attack.tackle || Attack.ssireum || Attack.pounce || Attack.prance => Pose(lead: const Offset(-0.3, 0.2), other: const Offset(0.4, 0.2), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.65, mood: Mood.wild),
       Attack.stagger => Pose(lead: Offset(sin(t * 0.5) * 0.8, -0.8), other: Offset(-sin(t * 0.5) * 0.8, -0.8), front: Pose.run(t).front, back: Pose.run(t).back, lean: sin(t * 0.35) * 0.7, mood: Mood.wild),
       Attack.slide => const Pose(front: Offset(1.2, 0), back: Offset(0.9, -0.1), lead: Offset(-0.3, -0.8), other: Offset(-0.5, -0.8), lean: -0.45, mood: Mood.wild),
       Attack.cling => Pose(lead: Offset(0.9 + sin(t * 1.2) * 0.3, -0.5), other: Offset(1.7 - sin(t * 1.2) * 0.3, -0.6), front: const Offset(0.4, -0.3), back: const Offset(-0.3, -0.2), lean: 0.4, mood: Mood.wild),
@@ -1054,14 +1122,14 @@ class BrawlPainter extends CustomPainter {
       // Up there it comes from.
       Attack.starfall || Attack.cloud || Attack.flock || Attack.duck || Attack.herd || Attack.tram || Attack.hearts || Attack.pestle || Attack.fiesta || Attack.snakes => Pose(lead: Offset(0.9, -2.0 + 0.1 * sin(t)), other: const Offset(-0.5, 0.2), front: const Offset(0.1, 0), back: const Offset(-0.1, 0), lean: -0.12, mood: Mood.wild),
       Attack.knot => Pose(lead: Offset(1.3 * k, -0.4), other: Offset(1.5 * k, 0.1), front: Offset(0.3 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.3 * k, mood: Mood.wild),
-      Attack.volley || Attack.joey || Attack.roller || Attack.gnome || Attack.egg || Attack.keg || Attack.flood || Attack.flowers || Attack.whirlpool || Attack.snowball => Pose(lead: Offset(0.9 * k, 0.5 * k.abs()), other: Offset(0.7 * k, 0.3), front: Offset(0.3 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.3 * k, squash: 0.1 * k.abs(), mood: Mood.wild),
+      Attack.volley || Attack.joey || Attack.roller || Attack.gnome || Attack.egg || Attack.hindHalf || Attack.exhaust || Attack.broth || Attack.keg || Attack.flood || Attack.flowers || Attack.whirlpool || Attack.snowball => Pose(lead: Offset(0.9 * k, 0.5 * k.abs()), other: Offset(0.7 * k, 0.3), front: Offset(0.3 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.3 * k, squash: 0.1 * k.abs(), mood: Mood.wild),
       Attack.mirror || Attack.stone => const Pose(lead: Offset(-0.5, -0.3), other: Offset(0.6, -0.3), squash: 0.06, mood: Mood.wild),
       _ => const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.15, -0.3), back: Offset(-0.15, -0.3), mood: Mood.wild),
     };
   }
 
   /// Whether what one sees of a hit is in front of who does it.
-  static bool _over(Attack a) => a.smash && !a.around || const {Attack.lasso, Attack.angling, Attack.flame, Attack.flurry, Attack.ram, Attack.cling, Attack.bulldoze, Attack.barrow, Attack.catCart, Attack.steam}.contains(a);
+  static bool _over(Attack a) => a.smash && !a.around || const {Attack.lasso, Attack.angling, Attack.noodle, Attack.flame, Attack.flurry, Attack.ram, Attack.cling, Attack.bulldoze, Attack.barrow, Attack.catCart, Attack.steam}.contains(a);
 
   static const _grey = ColorFilter.matrix([0.3, 0.45, 0.1, 0, 14, 0.3, 0.45, 0.1, 0, 14, 0.3, 0.45, 0.1, 0, 20, 0, 0, 0, 1, 0]);
 
@@ -1117,6 +1185,14 @@ class BrawlPainter extends CustomPainter {
         canvas
           ..clipRect(Rect.fromLTRB(-300, -400, 300, tall))
           ..translate(0, tall * 2.6 * min(1.0, b.frame / 8));
+      case Attack.hatTrick when b.flat:
+        // Only the dust knows.
+        for (var i = 0; i < 3; i++) {
+          final way = (game.time * 0.05 + i / 3) % 1;
+          canvas.drawCircle(Offset((i - 1) * 13 - b.vx.sign * way * 24, tall - 3 - way * 8), 3 + way * 5, Paint()..color = Colors.white.withValues(alpha: 0.7 * (1 - way)));
+        }
+        canvas.restore();
+        return;
       case Attack.tilt when b.hits:
         // To one side, to the other, and never quite over.
         canvas
@@ -1140,7 +1216,7 @@ class BrawlPainter extends CustomPainter {
         canvas.scale(1.3, 1.2);
       case Attack.leaven when b.hits:
         canvas.scale(0.85, 1.3);
-      case Attack.wheel || Attack.wheelie || Attack.roll || Attack.crumbRoll || Attack.tumble when b.hits:
+      case Attack.wheel || Attack.wheelie || Attack.roll || Attack.crumbRoll || Attack.tumble || Attack.spikeRoll when b.hits:
         canvas.rotate(game.time * 0.7 * b.facing);
       case Attack.pole when b.hits:
         canvas
@@ -1171,7 +1247,7 @@ class BrawlPainter extends CustomPainter {
     }
     final gazed = b.bound && game.bodies[b.by].fighter == Fighter.medusa, stone = gazed || b.attack == Attack.stone && b.hits;
     if (stone) canvas.saveLayer(null, Paint()..colorFilter = _grey);
-    paintCharacter(canvas, b.fighter, color, _pose(b, game.time.toDouble()), facing: const {Attack.cube, Attack.rump}.contains(b.attack) ? -b.facing : b.facing, time: game.time.toDouble(), armed: b.fighter != Fighter.roo || !game.shots.any((s) => s.by == seat && s.what == Attack.boomerang), hat: b.fighter != Fighter.moka || !game.shots.any((s) => s.by == seat && s.what == Attack.potLid), bites: b.harm ~/ (b.fighter == Fighter.faience ? 25 : 50));
+    paintCharacter(canvas, b.fighter, color, _pose(b, game.time.toDouble()), facing: const {Attack.cube, Attack.rump}.contains(b.attack) ? -b.facing : b.facing, time: game.time.toDouble(), armed: b.fighter != Fighter.roo || !game.shots.any((s) => s.by == seat && s.what == Attack.boomerang), hat: !const {Fighter.moka, Fighter.shizi}.contains(b.fighter) || !game.shots.any((s) => s.by == seat && (s.what == Attack.potLid || s.what == Attack.hindHalf)), bites: b.harm ~/ (b.fighter == Fighter.faience ? 25 : 50));
     if (b.bound && game.bodies[b.by].fighter == Fighter.melusine) {
       _bubble(canvas, Offset.zero, max(r, tall) * 1.3 + sin(game.time * 0.2) * 2);
     } else if (b.bound && !gazed) {
@@ -1436,6 +1512,28 @@ class BrawlPainter extends CustomPainter {
           final way = (t * 0.05 + i / 6) % 1;
           ball(Offset(sin(i * 2.4) * r * 1.2, tall + way * 100), 6, const [Color(0xffff6fae), Color(0xffffcf33), Color(0xff35b8ae)][i % 3]);
         }
+      case Attack.poles:
+        // They dance on these, too.
+        for (final x in const [-22.0, 22.0]) {
+          final low = max(tall + 40, min(tall + 320, -at.dy));
+          line(Offset(x, tall + 6), Offset(x, low), const Color(0xffc9564a), 9);
+          shape(Path()..addOval(Rect.fromCenter(center: Offset(x, tall + 5), width: 32, height: 12)), const Color(0xffffcf33));
+        }
+      case Attack.oldBroom:
+        // Every goblin was one once.
+        line(Offset(-48, tall + 6), Offset(46, tall - 6), const Color(0xffb07a43), 7);
+        shape(Path()..addPolygon([Offset(-44, tall - 2), Offset(-46, tall + 14), Offset(-86, tall + 24), Offset(-82, tall - 6)], true), const Color(0xffe0b85a));
+        trail(12, Offset(-60, tall + 14), Offset(-76, tall + 110), 11, const Color(0xff9cc6ff), const Color(0xff3f7bff), spread: 1.4);
+      case Attack.tigerLeap:
+        for (var i = 0; i < 4; i++) {
+          line(Offset((i - 1.5) * 17, tall + 14), Offset((i - 1.5) * 17, tall + 60 + (i % 2) * 26), i.isEven ? const Color(0xfff2912f) : const Color(0xff2b2b38), 6);
+        }
+      case Attack.ramp:
+        trail(14, Offset(-r * 0.6, tall), Offset(-r * 1.8, tall + 100), 15, const Color(0xff6d6d7a), const Color(0xff4a4a55), spread: 0.8);
+      case Attack.steamLift:
+        trail(20, Offset(0, tall * 0.8), Offset(0, tall + 130), 17, Colors.white, const Color(0xfff6e2a6), spread: 1);
+      case Attack.popOpen:
+        trail(18, Offset(0, tall * 0.7), Offset(0, tall + 130), 18, const Color(0xffd7dc6a), const Color(0xff8a9a2f), spread: 1.3);
       case Attack.bungee:
         // Invented there, more or less. It works upwards, too.
         final cord = Path()..moveTo(0, -tall - 440);
@@ -1497,6 +1595,25 @@ class BrawlPainter extends CustomPainter {
           line(Offset(-r - 12, y), Offset(-r - 12 - long, y), i.isEven ? Colors.white : const Color(0xffff8a2a), 5);
         }
         emoji(canvas, '🔔', Offset(r + 18, -tall - 22 + sin(t * 1.5) * 4), 28);
+      case Attack.fullThrottle:
+        trail(14, Offset(-r, tall - 8), Offset(-r - 120, tall - 34), 16, const Color(0xff6d6d7a), const Color(0xff4a4a55), spread: 1);
+        for (final y in const [-16.0, 2.0, 20.0]) {
+          line(Offset(-r - 20, y), Offset(-r - 74, y), Colors.white, 4);
+        }
+      case Attack.bowlSlide:
+        trail(12, Offset(-r, tall - 6), Offset(-r - 110, tall - 20), 12, const Color(0xffe3a24a), const Color(0xfff6e2a6), spread: 1);
+      case Attack.prance:
+        for (var i = 0; i < 8; i++) {
+          final way = (t * 0.05 + i / 8) % 1;
+          ball(Offset(-r - way * 110, sin(i * 2.4) * 30), 6, const [Color(0xffffcf33), Color(0xffe0352f)][i % 2]);
+        }
+      case Attack.coverDrive:
+        canvas.drawArc(Rect.fromCircle(center: const Offset(10, -6), radius: r + 30), -1.1, 2.2, false, Paint()..color = Colors.white.withValues(alpha: 0.85)..style = PaintingStyle.stroke..strokeWidth = 9..strokeCap = StrokeCap.round);
+      case Attack.fumes:
+        for (var i = 0; i < 14; i++) {
+          final way = (n * 0.04 + i / 14) % 1, c = Offset.fromDirection(i * 2.4, r * 0.7 + way * 62);
+          ball(c, 9 + way * 9, const [Color(0xffc3cc4f), Color(0xff8a9a2f)][i % 2].withValues(alpha: 0.8 - way * 0.5));
+        }
       case Attack.humps:
         for (final (x, high) in const [(-150.0, 34.0), (-98.0, 48.0), (92.0, 40.0)]) {
           shape(Path()..moveTo(x - 30, tall)..quadraticBezierTo(x, tall - high * (1.5 + sin(t * 0.4 + x) * 0.4), x + 30, tall)..close(), const Color(0xff458f7d));
@@ -1584,11 +1701,11 @@ class BrawlPainter extends CustomPainter {
         }
         ball(Offset(r + 42, -4), 31, const Color(0xff5d6472));
         canvas.drawArc(Rect.fromCircle(center: Offset(r + 42, -4), radius: 21), -2.6, 1.1, false, Paint()..color = const Color(0xffaab2c2)..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round);
-      case Attack.thrust || Attack.wheelie || Attack.roll || Attack.dropKick || Attack.henRun || Attack.tumble || Attack.tackle:
+      case Attack.thrust || Attack.wheelie || Attack.roll || Attack.dropKick || Attack.henRun || Attack.tumble || Attack.tackle || Attack.spikeRoll || Attack.pounce || Attack.ssireum:
         // Faster than one can see.
         for (var i = 0; i < 5; i++) {
           final y = -tall * 0.8 + i * tall * 0.4, long = 60.0 + (i * 37 + t * 9) % 50;
-          line(Offset(-r - 10, y), Offset(-r - 10 - long, y), switch (a) { Attack.roll => i.isEven ? const Color(0xff2f5fb3) : const Color(0xfffbf6e9), Attack.wheelie => const Color(0xffc9762f), Attack.dropKick => const Color(0xffffcf33), Attack.henRun => const Color(0xfff0a830), Attack.tumble => const Color(0xffe0352f), Attack.tackle => const Color(0xff2b2b38), _ => const Color(0xff7fd08a) }, 5);
+          line(Offset(-r - 10, y), Offset(-r - 10 - long, y), switch (a) { Attack.roll => i.isEven ? const Color(0xff2f5fb3) : const Color(0xfffbf6e9), Attack.wheelie => const Color(0xffc9762f), Attack.dropKick => const Color(0xffffcf33), Attack.henRun => const Color(0xfff0a830), Attack.tumble => const Color(0xffe0352f), Attack.tackle => const Color(0xff2b2b38), Attack.spikeRoll => const Color(0xffb5b043), Attack.pounce => const Color(0xfff2912f), Attack.ssireum => const Color(0xff6f9bdc), _ => const Color(0xff7fd08a) }, 5);
         }
         if (a == Attack.wheelie) {
           for (var i = 0; i < 6; i++) {
@@ -1685,6 +1802,20 @@ class BrawlPainter extends CustomPainter {
         canvas
           ..drawPath(piece, Paint()..color = i % 3 == 0 ? const Color(0xff2f5fb3) : const Color(0xfffbf6e9))
           ..drawPath(piece, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 3);
+      }
+      return;
+    }
+    if (a == Attack.noodle) {
+      // Slurp.
+      final from = at + Offset(b.facing * b.fighter.radius * 0.9, -4), noodle = Path()..moveTo(from.dx, from.dy);
+      for (var i = 1; i < 6; i++) {
+        final a = Offset.lerp(from, to, (i - 0.5) / 5)!, c = Offset.lerp(from, to, i / 5)!;
+        noodle.quadraticBezierTo(a.dx, a.dy + (i.isEven ? 16 : -16), c.dx, c.dy);
+      }
+      for (final (tint, wide) in const [(_ink, 13.0), (Color(0xfff6e2a6), 7.0)]) {
+        canvas
+          ..drawPath(noodle, Paint()..color = tint..style = PaintingStyle.stroke..strokeWidth = wide..strokeCap = StrokeCap.round)
+          ..drawCircle(to, 19, Paint()..color = tint..style = PaintingStyle.stroke..strokeWidth = wide);
       }
       return;
     }

@@ -34,8 +34,11 @@ void main() {
     final g = game(t);
     g.players[1].ice = 100;
     g.players[3].down = 60;
+    g.gold = (g.players[0].x ~/ Football.one + 120, g.players[0].y ~/ Football.one + 60);
+    g.players[0].gold = 400;
     await frames(t, 3);
     await ui.picture(t, 'football');
+    g.gold = null;
     g.ball
       ..by = 0
       ..last = 0;

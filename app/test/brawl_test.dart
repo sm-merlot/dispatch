@@ -338,6 +338,50 @@ void main() {
       expect(hatched.bodies[1].harm, harm(Attack.chick, Fighter.kiwi));
     });
 
+    test('crackers, half a lion, a hat, a bat, smoke, noodles and spikes', () {
+      // They go on on the ground.
+      final bang = after(Fighter.shizi, Press.special, 60, far: 900);
+      expect(bang.shots.map((s) => s.what).toSet(), {Attack.crackle});
+      // The back half finds them, wherever they are.
+      for (final far in const [250, -250]) {
+        expect(after(Fighter.shizi, below, 90, far: far).bodies[1].harm, harm(Attack.hindHalf, Fighter.shizi), reason: '$far');
+      }
+      expect(after(Fighter.dokkaebi, Press.special, 110, far: 250).bodies[1].harm, harm(Attack.wisp, Fighter.dokkaebi));
+      // Unseen it goes where it wants, and nobody can hurt it.
+      final hat = close(Fighter.dokkaebi, Fighter.dot)..bodies[1].x = 340 * one;
+      final x = hat.bodies[0].x;
+      run(hat, 1, below);
+      run(hat, 30, Press.right);
+      expect((hat.bodies[0].flat, hat.bodies[0].x > x + 100 * one), (true, true));
+      // Back, and faster.
+      final bat = close(Fighter.bagh, Fighter.spike)..bodies[1].x = 330 * one;
+      bat.bodies[1].facing = -1;
+      run(bat, 1, 0, Press.special);
+      while (bat.shots.isEmpty) {
+        run(bat, 1);
+      }
+      final speed = bat.shots.single.vx.abs();
+      while (bat.shots.isNotEmpty && bat.shots.single.vx < 0) {
+        run(bat, 1, bat.bodies[0].attack == null && bat.shots.single.x < 190 * one ? below : 0);
+      }
+      expect(bat.shots.single.vx, greaterThan(speed));
+      run(bat, 60);
+      expect((bat.bodies[0].harm, bat.bodies[1].harm > 0), (0, true));
+      final smoke = after(Fighter.tuktuk, below, 40, far: -80);
+      expect((smoke.bodies[1].harm > 0, smoke.bodies[1].stinks > 0), (true, true));
+      // Nearer than before.
+      final noodle = after(Fighter.pho, Press.special, 16, far: 125);
+      expect(noodle.bodies[1].vx, lessThan(0));
+      for (final far in const [110, -110]) {
+        expect(after(Fighter.pho, below, 40, far: far).bodies[1].harm, harm(Attack.broth, Fighter.pho), reason: '$far');
+      }
+      expect(after(Fighter.durian, Press.special, 12, far: 900).shots, hasLength(5));
+      final spiky = close(Fighter.dot, Fighter.durian);
+      run(spiky, 1, Press.right | Press.hit);
+      run(spiky, 14);
+      expect(spiky.bodies[0].harm, 2);
+    });
+
     test('some leave a trail to the side: fire, and melted cheese', () {
       for (final (who, what) in const [(Fighter.graoully, Attack.embers), (Fighter.gruyere, Attack.goo)]) {
         final g = after(who, Press.special | Press.right, 40, far: 700);

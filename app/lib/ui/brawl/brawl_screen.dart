@@ -245,6 +245,12 @@ class FighterChoice extends StatelessWidget {
           Fighter.pinata => (tr('A piñata from Mexico'), tr('Hit it, and sweets fly in your face. It can make them rain, too'), tr('Everybody wants to hit it')),
           Fighter.poutine => (tr('Chips with gravy, from Québec'), tr('Gravy on the floor, a toboggan, and a snowball that grows and grows'), tr('Very filling')),
           Fighter.kiwi => (tr('A kiwi from New Zealand'), tr('Kicks a ball that bounces wherever it wants, tackles, and lays an egg nobody should step on'), tr('Can’t fly, and jumps no higher than it must')),
+          Fighter.shizi => (tr('A dancing lion from China, with two people in it'), tr('Throws firecrackers, and its back half can go and fight on its own'), tr('A big head to hit')),
+          Fighter.dokkaebi => (tr('A goblin from Korea, with a magic club'), tr('Sends blue flames after you, puts on a hat nobody sees it in, and strikes where you don’t expect it'), tr('Shows itself right before it strikes')),
+          Fighter.bagh => (tr('An Indian tiger with a cricket bat'), tr('Bats hard balls at you, and everything you throw right back, only faster'), tr('Open from behind while it bats')),
+          Fighter.tuktuk => (tr('A tuk-tuk from Bangkok'), tr('Honks you out of the way, runs you over, and leaves black smoke behind'), tr('Falls like a car')),
+          Fighter.pho => (tr('Noodle soup from Vietnam'), tr('Pulls you near with a noodle, then the hot broth boils over to both sides'), tr('Spills easily')),
+          Fighter.durian => (tr('A durian from Malaysia, spiky and smelly'), tr('Whoever hits it is hurt too. Shoots spikes to all sides, and the smell takes your breath away'), tr('Slow, and banned from hotels')),
         };
     // In rows of the same length, on a phone that is held sideways two.
     final all = Fighter.values.length, room = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 40;

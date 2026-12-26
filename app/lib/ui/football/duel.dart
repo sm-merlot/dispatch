@@ -216,6 +216,29 @@ void _saving(Canvas canvas, Size size, Football game, Duel d, int me) {
           for (var i = 0; i < 10; i++) {
             canvas.drawCircle(on(t) + Offset.fromDirection(i * 0.63 + d.age * 0.04, r * (1.2 + i % 3 * 0.5)), r * 0.24, Paint()..color = const [Color(0xffff6fae), Color(0xffffcf33), Color(0xff35b8ae), Color(0xff8b5cf6)][i % 4]);
           }
+        case Fighter.shizi || Fighter.dokkaebi || Fighter.tuktuk:
+          final (a, b, back) = switch (d.fighter) { Fighter.shizi => (const Color(0xffffcf33), const Color(0xffe0352f), 0.0), Fighter.dokkaebi => (const Color(0xff9cc6ff), const Color(0xff3f7bff), 1.0), _ => (const Color(0xff6d6d7a), const Color(0xff33333f), 1.6) };
+          for (var i = 0; i < 10; i++) {
+            final way = (d.age * 0.06 + i / 10) % 1;
+            canvas.drawCircle(on(t) + Offset(cos(i * 2.4) * r * (0.6 + way), sin(i * 2.4) * r * (0.6 + way) * (back == 0 ? 1 : 0.5) - way * back * r), r * (0.5 - way * 0.3), Paint()..color = (i.isEven ? a : b).withValues(alpha: 1 - way));
+          }
+          _ball(canvas, on(t), r, d.age * 0.4);
+        case Fighter.bagh:
+          canvas
+            ..drawCircle(on(t), r, Paint()..color = const Color(0xffb8262a))
+            ..drawArc(Rect.fromCircle(center: on(t) + Offset(sin(d.age * 0.5) * r * 0.3, 0), radius: r * 0.7), -1.2, 2.4, false, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = max(2, r * 0.12))
+            ..drawCircle(on(t), r, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = max(2, r * 0.1));
+        case Fighter.pho:
+          _ball(canvas, on(t), r, d.age * 0.4);
+          for (var i = 0; i < 5; i++) {
+            final from = on(t) + Offset((i - 2) * r * 0.36, r * 0.5);
+            canvas.drawPath(Path()..moveTo(from.dx, from.dy)..relativeQuadraticBezierTo(sin(d.age * 0.3 + i) * r * 0.6, r * 0.7, 0, r * 1.3), Paint()..color = const Color(0xfff6e2a6)..style = PaintingStyle.stroke..strokeWidth = r * 0.17..strokeCap = StrokeCap.round);
+          }
+        case Fighter.durian:
+          final spiky = Path()..addPolygon([for (var i = 0; i < 28; i++) on(t) + Offset.fromDirection(i * pi / 14 + d.age * 0.2, r * (i.isEven ? 1.3 : 0.95))], true);
+          canvas
+            ..drawPath(spiky, Paint()..color = const Color(0xffb5b043))
+            ..drawPath(spiky, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = max(2, r * 0.1)..strokeJoin = StrokeJoin.round);
         case Fighter.kiwi:
           final c = on(t);
           canvas

@@ -50,6 +50,12 @@ void main() {
       Fighter.pinata: 'full of Mexican sweets',
       Fighter.poutine: 'chips and gravy from Québec',
       Fighter.kiwi: 'rugby bird from New Zealand',
+      Fighter.shizi: 'dancing lion, two in it',
+      Fighter.dokkaebi: 'Korean goblin',
+      Fighter.bagh: 'tiger who loves cricket',
+      Fighter.tuktuk: 'three wheels from Bangkok',
+      Fighter.pho: 'Vietnamese noodle soup',
+      Fighter.durian: 'spiky, smelly, Malaysian',
     };
     TextStyle style(double size, FontWeight weight) => TextStyle(fontFamily: 'Roboto', fontSize: size, fontWeight: weight, color: const Color(0xff2a2430));
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Scaffold(

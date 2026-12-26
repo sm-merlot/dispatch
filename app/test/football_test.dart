@@ -274,27 +274,125 @@ void main() {
       expect(f.at, [0], reason: who.title);
       f.ball.by = f.players.indexOf(o);
       f.step([64]);
-      expect(me.cool, Football.rest);
+      expect(me.cool, me.knack == Knack.clever ? Football.rest * 2 ~/ 3 : Football.rest);
       var got = f.ball.by == 0;
       for (var i = 0; i < 14; i++) {
         f.step([i.isEven ? 64 : 0]);
         got = got || f.ball.by == 0;
       }
       final did = switch (who) {
-        Fighter.dot || Fighter.toro || Fighter.brick || Fighter.plank || Fighter.graoully || Fighter.faience || Fighter.tripel || Fighter.bath || Fighter.klomp || Fighter.yaga || Fighter.kiwi => o.down > 0,
-        Fighter.spike => me.x > 150 * Football.one,
+        Fighter.dot || Fighter.toro || Fighter.brick || Fighter.plank || Fighter.graoully || Fighter.faience || Fighter.tripel || Fighter.bath || Fighter.klomp || Fighter.yaga || Fighter.kiwi || Fighter.shizi || Fighter.bagh => o.down > 0,
+        Fighter.spike || Fighter.dokkaebi => me.x > 150 * Football.one,
         Fighter.whirl => got,
-        Fighter.hoop || Fighter.melusine || Fighter.medusa => o.ring > 0,
+        Fighter.hoop || Fighter.melusine || Fighter.medusa || Fighter.pho => o.ring > 0,
         Fighter.twinkle || Fighter.roo || Fighter.shiraz || Fighter.cigo || Fighter.nata || Fighter.daruma => me.safe,
         Fighter.digger => f.traps.single.gift == Gift.cube,
         Fighter.kip || Fighter.pretzel || Fighter.pie || Fighter.pinata => o.slow > 0,
-        Fighter.fiets || Fighter.moka => me.quick > 0,
-        Fighter.gruyere => o.slow > 0 && f.ball.by != f.players.indexOf(o),
+        Fighter.fiets || Fighter.moka || Fighter.tuktuk => me.quick > 0,
+        Fighter.gruyere || Fighter.durian => o.slow > 0 && f.ball.by != f.players.indexOf(o),
         Fighter.baton || Fighter.zwerg || Fighter.freya || Fighter.nessie => got,
         Fighter.blob || Fighter.poutine => f.traps.single.gift == Gift.slime && o.slow > 0,
       };
       expect(did, true, reason: who.title);
     }
+  });
+
+  // Somebody of that kind, who has the ball or not, and one of the others.
+  (Football, Player, Player) two(Fighter who, {bool ball = true, int far = 70, int seed = 1}) {
+    final f = alone(who: who, seed: seed), me = f.players[0], o = f.players.firstWhere((p) => p.team == 1 && p.role == 3);
+    for (final p in f.players.skip(1)) {
+      p
+        ..x = -500 * Football.one
+        ..wait = 999;
+    }
+    me
+      ..x = 0
+      ..y = 0
+      ..fx = 1
+      ..fy = 0;
+    o
+      ..x = far * Football.one
+      ..y = 0;
+    f.ball.by = ball ? 0 : f.players.indexOf(o);
+    return (f, me, o);
+  }
+
+  test('everybody is better at something', () {
+    for (final who in Fighter.values) {
+      expect(Knack.values.where((k) => k.who.contains(who)), hasLength(1), reason: who.title);
+    }
+    int power(Fighter who) {
+      final (f, me, _) = two(who)..$1.step([0]);
+      for (var i = 0; i < 300; i++) {
+        f.step([0]);
+      }
+      return me.power;
+    }
+
+    expect(power(Fighter.tripel), greaterThan(power(Fighter.dot) * 5 ~/ 4));
+    // It goes away from there, and comes back.
+    final (f, me, _) = two(Fighter.whirl, far: -300);
+    f.step([32 | 8]);
+    f.step([8]);
+    expect(f.ball.by, -1);
+    final ways = <int>{};
+    for (var i = 0; i < 110 && f.ball.by < 0; i++) {
+      ways.add(f.ball.vy.sign);
+      f.step([0]);
+    }
+    expect((ways.first, ways.last, me.knack), (-1, 1, Knack.curve));
+    // Some of the tackles leave it the ball.
+    int kept(Fighter who) {
+      var n = 0;
+      for (var seed = 1; seed <= 20; seed++) {
+        final (f, me, o) = two(who, seed: seed * 7919);
+        o
+          ..x = 60 * Football.one
+          ..vx = -1900
+          ..fx = -1
+          ..lunge = 15;
+        for (var i = 0; i < 15; i++) {
+          f.step([0]);
+        }
+        if (me.down == 0) n++;
+      }
+      return n;
+    }
+
+    expect(kept(Fighter.dot), 0);
+    expect(kept(Fighter.blob), inInclusiveRange(4, 16));
+    // No banana bothers it.
+    for (final (who, slips) in const [(Fighter.dot, true), (Fighter.nessie, false)]) {
+      final (f, me, _) = two(who);
+      f.traps.add(Trap(Gift.banana, 0, 0, 0, 0, 100, 1));
+      f.step([0]);
+      expect(me.down > 0, slips);
+    }
+  });
+
+  test('the golden crate: farther, longer, all of them, and again at once', () {
+    final (f, me, _) = two(Fighter.dot);
+    f.gold = (0, 0);
+    f.step([0]);
+    expect((f.gold, me.gold, me.cool), (null, Football.golden, 0));
+    // Three at once, where it's only the nearest otherwise.
+    for (final (who, gold, count) in const [(Fighter.yaga, 0, 1), (Fighter.yaga, 500, 3), (Fighter.medusa, 0, 1), (Fighter.medusa, 500, 3), (Fighter.kip, 0, 1), (Fighter.kip, 500, 3)]) {
+      final (f, me, _) = two(who);
+      final foes = [for (final p in f.players) if (p.team == 1 && p.role != 0) p];
+      for (final (i, p) in foes.indexed) {
+        p
+          ..x = (90 + i * 20) * Football.one
+          ..y = (i - 1) * 70 * Football.one;
+      }
+      me.gold = gold;
+      f.step([64]);
+      expect(foes.where((p) => p.down > 0 || p.ring > 0 || p.slow > 0), hasLength(count), reason: '$who $gold');
+      if (gold > 0) expect(me.cool, lessThan(Football.rest ~/ 3));
+    }
+    final (g, blob, _) = two(Fighter.blob);
+    blob.gold = 500;
+    g.step([64]);
+    expect(g.traps.single.size, 260);
   });
 
   test('from the same presses the same, also from a copy, and quick', () {

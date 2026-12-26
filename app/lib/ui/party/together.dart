@@ -69,6 +69,12 @@ class PartyMeeting extends Meeting {
         Fighter.pinata => tr('whoever hits it gets sweets in the face'),
         Fighter.poutine => tr('whoever it hits is too sticky to dash'),
         Fighter.kiwi => tr('with a proper rugby tackle'),
+        Fighter.shizi => tr('a long leap, as there are four legs'),
+        Fighter.dokkaebi => tr('and nobody can hit what they don’t see'),
+        Fighter.bagh => tr('and out of the ground they go'),
+        Fighter.tuktuk => tr('a long way, and never on the brakes'),
+        Fighter.pho => tr('its noodles pull them over to the other side'),
+        Fighter.durian => tr('whoever it hits has to get some air first'),
       };
 
   @override

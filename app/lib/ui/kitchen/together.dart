@@ -71,6 +71,12 @@ class KitchenMeeting extends Meeting {
         Fighter.pinata => tr('A sweet with every dish: guests pay a bit more'),
         Fighter.poutine => tr('Has cut a lot of potatoes: chops faster'),
         Fighter.kiwi => tr('A pavlova with every dish, its own invention, it says: guests pay a bit more'),
+        Fighter.shizi => tr('Brings luck: guests tip better'),
+        Fighter.dokkaebi => tr('Goblins need no doors, and nobody can shove it'),
+        Fighter.bagh => tr('Has claws: chops half as fast again'),
+        Fighter.tuktuk => tr('Delivers through any traffic: quick with something in its hands'),
+        Fighter.pho => tr('Has simmered since last night: guests pay more for its soup'),
+        Fighter.durian => tr('Guests pay more, so that it goes back to the kitchen'),
       };
 
   static String _kitchen(int level) => switch (level) {
