@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.65.0
+
+### Minor Changes
+
+- c1ec6e7: Share pictures, files, links and text from other apps to a chat on the iPhone, the iPad and the Mac: choose Dispatch in the share menu.
+- 858806a: Battleships, with people and with agents: place your ships, then take turns to shoot.
+- 1fb49ef: How an agent wrapped up is a quiet line in its chat and in the list of agents, instead of a message. It needs the newest servers.
+
 ## 0.64.0
 
 ### Minor Changes

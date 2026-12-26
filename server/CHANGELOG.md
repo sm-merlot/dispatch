@@ -1,5 +1,11 @@
 # board-server
 
+## 0.20.0
+
+### Minor Changes
+
+- 1fb49ef: An agent says how its wrap-up ended to the agent server, which passes it on to the apps, instead of sending a message.
+
 ## 0.19.0
 
 ### Minor Changes
