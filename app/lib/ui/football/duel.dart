@@ -145,7 +145,7 @@ void _saving(Canvas canvas, Size size, Football game, Duel d, int me) {
   for (final s in flying.reversed) {
     final t = ((d.age - s.from) / (s.at - s.from)).clamp(0.0, 1.0), to = spot(s), near = s.at - d.age <= d.window;
     final seen = d.fighter == Fighter.twinkle ? (1 - (t - 0.35) * 5).clamp(0.0, 1.0) : d.fighter == Fighter.gruyere ? 0.3 : 1.0;
-    final sway = d.fighter == Fighter.whirl ? Offset(sin(t * 13), cos(t * 9) * 0.5) * (h * 0.17 * (1 - t)) : d.fighter == Fighter.roo ? Offset(0, -sin(t * pi * 3).abs() * h * 0.24 * (1 - t)) : d.fighter == Fighter.digger ? Offset(((t * 7).floor().isEven ? 1 : -1) * h * 0.07 * (1 - t), 0) : d.fighter == Fighter.pretzel ? Offset(sin(t * pi * 4), sin(t * pi * 8) * 0.6) * (h * 0.2 * (1 - t)) : d.fighter == Fighter.cigo ? Offset(0, -sin(t * pi) * h * 0.4) : Offset.zero;
+    final sway = d.fighter == Fighter.whirl ? Offset(sin(t * 13), cos(t * 9) * 0.5) * (h * 0.17 * (1 - t)) : d.fighter == Fighter.roo ? Offset(0, -sin(t * pi * 3).abs() * h * 0.24 * (1 - t)) : d.fighter == Fighter.digger ? Offset(((t * 7).floor().isEven ? 1 : -1) * h * 0.07 * (1 - t), 0) : d.fighter == Fighter.fiets ? Offset((((t * 5) % 2 - 1).abs() - 0.5) * h * 0.6 * (1 - t), 0) : d.fighter == Fighter.bath ? Offset(sin(t * 9) * h * 0.08 * (1 - t), sin(t * pi * 2) * h * 0.12 * (1 - t)) : d.fighter == Fighter.pretzel ? Offset(sin(t * pi * 4), sin(t * pi * 8) * 0.6) * (h * 0.2 * (1 - t)) : d.fighter == Fighter.cigo ? Offset(0, -sin(t * pi) * h * 0.4) : Offset.zero;
     // Some doze off on the way.
     Offset on(double t) => Offset.lerp(far, to, d.fighter == Fighter.kip ? t * t * t * t * t : t * t)! + sway;
     for (var i = 5; i > 0; i--) {
@@ -174,6 +174,22 @@ void _saving(Canvas canvas, Size size, Football game, Duel d, int me) {
           paintCube(canvas, on(t), r * 1.15, d.age * 0.4);
         case Fighter.faience:
           paintPlate(canvas, on(t), r * 1.1, d.age * 0.4);
+        case Fighter.bath:
+          paintDuck(canvas, on(t), r);
+        case Fighter.klomp:
+          paintClog(canvas, on(t), r * 0.95, d.age * 0.4, color);
+        case Fighter.tripel:
+          // Somewhere in all that foam.
+          _ball(canvas, on(t), r, d.age * 0.4);
+          for (var i = 0; i < 9; i++) {
+            canvas.drawCircle(on(t) + Offset.fromDirection(i * 0.7 + d.age * 0.05, r * (0.5 + i % 3 * 0.45)), r * (0.62 - i % 3 * 0.12), Paint()..color = Colors.white.withValues(alpha: 0.88));
+          }
+        case Fighter.pie:
+          _ball(canvas, on(t), r, d.age * 0.4);
+          // Mushy, and on the glasses, too.
+          for (var i = 0; i < 7; i++) {
+            canvas.drawCircle(on(t) + Offset.fromDirection(i * 0.9, r * (0.8 + (d.age * 0.03 + i * 0.3) % 1 * 1.4)), r * 0.3, Paint()..color = const Color(0xff8fc447));
+          }
         default:
           _ball(canvas, on(t), r, d.age * 0.4);
       }

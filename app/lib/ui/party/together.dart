@@ -52,6 +52,11 @@ class PartyMeeting extends Meeting {
         Fighter.cigo => tr('a long glide'),
         Fighter.graoully => tr('burns whoever is only near it'),
         Fighter.faience => tr('hits hard, and flies far when hit'),
+        Fighter.tripel => tr('whoever it hits needs a moment to find left and right'),
+        Fighter.klomp => tr('kicks harder than anybody'),
+        Fighter.fiets => tr('the longest of all, but it has no brakes'),
+        Fighter.bath => tr('washes them away to the side'),
+        Fighter.pie => tr('whoever it hits sticks to the spot'),
       };
 
   @override

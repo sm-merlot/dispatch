@@ -214,6 +214,35 @@ void main() {
       expect((h.bodies[1].harm, h.bodies[1].bound), (harm(Attack.pinch, Fighter.pretzel), false));
     });
 
+    test('from western Europe: a cork, a barrel, the sea, tulips, soap, a duck and peas', () {
+      final cork = after(Fighter.tripel, Press.special, 30, far: 330);
+      expect((cork.bodies[1].harm, cork.bodies[0].x < 0), (harm(Attack.cork, Fighter.tripel), true));
+      expect(after(Fighter.tripel, below, 70, far: 300).bodies[1].harm, harm(Attack.keg, Fighter.tripel));
+      expect(after(Fighter.klomp, Press.special, 40, far: 200).bodies[1].harm, harm(Attack.clog, Fighter.klomp));
+      // The sea takes them along, and goes on.
+      final sea = after(Fighter.klomp, below, 45, far: 160);
+      expect((sea.bodies[1].harm, sea.shots.single.what), (harm(Attack.flood, Fighter.klomp), Attack.flood));
+      run(sea, 80);
+      expect(sea.shots, isEmpty);
+      expect(after(Fighter.fiets, Press.special, 40, far: 200).bodies[1].harm, harm(Attack.bell, Fighter.fiets));
+      final tulips = after(Fighter.fiets, below, 40, far: 700);
+      expect(tulips.shots, hasLength(3));
+      tulips.bodies[1]
+        ..x = tulips.shots.last.x
+        ..y = -34 * one;
+      run(tulips, 2);
+      expect((tulips.bodies[1].harm, tulips.shots.length), (harm(Attack.flowers, Fighter.fiets), 2));
+      expect(after(Fighter.bath, Press.special, 60, far: 250).bodies[1].harm, harm(Attack.soap, Fighter.bath));
+      // It falls on whoever is ahead, wherever that is.
+      for (final far in const [120, 280]) {
+        expect(after(Fighter.bath, below, 60, far: far).bodies[1].harm, harm(Attack.duck, Fighter.bath), reason: '$far');
+      }
+      final peas = after(Fighter.pie, Press.special, 12, far: 700);
+      expect(peas.shots, hasLength(3));
+      final soup = after(Fighter.pie, below, 20, far: 58);
+      expect((soup.shots.length, soup.bodies[1].harm > 0, soup.bodies[1].stinks > 0, soup.bodies[0].harm), (2, true, true, 0));
+    });
+
     test('some leave a trail to the side: fire, and melted cheese', () {
       for (final (who, what) in const [(Fighter.graoully, Attack.embers), (Fighter.gruyere, Attack.goo)]) {
         final g = after(who, Press.special | Press.right, 40, far: 700);

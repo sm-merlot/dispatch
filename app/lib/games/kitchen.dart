@@ -421,7 +421,7 @@ class Kitchen implements Fast {
 
     final tx = c.x ~/ (tile * one), ty = c.y ~/ (tile * one), sticks = c.fighter == Fighter.blob, on = sticks ? '.' : kindAt(tx, ty);
     // A third less each when it goes to both sides.
-    var v = c.chops ? 0 : c.fighter == Fighter.roo ? 980 : 830;
+    var v = c.chops ? 0 : switch (c.fighter) { Fighter.roo => 980, Fighter.fiets when c.holds != Thing.none => 1040, _ => 830 };
     if (wx != 0 && wy != 0) v = v * 181 ~/ 256;
     if (c.dash > 34) {
       v = 2300;
@@ -441,7 +441,7 @@ class Kitchen implements Fast {
     _go(c, c.vx + bx, 0);
     _go(c, 0, c.vy + by);
     // Who can fly doesn't mind.
-    if (c.fighter != Fighter.cigo && (kindAt(tx, ty) == 'w' && c.dash <= 34 && !sticks || erupts(tx, ty))) {
+    if (c.fighter != Fighter.cigo && (kindAt(tx, ty) == 'w' && c.dash <= 34 && !sticks && c.fighter != Fighter.klomp || erupts(tx, ty))) {
       _bang(c.x ~/ one, c.y ~/ one, 5000, seat, out: true);
       c
         ..holds = Thing.none
@@ -572,9 +572,15 @@ class Kitchen implements Fast {
         final dish = Thing.dish(c.holds), i = orders.indexWhere((o) => o.dish == dish);
         if (dish == null || i < 0) break;
         // The sooner the more.
-        points += 20 + (c.fighter == Fighter.faience ? 10 : orders[i].left * 10 ~/ (75 * Fast.perSecond)) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0) + (dish.soup != null && cooks.any((c) => c.fighter == Fighter.shiraz) ? 4 : 0) + (dish.soup == null && c.fighter == Fighter.pretzel ? 8 : 0);
+        points += 20 + (c.fighter == Fighter.faience ? 10 : c.fighter == Fighter.bath ? min<int>(10, orders[i].left * 20 ~/ (75 * Fast.perSecond)) : orders[i].left * 10 ~/ (75 * Fast.perSecond)) + (c.fighter == Fighter.pie ? 5 : 0) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0) + (dish.soup != null && cooks.any((c) => c.fighter == Fighter.shiraz) ? 4 : 0) + (dish.soup == null && c.fighter == Fighter.pretzel ? 8 : 0);
         served++;
         orders.removeAt(i);
+        // One on the house: the others wait a little longer.
+        if (c.fighter == Fighter.tripel) {
+          for (final o in orders) {
+            o.left += 6 * Fast.perSecond;
+          }
+        }
         c.holds = Thing.none;
         _bang((at % wide * 2 + 1) * tile ~/ 2, (at ~/ wide * 2 + 1) * tile ~/ 2, 5000, seat, out: true);
         if (orders.isEmpty) _ask();

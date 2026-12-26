@@ -122,7 +122,7 @@ void main() {
     // Each in the middle of their two specials.
     final games = [
       for (final f in Fighter.values)
-        for (final (press, frames) in [(Press.special, f.special.before + (f == Fighter.blob ? -8 : 3)), (Press.special | Press.down, f.below.before + switch (f) { Fighter.whirl => -6, Fighter.kip => 30, Fighter.digger => -4, Fighter.dot || Fighter.roo => 18, Fighter.twinkle => 18, Fighter.gruyere || Fighter.shiraz || Fighter.baton => 14, Fighter.zwerg => 32, Fighter.cigo => 28, Fighter.graoully => 26, Fighter.blob => 12, _ => 3 })])
+        for (final (press, frames) in [(Press.special, f.special.before + (f == Fighter.blob ? -8 : 3)), (Press.special | Press.down, f.below.before + switch (f) { Fighter.whirl => -6, Fighter.kip => 30, Fighter.digger => -4, Fighter.dot || Fighter.roo => 18, Fighter.twinkle => 18, Fighter.gruyere || Fighter.shiraz || Fighter.baton => 14, Fighter.zwerg => 32, Fighter.cigo => 28, Fighter.graoully => 26, Fighter.blob => 12, Fighter.tripel => 22, Fighter.klomp => 20, Fighter.fiets => 16, Fighter.bath => 24, _ => 3 })])
           () {
             final g = Brawl([f, Fighter.dot], seed: 3);
             g.bodies[0].x = -60 * Brawl.one;

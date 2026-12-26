@@ -6,7 +6,7 @@ import '../../games/brawl.dart';
 import '../fast/sparks.dart';
 import 'character.dart';
 
-export 'character.dart' show Pose, Mood, keeperRadius, keeperFoot, paintCube, paintPlate;
+export 'character.dart' show Pose, Mood, keeperRadius, keeperFoot, paintCube, paintPlate, paintClog, paintDuck;
 
 const brawlColors = [
   Color(0xffe5533a), Color(0xff18a294), Color(0xffd68c00), Color(0xff8a5ad8), //
@@ -539,6 +539,9 @@ class BrawlPainter extends CustomPainter {
     void shape(Path path, Color fill) => canvas
       ..drawPath(path, Paint()..color = fill)
       ..drawPath(path, edge);
+    void line(Offset from, Offset to, Color tint, double wide) => canvas
+      ..drawLine(from, to, Paint()..color = _ink..strokeWidth = wide + 5..strokeCap = StrokeCap.round)
+      ..drawLine(from, to, Paint()..color = tint..strokeWidth = wide..strokeCap = StrokeCap.round);
     /// Drawn the size it has, and looking where it goes.
     void somebody(Fighter f, double scale, Offset middle, {double turn = 0, Pose? pose}) {
       canvas
@@ -638,9 +641,83 @@ class BrawlPainter extends CustomPainter {
       case Attack.goo:
         final wide = r * 1.3 * min(1.0, s.left / 40), pool = Rect.fromCenter(center: at + const Offset(0, 1), width: wide * 2, height: 15);
         canvas
-          ..drawOval(pool, Paint()..color = game.bodies[s.by].fighter == Fighter.gruyere ? const Color(0xffffd65c) : const Color(0xff7fd957))
+          ..drawOval(pool, Paint()..color = switch (game.bodies[s.by].fighter) { Fighter.gruyere => const Color(0xffffd65c), Fighter.tripel => const Color(0xfffffdf5), _ => const Color(0xff7fd957) })
           ..drawOval(pool, edge)
-          ..drawCircle(at + Offset(wide * 0.3, -3 - (t * 0.2) % 8), 4, Paint()..color = game.bodies[s.by].fighter == Fighter.gruyere ? const Color(0xfffff0b8) : const Color(0xffb8f29b));
+          ..drawCircle(at + Offset(wide * 0.3, -3 - (t * 0.2) % 8), 4, Paint()..color = switch (game.bodies[s.by].fighter) { Fighter.gruyere => const Color(0xfffff0b8), Fighter.tripel => const Color(0xffefa52c), _ => const Color(0xffb8f29b) });
+      case Attack.cork:
+        for (var i = 1; i < 5; i++) {
+          canvas.drawCircle(at - Offset(way * i * 15, sin(i * 2.0 + t) * 5), 10.0 - i * 1.7, Paint()..color = Colors.white.withValues(alpha: 0.8 - i * 0.15));
+        }
+        shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: at, width: r * 2.2, height: r * 1.5), const Radius.circular(4))), const Color(0xffd9a56a));
+        canvas.drawLine(at + Offset(way * r * 0.5, -r * 0.7), at + Offset(way * r * 0.5, r * 0.7), Paint()..color = const Color(0xff9a6a35)..strokeWidth = 3);
+      case Attack.keg:
+        final c = at - Offset(0, r);
+        canvas
+          ..save()
+          ..translate(c.dx, c.dy)
+          ..rotate(t * 0.2 * way);
+        canvas
+          ..drawCircle(Offset.zero, r, Paint()..color = const Color(0xffb9773a))
+          ..drawCircle(Offset.zero, r, edge)
+          ..drawCircle(Offset.zero, r * 0.78, Paint()..color = const Color(0xffcfd8e0)..style = PaintingStyle.stroke..strokeWidth = 4);
+        for (final x in const [-0.36, 0.0, 0.36]) {
+          canvas.drawLine(Offset(x * r, -r * 0.62), Offset(x * r, r * 0.62), Paint()..color = const Color(0xff7a4a24)..strokeWidth = 2.6);
+        }
+        canvas
+          ..drawCircle(Offset(0, -r * 0.3), 4, Paint()..color = _ink)
+          ..restore();
+      case Attack.clog:
+        paintClog(canvas, at, r, t * 0.4 * way, color);
+      case Attack.flood:
+        // The sea wants its land back.
+        final far = (75 - s.left) / 75, high = r * 2.6 * min(1.0, min(far * 8, (1 - far) * 5));
+        canvas
+          ..save()
+          ..translate(at.dx, at.dy)
+          ..scale(way, 1);
+        shape(Path()..moveTo(-110, 2)..quadraticBezierTo(-40, -high * 0.35, -6, -high)..cubicTo(24, -high * 1.25, 52, -high * 0.95, 44, -high * 0.55)..cubicTo(30, -high * 0.8, 12, -high * 0.4, 48, 2)..close(), const Color(0xff4aa3df));
+        canvas.drawPath(Path()..moveTo(-70, -6)..quadraticBezierTo(-20, -high * 0.4, 0, -high * 0.75), Paint()..color = const Color(0xffbfe6fa)..style = PaintingStyle.stroke..strokeWidth = 5..strokeCap = StrokeCap.round);
+        for (var i = 0; i < 5; i++) {
+          canvas.drawCircle(Offset(6 + i * 9.5, -high * (1.02 - (i - 2).abs() * 0.05) + sin(t * 0.5 + i) * 3), 7, Paint()..color = Colors.white);
+        }
+        canvas.restore();
+      case Attack.bell:
+        for (var i = 0; i < 3; i++) {
+          canvas.drawArc(Rect.fromCenter(center: at - Offset(way * i * 15, 0), width: r * 1.1, height: r * (2 - i * 0.45)), way > 0 ? -pi / 2 : pi / 2, pi, false, Paint()..color = const Color(0xffffcf33).withValues(alpha: 1 - i * 0.25)..style = PaintingStyle.stroke..strokeWidth = 7..strokeCap = StrokeCap.round);
+        }
+        emoji(canvas, '🔔', at, 26);
+      case Attack.flowers:
+        // Up they come, all at once.
+        final up = min(1.0, max(0.0, (106 - s.left) / 6)) * min(1.0, s.left / 8);
+        if (up > 0) {
+          for (final (x, high, fill) in const [(-13.0, 44.0, Color(0xffff5a5a)), (13.0, 40.0, Color(0xffb57bff)), (0.0, 60.0, Color(0xffffcf33))]) {
+            final top = at + Offset(x + sin(t * 0.1 + x) * 2, -high * up);
+            line(at + Offset(x * 0.4, 0), top, const Color(0xff4f9a4a), 4);
+            shape(Path()..moveTo(top.dx - 11, top.dy - 15)..lineTo(top.dx - 5, top.dy - 8)..lineTo(top.dx, top.dy - 19)..lineTo(top.dx + 5, top.dy - 8)..lineTo(top.dx + 11, top.dy - 15)..quadraticBezierTo(top.dx + 13, top.dy + 6, top.dx, top.dy + 6)..quadraticBezierTo(top.dx - 13, top.dy + 6, top.dx - 11, top.dy - 15)..close(), fill);
+          }
+        }
+      case Attack.soap:
+        for (var i = 1; i < 5; i++) {
+          canvas.drawCircle(at - Offset(way * i * 17, 8 + (i * 7 + t) % 14), 4.0 + i % 3 * 2, Paint()..color = const Color(0xcce2f3fb));
+        }
+        shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: at - Offset(0, r * 0.75), width: r * 2.9, height: r * 1.5), Radius.circular(r * 0.7))), const Color(0xffff9ec4));
+        canvas.drawLine(at + Offset(-r * 0.6, -r), at + Offset(r * 0.5, -r), Paint()..color = Colors.white..strokeWidth = 3.4..strokeCap = StrokeCap.round);
+      case Attack.duck:
+        paintDuck(canvas, at, r * 1.15);
+      case Attack.peas:
+        canvas.drawCircle(at - Offset(s.vx / Brawl.one, s.vy / Brawl.one) * 1.6, r * 0.7, Paint()..color = const Color(0x997fae3a));
+        shape(Path()..addOval(Rect.fromCircle(center: at, radius: r)), const Color(0xff8fc447));
+        canvas.drawCircle(at - Offset(r * 0.3, r * 0.3), r * 0.25, Paint()..color = const Color(0xffd8f0a0));
+      case Attack.floater:
+        // The dish is called like that, really.
+        final wide = 52 * min(1.0, s.left / 40), pool = Rect.fromCenter(center: at + const Offset(0, 1), width: wide * 2, height: 20);
+        canvas
+          ..drawOval(pool, Paint()..color = const Color(0xff7fae3a))
+          ..drawOval(pool, edge);
+        for (var i = 0; i < 5; i++) {
+          final up = (t * 0.03 + i * 0.23) % 1;
+          canvas.drawCircle(at + Offset((i - 2) * wide * 0.36, -up * 26), 6 * (1 - up * 0.5), Paint()..color = const Color(0xffa9d65c).withValues(alpha: 1 - up * 0.8));
+        }
       default:
         return false;
     }
@@ -703,10 +780,14 @@ class BrawlPainter extends CustomPainter {
         Fighter.blob => (-1.35, 18),
         Fighter.roo || Fighter.kip || Fighter.digger => (-1.2, 14),
         Fighter.zwerg => (-1.0, 40),
+        Fighter.bath => (-1.35, 48),
+        Fighter.tripel => (-1.3, 18),
+        Fighter.klomp || Fighter.fiets => (-1.35, 26),
+        Fighter.pie => (-1.35, 30),
         _ => (0, 6),
       };
 
-  static const _throws = {Attack.axe, Attack.flask, Attack.croissant, Attack.boomerang, Attack.splash, Attack.bundle, Attack.shards};
+  static const _throws = {Attack.axe, Attack.flask, Attack.croissant, Attack.boomerang, Attack.splash, Attack.bundle, Attack.shards, Attack.clog, Attack.peas, Attack.soap};
 
   Pose _pose(Body b, double t) {
     final f = b.fighter, a = b.attack;
@@ -773,9 +854,12 @@ class BrawlPainter extends CustomPainter {
     return switch (a) {
       Attack.ram => Pose(lead: const Offset(-0.4, 0.1), other: const Offset(0.2, 0.1), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.75, mood: Mood.wild),
       Attack.flurry => Pose(lead: Offset(0.6 + sin(t * 1.3) * 0.7, -0.25), other: Offset(1.6 - sin(t * 1.3) * 0.8, -0.3), front: const Offset(0.35, 0), back: const Offset(-0.45, 0), lean: 0.25, mood: Mood.wild),
-      Attack.shot || Attack.hoop || Attack.note || Attack.thrust => Pose(lead: Offset(0.9 * k, -0.3 * k.abs()), other: Offset(-0.5 * k, -0.1), front: Offset(0.4 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.25 * k, swing: -rest * out, mood: Mood.wild),
+      Attack.shot || Attack.hoop || Attack.note || Attack.cork || Attack.bell || Attack.thrust => Pose(lead: Offset(0.9 * k, -0.3 * k.abs()), other: Offset(-0.5 * k, -0.1), front: Offset(0.4 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.25 * k, swing: -rest * out, mood: Mood.wild),
       Attack.dropKick => const Pose(front: Offset(1.2, -0.9), back: Offset(1.5, -0.6), lead: Offset(-0.7, -0.4), other: Offset(-0.5, -0.6), lean: -0.7, mood: Mood.wild),
       Attack.cube => Pose(front: Offset(0.3 * k, 0), back: Offset(-0.3 * k, 0), lead: const Offset(-0.2, -0.3), other: const Offset(0.2, -0.3), lean: 0.55 * k.abs(), squash: 0.12 * k, mood: Mood.wild),
+      Attack.clogDance => Pose(lead: Offset(sin(t * 0.7) * 0.6, -1.0), other: Offset(-sin(t * 0.7) * 0.6, -1.0), front: Offset(0.3, -max(0, sin(t * 0.9)) * 0.9), back: Offset(-0.3, -max(0, -sin(t * 0.9)) * 0.9), mood: Mood.wild),
+      Attack.ride || Attack.steamRoll => Pose(lead: const Offset(0.4, -0.5), other: const Offset(0.8, -0.5), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.3, mood: Mood.wild),
+      Attack.tubRide || Attack.foamSlide => const Pose(front: Offset(0.9, 0), back: Offset(0.5, -0.1), lead: Offset(0.2, -1.5), other: Offset(-0.4, -1.4), lean: -0.25, mood: Mood.wild),
       Attack.bulldoze => Pose(lead: const Offset(-0.3, 0.2), other: const Offset(0.4, 0.2), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.65, mood: Mood.wild),
       Attack.stagger => Pose(lead: Offset(sin(t * 0.5) * 0.8, -0.8), other: Offset(-sin(t * 0.5) * 0.8, -0.8), front: Pose.run(t).front, back: Pose.run(t).back, lean: sin(t * 0.35) * 0.7, mood: Mood.wild),
       Attack.slide => const Pose(front: Offset(1.2, 0), back: Offset(0.9, -0.1), lead: Offset(-0.3, -0.8), other: Offset(-0.5, -0.8), lean: -0.45, mood: Mood.wild),
@@ -784,9 +868,9 @@ class BrawlPainter extends CustomPainter {
       Attack.nap => Pose(lead: const Offset(-0.5, -0.6), other: const Offset(0.7, -0.6), squash: sin(t * 0.09) * 0.07),
       Attack.stink => Pose(lead: Offset(0.3 * k, -0.9), other: Offset(-0.3 * k, -0.9), squash: 0.12 * k, mood: Mood.wild),
       // Up there it comes from.
-      Attack.starfall || Attack.cloud || Attack.flock => Pose(lead: Offset(0.9, -2.0 + 0.1 * sin(t)), other: const Offset(-0.5, 0.2), front: const Offset(0.1, 0), back: const Offset(-0.1, 0), lean: -0.12, mood: Mood.wild),
+      Attack.starfall || Attack.cloud || Attack.flock || Attack.duck => Pose(lead: Offset(0.9, -2.0 + 0.1 * sin(t)), other: const Offset(-0.5, 0.2), front: const Offset(0.1, 0), back: const Offset(-0.1, 0), lean: -0.12, mood: Mood.wild),
       Attack.knot => Pose(lead: Offset(1.3 * k, -0.4), other: Offset(1.5 * k, 0.1), front: Offset(0.3 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.3 * k, mood: Mood.wild),
-      Attack.volley || Attack.joey || Attack.roller || Attack.gnome => Pose(lead: Offset(0.9 * k, 0.5 * k.abs()), other: Offset(0.7 * k, 0.3), front: Offset(0.3 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.3 * k, squash: 0.1 * k.abs(), mood: Mood.wild),
+      Attack.volley || Attack.joey || Attack.roller || Attack.gnome || Attack.keg || Attack.flood || Attack.flowers => Pose(lead: Offset(0.9 * k, 0.5 * k.abs()), other: Offset(0.7 * k, 0.3), front: Offset(0.3 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.3 * k, squash: 0.1 * k.abs(), mood: Mood.wild),
       Attack.mirror || Attack.stone => const Pose(lead: Offset(-0.5, -0.3), other: Offset(0.6, -0.3), squash: 0.06, mood: Mood.wild),
       _ => const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.15, -0.3), back: Offset(-0.15, -0.3), mood: Mood.wild),
     };
@@ -1094,7 +1178,65 @@ class BrawlPainter extends CustomPainter {
           canvas.drawCircle(Offset(i * r * 0.62, tall + 9), 5.5, Paint()..color = (t ~/ 4 + i).isEven ? const Color(0xffff5a36) : const Color(0xff2f5fb3));
         }
 
+      case Attack.fountain || Attack.hotSpring:
+        // As high as it is strong.
+        final water = a == Attack.hotSpring, foot = max(tall + 90, min(tall + 260, -at.dy));
+        shape(Path()..moveTo(-24, tall - 6)..quadraticBezierTo(-12, foot * 0.7, -18, foot)..lineTo(18, foot)..quadraticBezierTo(12, foot * 0.7, 24, tall - 6)..close(), water ? const Color(0xff7cc8ef) : const Color(0xffefa52c));
+        for (var i = 0; i < 9; i++) {
+          final way = (t * 0.05 + i / 9) % 1, side = i.isEven ? 1.0 : -1.0;
+          canvas.drawCircle(Offset(side * (14 + way * 52), tall - 8 - sin(way * pi) * 18 + way * 70), 13 - way * 8, Paint()..color = Colors.white.withValues(alpha: 0.95 - way * 0.4));
+        }
+      case Attack.sails:
+        // Four of them, as on every postcard.
+        canvas
+          ..save()
+          ..translate(0, -tall * 0.2)
+          ..rotate(t * 0.24);
+        for (var i = 0; i < 4; i++) {
+          canvas.rotate(pi / 2);
+          line(Offset.zero, const Offset(0, -112), const Color(0xff9b6f4c), 5);
+          shape(Path()..addRect(const Rect.fromLTRB(2, -110, 28, -40)), const Color(0xfffbf6e9));
+          for (var y = -96.0; y < -44; y += 17) {
+            canvas.drawLine(Offset(2, y), Offset(28, y), Paint()..color = const Color(0xffb7a98c)..strokeWidth = 2.4);
+          }
+        }
+        canvas.restore();
+      case Attack.bunnyHop:
+        for (var i = 0; i < 3; i++) {
+          canvas.drawArc(Rect.fromCenter(center: Offset(-20, tall + 20 + i * 22), width: 110 - i * 26, height: 30), pi * 0.1, pi * 0.8, false, Paint()..color = Colors.white.withValues(alpha: 0.95 - i * 0.25)..style = PaintingStyle.stroke..strokeWidth = 7..strokeCap = StrokeCap.round);
+        }
+        emoji(canvas, '🔔', Offset(r + 24, -tall - 14 + sin(t) * 4), 24);
+      case Attack.lidOff:
+        // Somebody forgot the hole in the middle.
+        trail(18, Offset(0, tall * 0.7), Offset(0, tall + 130), 18, Colors.white, const Color(0xffcfd8e0), spread: 1.2);
+        for (var i = 0; i < 6; i++) {
+          final way = (t * 0.06 + i / 6) % 1;
+          ball(Offset((i - 2.5) * 13 * (1 + way), tall + way * 110), 6, const Color(0xff8fc447));
+        }
+
       // To the side.
+      case Attack.foamSlide:
+        trail(16, Offset(-r * 0.4, tall - 10), Offset(-r - 110, tall - 16), 22, Colors.white, const Color(0xfffff1c2), spread: 0.7);
+      case Attack.clogDance:
+        for (var i = 0; i < 4; i++) {
+          final way = (t * 0.05 + i / 4) % 1;
+          emoji(canvas, i.isEven ? '🎵' : '🎶', Offset((i - 1.5) * 38, -tall * 0.2 - way * 80), 22);
+        }
+        for (final x in const [-1.0, 1.0]) {
+          shape(Path()..addPolygon([for (var i = 0; i < 12; i++) Offset(x * r * 0.7, tall - 2) + Offset.fromDirection(i * pi / 6, i.isEven ? 20 : 11)], true), const Color(0xffffcf33));
+        }
+      case Attack.ride:
+        // Out of the way!
+        for (var i = 0; i < 5; i++) {
+          final y = -tall * 0.7 + i * tall * 0.36, long = 80.0 + (i * 37 + t * 11) % 60;
+          line(Offset(-r - 12, y), Offset(-r - 12 - long, y), i.isEven ? Colors.white : const Color(0xffff8a2a), 5);
+        }
+        emoji(canvas, '🔔', Offset(r + 18, -tall - 22 + sin(t * 1.5) * 4), 28);
+      case Attack.tubRide:
+        shape(Path()..moveTo(r + 70, tall)..quadraticBezierTo(r + 56, tall - 74, r + 14, tall - 34)..lineTo(-r - 10, tall - 14)..quadraticBezierTo(-r - 60, tall - 34, -r - 100, tall)..close(), const Color(0xff7cc8ef));
+        trail(9, Offset(r + 40, tall - 50), Offset(-r - 60, tall - 90), 11, Colors.white, const Color(0xffe2f3fb), spread: 1.6);
+      case Attack.steamRoll:
+        trail(16, Offset(0, -tall * 0.6), Offset(-r - 100, -tall - 50), 20, Colors.white, const Color(0xffc3ccd6), spread: 0.9);
       case Attack.flurry:
         for (var i = 0; i < 4; i++) {
           final far = (t * 0.17 + i / 4) % 1;

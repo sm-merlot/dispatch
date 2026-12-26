@@ -54,6 +54,11 @@ class KitchenMeeting extends Meeting {
         Fighter.cigo => tr('Flies over water and volcanoes'),
         Fighter.graoully => tr('Breathes fire at a full pot: half done already'),
         Fighter.faience => tr('Serves on the good plates: always the full tip'),
+        Fighter.tripel => tr('One on the house: when it serves, the others wait longer'),
+        Fighter.klomp => tr('Wood floats: it walks on water'),
+        Fighter.fiets => tr('Delivers: is quickest with something in its hands'),
+        Fighter.bath => tr('Smells so clean that guests tip well for longer'),
+        Fighter.pie => tr('Knows what tastes good: a bit more for every dish'),
       };
 
   static String _kitchen(int level) => switch (level) {

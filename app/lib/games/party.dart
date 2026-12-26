@@ -327,7 +327,7 @@ class Party implements Fast {
       if (fresh & 32 != 0 && g.rest == 0) {
         final d = g.fx != 0 && g.fy != 0 ? 181 : 256, v = switch (game) { Mini.shove => 1500, Mini.light => 1300, Mini.ice => 3000, _ => 2000 } * switch (g.fighter) { Fighter.baton => 5, Fighter.cigo => 3, _ => 4 } ~/ 4;
         g
-          ..lunge = switch (g.fighter) { Fighter.dot => 14, Fighter.cigo => 20, _ => 11 }
+          ..lunge = switch (g.fighter) { Fighter.dot => 14, Fighter.cigo => 20, Fighter.fiets => 26, _ => 11 }
           ..rest = g.fighter == Fighter.spike ? 44 : 60
           ..vx = g.fx * v * d ~/ 256
           ..vy = g.fy * v * d ~/ 256;
@@ -393,15 +393,17 @@ class Party implements Fast {
         ..x = by.x * 2 - g.x
         ..y = by.y * 2 - g.y;
     }
-    final way = by.fighter == Fighter.zwerg ? -1 : 1, hard = by.fighter == Fighter.faience || g.fighter == Fighter.faience ? 3 : 2;
+    final way = by.fighter == Fighter.zwerg ? -1 : 1, hard = switch (by.fighter) { Fighter.klomp => 4, Fighter.pie => 0, _ => by.fighter == Fighter.faience || g.fighter == Fighter.faience ? 3 : 2 };
+    // Splashed away to the side.
+    if (by.fighter == Fighter.bath) (dx, dy) = (-dy, dx);
     g
       ..vx = dx * v * way * hard ~/ 2
       ..vy = dy * v * way * hard ~/ 2
       ..lunge = 0
-      ..dizzy = (game == Mini.shove ? 26 : 32) * (by.fighter == Fighter.kip ? 3 : 2) ~/ (g.fighter == Fighter.brick ? 4 : 2);
+      ..dizzy = (game == Mini.shove ? 26 : 32) * (by.fighter == Fighter.kip || by.fighter == Fighter.pie ? 3 : 2) ~/ (g.fighter == Fighter.brick ? 4 : 2);
     // Too disgusted to dash.
     if (by.fighter == Fighter.gruyere) g.rest = 150;
-    if (by.fighter == Fighter.shiraz) g.tipsy = 150;
+    if (by.fighter == Fighter.shiraz || by.fighter == Fighter.tripel) g.tipsy = 150;
     if (game == Mini.coins && g.score > 0) g.score--;
     _bang(g, 1600);
   }

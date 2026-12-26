@@ -521,6 +521,28 @@ class Football implements Fast {
         }
         _bang(p.x, p.y, 8000, i, out: true);
         _fell(i, p, 25, 0, 0);
+      case Fighter.tripel || Fighter.bath:
+        // Away with all of them: foam to all sides, or water ahead.
+        for (final (j, o) in [..._foes(p)]) {
+          final far = _far(p.x, p.y, o.x, o.y), dx = (o.x - p.x) ~/ one, dy = (o.y - p.y) ~/ one;
+          if (far > (p.fighter == Fighter.bath ? 340 : 200) || p.fighter == Fighter.bath && dx * p.fx + dy * p.fy <= 0) continue;
+          _fell(j, o, 40, dx * 2400 ~/ max(20, far), dy * 2400 ~/ max(20, far));
+        }
+        _bang(p.x, p.y, 5000, i);
+      case Fighter.klomp:
+        (int, Player)? near;
+        for (final (j, o) in _foes(p)) {
+          if (_far(p.x, p.y, o.x, o.y) < (near == null ? 170 : _far(p.x, p.y, near.$2.x, near.$2.y))) near = (j, o);
+        }
+        if (near == null) return;
+        _fell(near.$1, near.$2, 90, p.fx * 14 * d, p.fy * 14 * d);
+      case Fighter.fiets:
+        p.quick = 90;
+      case Fighter.pie:
+        for (final (_, o) in _foes(p)) {
+          final dx = (o.x - p.x) ~/ one, dy = (o.y - p.y) ~/ one;
+          if (_far(p.x, p.y, o.x, o.y) < 360 && dx * p.fx + dy * p.fy > 0) o.slow = 120;
+        }
       case Fighter.zwerg:
         final by = ball.by;
         if (_far(p.x, p.y, ball.x, ball.y) > 430 || by >= 0 && !_foes(p).any((o) => o.$1 == by)) return;

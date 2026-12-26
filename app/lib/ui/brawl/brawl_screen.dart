@@ -228,6 +228,11 @@ class FighterChoice extends StatelessWidget {
           Fighter.cigo => (tr('A stork from Alsace'), tr('Jumps three times, drops babies in bundles, and calls the whole family'), tr('Light as a feather')),
           Fighter.graoully => (tr('The dragon of Metz'), tr('Breathes fire, and leaves the ground burning where it lands'), tr('Big, and slow to turn')),
           Fighter.faience => (tr('A plate, painted by hand'), tr('Hits harder than all the others, and bursts into pieces that lie around'), tr('Fragile. Flies very far')),
+          Fighter.tripel => (tr('A Belgian beer, brewed by monks'), tr('Shoots its cork, leaves foam to slip on, and rolls a barrel that bursts'), tr('Top-heavy')),
+          Fighter.klomp => (tr('A Dutch clog with a garden in it'), tr('Kicks harder than anybody, flies on windmill sails, and lets the sea in'), tr('Clatters about slowly')),
+          Fighter.fiets => (tr('A Dutch bicycle, late as always'), tr('The fastest of all, rides people over, rings its bell and plants tulips'), tr('No brakes')),
+          Fighter.bath => (tr('A Roman bathtub, from Bath'), tr('A long brush, soap to slip on, and a giant rubber duck from the sky'), tr('Slow, and full to the brim')),
+          Fighter.pie => (tr('A meat pie in a bowler hat'), tr('Flings pea soup, leaves puddles of it, and blows its lid'), tr('Sinks in the air')),
         };
     // In rows of the same length, on a phone that is held sideways two.
     final all = Fighter.values.length, room = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 40;
