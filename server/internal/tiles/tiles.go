@@ -127,7 +127,7 @@ func (s *Server) password(name string) string {
 
 // ServeHTTP answers GET /v1/tiles/{z}/{x}/{y}.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !s.allowed(r) {
+	if !s.Allowed(r) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
@@ -159,8 +159,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(t.png))
 }
 
-// allowed checks a password: its name is when it ends.
-func (s *Server) allowed(r *http.Request) bool {
+// Allowed checks a password: its name is when it ends.
+func (s *Server) Allowed(r *http.Request) bool {
 	name, password, ok := r.BasicAuth()
 	if !ok {
 		return false
