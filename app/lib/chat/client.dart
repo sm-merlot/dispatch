@@ -30,6 +30,7 @@ import 'picture_menu.dart';
 import 'previews.dart';
 import 'poll.dart';
 import 'store.dart';
+import '../usage/usage.dart';
 import '../words/tr.dart';
 
 /// A file to go with a message.
@@ -1286,6 +1287,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   void star(String chat, List<ChatMessage> messages, bool on) {
+    if (on) used(Feature.star);
     for (final m in messages) {
       store.star(chat, m, on);
     }
@@ -1393,6 +1395,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         if (_closed) return;
       }
       final urls = [for (final f in files) f._url!];
+      used(Feature.file);
       if (sealing) {
         // Other apps show an encrypted file only when it is all of a message.
         final quote = _answering.remove(chat);
@@ -1416,6 +1419,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Sends a voice message by itself, encrypted. False when it couldn't: then
   /// it waits with what is being written in that chat.
   Future<bool> sendVoice(String chat, Uint8List bytes) async {
+    used(Feature.voiceMessage);
     final voice = Attachment(name: 'voice.m4a', bytes: bytes, mime: 'audio/mp4');
     try {
       final url = await _uploadSealed(voice);
@@ -1432,6 +1436,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// Sends a sticker by itself. Throws [LinkError].
   Future<void> sendSticker(String chat, Uint8List bytes) async {
+    used(Feature.sticker);
     if (!groups.has(chat)) await omemo.look(chat);
     if (_closed) return;
     final sealing = encryptsTo(chat);
@@ -1554,6 +1559,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Returns false when offline.
   bool react(String chat, String id, String? emoji) {
     if (_state != LinkState.online) return false;
+    if (emoji != null) used(Feature.reaction);
     store.react(chat, id, emoji);
     unawaited(_post(reactionMessage(chat, _newId(), id, [?emoji])));
     _changed();

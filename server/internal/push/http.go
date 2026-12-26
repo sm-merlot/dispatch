@@ -115,6 +115,9 @@ func (s *Service) Internal() http.Handler {
 			"# TYPE dispatch_push_devices gauge\ndispatch_push_devices %d\n", sent, failed, devices)
 		fmt.Fprintf(w, "# HELP dispatch_board_build_info The board server's version.\n"+
 			"# TYPE dispatch_board_build_info gauge\ndispatch_board_build_info{version=%q} 1\n", s.Version)
+		if s.Extra != nil {
+			s.Extra(w)
+		}
 		apps := s.Apps()
 		if len(apps) == 0 {
 			return

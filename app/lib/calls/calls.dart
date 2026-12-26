@@ -10,6 +10,7 @@ import '../chat/state.dart';
 import 'media.dart';
 import 'note.dart';
 import 'system.dart';
+import '../usage/usage.dart';
 import '../words/tr.dart';
 
 enum CallPhase {
@@ -325,6 +326,7 @@ class Calls extends ChangeNotifier {
       if (_is(call)) await sound.show(what);
       if (!_is(call)) return;
       call.shows = true;
+      used(Feature.screenShare);
       _adapt(call);
       notifyListeners();
       _tellCamera(call);
@@ -383,6 +385,7 @@ class Calls extends ChangeNotifier {
 
   /// With [video] the camera is on from the start.
   Future<void> start(String chat, {bool video = false}) async {
+    used(video ? Feature.videoCall : Feature.call);
     if (_disposed || busy) return;
     final call = _begin(const Uuid().v4(), chat, CallPhase.calling)
       ..video = video

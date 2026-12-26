@@ -357,6 +357,11 @@ const _french = {
   'What can be thrown': 'Ce qu’on peut jouer',
   'Rock beats scissors, scissors beat paper, paper beats rock': 'La pierre bat les ciseaux, les ciseaux battent la feuille, la feuille bat la pierre',
   'Rock beats scissors and lizard, paper beats rock and alien, scissors beat paper and lizard, the lizard beats paper and alien, the alien beats rock and scissors': 'La pierre bat les ciseaux et le lézard, la feuille bat la pierre et l’extraterrestre, les ciseaux battent la feuille et le lézard, le lézard bat la feuille et l’extraterrestre, l’extraterrestre bat la pierre et les ciseaux',
+  // Counting what is used
+  'Help to make it better': 'Aider à l’améliorer',
+  'Count what is used': 'Compter ce qui sert',
+  'Once a day the app sends how often things like stickers, calls and games were used. Only the numbers: no names, no chats, nothing you write.':
+      'Une fois par jour, l’app envoie combien de fois les autocollants, les appels ou les jeux ont servi. Rien que les nombres : aucun nom, aucune discussion, rien de ce que tu écris.',
   // The groups of games, and all that go on
   'Your games': 'Tes parties',
   'Other games': 'Autres parties',

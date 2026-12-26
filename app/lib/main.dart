@@ -20,6 +20,7 @@ import 'ui/home_screen.dart';
 import 'ui/looks.dart';
 import 'ui/theme.dart';
 import 'ui/theme_sync.dart';
+import 'usage/usage.dart';
 import 'words/language.dart';
 
 Future<void> main() async {
@@ -38,6 +39,7 @@ Future<void> main() async {
   // Also without a screen: iOS starts the app for a call on a locked phone.
   container
     ..listen(callsProvider, (_, _) {})
+    ..listen(usageProvider, (_, _) {})
     ..listen(otherCallsProvider, (_, _) {});
   runApp(UncontrolledProviderScope(container: container, child: const ClientApp()));
 }

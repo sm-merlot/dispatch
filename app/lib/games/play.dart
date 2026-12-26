@@ -5,6 +5,7 @@ import 'battleships.dart';
 import 'chess.dart';
 import 'game.dart';
 import 'guessing.dart';
+import '../usage/usage.dart';
 import '../words/tr.dart';
 
 final _kept = Expando<Map<String, ({int version, bool group, Map<String, Game> games})>>();
@@ -34,6 +35,7 @@ extension Games on ChatClient {
 
   /// Asks the chat for a game. Returns its id.
   String startGame(String chat, GameKind kind, {String? word, Sketch? sketch, String? after}) {
+    usedGame(kind, finished: false);
     final id = GameMessage.newId();
     final text = GameMessage(kind: kind, id: id, after: after, word: word == null ? null : hideWord(word), sketch: sketch?.text).text();
     sendAside(chat, isModel(chat) ? '$text${_fold(chat, [(who: account, at: DateTime.now(), body: text)])[id]!.howTo}' : text);
@@ -48,6 +50,7 @@ extension Games on ChatClient {
     final before = _fold(chat, said)[game.id];
     final now = _fold(chat, [...said, (who: account, at: DateTime.now(), body: message(false).text())])[game.id];
     if (before == null || now == null || key(before) == key(now)) return;
+    if (now.over) usedGame(game.kind, finished: true);
     sendAside(chat, '${message(now.over).text(now.over ? _ended(now, play) : '')}${isModel(chat) ? now.howTo : ''}');
   }
 

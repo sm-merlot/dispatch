@@ -833,7 +833,7 @@ void main() {
     t.view.physicalSize = Size(t.view.physicalSize.width, 6000);
     addTearDown(t.view.reset);
     await t.pumpAndSettle();
-    expect(find.byType(SwitchListTile), findsNWidgets(7));
+    expect(find.byType(SwitchListTile), findsNWidgets(8));
     expect(asked.last, containsPair('sessions', true));
     expect(link.notified, hasLength(1));
     await close(t);
@@ -3662,7 +3662,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Chat account'), findsOneWidget);
     expect(find.text('board.example.org'), findsOneWidget);
-    expect(find.text('0.5.0 (42) · 0.10.0 is out', skipOffstage: false), findsOneWidget);
+    await t.scrollUntilVisible(find.text('0.5.0 (42) · 0.10.0 is out'), 100, scrollable: find.byType(Scrollable).last);
     await t.scrollUntilVisible(find.text('0.4.9 (abc1234) · up to date'), 100, scrollable: find.byType(Scrollable).last);
     await t.scrollUntilVisible(find.text('0.9.0 (def5678) · 0.10.0 is out'), 100, scrollable: find.byType(Scrollable).last);
     expect(find.text('Agent server'), findsOneWidget);
@@ -5372,7 +5372,7 @@ void main() {
   });
 
   testWidgets('no chats when the server does not say where they are', (t) async {
-    final feed = await open(t, size: const Size(390, 1200));
+    final feed = await open(t, size: const Size(390, 1500));
     await send(t, feed, Board(now: DateTime.now().toUtc(), sessionsSource: Source(at: ago(0)), sessions: const [
       Session(name: 'home', title: 'Home', state: SessionState.idle),
     ]));
