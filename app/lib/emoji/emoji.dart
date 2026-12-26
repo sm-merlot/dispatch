@@ -22,7 +22,7 @@ class Emoji {
   /// What it is called, in the user's language.
   String get description => _inFrench?.$1 ?? _description;
 
-  (String, List<String>)? get _inFrench => language == Language.french ? _french[text] : null;
+  (String, List<String>)? get _inFrench => language.frenchToo ? _french[text] : null;
 
   late final _words = [for (final n in names) ...n.split('_'), ...'$_description $_tags'.toLowerCase().split(' ')];
 

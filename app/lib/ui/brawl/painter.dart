@@ -759,9 +759,9 @@ class BrawlPainter extends CustomPainter {
     if (stone) canvas.restore();
     canvas.restore();
     if (b.hits && _over(b.attack!)) _swing(canvas, b, at, color);
-    final name = seat < names.length && seat != me ? names[seat] : '';
+    final name = seat < names.length ? names[seat] : '';
     if (name.isNotEmpty) {
-      nameTag(canvas, name, at + Offset(0, -tall - 62), 19);
+      nameTag(canvas, name, at + Offset(0, -tall - (seat == me ? 86 : 62)), 19);
     }
     if (seat == me) {
       final top = at + Offset(0, -tall - 50);

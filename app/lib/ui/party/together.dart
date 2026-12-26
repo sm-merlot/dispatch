@@ -8,6 +8,7 @@ import '../../words/tr.dart';
 import '../brawl/brawl_screen.dart';
 import '../brawl/painter.dart';
 import '../fast/arena.dart';
+import '../fast/nicknames.dart';
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
 import '../fast/sparks.dart';
@@ -79,7 +80,7 @@ class PartyMeeting extends Meeting {
     return Arena.alone(
       game: Party([_of(mine)], rounds: _rounds, skill: _skill, seed: seed),
       presses: (_, press) => [press],
-      painter: (g, frame) => PartyPainter(g, sparks, names: const [], me: 0, repaint: frame),
+      painter: (g, frame) => PartyPainter(g, sparks, names: [nicknames.of(_of(mine))], me: 0, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: (g) => _hud(g, const []),
       buttons: _buttons,

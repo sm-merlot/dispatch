@@ -10,6 +10,7 @@ import '../../words/tr.dart';
 import '../brawl/brawl_screen.dart';
 import '../brawl/painter.dart';
 import '../fast/arena.dart';
+import '../fast/nicknames.dart';
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
 import 'painter.dart';
@@ -99,7 +100,7 @@ class FootballMeeting extends Meeting {
     return Arena.alone(
       game: Football([(fighter: _of(mine), team: _team(mine))], skill: _skill, seed: seed),
       presses: (_, press) => [press],
-      painter: (g, frame) => PitchPainter(g, view, names: const [], me: 0, repaint: frame),
+      painter: (g, frame) => PitchPainter(g, view, names: [nicknames.of(_of(mine))], me: 0, repaint: frame),
       follow: (g, bangs, _) => view.watch(g, 0, bangs),
       hud: (g) => _hud(g, 0),
       buttons: _buttons,

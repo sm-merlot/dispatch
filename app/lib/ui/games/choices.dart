@@ -23,7 +23,7 @@ List<Choice> _choicesOf(GameKind kind) {
         option(0, tr('Any word goes'), tr('Any word goes, nothing is checked')),
       ]);
   final words = (key: WordByWord.language, ask: tr('Which words'), options: [
-    for (final l in language == Language.french ? Letters.values.reversed : Letters.values)
+    for (final l in language.frenchToo ? Letters.values.reversed : Letters.values)
       switch (l) { Letters.english => option(l.index, tr('English'), tr('English words')), Letters.french => option(l.index, tr('French'), tr('French words')) },
   ]);
   return switch (kind) {

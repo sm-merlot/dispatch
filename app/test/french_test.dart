@@ -13,6 +13,7 @@ import 'package:client/games/rent.dart';
 import 'package:client/ui/changes_screen.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/words/french.dart';
+import 'package:client/words/platt.dart';
 import 'package:client/words/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,17 @@ void main() {
     expect(all.where((t) => !inFrench.containsKey(t)), isEmpty);
     List<String> places(String t) => [for (final m in RegExp(r'\{\d\}').allMatches(t)) m[0]!]..sort();
     expect([for (final MapEntry(:key, :value) in inFrench.entries) if ('${places(key)}' != '${places(value)}') key], isEmpty);
+  });
+
+  test('Platt has the same places, nothing that is gone, and French for the rest', () {
+    expect(inPlatt.keys.where((t) => !inFrench.containsKey(t)), isEmpty);
+    List<String> places(String t) => [for (final m in RegExp(r'\{\d\}').allMatches(t)) m[0]!]..sort();
+    expect([for (final MapEntry(:key, :value) in inPlatt.entries) if ('${places(key)}' != '${places(value)}') key], isEmpty);
+    language = Language.platt;
+    expect(tr('No answer'), 'Kènni Òntwòrt');
+    final missing = inFrench.keys.firstWhere((t) => !inPlatt.containsKey(t));
+    expect(tr(missing), inFrench[missing]);
+    expect(untranslated, isEmpty);
   });
 
   test('so do names of things that are kept in English', () {
@@ -164,6 +176,31 @@ void main() {
     await t.pumpAndSettle();
     // At once, where it was.
     expect((find.text('Settings').evaluate().length, find.text('Réglages').evaluate().length), (1, 0));
+    await ui.close(t);
+  });
+
+  testWidgets('screens in Platt', (t) async {
+    language = Language.platt;
+    final link = FakeLink();
+    await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip(tr('Attach')));
+    await t.pumpAndSettle();
+    await ui.look(t, 'platt-attach');
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip(tr('Settings')));
+    await t.pumpAndSettle();
+    expect(find.text(tr('Settings')), findsOneWidget);
+    await ui.look(t, 'platt-settings');
+    expect(t.takeException(), null);
     await ui.close(t);
   });
 }

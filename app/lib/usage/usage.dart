@@ -117,7 +117,8 @@ class Usage extends Notifier<bool> {
       final going = {..._count};
       final done = await ref.read(usageSenderProvider)({
         'system': defaultTargetPlatform.name.toLowerCase(),
-        'language': words.language.code,
+        // Platt counts as French: with so few who speak it one would know who it is.
+        'language': words.language.system,
         'version': (await PackageInfo.fromPlatform()).version,
         'counts': going,
       });

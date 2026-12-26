@@ -16,6 +16,7 @@ import 'ui/account_screen.dart';
 import 'ui/app_lock.dart';
 import 'ui/call_view.dart';
 import 'ui/editing_shortcuts.dart';
+import 'ui/fast/nicknames.dart';
 import 'ui/home_screen.dart';
 import 'ui/looks.dart';
 import 'ui/theme.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
     }
   });
   await loadLanguage();
+  await nicknames.load();
   final container = ProviderContainer();
   // First, or the app would open in the wrong colours.
   await container.read(lookProvider.future).then((_) {}, onError: (_) {});
@@ -61,8 +63,8 @@ class ClientApp extends ConsumerWidget {
     return InLanguage(
       child: MaterialApp(
         title: appName,
-        locale: switch (ref.watch(languageProvider)) { null => null, final l => Locale(l.code) },
-        supportedLocales: [for (final l in Language.values) Locale(l.code)],
+        locale: switch (ref.watch(languageProvider)) { null => null, final l => Locale(l.system) },
+        supportedLocales: [for (final l in {for (final l in Language.values) l.system}) Locale(l)],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         debugShowCheckedModeBanner: false,
         theme: appTheme(style, Brightness.light),

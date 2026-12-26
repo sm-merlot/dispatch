@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../chat/client.dart';
+import '../../games/brawl.dart' show Fighter;
 import '../../games/invite.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
@@ -12,6 +13,7 @@ import '../group_screen.dart' show nameOf;
 import '../kitchen/together.dart';
 import '../party/together.dart';
 import 'arena.dart';
+import 'nicknames.dart';
 
 /// What a fast game brings to a [RoomScreen].
 abstract class Meeting {
@@ -69,13 +71,16 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
   bool _nowhere = false;
   Widget? _game;
 
-  Guest get _about => {..._mine, 'who': widget.client.account, 'rules': widget.kind.rules};
+  Guest get _about => {..._mine, 'nick': nicknames.of(Fighter.values.asNameMap()[_mine['as']] ?? Fighter.dot), 'who': widget.client.account, 'rules': widget.kind.rules};
 
   @override
   void initState() {
     super.initState();
+    nicknames.addListener(_renamed);
     unawaited(_enter());
   }
+
+  void _renamed() => _room?.tell(_about);
 
   Future<void> _enter() async {
     if (widget.make case final make?) return _use(make(_about));
@@ -100,7 +105,7 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
   void _begin(Object? how, int seed, int seats) {
     final room = _room!, guests = room.guests;
     if (!mounted || how is! Map<String, Object?> || guests.length != seats) return;
-    final game = _meeting.game(room, guests, [for (final g in guests) _nameOf(g)], how, seed, onEnd: () {
+    final game = _meeting.game(room, guests, [for (final g in guests) _calledIn(g)], how, seed, onEnd: () {
       if (!mounted) return;
       // In the middle of it: out of the room too.
       if (room.playing) return Navigator.of(context).pop();
@@ -111,8 +116,12 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
 
   String _nameOf(Guest g) => switch (g['who']) { final String who when who.length < 200 => nameOf(widget.client, who), _ => '?' };
 
+  /// In the game: by their nickname, if they have one there.
+  String _calledIn(Guest g) => switch (Nicknames.tidied(g['nick'])) { '' => _nameOf(g), final nick => nick };
+
   @override
   void dispose() {
+    nicknames.removeListener(_renamed);
     _room?.dispose();
     super.dispose();
   }
@@ -153,7 +162,7 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              for (final (i, g) in guests.indexed) Chip(avatar: _meeting.sign(g, i), label: Text(_nameOf(g))),
+                              for (final (i, g) in guests.indexed) Chip(avatar: _meeting.sign(g, i), label: Text([_nameOf(g), if (Nicknames.tidied(g['nick']) case final nick when nick.isNotEmpty) '“$nick”'].join(' '))),
                             ],
                           ),
                           _meeting.choices(context, _mine, (now) {
