@@ -1,6 +1,5 @@
 import Flutter
 import UIKit
-import UniformTypeIdentifiers
 
 class SceneDelegate: FlutterSceneDelegate {
   private var drops: Drops?
@@ -23,6 +22,12 @@ class SceneDelegate: FlutterSceneDelegate {
     }
     super.scene(scene, willConnectTo: session, options: connectionOptions)
   }
+
+  /// From the share extension. The app may have been in front already.
+  override func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+    Share.look()
+    super.scene(scene, openURLContexts: contexts)
+  }
 }
 
 /// Files dragged in from other apps, on the iPad: share/drops.dart shows them
@@ -34,19 +39,9 @@ final class Drops: NSObject, UIDropInteractionDelegate {
     channel = FlutterMethodChannel(name: "dispatch/drops", binaryMessenger: messenger)
   }
 
-  /// What to load of an item: nil for a link or a piece of text, which are no
-  /// files. The best type comes first; a link has its address as text as well.
-  private static func file(_ item: UIDragItem) -> UTType? {
-    let from = item.itemProvider
-    guard let type = from.registeredTypeIdentifiers.lazy.compactMap({ UTType($0) }).first(where: { $0.conforms(to: .data) && $0 != .fileURL }),
-      !type.conforms(to: .url)
-    else { return nil }
-    return type.conforms(to: .text) && type != .vCard && from.suggestedName == nil ? nil : type
-  }
-
   func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
     // What is dragged within the app is none of this.
-    session.localDragSession == nil && session.items.contains { Self.file($0) != nil }
+    session.localDragSession == nil && session.items.contains { $0.itemProvider.file != nil }
   }
 
   func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: UIDropSession) {
@@ -66,25 +61,19 @@ final class Drops: NSObject, UIDropInteractionDelegate {
   }
 
   func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
-    let items = session.items.compactMap { item in Self.file(item).map { (item.itemProvider, $0) } }
+    let items = session.items.compactMap { item in item.itemProvider.file.map { (item.itemProvider, $0) } }
     var files = [[String: String]?](repeating: nil, count: items.count)
     let all = DispatchGroup()
     for (i, (provider, type)) in items.enumerated() {
       all.enter()
-      provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
-        // It is gone after this: a copy, in a folder of its own to keep its name.
-        var file: [String: String]?
-        if let url {
-          let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-          let copy = folder.appendingPathComponent(url.lastPathComponent)
-          if (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
-            (try? FileManager.default.copyItem(at: url, to: copy)) != nil {
-            file = ["path": copy.path]
-            file?["mime"] = type.preferredMIMEType
-          }
-        }
+      let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      provider.copy(type, into: folder) { copy in
         DispatchQueue.main.async {
-          files[i] = file
+          if let copy {
+            var file = ["path": copy.path]
+            file["mime"] = type.preferredMIMEType
+            files[i] = file
+          }
           all.leave()
         }
       }

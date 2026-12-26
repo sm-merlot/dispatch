@@ -14,9 +14,10 @@ name: App build
 #   APPLE_DIST_CERT_P12, APPLE_DIST_CERT_PASSWORD,
 #   APPLE_MAC_INSTALLER_CERT_P12, APPLE_MAC_INSTALLER_CERT_PASSWORD,
 #   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID
-# Set by hand:
 #   APPLE_IOS_DIST_PROFILE ("Dispatch iOS App Store", base64),
 #   APPLE_MACOS_DIST_PROFILE ("Dispatch macOS App Store", base64),
+#   APPLE_IOS_SHARE_PROFILE ("Dispatch Share iOS App Store", base64),
+#   APPLE_MACOS_SHARE_PROFILE ("Dispatch Share macOS App Store", base64),
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 # Variables (Firebase, keyless through Workload Identity Federation):
 #   FIREBASE_PROJECT, FIREBASE_ANDROID_APP_ID, GCP_WIF_PROVIDER, GCP_SERVICE_ACCOUNT
@@ -119,12 +120,14 @@ jobs:
           APPLE_MAC_INSTALLER_CERT_PASSWORD: ${{ secrets.APPLE_MAC_INSTALLER_CERT_PASSWORD }}
           APPLE_IOS_DIST_PROFILE: ${{ secrets.APPLE_IOS_DIST_PROFILE }}
           APPLE_MACOS_DIST_PROFILE: ${{ secrets.APPLE_MACOS_DIST_PROFILE }}
+          APPLE_IOS_SHARE_PROFILE: ${{ secrets.APPLE_IOS_SHARE_PROFILE }}
+          APPLE_MACOS_SHARE_PROFILE: ${{ secrets.APPLE_MACOS_SHARE_PROFILE }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
           set -euo pipefail
-          for v in APPLE_DIST_CERT_P12 APPLE_MAC_INSTALLER_CERT_P12 APPLE_IOS_DIST_PROFILE APPLE_MACOS_DIST_PROFILE APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+          for v in APPLE_DIST_CERT_P12 APPLE_MAC_INSTALLER_CERT_P12 APPLE_IOS_DIST_PROFILE APPLE_MACOS_DIST_PROFILE APPLE_IOS_SHARE_PROFILE APPLE_MACOS_SHARE_PROFILE APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
             if [ -z "${!v}" ]; then echo "::error::Secret $v is not set (see the header of app-build.yml)"; exit 1; fi
           done
           KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain"
@@ -162,6 +165,10 @@ jobs:
             > "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-ios.mobileprovision"
           printf '%s' "$APPLE_MACOS_DIST_PROFILE" | base64 --decode \
             > "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-macos.provisionprofile"
+          printf '%s' "$APPLE_IOS_SHARE_PROFILE" | base64 --decode \
+            > "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-share-ios.mobileprovision"
+          printf '%s' "$APPLE_MACOS_SHARE_PROFILE" | base64 --decode \
+            > "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-share-macos.provisionprofile"
           mkdir -p ~/.appstoreconnect/private_keys
           printf '%s' "$APPLE_API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY_ID}.p8"
 
@@ -255,7 +262,9 @@ jobs:
           # Only this job's key and profiles: others on the self-hosted runner are not ours to delete.
           rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY_ID:?}.p8" \
             "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-ios.mobileprovision" \
-            "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-macos.provisionprofile"
+            "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-macos.provisionprofile" \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-share-ios.mobileprovision" \
+            "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-share-macos.provisionprofile"
 
   android:
     needs: number

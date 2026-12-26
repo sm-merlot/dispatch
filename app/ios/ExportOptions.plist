@@ -16,6 +16,8 @@
 	<dict>
 		<key>com.scme0.dispatch</key>
 		<string>Dispatch iOS App Store</string>
+		<key>com.scme0.dispatch.share</key>
+		<string>Dispatch Share iOS App Store</string>
 	</dict>
 </dict>
 </plist>

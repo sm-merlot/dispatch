@@ -32,6 +32,11 @@
 		D15A7C4000000000000000B9 /* CallTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000A9 /* CallTest.swift */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
+		D15A7C4000000000000000C1 /* Share.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000D1 /* Share.swift */; };
+		D15A7C4000000000000000C2 /* Handover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000D2 /* Handover.swift */; };
+		D15A7C4000000000000000C3 /* Handover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000D2 /* Handover.swift */; };
+		D15A7C4000000000000000C4 /* ShareController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000D3 /* ShareController.swift */; };
+		D15A7C4000000000000000C5 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000D4 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -49,6 +54,13 @@
 			remoteGlobalIDString = 33CC111A2044C6BA0003C045;
 			remoteInfo = FLX;
 		};
+		D15A7C4000000000000000E1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 33CC10E52044A3C60003C045 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D15A7C4000000000000000F0;
+			remoteInfo = Share;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -60,6 +72,17 @@
 			files = (
 			);
 			name = "Bundle Framework";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D15A7C4000000000000000E2 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D15A7C4000000000000000C5 /* Share.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -88,6 +111,12 @@
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		D15A7C4000000000000000D1 /* Share.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Share.swift; path = ../../apple/Share.swift; sourceTree = "<group>"; };
+		D15A7C4000000000000000D2 /* Handover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Handover.swift; path = ../../apple/Handover.swift; sourceTree = "<group>"; };
+		D15A7C4000000000000000D3 /* ShareController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareController.swift; sourceTree = "<group>"; };
+		D15A7C4000000000000000D4 /* Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D15A7C4000000000000000D5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D15A7C4000000000000000D6 /* macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = macOS.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -103,6 +132,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D15A7C4000000000000000E3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -133,6 +169,7 @@
 			children = (
 				33FAB671232836740065AC1E /* Runner */,
 				33CEB47122A05771004F2AC0 /* Flutter */,
+				D15A7C4000000000000000E4 /* Share */,
 				331C80D6294CF71000263BE5 /* RunnerTests */,
 				33CC10EE2044A3C60003C045 /* Products */,
 				D73912EC22F37F3D000D13A0 /* Frameworks */,
@@ -144,6 +181,7 @@
 			children = (
 				33CC10ED2044A3C60003C045 /* Dispatch.app */,
 				331C80D5294CF71000263BE5 /* RunnerTests.xctest */,
+				D15A7C4000000000000000D4 /* Share.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -178,6 +216,8 @@
 				D15A7C4000000000000000A1 /* Push.swift */,
 				D15A7C4000000000000000A2 /* Video.swift */,
 				D15A7C4000000000000000A3 /* Lock.swift */,
+				D15A7C4000000000000000D1 /* Share.swift */,
+				D15A7C4000000000000000D2 /* Handover.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				D15A7C4000000000000000A9 /* CallTest.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
@@ -193,6 +233,17 @@
 			children = (
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		D15A7C4000000000000000E4 /* Share */ = {
+			isa = PBXGroup;
+			children = (
+				D15A7C4000000000000000D3 /* ShareController.swift */,
+				D15A7C4000000000000000D5 /* Info.plist */,
+				D15A7C4000000000000000D6 /* macOS.entitlements */,
+			);
+			name = Share;
+			path = ../apple/Share;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -224,11 +275,13 @@
 				33CC10EA2044A3C60003C045 /* Frameworks */,
 				33CC10EB2044A3C60003C045 /* Resources */,
 				33CC110E2044A8840003C045 /* Bundle Framework */,
+				D15A7C4000000000000000E2 /* Embed Foundation Extensions */,
 				3399D490228B24CF009A79C7 /* ShellScript */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				D15A7C4000000000000000E5 /* PBXTargetDependency */,
 				33CC11202044C79F0003C045 /* PBXTargetDependency */,
 			);
 			name = Runner;
@@ -238,6 +291,22 @@
 			productName = Runner;
 			productReference = 33CC10ED2044A3C60003C045 /* Dispatch.app */;
 			productType = "com.apple.product-type.application";
+		};
+		D15A7C4000000000000000F0 /* Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D15A7C4000000000000000F1 /* Build configuration list for PBXNativeTarget "Share" */;
+			buildPhases = (
+				D15A7C4000000000000000E6 /* Sources */,
+				D15A7C4000000000000000E3 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Share;
+			productName = Share;
+			productReference = D15A7C4000000000000000D4 /* Share.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -250,6 +319,9 @@
 				LastUpgradeCheck = 1510;
 				ORGANIZATIONNAME = "";
 				TargetAttributes = {
+					D15A7C4000000000000000F0 = {
+						CreatedOnToolsVersion = 15.1;
+					};
 					331C80D4294CF70F00263BE5 = {
 						CreatedOnToolsVersion = 14.0;
 						TestTargetID = 33CC10EC2044A3C60003C045;
@@ -289,6 +361,7 @@
 				33CC10EC2044A3C60003C045 /* Runner */,
 				331C80D4294CF70F00263BE5 /* RunnerTests */,
 				33CC111A2044C6BA0003C045 /* Flutter Assemble */,
+				D15A7C4000000000000000F0 /* Share */,
 			);
 		};
 /* End PBXProject section */
@@ -372,7 +445,18 @@
 				D15A7C4000000000000000B1 /* Push.swift in Sources */,
 				D15A7C4000000000000000B2 /* Video.swift in Sources */,
 				D15A7C4000000000000000B3 /* Lock.swift in Sources */,
+				D15A7C4000000000000000C1 /* Share.swift in Sources */,
+				D15A7C4000000000000000C2 /* Handover.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D15A7C4000000000000000E6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D15A7C4000000000000000C4 /* ShareController.swift in Sources */,
+				D15A7C4000000000000000C3 /* Handover.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -388,6 +472,11 @@
 			isa = PBXTargetDependency;
 			target = 33CC111A2044C6BA0003C045 /* Flutter Assemble */;
 			targetProxy = 33CC111F2044C79F0003C045 /* PBXContainerItemProxy */;
+		};
+		D15A7C4000000000000000E5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D15A7C4000000000000000F0 /* Share */;
+			targetProxy = D15A7C4000000000000000E1 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -684,6 +773,67 @@
 			};
 			name = Release;
 		};
+		D15A7C4000000000000000F2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ../apple/Share/macOS.entitlements;
+				INFOPLIST_FILE = ../apple/Share/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.scme0.dispatch.share;
+				PRODUCT_NAME = Share;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D15A7C4000000000000000F3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ../apple/Share/macOS.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = S5X6FCGJT8;
+				INFOPLIST_FILE = ../apple/Share/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.scme0.dispatch.share;
+				PRODUCT_NAME = Share;
+				PROVISIONING_PROFILE_SPECIFIER = "Dispatch Share macOS App Store";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		D15A7C4000000000000000F4 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ../apple/Share/macOS.entitlements;
+				INFOPLIST_FILE = ../apple/Share/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.scme0.dispatch.share;
+				PRODUCT_NAME = Share;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -723,6 +873,16 @@
 				33CC111C2044C6BA0003C045 /* Debug */,
 				33CC111D2044C6BA0003C045 /* Release */,
 				338D0CEB231458BD00FA5F75 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D15A7C4000000000000000F1 /* Build configuration list for PBXNativeTarget "Share" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D15A7C4000000000000000F2 /* Debug */,
+				D15A7C4000000000000000F3 /* Release */,
+				D15A7C4000000000000000F4 /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

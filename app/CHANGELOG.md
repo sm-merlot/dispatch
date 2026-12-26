@@ -1,5 +1,16 @@
 # dispatch-app
 
+## 0.64.0
+
+### Minor Changes
+
+- eeccec1: A chat's theme can be changed for that chat alone, without a name. Add it to your themes later to use it elsewhere. The preview shows buttons, the bar at the top and the field to write in.
+- 2b48469: Games have the colours of the chat's theme, and your pieces that of your bubbles.
+
+### Patch Changes
+
+- eae47de: A game's board in the chat no longer draws itself again when a new message arrives.
+
 ## 0.63.0
 
 ### Minor Changes
