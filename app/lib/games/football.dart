@@ -34,7 +34,9 @@ class Player {
       : fighter = o.fighter, team = o.team, role = o.role, led = o.led, x = o.x, y = o.y, vx = o.vx, vy = o.vy, fx = o.fx, fy = o.fy,
         down = o.down, ice = o.ice, lunge = o.lunge, rest = o.rest, quick = o.quick, magnet = o.magnet, charge = o.charge, power = o.power,
         gift = o.gift, trick = o.trick, cool = o.cool, ring = o.ring, slow = o.slow, before = o.before, wait = o.wait, wish = o.wish;
-  final Fighter fighter;
+
+  /// The keeper is none of them.
+  final Fighter? fighter;
   final int team;
 
   /// 0 is the keeper, then who is at the back, in the middle, and in front.
@@ -168,7 +170,7 @@ class Football implements Fast {
     players.addAll(mine);
     for (var team = 0; team < 2; team++) {
       for (var role = 0; role < 4; role++) {
-        if (role == 0 || !taken[team].contains(role)) players.add(Player(Fighter.values[(seed + team * 4 + role * 3) % Fighter.values.length], team, role, 0, 0));
+        if (!taken[team].contains(role)) players.add(Player(role == 0 ? null : Fighter.values[(seed + team * 4 + role * 3) % Fighter.values.length], team, role, 0, 0));
       }
     }
     _kickOff(_dice.next(2));
@@ -315,7 +317,7 @@ class Football implements Fast {
     _roll();
   }
 
-  int _speed(Player p) => p.role == 0 ? 980 : (560 + p.fighter.run ~/ 5) * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.slow > 0 ? 4 : 10) ~/ 10;
+  int _speed(Player p) => p.role == 0 ? 980 : (560 + p.fighter!.run ~/ 5) * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.slow > 0 ? 4 : 10) ~/ 10;
 
   /// Whether one person has this team to themselves.
   bool alone(int team) => [for (var s = 0; s < seats; s++) if (at[s] >= 0 && players[s].team == team) s].length == 1;
@@ -422,7 +424,7 @@ class Football implements Fast {
     _run(p);
     if (has) {
       if (press & 32 != 0 && (p.charge > 0 || fresh & 32 != 0)) p.charge = min(p.charge + 1, charged);
-      if (p.charge == charged && p.power >= full) return _windUp(i, p);
+      if (p.role != 0 && p.charge == charged && p.power >= full) return _windUp(i, p);
       if (let & 32 != 0 && p.charge > 0) return _shoot(i, p, wy);
       if (fresh & 16 != 0) return _pass(i, p);
     } else {
@@ -453,7 +455,7 @@ class Football implements Fast {
     final d = p.fx != 0 && p.fy != 0 ? 181 : 256;
     p.cool = rest;
     _bang(p.x, p.y, 2500, i);
-    switch (p.fighter) {
+    switch (p.fighter!) {
       case Fighter.dot:
         p.trick = 24;
       case Fighter.spike:
@@ -525,7 +527,7 @@ class Football implements Fast {
 
   void _fell(int i, Player p, int frames, int vx, int vy) {
     p
-      ..down = frames * 100 ~/ p.fighter.weight
+      ..down = frames * 100 ~/ (p.fighter?.weight ?? 130)
       ..lunge = 0
       ..vx = vx
       ..vy = vy;
@@ -573,7 +575,7 @@ class Football implements Fast {
   void _shoot(int i, Player p, int wy) {
     // The longer it was held the harder, and the less exact.
     final wild = p.charge ~/ 4;
-    _kick(i, way(p.team) * (wide + 20), wy * 78 + _dice.next(wild * 2 + 1) - wild, 1250 + p.charge * 26 * p.fighter.might ~/ 100);
+    _kick(i, way(p.team) * (wide + 20), wy * 78 + _dice.next(wild * 2 + 1) - wild, 1250 + p.charge * 26 * (p.fighter?.might ?? 100) ~/ 100);
   }
 
   void _windUp(int i, Player p) {
@@ -582,7 +584,7 @@ class Football implements Fast {
     for (final o in players) {
       if (o.team == p.team) o.power = 0;
     }
-    duel = Duel(i, p.fighter, 90 + _dice.next(80));
+    duel = Duel(i, p.fighter!, 90 + _dice.next(80));
     _bang(p.x, p.y, 6000, i);
   }
 

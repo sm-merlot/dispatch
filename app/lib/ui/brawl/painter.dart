@@ -6,7 +6,7 @@ import '../../games/brawl.dart';
 import '../fast/sparks.dart';
 import 'character.dart';
 
-export 'character.dart' show Pose, Mood;
+export 'character.dart' show Pose, Mood, keeperRadius, keeperFoot;
 
 const brawlColors = [
   Color(0xffe5533a), Color(0xff18a294), Color(0xffd68c00), Color(0xff8a5ad8), //
@@ -468,8 +468,8 @@ class BrawlPainter extends CustomPainter {
 }
 
 /// A fighter by itself, with its middle at the middle.
-void paintFighter(Canvas canvas, Fighter fighter, int seat, {int facing = 1, Pose? pose, double time = 0, bool armed = false, bool hat = true, bool gloves = false}) =>
-    paintCharacter(canvas, fighter, brawlColors[seat % brawlColors.length], pose ?? Pose.stand(time), facing: facing, time: time, armed: armed, hat: hat, gloves: gloves);
+void paintFighter(Canvas canvas, Fighter? fighter, int seat, {int facing = 1, Pose? pose, double time = 0, bool armed = false, bool hat = true}) =>
+    paintCharacter(canvas, fighter, brawlColors[seat % brawlColors.length], pose ?? Pose.stand(time), facing: facing, time: time, armed: armed, hat: hat);
 
 /// A fighter by itself, to choose one.
 class FighterView extends StatelessWidget {

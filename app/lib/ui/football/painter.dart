@@ -273,8 +273,8 @@ class PitchPainter extends CustomPainter {
   }
 
   void _player(Canvas canvas, int i) => _there(canvas, _far(game.players[i].x), _right(game.players[i].y), () {
-        final p = game.players[i], seat = teamSeats[p.team], color = brawlColors[seat], runs = p.vx.abs() + p.vy.abs() > 120, side = p.fy * _way, up = p.fx * _way;
-        final foot = p.fighter.foot * 0.85, middle = -foot - 2;
+        final p = game.players[i], round = p.fighter?.radius ?? keeperRadius, tall = p.fighter?.foot ?? keeperFoot, seat = teamSeats[p.team], color = brawlColors[seat], runs = p.vx.abs() + p.vy.abs() > 120, side = p.fy * _way, up = p.fx * _way;
+        final foot = tall * 0.85, middle = -foot - 2;
         canvas
           ..drawOval(Rect.fromCenter(center: Offset.zero, width: 60, height: 22), Paint()..color = Colors.black26)
           // Whose side it is on.
@@ -322,13 +322,13 @@ class PitchPainter extends CustomPainter {
                             : p.role == 0
                                 ? const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.2, 0), back: Offset(-0.2, 0), squash: 0.05)
                                 : Pose.stand(t + i * 20);
-        paintFighter(canvas, p.fighter, seat, facing: side < 0 ? -1 : 1, pose: pose, time: t, gloves: p.role == 0);
+        paintFighter(canvas, p.fighter, seat, facing: side < 0 ? -1 : 1, pose: pose, time: t);
         if (p.ice > 0) {
-          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: p.fighter.radius * 2 + 26, height: p.fighter.foot * 2 + 24), const Radius.circular(12)), Paint()..color = const Color(0xaab8e6ff));
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: round * 2 + 26, height: tall * 2 + 24), const Radius.circular(12)), Paint()..color = const Color(0xaab8e6ff));
         }
         if (p.ring > 0) {
           for (final y in const [-12.0, 14.0]) {
-            canvas.drawOval(Rect.fromCenter(center: Offset(0, y), width: p.fighter.radius * 2 + 34, height: 26), Paint()..color = brawlColors[teamSeats[1 - p.team]]..style = PaintingStyle.stroke..strokeWidth = 9);
+            canvas.drawOval(Rect.fromCenter(center: Offset(0, y), width: round * 2 + 34, height: 26), Paint()..color = brawlColors[teamSeats[1 - p.team]]..style = PaintingStyle.stroke..strokeWidth = 9);
           }
         }
         canvas.restore();

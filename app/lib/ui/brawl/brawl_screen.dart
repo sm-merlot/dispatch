@@ -193,18 +193,18 @@ class FighterChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    (String, String) about(Fighter f) => switch (f) {
-          Fighter.dot => (tr('Boxes quickly, rolls into you, bounces on you'), tr('Best at nothing')),
-          Fighter.spike => (tr('A fencer: thin, quick stabs from afar, shoots, dives point first'), tr('Light, so it flies far')),
-          Fighter.brick => (tr('Slow punches that hurt, drops on you, turns to stone'), tr('Slow, and jumps badly')),
-          Fighter.plank => (tr('Arms like beams, topples onto you like a tree, vaults back up'), tr('Easy to hit, and helpless after toppling')),
-          Fighter.whirl => (tr('Hits again and again while it turns, sends shots back, flies home like a helicopter'), tr('Slides about on its tip, and gets dizzy for longer')),
-          Fighter.hoop => (tr('Pulls you near with its hook, turns your hits against you, jumps through its own hole'), tr('Short arms')),
-          Fighter.twinkle => (tr('Turns over in the air, four jumps, falls like a shooting star'), tr('The lightest of all')),
-          Fighter.blob => (tr('Stretches very far, hides as a puddle, floats home like a balloon'), tr('Hits softly')),
+    (String, String, String) about(Fighter f) => switch (f) {
+          Fighter.dot => (tr('A tennis ball that boxes'), tr('Quick fists, rolls into you, bounces on you'), tr('Best at nothing')),
+          Fighter.spike => (tr('A slice of pizza with a rapier'), tr('Reaches far with the blade, lunges, dives point first'), tr('Light, so it flies far')),
+          Fighter.brick => (tr('A brick, and a grumpy builder'), tr('Slow fists that hurt, charges like a bull, turns to stone'), tr('Slow, and jumps badly')),
+          Fighter.plank => (tr('A plank, and a sleepy lumberjack'), tr('Throws the axe, falls on you like a tree, vaults back up'), tr('Easy to hit, and helpless after toppling')),
+          Fighter.whirl => (tr('A spinning top that has to dance'), tr('Kicks while it turns, sends shots back, flies home like a helicopter'), tr('Slides about on its tip, and gets dizzy for longer')),
+          Fighter.hoop => (tr('A donut, and the ringmaster'), tr('Pulls you near with the lasso, turns your hits against you, jumps through its own hole'), tr('Short arms')),
+          Fighter.twinkle => (tr('A tree-top star that sings pop'), tr('High notes that hit, four jumps, falls like a shooting star'), tr('The lightest of all')),
+          Fighter.blob => (tr('Jelly out of a laboratory'), tr('Throws flasks, hides as a puddle, floats home like a balloon'), tr('Hits softly')),
         };
     return Column(
-      spacing: 14,
+      spacing: 8,
       children: [
         Wrap(
                   alignment: WrapAlignment.center,
@@ -232,15 +232,13 @@ class FighterChoice extends StatelessWidget {
                       ),
                   ],
                 ),
+                Text(about(now).$1, textAlign: TextAlign.center, style: theme.textTheme.titleSmall),
                 if (moves)
-                // As high for all where there is room, so that nothing jumps.
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(about(now).$1, textAlign: TextAlign.center),
-                    Text(tr('Weak: {0}', [about(now).$2]), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-                  ]),
-                ),
+                  // As high for all where there is room, so that nothing jumps.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    child: Text('${about(now).$2}. ${tr('Weak: {0}', [about(now).$3])}', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                  ),
       ],
     );
   }

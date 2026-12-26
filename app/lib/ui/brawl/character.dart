@@ -71,24 +71,29 @@ const _ink = Color(0xff2a2430), _white = Color(0xfffffdf5), _gold = Color(0xffff
 /// One of the eight things that came alive, with the middle at zero and the feet
 /// at [Fighter.foot]. What it wears has the [color] of who plays it.
 /// Not everywhere they are [armed], or have their own [hat] on.
-void paintCharacter(Canvas canvas, Fighter fighter, Color color, Pose pose, {int facing = 1, double time = 0, bool armed = true, bool hat = true, bool gloves = false}) {
+///
+/// Without a [fighter] it is the keeper, whom nobody can choose: a fridge.
+void paintCharacter(Canvas canvas, Fighter? fighter, Color color, Pose pose, {int facing = 1, double time = 0, bool armed = true, bool hat = true}) {
   canvas
     ..save()
     ..scale(facing.toDouble(), 1);
-  _Character(canvas, fighter, color, pose, time, armed: armed && !pose.empty, hat: hat, gloves: gloves).paint();
+  _Character(canvas, fighter, color, pose, time, armed: armed && !pose.empty, hat: hat).paint();
   canvas.restore();
 }
 
+/// Of the keeper, like [Fighter.radius] and [Fighter.foot].
+const keeperRadius = 40, keeperFoot = 54;
+
 class _Character {
-  _Character(this.canvas, this.f, this.color, this.pose, this.time, {required this.armed, required this.hat, required this.gloves});
-  final bool armed, hat, gloves;
+  _Character(this.canvas, this.f, this.color, this.pose, this.time, {required this.armed, required this.hat});
+  final bool armed, hat;
   final Canvas canvas;
-  final Fighter f;
+  final Fighter? f;
   final Color color;
   final Pose pose;
   final double time;
 
-  late final double w = f.radius * (f == Fighter.plank ? 0.98 : 0.86), tall = f.foot.toDouble();
+  late final double w = (f?.radius ?? keeperRadius) * (f == Fighter.plank ? 0.98 : 0.86), tall = (f?.foot ?? keeperFoot).toDouble();
   late final double legs = f == Fighter.plank ? 30 : f == Fighter.whirl ? 24 : 19;
 
   /// Of the body alone: from its middle to its top.
@@ -106,6 +111,7 @@ class _Character {
     Fighter.hoop => const Color(0xffdf9f55),
     Fighter.twinkle => const Color(0xffffcf33),
     Fighter.blob => const Color(0xff7fd957),
+    null => const Color(0xffdff3f0),
   };
   late final Color limb = f == Fighter.spike ? const Color(0xffc9803a) : skin;
 
@@ -128,7 +134,7 @@ class _Character {
   }
 
   void paint() {
-    final thick = switch (f) { Fighter.brick => 13.0, Fighter.plank || Fighter.spike => 7.0, _ => 9.0 };
+    final thick = switch (f) { Fighter.brick || null => 13.0, Fighter.plank || Fighter.spike => 7.0, _ => 9.0 };
     final hip = Offset(0, tall - legs - 4), stand = tall - 5;
     // The body turns around the hips, and the arms go with it.
     Offset turned(Offset p) {
@@ -184,7 +190,7 @@ class _Character {
     final top = middle - h, low = middle + h;
     return switch (f) {
       Fighter.dot => Path()..addOval(Rect.fromCenter(center: Offset(0, middle), width: w * 2, height: h * 2)),
-      Fighter.brick => Path()..addRRect(RRect.fromLTRBR(-w, top, w, low, Radius.circular(w * 0.2))),
+      Fighter.brick || null => Path()..addRRect(RRect.fromLTRBR(-w, top, w, low, Radius.circular(w * 0.2))),
       Fighter.plank => Path()..addRRect(RRect.fromLTRBR(-w, top, w, low, Radius.circular(w * 0.38))),
       Fighter.spike => Path()
         ..moveTo(0, top - h * 0.12)
@@ -238,6 +244,24 @@ class _Character {
   void _stuff() {
     final top = middle - h, low = middle + h, pen = Paint()..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
     switch (f) {
+      case null:
+        // The freezer above, the big door below, and what hangs on it.
+        final gap = middle - h * 0.42;
+        canvas
+          ..drawRect(Rect.fromLTRB(w * 0.72, top, w, low), Paint()..color = dark.withValues(alpha: 0.35))
+          ..drawLine(Offset(-w, gap), Offset(w, gap), pen..color = _ink..strokeWidth = 3.5);
+        for (final (from, to) in [(gap - h * 0.36, gap - h * 0.14), (gap + h * 0.14, gap + h * 0.6)]) {
+          _line(Path()..moveTo(-w * 0.76, from)..lineTo(-w * 0.76, to), _ink, 8);
+          _line(Path()..moveTo(-w * 0.76, from)..lineTo(-w * 0.76, to), const Color(0xffb9c7cf), 3.5);
+        }
+        // Frost.
+        for (var i = 0; i < 3; i++) {
+          final at = Offset(w * (0.05 + i * 0.28), gap - h * (0.2 + i % 2 * 0.1));
+          for (var a = 0; a < 3; a++) {
+            final arm = Offset.fromDirection(a * pi / 3, 4.5);
+            canvas.drawLine(at - arm, at + arm, pen..color = const Color(0xff7cc4e8)..strokeWidth = 2);
+          }
+        }
       case Fighter.dot:
         // The seam of a tennis ball, and its fluff.
         for (final side in const [-1, 1]) {
@@ -367,6 +391,11 @@ class _Character {
       ..drawLine(Offset(-w * 1.3, middle + h * from), Offset(w * 1.3, middle + h * from), ink)
       ..drawLine(Offset(-w * 1.3, middle + h * to), Offset(w * 1.3, middle + h * to), ink);
     switch (f) {
+      case null:
+        // The shirt, and the number that is always the keeper's.
+        band(0.5, 1.3, color);
+        final one = Offset(w * 0.14, middle + h * 0.74);
+        _line(Path()..moveTo(one.dx - 5, one.dy - 4)..lineTo(one.dx, one.dy - 8)..lineTo(one.dx, one.dy + 8), _white, 4.5);
       case Fighter.dot:
         // Shorts with a champion's belt.
         band(0.52, 1.3, shade);
@@ -404,9 +433,9 @@ class _Character {
       Fighter.spike || Fighter.hoop => const Color(0xff5a3420),
       Fighter.brick => const Color(0xffc98b3a),
       Fighter.plank => const Color(0xff6b4423),
-      Fighter.whirl || Fighter.twinkle || Fighter.blob => color,
+      Fighter.whirl || Fighter.twinkle || Fighter.blob || null => color,
     };
-    final long = f == Fighter.brick ? 15.0 : 12.0, high = f == Fighter.brick ? 10.0 : 8.0;
+    final big = f == Fighter.brick || f == null, long = big ? 15.0 : 12.0, high = big ? 10.0 : 8.0;
     final shoe = Path()
       ..moveTo(at.dx - long * 0.6, at.dy + 5)
       ..lineTo(at.dx - long * 0.6, at.dy - high * 0.7)
@@ -418,7 +447,6 @@ class _Character {
   }
 
   void _hand(Offset at) {
-    if (gloves) return _round(at, 13, const Color(0xffffe066));
     switch (f) {
       case Fighter.dot:
         // Boxing gloves.
@@ -430,6 +458,13 @@ class _Character {
         for (var i = -1; i < 2; i++) {
           canvas.drawLine(at + Offset(5, i * 6.0), at + Offset(12, i * 6.0), Paint()..color = _ink..strokeWidth = 2.4);
         }
+      case null:
+        // Gloves that nothing gets past.
+        for (final finger in const [Offset(-9, -10), Offset(0, -14), Offset(9, -10)]) {
+          _round(at + finger, 5.5, const Color(0xffffe066), edge: 3);
+        }
+        _round(at, 13, const Color(0xffffe066));
+        canvas.drawCircle(at, 6, Paint()..color = color);
       case Fighter.blob:
         _round(at, 9.5, skin);
         canvas.drawCircle(at + const Offset(-3, -3), 2.6, Paint()..color = light);
@@ -517,6 +552,7 @@ class _Character {
       Fighter.plank => (w * 0.2, middle - h * 0.52, w * 0.38, w * 0.27),
       Fighter.twinkle => (w * 0.12, middle - h * 0.12, w * 0.27, w * 0.21),
       Fighter.blob => (w * 0.2, middle - h * 0.2, w * 0.34, w * 0.22),
+      null => (w * 0.14, middle - h * 0.12, w * 0.3, w * 0.2),
       _ => (w * 0.24, middle - h * 0.2, w * 0.32, w * 0.21),
     };
     final ink = Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 3.2..strokeCap = StrokeCap.round;
@@ -545,11 +581,11 @@ class _Character {
           canvas.drawLine(eye + Offset.fromDirection(a, s), eye + Offset.fromDirection(a, s + 6), ink);
         }
       }
-      final brow = switch (f) { Fighter.brick => 6.5, Fighter.spike || Fighter.dot => 4.0, Fighter.twinkle || Fighter.blob => 0.0, _ => 3.5 };
-      final frown = wild ? 0.55 : f == Fighter.brick ? 0.3 : f == Fighter.dot && side > 0 ? -0.5 : 0.0;
+      final brow = switch (f) { Fighter.brick || null => 6.5, Fighter.spike || Fighter.dot => 4.0, Fighter.twinkle || Fighter.blob => 0.0, _ => 3.5 };
+      final frown = wild ? 0.55 : f == Fighter.brick ? 0.3 : f == Fighter.dot && side > 0 ? 0.5 : 0.0;
       if (brow > 0 || wild) {
         final m = eye - Offset(0, s * 1.5);
-        canvas.drawLine(m + Offset(-s, side * -frown * s), m + Offset(s, side * -frown * -s), Paint()..color = _ink..strokeWidth = max(3.5, brow)..strokeCap = StrokeCap.round);
+        canvas.drawLine(m + Offset(-s, side * frown * s), m + Offset(s, side * -frown * s), Paint()..color = _ink..strokeWidth = max(3.5, brow)..strokeCap = StrokeCap.round);
       }
     }
     final mouth = Offset(x + size * 0.3, y + size * 2.1);
@@ -616,6 +652,11 @@ class _Character {
   void _hat() {
     final top = middle - h;
     switch (f) {
+      case null:
+        // A cap against the sun.
+        _shape(Path()..moveTo(w * 0.3, top + 3)..quadraticBezierTo(w * 1.1, top - 5, w * 1.35, top + 5)..quadraticBezierTo(w * 0.9, top + 10, w * 0.3, top + 8)..close(), shade, edge: 3);
+        _shape(Path()..moveTo(-w * 0.66, top + 6)..cubicTo(-w * 0.7, top - h * 0.5, w * 0.7, top - h * 0.5, w * 0.7, top + 6)..close(), color);
+        canvas.drawCircle(Offset(0, top - h * 0.33), 3.5, Paint()..color = _ink);
       case Fighter.dot:
         // A headband, with its ends in the wind.
         final y = middle - h * 0.62, half = w * 0.8;

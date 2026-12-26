@@ -13,6 +13,8 @@ void main() {
     expect(f.players, hasLength(8));
     for (final team in [0, 1]) {
       expect({for (final p in f.players) if (p.team == team) p.role}, {0, 1, 2, 3});
+      // The keeper is nobody that one can choose.
+      expect([for (final p in f.players) if (p.team == team && p.fighter == null) p.role], [0]);
     }
     expect([for (final p in f.players.take(5)) p.team], [0, 0, 0, 1, 1]);
     f.step(List.filled(5, 0));

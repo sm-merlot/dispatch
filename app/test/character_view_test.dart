@@ -44,21 +44,40 @@ void main() {
     await ui.picture(t, 'characters');
     expect(t.takeException(), null);
   });
+
+  testWidgets('the keeper: waiting, throwing themselves, cheering and down', (t) async {
+    t.view
+      ..physicalSize = const Size(1200, 340)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(RepaintBoundary(child: Directionality(textDirection: TextDirection.ltr, child: ColoredBox(color: const Color(0xff5aa856), child: Row(children: [
+      for (final pose in [
+        const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.2, 0), back: Offset(-0.2, 0)),
+        Pose.run(3),
+        const Pose(lead: Offset(0.1, -1.5), other: Offset(-0.1, -1.7), mood: Mood.wild),
+        Pose.hurt(3),
+      ])
+        Expanded(child: CustomPaint(size: Size.infinite, painter: _One(null, pose, 1.9))),
+    ])))));
+    await ui.picture(t, 'keeper');
+    expect(t.takeException(), null);
+  });
 }
 
 class _One extends CustomPainter {
   _One(this.fighter, this.pose, this.big);
   final double big;
-  final Fighter fighter;
+  final Fighter? fighter;
+  int get foot => fighter?.foot ?? keeperFoot;
   final Pose pose;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas
-      ..translate(size.width * 0.44, size.height * 0.94 - fighter.foot * big)
+      ..translate(size.width * 0.44, size.height * 0.94 - foot * big)
       ..scale(big)
-      ..drawOval(Rect.fromCenter(center: Offset(0, fighter.foot + 0.0), width: 74, height: 11), Paint()..color = Colors.black12);
-    paintCharacter(canvas, fighter, brawlColors[fighter.index], pose, time: 5);
+      ..drawOval(Rect.fromCenter(center: Offset(0, foot + 0.0), width: 74, height: 11), Paint()..color = Colors.black12);
+    paintCharacter(canvas, fighter, brawlColors[fighter?.index ?? 4], pose, time: 5);
   }
 
   @override
