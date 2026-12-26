@@ -26,6 +26,8 @@ import 'host_window.dart';
 import 'people_view.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
+import '../games/play.dart';
+import 'games/game_panel.dart';
 import 'steps_view.dart';
 import 'share_screen.dart';
 import 'theme.dart';
@@ -240,8 +242,13 @@ class _ListPage extends ConsumerWidget {
         ? twoColumns
         : ((drags ? ref.watch(listWidthProvider) : null) ?? (width * 0.4).clamp(least, 380.0)).clamp(least, most);
     final watched = ref.watch(watchedProvider);
-    final steps = switch (open) { AgentPeer(:final session) when session.name == watched?.agent => watched, _ => null };
-    final (list: list, steps: side) = steps == null ? (list: alone, steps: 0.0) : stepsColumns(width, math.min(alone, drags ? alone : 360));
+    final watching = switch (open) { AgentPeer(:final session) when session.name == watched?.agent => watched, _ => null };
+    // Follows the chat, which has something to do with every move.
+    final client = ref.watch(chatProvider);
+    final playing = ref.watch(openGameProvider);
+    final game = client != null && open != null && playing?.chat == open.address(client) ? playing : null;
+    final steps = game == null ? watching : null;
+    final (list: list, steps: side) = steps == null && game == null ? (list: alone, steps: 0.0) : stepsColumns(width, math.min(alone, drags ? alone : 360));
     return PopScope(
       canPop: open == null && ref.watch(pickedProvider).isEmpty,
       onPopInvokedWithResult: (popped, _) {
@@ -249,6 +256,7 @@ class _ListPage extends ConsumerWidget {
         if (!popped && ref.read(emojiPlaceProvider) == EmojiPlace.open) return ref.read(emojiPlaceProvider.notifier).close();
         // A search in the chat ends first (chat_screen).
         if (popped || ref.read(findingProvider) != null) return;
+        if (game != null) return ref.read(openGameProvider.notifier).close();
         if (!ref.read(watchedProvider.notifier).back()) close();
       },
       child: Material(
@@ -279,11 +287,33 @@ class _ListPage extends ConsumerWidget {
                   child: MediaQuery.removePadding(
                     context: context,
                     removeLeft: true,
-                    removeRight: steps != null,
+                    removeRight: steps != null || game != null,
                     // Its own messages at the bottom, not on the list too.
                     child: _Dressed(open, child: ScaffoldMessenger(child: ChatScreen(key: ValueKey(open.key), peer: open, onClose: close))),
                   ),
                 ),
+                if (game != null) ...[
+                  const VerticalDivider(width: 1),
+                  SizedBox(
+                    width: side,
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeLeft: true,
+                      child: SafeArea(
+                        child: _Dressed(
+                          open,
+                          child: ListenableBuilder(
+                            listenable: client!,
+                            builder: (_, _) => switch (openGame(client.games(game.chat), game.id)) {
+                              final now? => GamePanel(client: client, chat: game.chat, game: now),
+                              null => const SizedBox(),
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 if (steps != null) ...[
                   const VerticalDivider(width: 1),
                   SizedBox(
@@ -309,7 +339,7 @@ class _ListPage extends ConsumerWidget {
             ],
           ),
           // Mostly on the side of the chat, clear of the list's scroll bar.
-          if (drags && open != null && steps == null)
+          if (drags && open != null && steps == null && game == null)
             Positioned(
               left: edge + list - 4,
               width: 20,

@@ -1,0 +1,158 @@
+import 'dart:math';
+
+import 'package:client/games/chess.dart';
+import 'package:client/games/game.dart';
+import 'package:client/games/guessing.dart';
+import 'package:client/games/position.dart';
+import 'package:client/games/rows.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+T run<T extends Position>(T from, String moves) => moves.split(' ').fold(from, (p, m) => p.play(m)! as T);
+
+int count(Chess p, int depth) {
+  if (depth == 0) return 1;
+  var n = 0;
+  for (var from = 0; from < 64; from++) {
+    for (final to in p.movesFrom(from)) {
+      for (final become in p.becomes(from, to) ? ['q', 'r', 'b', 'n'] : ['']) {
+        final next = p.play('${Chess.nameOf(from)}${Chess.nameOf(to)}$become')!;
+        n += count(next, depth - 1);
+      }
+    }
+  }
+  return n;
+}
+
+void main() {
+  test('tic-tac-toe', () {
+    final won = run(TicTacToe(), '1 4 2 5 3');
+    expect((won.end?.winner, won.play('6')), (0, null));
+    expect(won.won, [0, 1, 2]);
+    expect(run(TicTacToe(), '1 2 3 5 4 6 8 7 9').end, (winner: null, how: 'the board is full'));
+    for (final no in ['0', '10', 'x', '', '1']) {
+      expect(run(TicTacToe(), '1').play(no), isNull, reason: no);
+    }
+  });
+
+  test('four in a row', () {
+    expect(run(FourInARow(), 'a b a b a b a').end?.winner, 0);
+    expect(run(FourInARow(), 'g a b a c a d').end, isNull);
+    expect(run(FourInARow(), 'a b b c c d c d d g d').won, [35, 29, 23, 17]);
+    final full = run(FourInARow(), 'a a a a a a');
+    expect([full.play('a'), full.play('h'), full.play('ab')], [null, null, null]);
+  });
+
+  // How many ways there are to go on is known for these.
+  test('chess: all moves and no others', () {
+    expect(count(Chess(), 3), 8902);
+    expect(count(Chess.fen('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1'), 2), 2039);
+    expect(count(Chess.fen('8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1'), 3), 2812);
+    expect(count(Chess.fen('r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1'), 3), 9467);
+    expect(count(Chess.fen('rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8'), 2), 1486);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('chess: how it ends', () {
+    expect(run(Chess(), 'f2f3 e7e5 g2g4 d8h4').end, (winner: 1, how: 'checkmate'));
+    expect(Chess.fen('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1').end, (winner: null, how: 'stalemate'));
+    expect(Chess.fen('7k/8/6K1/8/8/8/8/6B1 b - - 0 1').end?.how, 'too few pieces are left');
+    expect(run(Chess(), 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1').end, isNull);
+    expect(run(Chess(), 'g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8').end?.how, 'the same position three times');
+    expect(run(Chess.fen('7k/8/6K1/8/8/8/8/R7 w - - 99 80'), 'a1a2').end?.how, 'fifty moves without a capture');
+  });
+
+  test('chess: what the rules forbid', () {
+    for (final no in ['e2e5', 'e7e5', 'e1e2', 'e2e4q', 'rubbish', '', 'a1a9']) {
+      expect(Chess().play(no), isNull, reason: no);
+    }
+    final pawn = Chess.fen('7k/P7/8/8/8/8/8/K7 w - - 0 1');
+    expect((pawn.play('a7a8'), pawn.play('a7a8n')!.board[0]), (null, 'N'));
+  });
+
+  group('from messages', () {
+    const ana = 'ana@x', me = 'me@x', bo = 'bo@x';
+    final start = GameMessage(kind: GameKind.ticTacToe, id: 'g1').text();
+    String move(int n, String play, {GameKind kind = GameKind.ticTacToe}) => GameMessage(kind: kind, id: 'g1', move: n, play: play).text();
+    Game? game(List<(String, String)> said, {bool group = false}) => Game.all(
+          [for (final (i, (who, body)) in said.indexed) (who: who, at: DateTime.utc(2026, 1, 1, 0, i), body: body)],
+          other: group ? null : (by) => by == me ? ana : me,
+        )['g1'];
+
+    test('a message and back', () {
+      expect(start, '🎮 Tic-tac-toe, who dares?\ngame: ttt, id: g1');
+      final m = GameMessage.parse(move(3, '7'))!;
+      expect((m.kind, m.id, m.move, m.play, m.over), (GameKind.ticTacToe, 'g1', 3, '7', false));
+      final last = GameMessage(kind: GameKind.chess, id: 'g', move: 9, play: 'd8h4', over: true).text('checkmate 🎉');
+      expect(last, startsWith('🎮 Chess: checkmate 🎉\n'));
+      expect(GameMessage.parse(last)!.over, isTrue);
+      for (final no in ['🎮 Games tonight?', '🎮 a\nb', '🎮 a\ngame: poker, id: 1', '🎮 a\ngame: ttt', '🕹 a\ngame: ttt, id: 1, move: 2', '🕹 a\ngame: ttt, id: 1, move: x, play: 1', 'game: ttt, id: 1']) {
+        expect(GameMessage.parse(no), isNull, reason: no);
+      }
+    });
+
+    test('only moves that are allowed count', () {
+      final g = game([
+        (me, start),
+        (me, move(1, '1')), // the other one begins
+        (ana, move(2, '1')),
+        (ana, move(1, '5')),
+        (ana, move(1, '6')), // from another device, too late
+        (ana, move(2, '6')),
+        (me, move(2, '5')), // taken
+        (me, move(2, '1')),
+      ])!;
+      expect((g.moves, g.turnOf(ana), g.turnOf(me), g.over), (2, true, false, false));
+      expect((g.position! as TicTacToe).cells, [1, null, null, null, 0, null, null, null, null]);
+    });
+
+    test('it ends with a win, giving up or a draw', () {
+      final won = [(me, start), (ana, move(1, '1')), (me, move(2, '4')), (ana, move(3, '2')), (me, move(4, '5')), (ana, move(5, '3'))];
+      expect(game(won)!.ending, (winner: ana, how: ''));
+      expect(game([...won, (me, move(6, '6'))])!.moves, 5);
+      expect(game([(me, start), (me, move(1, 'resign'))])!.ending, (winner: ana, how: 'gave up'));
+      expect(game([(me, start), (me, move(1, 'draw')), (me, move(1, 'draw'))])!.offers, me);
+      expect(game([(me, start), (me, move(1, 'draw')), (ana, move(1, 'draw'))])!.ending, (winner: null, how: 'agreed'));
+      expect(game([(me, start), (me, move(1, 'draw')), (ana, move(1, '1')), (ana, move(1, 'draw'))])!.ending, isNull);
+    });
+
+    test('in a group the first to move plays', () {
+      final said = [(me, start), (me, move(1, '1')), (bo, move(1, '5')), (ana, move(1, '1')), (ana, move(2, '1'))];
+      expect((game(said, group: true)!.other, game(said, group: true)!.moves), (bo, 1));
+      expect(game([(me, start), (ana, move(1, 'resign'))], group: true)!.over, isFalse);
+    });
+
+    test('an agent is told how to play', () {
+      final g = game([(me, start), (ana, move(1, '5')), (me, move(2, '1'))])!;
+      expect(g.howTo, contains('o . .\n. x .\n. . .\n'));
+      expect(g.howTo, contains('You are x.\nAllowed: 2 3 4 6 7 8 9\n'));
+      expect(g.howTo, contains('🕹 Tic-tac-toe: move 3\ngame: ttt, id: g1, move: 3, play: MOVE\n'));
+      expect(GameMessage.parse('$start${g.howTo}')!.move, isNull);
+      expect(Chess().allowed, hasLength(20));
+    });
+
+    test('hangman', () {
+      expect([for (final w in ['Crème brûlée', 'a', '', '1984', "d'accord", '-ab']) Hangman.fits(w)], [true, false, false, false, true, false]);
+      final set = GameMessage(kind: GameKind.hangman, id: 'g1', word: hideWord('Été'));
+      String say(String what) => move(1, hideWord(what), kind: GameKind.hangman);
+      expect(set.text(), isNot(contains('Été')));
+      var g = game([(me, set.text()), (me, say('t')), (ana, say('e')), (bo, say('e')), (bo, say('x'))], group: true)!;
+      expect((g.hangman!.shown.join('.'), g.hangman!.wrong, g.moves), ('É.null.É', 1, 2));
+      g = game([(me, set.text()), (ana, say('e')), (bo, say('T'))], group: true)!;
+      expect(g.ending, (winner: bo, how: ''));
+      expect(game([(me, set.text()), (ana, say('ete'))])!.ending?.winner, ana);
+      expect(game([(me, set.text()), for (final c in 'abcdfghi'.split('')) (ana, say(c))])!.ending?.winner, me);
+      expect(game([(me, set.text()), (me, move(1, 'resign', kind: GameKind.hangman))])!.ending, (winner: null, how: ''));
+      expect(game([(me, GameMessage(kind: GameKind.hangman, id: 'g1').text())]), isNull);
+    });
+
+    test('draw and guess', () {
+      const sketch = Sketch([Stroke(5, 1, [Point(0, 0), Point(255, 128)]), Stroke(8, 2, [Point(3, 4)])]);
+      final back = Sketch.parse(sketch.text)!;
+      expect([for (final s in back.strokes) (s.colour, s.width, s.points.last)], [(5, 1, const Point(255, 128)), (8, 2, const Point(3, 4))]);
+      expect([for (final no in ['', '!!', 'AAAA', '8AABAAA']) Sketch.parse(no)], everyElement(isNull));
+      final set = GameMessage(kind: GameKind.drawing, id: 'g1', word: hideWord('Hot air balloon'), sketch: sketch.text).text();
+      String say(String what) => move(1, hideWord(what), kind: GameKind.drawing);
+      final g = game([(me, set), (ana, say('A cloud, or rain')), (bo, say('hot-air BALLOON')), (ana, say('Egg'))], group: true)!;
+      expect([g.ending?.winner, g.drawing!.tried, g.guessers], [bo, ['A cloud, or rain', 'hot-air BALLOON'], [ana, bo]]);
+    });
+  });
+}
