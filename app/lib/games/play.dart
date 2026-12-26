@@ -50,7 +50,7 @@ extension Games on ChatClient {
     if (game.word case final word?) return play != GameMessage.resign && game.ending!.winner == account ? 'I got it, it\'s $word! 🎉' : 'it was $word';
     if (play == GameMessage.resign) return 'I give up';
     if (game.know != null) return 'the answers are in! 🎉';
-    return game.ending!.winner == null ? 'it\'s a draw' : 'I won! 🎉';
+    return switch (game.ending!.winner) { null => 'it\'s a draw', final who when who != account => 'the game is over', _ => 'I won! 🎉' };
   }
 }
 
@@ -63,6 +63,9 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
       return winner == null || winner == game.by ? tr('Nobody got it: it was {0}', [word]) : winner == me ? tr('You got it: {0}', [word]) : tr('{0} got it: {1}', [name(winner), word]);
     }
     if (how.isEmpty && game.know != null) return tr('The answers are in');
+    if (how == 'gave up' && game.table != null) {
+      return winner == null ? tr('Called off') : winner == me ? tr('The others gave up, so you won') : tr('{0} won', [name(winner)]);
+    }
     if (winner == null) return how == 'agreed' || how == 'gave up' ? tr('A draw') : tr('A draw: {0}', [tr(how)]);
     if (how == 'gave up') return winner == me ? tr('{0} gave up, so you won', [name(winner == game.by ? game.other : game.by)]) : tr('You gave up');
     final won = winner == me ? tr('You won') : tr('{0} won', [name(winner)]);
@@ -72,6 +75,10 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
   if (game.know case final know?) {
     if (game.turnOf(me)) return tr('{0}: your turn', [trQuestion(know.set.title)]);
     return game.other == null || game.sideOf(me) == null ? tr('Waiting for the answers') : tr('Waiting for {0}', [nameOf(game.by == me ? game.other! : game.by)]);
+  }
+  if (game.table case final table?) {
+    if (table.round == null) return table.canJoin(me) ? tr('Will you play too?') : tr('Waiting for others to play');
+    return table.next == me ? tr('Your turn') : tr('{0}\'s turn', [nameOf(table.next!)]);
   }
   if (game.offers case final who? when who != me) return tr('{0} would like a draw', [name(who)]);
   final check = position is Chess && position.check ? tr(', check') : '';

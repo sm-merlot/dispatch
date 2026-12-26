@@ -55,6 +55,7 @@ flutter:
     - assets/beep.wav
     - CHANGELOG.md
     - assets/fonts/
+    - assets/words/
   fonts:
     - family: Nunito
       fonts: [{asset: assets/fonts/Nunito.ttf}]
