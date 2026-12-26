@@ -7,7 +7,7 @@ import '../../games/brawl.dart' show Fighter;
 /// How somebody holds themselves, looking to the right. Hands and feet are from
 /// where they hang when standing, in halves of how wide the body is.
 class Pose {
-  const Pose({this.lead = Offset.zero, this.other = Offset.zero, this.front = Offset.zero, this.back = Offset.zero, this.lean = 0, this.squash = 0, this.swing = 0, this.mood = Mood.calm});
+  const Pose({this.lead = Offset.zero, this.other = Offset.zero, this.front = Offset.zero, this.back = Offset.zero, this.lean = 0, this.squash = 0, this.swing = 0, this.mood = Mood.calm, this.reach, this.kick, this.empty = false});
 
   /// Breathes, and shifts from one foot to the other.
   factory Pose.stand(double t) => Pose(lead: Offset(0, sin(t * 0.08) * 0.07), other: Offset(0, sin(t * 0.08 + 1) * 0.07), squash: sin(t * 0.08) * 0.025);
@@ -29,6 +29,33 @@ class Pose {
       ? Pose(lead: Offset(1.9 * k, 0.75 * k), other: Offset(-0.5 * k, 0.1 * k), front: Offset(-0.35 * k, 0), back: Offset(0.45 * k, 0), lean: 0.38 * k, squash: -0.1 * k, swing: 1.5 * k, mood: Mood.wild)
       : Pose(lead: Offset(1.15 * k, -0.35 * k), other: Offset(-0.7 * k, 0.05), front: Offset(0.6 * k, 0), back: Offset(-0.75 * k, 0), lean: 0.42 * k, squash: -0.06 * k, swing: 1.25 * k, mood: Mood.wild);
 
+  /// With the arms up, or out when it goes down.
+  factory Pose.air(double up, double t) => up > 0
+      ? const Pose(lead: Offset(0.1, -1.0), other: Offset(-0.1, -0.5), front: Offset(0.2, -0.5), back: Offset(-0.15, -0.15), squash: -0.05)
+      : Pose(lead: Offset(0.35, -1.0 + sin(t * 0.5) * 0.12), other: Offset(-0.35, -1.0 - sin(t * 0.5) * 0.12), front: const Offset(0.1, -0.1), back: const Offset(-0.25, -0.3));
+
+  factory Pose.hurt(double t) => Pose(
+        lead: Offset(0.5, -0.9 + sin(t * 0.7) * 0.4),
+        other: Offset(-0.5, -0.9 + cos(t * 0.6) * 0.4),
+        front: Offset(0.5, -0.4 + sin(t * 0.6) * 0.3),
+        back: Offset(-0.5, -0.4 + cos(t * 0.7) * 0.3),
+        mood: Mood.hurt,
+      );
+
+  /// Something is in both hands.
+  factory Pose.carry(Pose legs) => Pose(lead: const Offset(0, -0.35), other: const Offset(0.55, -0.3), front: legs.front, back: legs.back, lean: legs.lean * 0.5, squash: legs.squash);
+
+  /// The kick of a ball: drawn back from -1, through it at 1.
+  factory Pose.shoot(double k) => k < 0
+      ? Pose(front: Offset(1.6 * k, 0.55 * k), lead: Offset(-0.3 * k, 0.6 * k), other: Offset(0.4 * k, 0.3 * k), lean: 0.25 * k, mood: Mood.wild)
+      : Pose(front: Offset(1.25 * k, -0.7 * k), lead: Offset(-0.8 * k, -0.3), other: Offset(-0.5 * k, -0.6), lean: -0.2 * k, mood: Mood.wild);
+
+  /// Where the hand that leads and the foot in front are, whatever else is said:
+  /// from the middle, in steps.
+  final Offset? reach, kick;
+
+  /// What was in the hand is on its way.
+  final bool empty;
   final Offset lead, other, front, back;
   final double lean, squash;
 
@@ -43,16 +70,18 @@ const _ink = Color(0xff2a2430), _white = Color(0xfffffdf5), _gold = Color(0xffff
 
 /// One of the eight things that came alive, with the middle at zero and the feet
 /// at [Fighter.foot]. What it wears has the [color] of who plays it.
-void paintCharacter(Canvas canvas, Fighter fighter, Color color, Pose pose, {int facing = 1, double time = 0}) {
+/// Not everywhere they are [armed], or have their own [hat] on.
+void paintCharacter(Canvas canvas, Fighter fighter, Color color, Pose pose, {int facing = 1, double time = 0, bool armed = true, bool hat = true, bool gloves = false}) {
   canvas
     ..save()
     ..scale(facing.toDouble(), 1);
-  _Character(canvas, fighter, color, pose, time).paint();
+  _Character(canvas, fighter, color, pose, time, armed: armed && !pose.empty, hat: hat, gloves: gloves).paint();
   canvas.restore();
 }
 
 class _Character {
-  _Character(this.canvas, this.f, this.color, this.pose, this.time);
+  _Character(this.canvas, this.f, this.color, this.pose, this.time, {required this.armed, required this.hat, required this.gloves});
+  final bool armed, hat, gloves;
   final Canvas canvas;
   final Fighter f;
   final Color color;
@@ -108,12 +137,12 @@ class _Character {
     }
 
     final wide = f == Fighter.whirl ? 0.28 : 0.42;
-    final front = Offset(w * wide, stand) + pose.front * w, back = Offset(-w * wide, stand) + pose.back * w;
+    final front = pose.kick ?? Offset(w * wide, stand) + pose.front * w, back = Offset(-w * wide, stand) + pose.back * w;
     // At the sides, so that the arms don't hide what it is.
     final (out, down) = switch (f) { Fighter.spike => (0.76, 0.42), Fighter.whirl => (0.72, 0.05), Fighter.plank => (0.9, 0.16), _ => (0.9, 0.14) };
     final near = turned(Offset(-w * out, middle + h * down)), far = turned(Offset(w * out, middle + h * down));
     final arm = f == Fighter.brick ? 0.62 : 0.5;
-    final lead = far + Offset(w * 0.36, h * arm * (f == Fighter.spike ? 0.1 : 0.55)) + pose.lead * w, other = near + Offset(-w * 0.26, h * arm * (f == Fighter.spike ? 0.6 : 1)) + pose.other * w;
+    final lead = pose.reach ?? far + Offset(w * 0.36, h * arm * (f == Fighter.spike ? 0.1 : 0.55)) + pose.lead * w, other = near + Offset(-w * 0.26, h * arm * (f == Fighter.spike ? 0.6 : 1)) + pose.other * w;
 
     _behind(turned);
     _hose(Offset(-w * 0.26, hip.dy), back, 5, thick, Color.lerp(limb, _ink, 0.3)!);
@@ -137,7 +166,7 @@ class _Character {
     canvas.restore();
     canvas.drawPath(body, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 4..strokeJoin = StrokeJoin.round);
     _face();
-    _hat();
+    if (hat) _hat();
     canvas.restore();
     _hose(near, other, 9, thick, limb);
     _hand(other);
@@ -146,9 +175,9 @@ class _Character {
       ..save()
       ..translate(lead.dx, lead.dy)
       ..rotate(pose.swing);
-    _holds();
+    if (armed) _holds();
     canvas.restore();
-    _hand(lead, lead: true);
+    _hand(lead);
   }
 
   Path _body() {
@@ -388,7 +417,8 @@ class _Character {
     if (f == Fighter.whirl) canvas.drawLine(at + Offset(-long * 0.6, 4), at + Offset(long * 1.2, 4), Paint()..color = _white..strokeWidth = 3);
   }
 
-  void _hand(Offset at, {bool lead = false}) {
+  void _hand(Offset at) {
+    if (gloves) return _round(at, 13, const Color(0xffffe066));
     switch (f) {
       case Fighter.dot:
         // Boxing gloves.

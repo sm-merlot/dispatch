@@ -249,7 +249,7 @@ void main() {
     for (final f in Fighter.values) {
       final g = close(f);
       // The flask comes down further away.
-      g.bodies[1].x = (f == Fighter.blob ? 330 : 130) * one;
+      g.bodies[1].x = (f == Fighter.blob ? 230 : 130) * one;
       run(g, 1, Press.right | Press.special);
       expect(g.bodies[0].attack, f.aside);
       run(g, 70);

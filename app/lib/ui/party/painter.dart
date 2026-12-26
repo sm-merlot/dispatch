@@ -121,10 +121,20 @@ class PartyPainter extends CustomPainter {
       ..translate(at.dx, at.dy - (g.lunge > 0 ? sin(pi * g.lunge / 11) * 20 : runs ? sin(game.time * 0.45 + i).abs() * 7 : 0))
       ..rotate(lost ? since * 0.25 : g.dizzy > 0 ? sin(game.time * 0.5) * 0.3 : g.lunge > 0 ? g.fx * 0.3 : 0)
       ..scale(0.88 * fades);
-    paintFighter(canvas, g.fighter, i, facing: g.fx < 0 ? -1 : 1);
+    final t = game.time.toDouble();
+    final pose = lost || g.dizzy > 0
+        ? Pose.hurt(t)
+        : g.lunge > 0
+            ? const Pose(lead: Offset(0.9, -0.5), other: Offset(1.3, -0.4), front: Offset(-0.3, -0.1), back: Offset(-0.8, -0.1), lean: 0.5, mood: Mood.wild)
+            : game.game == Mini.potato && game.holder == i && game.phase == Phase.play
+                ? Pose(lead: const Offset(-0.2, -1.7), other: const Offset(0.2, -1.9), front: runs ? Pose.run(t).front : Offset.zero, back: runs ? Pose.run(t).back : Offset.zero, mood: Mood.wild)
+                : runs
+                    ? Pose.run(t + i * 5)
+                    : Pose.stand(t + i * 20);
+    paintFighter(canvas, g.fighter, i, facing: g.fx < 0 ? -1 : 1, pose: pose, time: t);
     canvas.restore();
     if (lost) return;
-    final top = at - Offset(0, g.fighter.foot * 0.88 + 16);
+    final top = at - Offset(0, g.fighter.foot * 0.88 + 34);
     if (g.dizzy > 0) emoji(canvas, '💫', top, 30);
     if (game.game == Mini.potato && game.holder == i && game.phase == Phase.play) {
       // The nearer the end, the quicker it throbs.

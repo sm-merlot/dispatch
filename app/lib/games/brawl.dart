@@ -771,7 +771,7 @@ class Brawl implements Fast {
       case Attack.note when first:
         shots.add(Shot(seat, Attack.note, b.x + b.facing * 40 * one, b.y, b.facing * 1500, 60));
       case Attack.flask when first:
-        shots.add(Shot(seat, Attack.flask, b.x + b.facing * 30 * one, b.y - 20 * one, b.facing * 1900, 90, vy: -2700));
+        shots.add(Shot(seat, Attack.flask, b.x + b.facing * 30 * one, b.y - 20 * one, b.facing * 1900, 90, vy: -1900));
       case Attack.hoop when first:
         shots.add(Shot(seat, Attack.hoop, b.x + b.facing * 40 * one, b.y, b.facing * (3000 + b.load * 12), 150, load: b.load));
       case Attack.spring when first:

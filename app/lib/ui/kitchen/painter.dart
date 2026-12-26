@@ -220,7 +220,13 @@ class KitchenPainter extends CustomPainter {
     canvas
       ..save()
       ..scale(0.72);
-    paintFighter(canvas, c.fighter, i, facing: c.fx < 0 ? -1 : 1);
+    final t = game.time.toDouble(), legs = walks ? Pose.run(t) : Pose.stand(t + i * 20);
+    final pose = c.holds != 0
+        ? Pose.carry(legs)
+        : c.chops
+            ? Pose(lead: Offset(0.1, -0.5 + sin(t * 0.45) * 0.35), other: const Offset(0.6, 0))
+            : legs;
+    paintFighter(canvas, c.fighter, i, facing: c.fx < 0 ? -1 : 1, pose: pose, time: t, hat: false);
     canvas.restore();
     _hat(canvas, Offset(0, -0.72 * c.fighter.foot - 5));
     if (c.fy >= 0 && c.holds != 0) _thing(canvas, Offset(c.fx * 24, 12), c.holds);

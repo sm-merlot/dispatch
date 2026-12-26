@@ -80,15 +80,15 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Dust-up')), toolbarHeight: 48),
+      appBar: AppBar(title: Text(tr('Dust-up')), toolbarHeight: 42),
       body: SafeArea(
         child: Column(children: [
           Expanded(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Column(
-                  spacing: 14,
+                  spacing: 8,
                   children: [
                     Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
                       for (final c in Contest.values)
@@ -127,6 +127,7 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
                         Choice(tr('How good they are'), skills, _skill, (n) => setState(() => _skill = n)),
                       ],
                     ),
+                    const FightHint(),
                   ],
                 ),
               ),
@@ -170,6 +171,14 @@ class Choice extends StatelessWidget {
           Wrap(spacing: 8, children: [for (final (value, label) in options) ChoiceChip(label: Text(label), selected: value == now, onSelected: (_) => onChange(value))]),
         ],
       );
+}
+
+/// What one should know about the buttons.
+class FightHint extends StatelessWidget {
+  const FightHint({super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(tr('Flick the stick and hit for a smash: hold it, and the special, to charge. Jump again in the air, and special with up saves you from falling'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall);
 }
 
 /// Who one wants to be, and what they can do.
@@ -230,8 +239,6 @@ class FighterChoice extends StatelessWidget {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Text(about(now).$1, textAlign: TextAlign.center),
                     Text(tr('Weak: {0}', [about(now).$2]), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-                    const SizedBox(height: 6),
-                    Text(tr('Flick the stick and hit for a smash: hold it, and the special, to charge. Jump again in the air, and special with up saves you from falling'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
                   ]),
                 ),
       ],

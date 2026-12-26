@@ -179,7 +179,7 @@ void main() {
 
     final games = [
       for (final f in Fighter.values) ...[
-        after(f, Press.hit | Press.right, f.side.before + 2),
+        after(f, Press.hit | Press.right, f.smashSide.before + 2),
         after(f, Press.special | Press.up, f.rise.before + 6),
       ],
       after(Fighter.spike, Press.special, 20, then: Press.special),
