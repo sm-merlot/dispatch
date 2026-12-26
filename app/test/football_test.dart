@@ -15,7 +15,8 @@ void main() {
       expect({for (final p in f.players) if (p.team == team) p.role}, {0, 1, 2, 3});
     }
     expect([for (final p in f.players.take(5)) p.team], [0, 0, 0, 1, 1]);
-    expect(f.players.where((p) => p.person), hasLength(5));
+    f.step(List.filled(5, 0));
+    expect(f.players.where((p) => p.led), hasLength(5));
   });
 
   test('the computer plays football: goals, but not too many, and neither side is better', () {
@@ -69,7 +70,9 @@ void main() {
       ..x = 0
       ..y = 0
       ..fx = 1;
+    // It could float away.
     o
+      ..cool = 999
       ..x = 80 * Football.one
       ..y = 0;
     f.ball.by = i;
@@ -85,20 +88,129 @@ void main() {
     for (final who in Fighter.values) {
       final f = alone(who: who), me = f.players[0]..power = Football.full;
       f.ball.by = 0;
-      f.step([64]);
+      me.x = 0;
+      for (final o in f.players.skip(1)) {
+        o.ice = 999;
+      }
+      for (var i = 0; i < Football.charged; i++) {
+        f.step([32]);
+      }
+      f.step([0]);
       expect((f.ball.magic, f.ball.by, me.power), (who, -1, 0));
       for (var i = 0; i < 200; i++) {
         f.step([0]);
       }
     }
-    for (final g in Gift.values) {
+    for (final g in Gift.values.where((g) => g != Gift.slime)) {
       final f = alone(), me = f.players[0];
       f.ball.by = -1;
       f.ball.x = 600 * Football.one;
       me.gift = g;
-      f.step([64]);
+      f.at[0] = 0;
+      f.step([128]);
       expect(me.gift, null);
       expect(f.traps.length + (me.quick > 0 ? 1 : 0) + (me.magnet > 0 ? 1 : 0), 1, reason: '$g');
+    }
+  });
+
+  test('only the keepers in the box, and they fetch what lies there', () {
+    final f = alone(seed: 3), me = f.players[0];
+    for (var i = 0; i < 400; i++) {
+      f.ball
+        ..by = -1
+        ..x = (Football.wide - 90) * Football.one
+        ..y = 120 * Football.one
+        ..vx = 0
+        ..vy = 0
+        ..age = 0;
+      f.step([2]);
+      for (final p in f.players) {
+        final inside = p.x.abs() > (Football.wide - Football.boxLong) * Football.one && p.y.abs() < Football.boxHalf * Football.one;
+        expect(inside, p.role == 0, reason: '${p.role} at ${p.x ~/ 256}, ${p.y ~/ 256}');
+      }
+      final k = f.players.firstWhere((p) => p.role == 0 && p.team == 1);
+      if ((k.x - f.ball.x).abs() < 20 * Football.one) break;
+    }
+    expect(f.ball.by < 0 || f.players[f.ball.by].role == 0, true);
+    expect(me.team, 0);
+  });
+
+  test('alone one is who has the ball, whoever that is, and the keeper too', () {
+    final f = alone();
+    for (final i in [for (var i = 0; i < 8; i++) if (f.players[i].team == 0) i]) {
+      f.ball
+        ..by = i
+        ..age = 0;
+      f.step([0]);
+      expect(f.at, [i]);
+    }
+    // A pass: at once whom it is for.
+    f.ball
+      ..by = 0
+      ..age = 0;
+    f.step([0]);
+    f.step([16]);
+    expect((f.ball.by, f.at.single != 0), (-1, true));
+    // Without the ball the same button takes another.
+    f.ball
+      ..by = f.players.indexWhere((p) => p.team == 1 && p.role == 3)
+      ..age = 0;
+    f.step([0]);
+    f.step([0]);
+    final was = f.at.single;
+    f.step([16]);
+    expect(f.at.single, isNot(was));
+    // Nobody controls the keeper while they save.
+    expect(f.players[f.at.single].role, isNot(0));
+  });
+
+  test('two in a team are who they are, and one of them has the keeper\'s ball', () {
+    final f = Football([(fighter: Fighter.dot, team: 0), (fighter: Fighter.hoop, team: 0)], skill: 1, seed: 2);
+    f.step([0, 0]);
+    expect(f.at, [0, 1]);
+    f.ball
+      ..by = f.players.indexWhere((p) => p.team == 0 && p.role == 0)
+      ..age = 0;
+    f.step([0, 0]);
+    expect(f.at, [0, f.ball.by]);
+    f.step([Fast.gone, 0]);
+    expect(f.at.first, -1);
+  });
+
+  test('each has a skill of its own, and it takes a while to come back', () {
+    for (final who in Fighter.values) {
+      final f = alone(who: who), me = f.players[0], o = f.players.firstWhere((p) => p.team == 1 && p.role == 3);
+      for (final p in f.players.skip(1)) {
+        p.x = -300 * Football.one;
+      }
+      me
+        ..x = 0
+        ..y = 0
+        ..fx = 1
+        ..fy = 0;
+      o
+        ..cool = 999
+        ..x = 70 * Football.one
+        ..y = 0;
+      f.ball.by = f.players.indexOf(o);
+      f.step([0]);
+      expect(f.at, [0], reason: who.title);
+      f.step([64]);
+      expect(me.cool, Football.rest);
+      var got = false;
+      for (var i = 0; i < 14; i++) {
+        f.step([i.isEven ? 64 : 0]);
+        got = got || f.ball.by == 0;
+      }
+      final did = switch (who) {
+        Fighter.dot || Fighter.brick || Fighter.plank => o.down > 0,
+        Fighter.spike => me.x > 150 * Football.one,
+        Fighter.whirl => got,
+        Fighter.hoop => o.ring > 0,
+        Fighter.twinkle => me.safe,
+        Fighter.blob => f.traps.single.gift == Gift.slime && o.slow > 0,
+      };
+      expect(did, true, reason: who.title);
     }
   });
 
@@ -107,7 +219,7 @@ void main() {
     Football? b;
     final clock = Stopwatch()..start();
     for (var t = 0; t < 6000; t++) {
-      final p = [for (var i = 0; i < 6; i++) t > 3000 && i == 2 ? Fast.gone : (t * (i + 7) ~/ 23) * 37 % 128];
+      final p = [for (var i = 0; i < 6; i++) t > 3000 && i == 2 ? Fast.gone : (t * (i + 7) ~/ 23) * 37 % 256];
       if (t == 900) b = a.copy();
       a.step(p);
       b?.step(p);

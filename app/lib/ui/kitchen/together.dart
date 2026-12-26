@@ -15,7 +15,8 @@ import 'painter.dart';
 
 /// Too many cooks: all against the clock.
 class KitchenMeeting extends Meeting {
-  int _level = 0;
+  /// Any of them, when it is -1.
+  int _level = -1;
 
   static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
 
@@ -26,7 +27,33 @@ class KitchenMeeting extends Meeting {
   Guest get mine => {'as': Fighter.dot.name};
 
   @override
-  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => FighterChoice(_of(mine), (f) => onChange({'as': f.name}), moves: false);
+  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
+        FighterChoice(_of(mine), (f) => onChange({'as': f.name}), moves: false),
+        Text(_good(_of(mine)), textAlign: TextAlign.center),
+      ]);
+
+  /// What each is good at.
+  static String _good(Fighter f) => switch (f) {
+        Fighter.dot => tr('Dashes more often than the others'),
+        Fighter.spike => tr('Chops twice as fast'),
+        Fighter.brick => tr('Walks through shut doors, and nobody can shove it'),
+        Fighter.plank => tr('Reaches over a gap with its long arms'),
+        Fighter.whirl => tr('Its soup cooks twice as fast'),
+        Fighter.hoop => tr('Its soup never burns'),
+        Fighter.twinkle => tr('Gets better tips from the guests'),
+        Fighter.blob => tr('Sticks to the floor: no ice, belt, sea or rocking ship moves it'),
+      };
+
+  static String _kitchen(int level) => switch (level) {
+        0 => tr('The corner café'),
+        1 => tr('Two rooms'),
+        2 => tr('The narrow door'),
+        3 => tr('The rocking ship'),
+        4 => tr('The ice rink'),
+        5 => tr('The conveyor belts'),
+        6 => tr('The volcano'),
+        _ => tr('The madhouse'),
+      };
 
   @override
   Widget sign(Guest guest, int seat) => FighterView(_of(guest), seat, size: 26);
@@ -35,18 +62,18 @@ class KitchenMeeting extends Meeting {
   Map<String, Object?> get rules => {'level': _level};
 
   @override
-  Widget rulesView(BuildContext context, int people, VoidCallback onChange) => Choice(tr('Which kitchen'), [(0, tr('The corner café')), (1, tr('Two rooms')), (2, tr('The narrow door'))], _level, (n) {
+  Widget rulesView(BuildContext context, int people, VoidCallback onChange) => Choice(tr('Which kitchen'), [(-1, tr('Surprise me')), for (var i = 0; i < Kitchen.levels; i++) (i, _kitchen(i))], _level, (n) {
         _level = n;
         onChange();
       });
 
   @override
   Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd}) {
-    final sparks = Sparks(), cooks = [_of(mine)];
+    final sparks = Sparks();
     return Arena.alone(
-      game: Kitchen(_level, 1, seed: seed),
+      game: Kitchen(_level < 0 ? seed % Kitchen.levels : _level, [_of(mine)], seed: seed),
       presses: (_, press) => [press],
-      painter: (g, frame) => KitchenPainter(g, sparks, cooks, names: const [], me: 0, repaint: frame),
+      painter: (g, frame) => KitchenPainter(g, sparks, names: const [], me: 0, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: _hud,
       buttons: _buttons,
@@ -60,14 +87,14 @@ class KitchenMeeting extends Meeting {
   @override
   Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd}) {
     final level = rules['level'];
-    if (level is! int || level < 0 || level >= Kitchen.levels) return null;
-    final play = Netplay(Kitchen(level, guests.length, seed: seed), me: room.me, seats: guests.length, ready: 120);
+    if (level is! int || level < -1 || level >= Kitchen.levels) return null;
+    final play = Netplay(Kitchen(level < 0 ? seed % Kitchen.levels : level, [for (final g in guests) _of(g)], seed: seed), me: room.me, seats: guests.length, ready: 120);
     room.join(play);
-    final sparks = Sparks(), cooks = [for (final g in guests) _of(g)];
+    final sparks = Sparks();
     return Arena.together(
       play: play,
       room: room,
-      painter: (g, frame) => KitchenPainter(g, sparks, cooks, names: names, me: play.me, repaint: frame),
+      painter: (g, frame) => KitchenPainter(g, sparks, names: names, me: play.me, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: _hud,
       buttons: _buttons,

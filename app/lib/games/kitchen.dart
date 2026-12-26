@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'brawl.dart' show Fighter;
 import 'fast.dart';
 import 'table.dart' show Dice;
 
@@ -51,8 +52,9 @@ abstract final class Thing {
 }
 
 class Cook {
-  Cook(this.x, this.y);
-  Cook._of(Cook o) : x = o.x, y = o.y, fx = o.fx, fy = o.fy, vx = o.vx, vy = o.vy, holds = o.holds, dash = o.dash, before = o.before, chops = o.chops, gone = o.gone;
+  Cook(this.fighter, this.x, this.y);
+  Cook._of(Cook o) : fighter = o.fighter, x = o.x, y = o.y, fx = o.fx, fy = o.fy, vx = o.vx, vy = o.vy, holds = o.holds, dash = o.dash, before = o.before, chops = o.chops, gone = o.gone, away = o.away;
+  final Fighter fighter;
 
   /// In 1/256 steps, a tile is 64 steps.
   int x, y, vx = 0, vy = 0;
@@ -60,19 +62,25 @@ class Cook {
   /// Where it looks: -1, 0 or 1 each.
   int fx = 0, fy = 1;
   int holds = Thing.none, dash = 0, before = 0;
+
+  /// Frames until it is back, after a bath in the lava or in the sea.
+  int away = 0;
   bool chops = false, gone = false;
 }
 
 class Pot {
   Pot();
-  Pot._of(Pot o) : food = o.food, count = o.count, time = o.time;
+  Pot._of(Pot o) : food = o.food, count = o.count, time = o.time, quick = o.quick, calm = o.calm;
 
   /// All in it is the same.
   Food? food;
   int count = 0, time = 0;
+
+  /// Who filled it: it cooks twice as fast, and never burns.
+  bool quick = false, calm = false;
   bool get full => count == Kitchen.inPot;
   bool get done => full && time >= Kitchen.cooking && !burnt;
-  bool get burnt => time >= Kitchen.cooking + Kitchen.burning;
+  bool get burnt => !calm && time >= Kitchen.cooking + Kitchen.burning;
 }
 
 class Order {
@@ -83,7 +91,7 @@ class Order {
 
 /// A kitchen for one to eight cooks: chop, cook, serve, before the guests go.
 class Kitchen implements Fast {
-  Kitchen(this.level, this.people, {required int seed}) : _dice = Dice(seed), _map = _levels[level] {
+  Kitchen(this.level, List<Fighter> who, {required int seed}) : people = who.length, _dice = Dice(seed), _map = _levels[level] {
     final starts = <(int, int)>[];
     for (final (y, row) in _map.indexed) {
       for (var x = 0; x < row.length; x++) {
@@ -93,20 +101,22 @@ class Kitchen implements Fast {
     }
     for (var i = 0; i < people; i++) {
       final (x, y) = starts[i % starts.length];
-      cooks.add(Cook((x * 2 + 1) * _half, (y * 2 + 1) * _half));
+      cooks.add(Cook(who[i], (x * 2 + 1) * _half, (y * 2 + 1) * _half));
     }
+    _starts.addAll(starts);
     _ask();
   }
   Kitchen._(this.level, this.people, this._map, this._dice);
 
   static const one = 256, tile = 64, _half = tile * one ~/ 2;
-  static const wide = 13, high = 7, levels = 3;
+  static const wide = 13, high = 7, levels = 8;
   static const inPot = 3, cooking = 8 * Fast.perSecond, burning = 14 * Fast.perSecond, chopping = 80;
   static const lasts = 180 * Fast.perSecond, _radius = 21 * one;
 
   /// # is a counter, C a board, P a pot, D plates, H the hatch, B the bin, a
   /// letter t o m l a crate, s and . the floor. | is shut, and - open, half of
-  /// the time: they take turns.
+  /// the time: they take turns. < > ^ v are belts, ~ is ice, w is water and *
+  /// spits lava now and then.
   static const _levels = [
     [
       '##t#o##l#m###',
@@ -135,13 +145,68 @@ class Kitchen implements Fast {
       '#....-..s...#',
       '##o#m###D#B##',
     ],
+    // The ship.
+    [
+      '#t#o###C#C###',
+      '#...........#',
+      'l..s..#..s..H',
+      '#.....#.....H',
+      'm..s..#..s..D',
+      '#...........#',
+      '#C#C##P#P#B##',
+    ],
+    // The ice rink.
+    [
+      '##t#o##C#C###',
+      '#~~~~~~~~~~~#',
+      'l~s~~~#~~~s~H',
+      '#~~~~##~~~~~H',
+      'm~s~~~#~~~s~D',
+      '#~~~~~~~~~~~#',
+      '##C#C##P#P#B#',
+    ],
+    // The conveyor belts.
+    [
+      '#t#o##C#C#C##',
+      '#>>>>>>>>>>v#',
+      'l^.s.###.s.vH',
+      '#^...#D#...vH',
+      'm^.s.###.s.v#',
+      '#^<<<<<<<<<<#',
+      '#C#C#P#P#B#D#',
+    ],
+    // The volcano.
+    [
+      '##t#o#C#C####',
+      '#...*...*...#',
+      'l.s...#...s.H',
+      '#.*..###..*.H',
+      'm.s...#...s.D',
+      '#...*...*...#',
+      '##C#P#P#C#B##',
+    ],
+    // The madhouse.
+    [
+      '#t#o#C##C#C##',
+      '#~~~~.|>>>>v#',
+      'l~s~w.#.w.svH',
+      '#~~~*.-.*..vH',
+      'm~s~w.#.w.svD',
+      '#~~~~.|<<<<<#',
+      '#C#P#P##P#B##',
+    ],
   ];
-  static const turns = 7 * Fast.perSecond;
+  static const turns = 7 * Fast.perSecond, ship = 3, madhouse = 7;
+
+  /// How often the crates of the madhouse trade places, and a volcano spits:
+  /// from the first to the last of so many frames.
+  static const market = 20 * Fast.perSecond, spits = 5 * Fast.perSecond, hot = 80;
 
   final int level, people;
   final List<String> _map;
   final Dice _dice;
   final cooks = <Cook>[];
+  final _starts = <(int, int)>[];
 
   /// What lies on a tile, and how far it is chopped.
   final things = <int, int>{}, cut = <int, int>{};
@@ -157,6 +222,7 @@ class Kitchen implements Fast {
   @override
   Kitchen copy() {
     final k = Kitchen._(level, people, _map, Dice(_dice.state))
+      .._starts.addAll(_starts)
       ..cooks.addAll([for (final c in cooks) Cook._of(c)])
       ..things.addAll(things)
       ..cut.addAll(cut)
@@ -175,7 +241,7 @@ class Kitchen implements Fast {
     var n = time;
     void add(int v) => n = (n * 31 + v) & 0x3fffffff;
     for (final c in cooks) {
-      [c.x, c.y, c.holds, c.dash].forEach(add);
+      [c.x, c.y, c.holds, c.dash, c.away].forEach(add);
     }
     for (final p in pots.values) {
       [p.count, p.time].forEach(add);
@@ -195,11 +261,32 @@ class Kitchen implements Fast {
   /// To the next star. Null when there is none.
   int? get nextStar => _forStars.where((n) => n > points).firstOrNull;
 
-  String kindAt(int x, int y) => x < 0 || y < 0 || x >= wide || y >= high ? '#' : _map[y][x];
+  String kindAt(int x, int y) {
+    if (x < 0 || y < 0 || x >= wide || y >= high) return '#';
+    final kind = _map[y][x], crate = 'tolm'.indexOf(kind);
+    return level == madhouse && crate >= 0 ? 'tolm'[(crate + time ~/ market) % 4] : kind;
+  }
+
+  /// Where one can walk.
+  static bool isFloor(String kind) => '.s<>^v~w*'.contains(kind);
+
+  /// Each volcano at another time. First it only smokes.
+  bool erupts(int x, int y) => kindAt(x, y) == '*' && _lava(x, y) < hot;
+  bool smokes(int x, int y) => kindAt(x, y) == '*' && _lava(x, y) >= spits - 70;
+  int _lava(int x, int y) => (time + 150 + (x * 7 + y * 3) * 37) % spits;
+
+  /// How much the ship leans, and which way: about its own length in 9 seconds.
+  static const _roll = 9 * Fast.perSecond;
+  int get lean {
+    final t = time % _roll, half = _roll ~/ 2;
+    // Up and down again, first to one side and then to the other.
+    final n = t % half, h = n < half ~/ 2 ? n : half - n;
+    return (t < half ? h : -h) * 4;
+  }
 
   /// Whether a door is shut now.
   bool shut(String kind) => (time ~/ turns).isEven ? kind == '|' : kind == '-';
-  bool _walls(int x, int y) => switch (kindAt(x, y)) { '.' || 's' => false, '|' || '-' => shut(kindAt(x, y)), _ => true };
+  bool _walls(int x, int y) => switch (kindAt(x, y)) { '|' || '-' => shut(kindAt(x, y)), final k => !isFloor(k) };
 
   @override
   void step(List<int> presses) {
@@ -212,7 +299,7 @@ class Kitchen implements Fast {
     }
     _shove();
     for (final p in pots.values) {
-      if (p.full && !p.burnt) p.time++;
+      if (p.full && !p.burnt && !(p.calm && p.time >= cooking)) p.time += p.quick && p.time < cooking ? 2 : 1;
     }
     for (final o in orders) {
       o.left--;
@@ -237,6 +324,17 @@ class Kitchen implements Fast {
   void _bang(int x, int y, int power, int seat, {bool out = false}) => bangs.add((x: x, y: y, power: power, out: out, seat: seat));
 
   void _act(int seat, Cook c, int press) {
+    if (c.away > 0) {
+      if (--c.away == 0) {
+        final (x, y) = _starts[seat % _starts.length];
+        c
+          ..x = (x * 2 + 1) * _half
+          ..y = (y * 2 + 1) * _half
+          ..vx = 0
+          ..vy = 0;
+      }
+      return;
+    }
     final fresh = press & ~c.before;
     c.before = press;
     final wx = (press & 2 != 0 ? 1 : 0) - (press & 1 != 0 ? 1 : 0), wy = (press & 8 != 0 ? 1 : 0) - (press & 4 != 0 ? 1 : 0);
@@ -246,13 +344,13 @@ class Kitchen implements Fast {
         ..fy = wy;
     }
     if (c.dash > 0) c.dash--;
-    if (fresh & 16 != 0 && c.dash == 0) c.dash = 46;
+    if (fresh & 16 != 0 && c.dash == 0) c.dash = c.fighter == Fighter.dot ? 36 : 46;
     final at = facing(c);
     // Chopping needs both hands, and feet on the ground.
     c.chops = press & 64 != 0 && c.holds == 0 && at != null && kindAt(at % wide, at ~/ wide) == 'C' && Thing.rawFood(things[at] ?? 0) != null;
     if (c.chops) {
-      final n = cut[at!] = (cut[at] ?? 0) + 1;
-      if (n % 14 == 0) _bang((at % wide * 2 + 1) * tile ~/ 2, (at ~/ wide * 2 + 1) * tile ~/ 2, 300, seat);
+      final n = cut[at!] = (cut[at] ?? 0) + (c.fighter == Fighter.spike ? 2 : 1);
+      if (n % 14 < 2 && n % 2 == 0) _bang((at % wide * 2 + 1) * tile ~/ 2, (at ~/ wide * 2 + 1) * tile ~/ 2, 300, seat);
       if (n >= chopping) {
         things[at] = Thing.chopped(Thing.rawFood(things[at]!)!);
         cut.remove(at);
@@ -260,6 +358,7 @@ class Kitchen implements Fast {
     }
     if (fresh & 32 != 0 && at != null) _use(seat, c, at);
 
+    final tx = c.x ~/ (tile * one), ty = c.y ~/ (tile * one), sticks = c.fighter == Fighter.blob, on = sticks ? '.' : kindAt(tx, ty);
     // A third less each when it goes to both sides.
     var v = c.chops ? 0 : 830;
     if (wx != 0 && wy != 0) v = v * 181 ~/ 256;
@@ -269,25 +368,46 @@ class Kitchen implements Fast {
         ..vx = c.fx * (c.fy != 0 ? v * 181 ~/ 256 : v)
         ..vy = c.fy * (c.fx != 0 ? v * 181 ~/ 256 : v);
     } else {
+      // On ice it takes long to get going, and to stop.
+      final k = on == '~' ? 15 : 1;
       c
-        ..vx = (c.vx + wx * v) ~/ 2
-        ..vy = (c.vy + wy * v) ~/ 2;
+        ..vx = (c.vx * k + wx * v) ~/ (k + 1)
+        ..vy = (c.vy * k + wy * v) ~/ (k + 1);
     }
-    _go(c, c.vx, 0);
-    _go(c, 0, c.vy);
+    final strong = c.fighter == Fighter.brick;
+    if (_walls(tx, ty) && !strong) return _out(c, tx);
+    final (bx, by) = switch (on) { '>' => (430, 0), '<' => (-430, 0), '^' => (0, -430), 'v' => (0, 430), _ => (level == ship && !sticks ? lean : 0, 0) };
+    _go(c, c.vx + bx, 0);
+    _go(c, 0, c.vy + by);
+    if (kindAt(tx, ty) == 'w' && c.dash <= 34 && !sticks || erupts(tx, ty)) {
+      _bang(c.x ~/ one, c.y ~/ one, 5000, seat, out: true);
+      c
+        ..holds = Thing.none
+        ..chops = false
+        ..dash = 0
+        ..away = 100;
+    }
   }
 
-  bool _free(int x, int y) {
+  /// A door shut on somebody: out of it, to the side where they came from.
+  void _out(Cook c, int x) {
+    final beside = c.x - (x * 2 + 1) * _half;
+    c.x += beside == 0 ? 1500 : beside.sign * 1500;
+  }
+
+  /// The strong one walks through a shut door.
+  bool _free(int x, int y, {bool strong = false}) {
     for (final (dx, dy) in const [(-1, -1), (1, -1), (-1, 1), (1, 1)]) {
-      if (_walls((x + dx * _radius) ~/ (tile * one), (y + dy * _radius) ~/ (tile * one))) return false;
+      final tx = (x + dx * _radius) ~/ (tile * one), ty = (y + dy * _radius) ~/ (tile * one);
+      if (_walls(tx, ty) && !(strong && '|-'.contains(kindAt(tx, ty)))) return false;
     }
     return true;
   }
 
   void _go(Cook c, int dx, int dy) {
-    final x = c.x + dx, y = c.y + dy;
+    final x = c.x + dx, y = c.y + dy, strong = c.fighter == Fighter.brick;
     // Who stands in a door that shuts can still leave.
-    if (_free(x, y) || !_free(c.x, c.y) && !_walls(x ~/ (tile * one), y ~/ (tile * one))) {
+    if (_free(x, y, strong: strong) || !_free(c.x, c.y, strong: strong) && !_walls(x ~/ (tile * one), y ~/ (tile * one))) {
       c
         ..x = x
         ..y = y;
@@ -318,10 +438,11 @@ class Kitchen implements Fast {
 
   /// Two can't stand in the same place, and who dashes shoves.
   void _shove() {
+    bool strong(Cook c) => c.fighter == Fighter.brick;
     for (var i = 0; i < cooks.length; i++) {
       for (var j = i + 1; j < cooks.length; j++) {
         final a = cooks[i], b = cooks[j];
-        if (a.gone || b.gone) continue;
+        if (a.gone || b.gone || a.away > 0 || b.away > 0) continue;
         final dx = b.x - a.x, dy = b.y - a.y, near = 2 * _radius;
         if (dx.abs() >= near || dy.abs() >= near) continue;
         final by = a.dash > 34 || b.dash > 34 ? 1500 : 380;
@@ -334,19 +455,23 @@ class Kitchen implements Fast {
           }
         }
 
-        push(a, -1);
-        push(b, 1);
+        // Nobody moves the strong one.
+        if (!strong(a) || strong(b)) push(a, -1);
+        if (!strong(b) || strong(a)) push(b, 1);
       }
     }
   }
 
   /// The tile in front of a cook that something can be done with.
   int? facing(Cook c) {
-    int? at(int fx, int fy) {
-      final x = (c.x + fx * 44 * one) ~/ (tile * one), y = (c.y + fy * 44 * one) ~/ (tile * one);
-      if (x < 0 || y < 0 || x >= wide || y >= high || const {'.', 's', '|', '-'}.contains(kindAt(x, y))) return null;
+    int? at(int fx, int fy, [int far = 44]) {
+      final x = (c.x + fx * far * one) ~/ (tile * one), y = (c.y + fy * far * one) ~/ (tile * one);
+      if (x < 0 || y < 0 || x >= wide || y >= high || isFloor(kindAt(x, y)) || '|-'.contains(kindAt(x, y))) return null;
       return y * wide + x;
     }
+
+    // The long one reaches further when there is nothing in front of it.
+    if (c.fighter == Fighter.plank && c.fx * c.fy == 0 && at(c.fx, c.fy) == null) return at(c.fx, c.fy, 100);
 
     // Looking into a corner: what is beside it.
     return at(c.fx, c.fy) ?? (c.fx != 0 && c.fy != 0 ? at(c.fx, 0) ?? at(0, c.fy) : null);
@@ -368,6 +493,8 @@ class Kitchen implements Fast {
         if (food != null && food.soup && !pot.full && (pot.food ?? food) == food) {
           pot
             ..food = food
+            ..quick = pot.quick || c.fighter == Fighter.whirl
+            ..calm = pot.calm || c.fighter == Fighter.hoop
             ..count += 1;
           c.holds = Thing.none;
         } else if (c.holds == Thing.plate && pot.done) {
@@ -380,7 +507,7 @@ class Kitchen implements Fast {
         final dish = Thing.dish(c.holds), i = orders.indexWhere((o) => o.dish == dish);
         if (dish == null || i < 0) break;
         // The sooner the more.
-        points += 20 + orders[i].left * 10 ~/ (75 * Fast.perSecond);
+        points += 20 + orders[i].left * 10 ~/ (75 * Fast.perSecond) + (c.fighter == Fighter.twinkle ? 6 : 0);
         served++;
         orders.removeAt(i);
         c.holds = Thing.none;

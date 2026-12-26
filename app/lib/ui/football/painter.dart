@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../games/brawl.dart' show Fighter;
 import '../../games/fast.dart';
 import '../../games/football.dart';
 import '../brawl/painter.dart';
@@ -36,7 +37,7 @@ class PitchView extends Sparks {
   double get _eye => _far - 430 * _near;
 
   void watch(Football g, int me, List<Bang> bangs) {
-    final p = g.players[me], w = Football.way(p.team), b = g.ball;
+    final p = g.players[max(0, g.at[me])], w = Football.way(p.team), b = g.ball;
     for (final bang in bangs) {
       final before = all.length;
       burst((x: bang.y * w, y: -24, power: bang.power, out: bang.out, seat: teamSeats[g.players[bang.seat].team]));
@@ -105,7 +106,8 @@ class PitchPainter extends CustomPainter {
     final things = <(double, VoidCallback)>[
       for (final far in const [_long, -_long]) (far, () => _goal(canvas, far)),
       for (final (x, y) in game.crates) (x * _way * 1.0, () => _crate(canvas, x, y)),
-      for (final t in game.traps) (_far(t.x), () => _sign(canvas, t.gift.sign, _far(t.x), _right(t.y), 40, t.gift == Gift.bomb ? sin(pi * t.left / 40) * 70 : 0)),
+      for (final t in game.traps)
+        if (t.gift == Gift.slime) (9999, () => _slime(canvas, t)) else (_far(t.x), () => _sign(canvas, t.gift.sign, _far(t.x), _right(t.y), 40, t.gift == Gift.bomb ? sin(pi * t.left / 40) * 70 : 0)),
       for (var i = 0; i < game.players.length; i++) (_far(game.players[i].x), () => _player(canvas, i)),
       (_far(game.ball.x), () => _ball(canvas)),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
@@ -170,8 +172,10 @@ class PitchPainter extends CustomPainter {
     }
 
     box(-_long, -_half, _long, _half);
-    box(-_long, -190, -_long + 170, 190);
-    box(_long - 170, -190, _long, 190);
+    for (final far in const [-_long, _long - Football.boxLong]) {
+      _flat(canvas, far, -Football.boxHalf * 1.0, far + Football.boxLong, Football.boxHalf * 1.0, Paint()..color = const Color(0x22000000));
+      box(far, -Football.boxHalf * 1.0, far + Football.boxLong, Football.boxHalf * 1.0);
+    }
     _flat(canvas, -3, -_half, 3, _half, line);
     // Between two rings, and only what is before the eye.
     final ring = Path()..fillType = PathFillType.evenOdd;
@@ -229,6 +233,16 @@ class PitchPainter extends CustomPainter {
         emoji(canvas, sign, Offset(0, -size * 0.45 - high), size);
       });
 
+  void _slime(Canvas canvas, Trap t) => _there(canvas, _far(t.x), _right(t.y), () {
+        final color = brawlColors[teamSeats[game.players[t.by].team]].withValues(alpha: min(0.6, t.left / 60));
+        for (final (x, y, r) in const [(0.0, 0.0, 85.0), (-52.0, 14.0, 44.0), (56.0, -10.0, 40.0)]) {
+          canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: r * 2, height: r * 0.9), Paint()..color = color);
+        }
+        for (var i = 0; i < 4; i++) {
+          canvas.drawCircle(Offset(i * 32.0 - 48, sin(game.time * 0.06 + i * 2) * 9), 7, Paint()..color = Colors.white30);
+        }
+      });
+
   void _crate(Canvas canvas, int x, int y) => _there(canvas, x * _way * 1.0, y * _way * 1.0, () {
         final box = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, -30 + sin(game.time * 0.07 + x) * 5), width: 50, height: 50), const Radius.circular(10));
         canvas
@@ -268,13 +282,20 @@ class PitchPainter extends CustomPainter {
         final p = game.players[i], seat = teamSeats[p.team], color = brawlColors[seat], runs = p.vx.abs() + p.vy.abs() > 120, side = p.fy * _way, up = p.fx * _way;
         final foot = p.fighter.foot * 0.85, middle = -foot - 2;
         canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 60, height: 22), Paint()..color = Colors.black26);
-        if (i == me) canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 84, height: 34), Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 4);
+        final by = game.at.indexOf(i);
+        if (by == me) canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 84, height: 34), Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 4);
         if (p.quick > 20) {
           for (var n = -1; n < 2; n++) {
             canvas.drawLine(Offset(n * 18.0 - side * 22, up * 12.0), Offset(n * 18.0 - side * 46, up * 34.0), Paint()..color = const Color(0xffffe066)..strokeWidth = 5..strokeCap = StrokeCap.round);
           }
         }
-        final hop = (runs && p.stands ? sin(game.time * 0.45 + i).abs() * 7 : 0) + (game.cheer > 0 && p.team == game.players[game.scorer].team ? sin(game.cheer * 0.25 + i).abs() * 30 : 0);
+        final floats = p.trick > 0 && p.fighter == Fighter.twinkle ? sin(pi * p.trick / 65) * 75 : 0.0;
+        if (p.trick > 0 && p.fighter == Fighter.whirl) {
+          for (var n = 0; n < 4; n++) {
+            canvas.drawOval(Rect.fromCenter(center: Offset(sin(game.time * 0.5 + n) * 8, -n * 22.0), width: 70 + n * 34, height: 24 + n * 9), Paint()..color = Colors.white60..style = PaintingStyle.stroke..strokeWidth = 4);
+          }
+        }
+        final hop = floats + (runs && p.stands ? sin(game.time * 0.45 + i).abs() * 7 : 0) + (game.cheer > 0 && p.team == game.players[game.scorer].team ? sin(game.cheer * 0.25 + i).abs() * 30 : 0);
         canvas
           ..save()
           ..translate(0, middle - hop);
@@ -282,6 +303,10 @@ class PitchPainter extends CustomPainter {
           canvas
             ..translate(0, foot * 0.4)
             ..rotate(pi / 2 * (i.isEven ? -1 : 1));
+        } else if (p.trick > 0 && p.fighter == Fighter.dot) {
+          canvas.rotate(p.trick * 0.5);
+        } else if (p.trick > 0 && p.fighter == Fighter.plank) {
+          canvas.rotate((side == 0 ? 1 : side) * sin(pi * p.trick / 20) * 1.4);
         } else if (p.lunge > 0) {
           canvas.rotate(side == 0 ? 0.3 * up : side * 0.75);
         }
@@ -296,15 +321,20 @@ class PitchPainter extends CustomPainter {
         if (p.ice > 0) {
           canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: p.fighter.radius * 2 + 26, height: p.fighter.foot * 2 + 24), const Radius.circular(12)), Paint()..color = const Color(0xaab8e6ff));
         }
+        if (p.ring > 0) {
+          for (final y in const [-12.0, 14.0]) {
+            canvas.drawOval(Rect.fromCenter(center: Offset(0, y), width: p.fighter.radius * 2 + 34, height: 26), Paint()..color = brawlColors[teamSeats[1 - p.team]]..style = PaintingStyle.stroke..strokeWidth = 9);
+          }
+        }
         canvas.restore();
         final top = Offset(0, middle - foot - 14);
         if (p.magnet > 0) emoji(canvas, '🧲', top - const Offset(0, 8), 24);
         if (p.charge > 0) {
           canvas
             ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-32, top.dy - 6, 64, 10), const Radius.circular(5)), Paint()..color = Colors.black45)
-            ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-32, top.dy - 6, 64 * p.charge / 45, 10), const Radius.circular(5)), Paint()..color = Color.lerp(const Color(0xffffe066), const Color(0xffe53935), p.charge / 45)!);
+            ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-32, top.dy - 6, 64 * p.charge / Football.charged, 10), const Radius.circular(5)), Paint()..color = p.charge == Football.charged && p.power >= Football.full ? Colors.white : Color.lerp(const Color(0xffffe066), const Color(0xffe53935), p.charge / Football.charged)!);
         }
-        if (i < names.length && i != me && names[i].isNotEmpty) nameTag(canvas, names[i], top - const Offset(0, 28), 20, color);
+        if (by >= 0 && by < names.length && by != me && names[by].isNotEmpty) nameTag(canvas, names[by], top - const Offset(0, 28), 20, color);
       });
 
   @override

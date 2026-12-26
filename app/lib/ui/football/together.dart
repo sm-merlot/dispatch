@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../games/brawl.dart' show Fighter;
@@ -23,7 +25,7 @@ class FootballMeeting extends Meeting {
   int get most => Football.most;
 
   @override
-  String get about => tr('Four against four, and no referee. Tackle, grab the crates, and when your star is full your next special is a super shot');
+  String get about => tr('Four against four, and no referee. Alone in a team you play all of it. Hold the shot until it is full, with a full star it becomes a super shot');
 
   @override
   Guest get mine => {'as': Fighter.dot.name, 'team': 0};
@@ -39,10 +41,21 @@ class FootballMeeting extends Meeting {
         Fighter.blob => tr('So wide that nobody gets out of its way'),
       };
 
+  static String _trick(Fighter f) => switch (f) {
+        Fighter.dot => tr('Rolls right over everybody in its way'),
+        Fighter.spike => tr('Slips through everybody, in no time'),
+        Fighter.brick => tr('Stamps so hard that all around fall over'),
+        Fighter.plank => tr('Topples over, onto everybody ahead'),
+        Fighter.whirl => tr('Sucks in the ball, also from their feet'),
+        Fighter.hoop => tr('Ties up the nearest one with its ring'),
+        Fighter.twinkle => tr('Floats away over everybody'),
+        Fighter.blob => tr('Leaves slime behind that they get stuck in'),
+      };
+
   @override
   Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
         FighterChoice(_of(mine), (f) => onChange({...mine, 'as': f.name}), moves: false),
-        Text(tr('Super shot: {0}', [_shot(_of(mine))]), textAlign: TextAlign.center),
+        Text('${tr('Skill: {0}', [_trick(_of(mine))])}\n${tr('Super shot: {0}', [_shot(_of(mine))])}', textAlign: TextAlign.center),
         Choice(tr('Which team'), [(0, tr('Reds')), (1, tr('Blues'))], _team(mine), (t) => onChange({...mine, 'team': t})),
       ]);
 
@@ -99,8 +112,9 @@ class FootballMeeting extends Meeting {
 
   static List<ArenaButton> get _buttons => [
         (bit: 32, icon: Icons.sports_soccer, label: tr('Shoot or tackle')),
-        (bit: 16, icon: Icons.double_arrow, label: tr('Pass or sprint')),
-        (bit: 64, icon: Icons.auto_awesome, label: tr('Super shot or gift')),
+        (bit: 16, icon: Icons.double_arrow, label: tr('Pass, or switch player')),
+        (bit: 64, icon: Icons.auto_awesome, label: tr('Skill')),
+        (bit: 128, icon: Icons.card_giftcard, label: tr('Out of the crate')),
       ];
 
   static (String, String?) _ending(Football g) => (
@@ -109,7 +123,7 @@ class FootballMeeting extends Meeting {
       );
 
   static List<Widget> _hud(Football g, int me) {
-    final p = g.players[me], left = (Football.lasts - g.time) ~/ 60, power = p.power / Football.full;
+    final p = g.players[max(0, g.at[me])], left = (Football.lasts - g.time) ~/ 60, power = p.power / Football.full;
     return [
       for (final team in const [0, 1]) ...[
         if (team == 1)
@@ -120,6 +134,8 @@ class FootballMeeting extends Meeting {
         color: power >= 1 ? const Color(0xffffb300) : Colors.black45,
         child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
           SizedBox.square(dimension: 22, child: power >= 1 ? const Icon(Icons.star, color: Colors.white, size: 24) : CircularProgressIndicator(value: power, strokeWidth: 4, color: const Color(0xffffb300), backgroundColor: Colors.white24)),
+          // Its skill comes back.
+          Icon(Icons.auto_awesome, size: 20, color: p.cool == 0 ? Colors.white : Colors.white24),
           Text(p.gift?.sign ?? '–', style: const TextStyle(fontSize: 19, color: Colors.white)),
         ]),
       ),

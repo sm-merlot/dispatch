@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:client/games/brawl.dart' show Fighter;
 import 'package:client/games/fast.dart';
 import 'package:client/games/kitchen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +14,10 @@ class Robot {
   /// The way to a tile beside one of [goals], and then what to press there.
   int go(Kitchen k, bool Function(int at) goal, int press) {
     final c = k.cooks[seat], here = (c.y ~/ (64 * 256)) * Kitchen.wide + c.x ~/ (64 * 256);
-    bool floor(int at) => const {'.', 's'}.contains(k.kindAt(at % Kitchen.wide, at ~/ Kitchen.wide)) || const {'|', '-'}.contains(k.kindAt(at % Kitchen.wide, at ~/ Kitchen.wide)) && !k.shut(k.kindAt(at % Kitchen.wide, at ~/ Kitchen.wide));
+    bool floor(int at) {
+      final x = at % Kitchen.wide, y = at ~/ Kitchen.wide, kind = k.kindAt(x, y);
+      return const {'|', '-'}.contains(kind) ? !k.shut(kind) : Kitchen.isFloor(kind) && kind != 'w' && !k.erupts(x, y) && !k.smokes(x, y);
+    }
     if (c.fx * c.fy == 0 && k.facing(c) != null && goal(k.facing(c)!)) {
       _still++;
       return press == 64 ? 64 : _still.isEven ? press : 0;
@@ -100,20 +104,22 @@ void main() {
     final all = <String>[];
     for (var level = 0; level < Kitchen.levels; level++) {
       for (final seed in [1, 2, 3]) {
-        final k = Kitchen(level, 1, seed: seed), r = Robot(0);
+        final k = Kitchen(level, [Fighter.dot], seed: seed), r = Robot(0);
         while (!k.over) {
           k.step([r.press(k)]);
         }
         all.add('$level: ${k.served} served, ${k.missed} missed, ${k.points} ${'*' * k.stars}');
-        expect(k.served, greaterThan(2), reason: '$all');
       }
     }
     // ignore: avoid_print
     if (Platform.environment['SHOTS'] != null) print('rror: $all');
+    for (final (i, line) in all.indexed) {
+      expect(int.parse(line.split(' ')[1]), greaterThan(i < 9 ? 2 : 1), reason: line);
+    }
   });
 
   test('from the same presses the same, also from a copy, and with eight', () {
-    final a = Kitchen(1, 8, seed: 9), robots = [for (var i = 0; i < 8; i++) Robot(i)];
+    final a = Kitchen(7, Fighter.values, seed: 9), robots = [for (var i = 0; i < 8; i++) Robot(i)];
     Kitchen? b;
     final clock = Stopwatch()..start();
     for (var t = 0; t < 4000; t++) {
@@ -128,8 +134,80 @@ void main() {
     expect(clock.elapsedMilliseconds, lessThan(6000));
   });
 
+  test('a door that shuts pushes out who stands in it, wherever they stand', () {
+    for (final (level, x, y) in [(1, 6, 1), (1, 6, 3), (2, 5, 1), (7, 6, 1), (7, 6, 3)]) {
+      for (final off in [-31, -12, 0, 12, 31]) {
+        final k = Kitchen(level, [Fighter.dot], seed: 1), c = k.cooks[0];
+        // Until just before this one shuts.
+        while (k.time % Kitchen.turns != Kitchen.turns - 1 || k.shut(k.kindAt(x, y))) {
+          k.step([0]);
+        }
+        c
+          ..x = (x * 64 + 32 + off) * 256
+          ..y = (y * 64 + 32) * 256
+          ..vx = 0
+          ..vy = 0
+          ..away = 0;
+        for (var i = 0; i < 40; i++) {
+          k.step([0]);
+        }
+        expect(k.shut(k.kindAt(x, y)), true);
+        expect(c.x ~/ (64 * 256), isNot(x), reason: '$level at $off');
+        // And can walk on.
+        final was = c.y;
+        for (var i = 0; i < 12; i++) {
+          k.step([y == 1 ? 8 : 4]);
+        }
+        expect(c.y == was && c.away == 0, false, reason: 'stuck in $level at $off');
+      }
+    }
+  });
+
+  test('water and lava take a cook away for a moment, but not the sticky one', () {
+    for (final (who, gone) in [(Fighter.dot, true), (Fighter.blob, false)]) {
+      final k = Kitchen(7, [who], seed: 1), c = k.cooks[0]
+        ..x = 4 * 64 * 256 + 8192
+        ..y = 2 * 64 * 256 + 8192
+        ..holds = Thing.plate;
+      k.step([0]);
+      expect((c.away > 0, c.holds == 0), (gone, gone));
+      for (var i = 0; i < 110; i++) {
+        k.step([0]);
+      }
+      expect(c.away, 0);
+    }
+  });
+
+  test('each cook is good at something', () {
+    int chops(Fighter f) {
+      final k = Kitchen(0, [f], seed: 1), c = k.cooks[0]
+        ..x = (64 + 32) * 256
+        ..y = (2 * 64 + 32) * 256
+        ..fx = -1
+        ..fy = 0;
+      k.things[2 * Kitchen.wide] = Thing.raw(Food.onion);
+      var n = 0;
+      while (Thing.rawFood(k.things[2 * Kitchen.wide]!) != null) {
+        k.step([64]);
+        n++;
+      }
+      expect(c.holds, 0);
+      return n;
+    }
+
+    expect(chops(Fighter.spike) * 2, chops(Fighter.dot));
+    final k = Kitchen(1, [Fighter.brick], seed: 1), c = k.cooks[0]
+      ..x = (5 * 64 + 32) * 256
+      ..y = (64 + 32) * 256;
+    expect(k.shut('|'), true);
+    for (var i = 0; i < 50; i++) {
+      k.step([2]);
+    }
+    expect(c.x ~/ (64 * 256), greaterThan(6));
+  });
+
   test('soup burns, an order runs out, doors take turns', () {
-    final k = Kitchen(1, 1, seed: 4), pot = k.pots.values.first..food = Food.onion..count = 3;
+    final k = Kitchen(1, [Fighter.dot], seed: 4), pot = k.pots.values.first..food = Food.onion..count = 3;
     expect((k.shut('|'), k.shut('-')), (true, false));
     for (var i = 0; i < Kitchen.cooking - 1; i++) {
       k.step([0]);

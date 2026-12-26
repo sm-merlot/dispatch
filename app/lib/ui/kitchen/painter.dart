@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../../games/brawl.dart' show Fighter;
 import '../../games/kitchen.dart';
 import '../brawl/painter.dart';
 import '../fast/sparks.dart';
@@ -12,12 +11,10 @@ const _steps = Kitchen.tile * 1.0;
 const soupColors = {Food.tomato: Color(0xffe5533a), Food.onion: Color(0xffe9c46a), Food.mushroom: Color(0xffa9866b)};
 
 class KitchenPainter extends CustomPainter {
-  KitchenPainter(this.game, this.sparks, this.cooks, {required this.names, required this.me, super.repaint});
+  KitchenPainter(this.game, this.sparks, {required this.names, required this.me, super.repaint});
   final Kitchen game;
   final Sparks sparks;
 
-  /// Who each cook is.
-  final List<Fighter> cooks;
   final List<String> names;
   final int me;
 
@@ -31,6 +28,14 @@ class KitchenPainter extends CustomPainter {
       // Not below the buttons, where there is room.
       ..translate(min((size.width - all.width * scale) / 2, max(8, size.width - all.width * scale - 208)), 56)
       ..scale(scale);
+    if (game.level == Kitchen.ship) {
+      // It leans, with the sea around it.
+      canvas
+        ..translate(all.width / 2, all.height / 2)
+        ..rotate(game.lean / 9000)
+        ..scale(0.93)
+        ..translate(-all.width / 2, -all.height / 2);
+    }
     for (var y = 0; y < Kitchen.high; y++) {
       for (var x = 0; x < Kitchen.wide; x++) {
         _floor(canvas, x, y);
@@ -42,7 +47,7 @@ class KitchenPainter extends CustomPainter {
       }
     }
     // Who is further down is in front.
-    final order = [for (var i = 0; i < game.cooks.length; i++) if (!game.cooks[i].gone) i]..sort((a, b) => game.cooks[a].y.compareTo(game.cooks[b].y));
+    final order = [for (var i = 0; i < game.cooks.length; i++) if (!game.cooks[i].gone && game.cooks[i].away == 0) i]..sort((a, b) => game.cooks[a].y.compareTo(game.cooks[b].y));
     for (final i in order) {
       _cook(canvas, i);
     }
@@ -51,12 +56,50 @@ class KitchenPainter extends CustomPainter {
 
   void _floor(Canvas canvas, int x, int y) {
     final at = Rect.fromLTWH(x * _steps, y * _steps, _steps, _steps);
-    canvas.drawRect(at.inflate(0.5), Paint()..color = (x + y).isEven ? const Color(0xfff3e6d0) : const Color(0xffe8d5b5));
+    final kind = game.kindAt(x, y), even = (x + y).isEven, t = game.time;
+    final (light, dark) = switch (kind) {
+      '~' => (const Color(0xffe3f5ff), const Color(0xffd0ecfb)),
+      'w' => (const Color(0xff3f9bd1), const Color(0xff3a92c6)),
+      '<' || '>' || '^' || 'v' => (const Color(0xff5a6169), const Color(0xff535a62)),
+      _ when game.level == Kitchen.ship => (const Color(0xffd9a86c), const Color(0xffcf9c5f)),
+      _ => (const Color(0xfff3e6d0), const Color(0xffe8d5b5)),
+    };
+    canvas.drawRect(at.inflate(0.5), Paint()..color = even ? light : dark);
+    switch (kind) {
+      case '~':
+        canvas.drawLine(at.topLeft + Offset(12.0 + x * 5 % 20, 40), at.topLeft + Offset(28.0 + x * 5 % 20, 24), Paint()..color = Colors.white..strokeWidth = 3..strokeCap = StrokeCap.round);
+      case 'w':
+        for (var i = 0; i < 2; i++) {
+          final wave = Offset(8 + sin(t * 0.05 + i * 2 + x) * 5, 22.0 + i * 20);
+          canvas.drawArc(Rect.fromLTWH(at.left + wave.dx, at.top + wave.dy, 40, 12), 0, pi, false, Paint()..color = Colors.white60..style = PaintingStyle.stroke..strokeWidth = 3);
+        }
+      case '<' || '>' || '^' || 'v':
+        canvas
+          ..save()
+          ..clipRect(at)
+          ..translate(at.center.dx, at.center.dy)
+          ..rotate(switch (kind) { '>' => 0, 'v' => pi / 2, '<' => pi, _ => -pi / 2 });
+        for (var i = -1; i < 2; i++) {
+          final dx = i * 32.0 + t * 430 / 256 % 32;
+          canvas.drawPath(Path()..moveTo(dx - 7, -13)..lineTo(dx + 6, 0)..lineTo(dx - 7, 13), Paint()..color = const Color(0xffffd166)..style = PaintingStyle.stroke..strokeWidth = 5);
+        }
+        canvas.restore();
+      case '*':
+        final hot = game.erupts(x, y), soon = game.smokes(x, y);
+        canvas
+          ..drawCircle(at.center, 26, Paint()..color = const Color(0xff5d4037))
+          ..drawCircle(at.center, 19 + (hot ? sin(t * 0.6) * 3 : 0), Paint()..color = hot ? const Color(0xffff7a1a) : soon && (t ~/ 8).isEven ? const Color(0xffd84315) : const Color(0xff3e2723));
+        for (var i = 0; i < (hot ? 7 : soon ? 3 : 0); i++) {
+          final up = (t * 0.03 + i / 7) % 1;
+          canvas.drawCircle(at.center + Offset(sin(i * 2.4) * up * 34, -up * (hot ? 70 : 40)), 9 * (1 - up) + 3, Paint()..color = (hot ? Color.lerp(const Color(0xffffe066), const Color(0xffe53935), up)! : Colors.grey).withValues(alpha: 1 - up));
+        }
+      default:
+    }
   }
 
   void _tile(Canvas canvas, int x, int y) {
     final kind = game.kindAt(x, y);
-    if (kind == '.' || kind == 's') return;
+    if (Kitchen.isFloor(kind)) return;
     final at = Rect.fromLTWH(x * _steps, y * _steps, _steps, _steps), middle = at.center;
     if (kind == '|' || kind == '-') {
       final shut = game.shut(kind), left = Kitchen.turns - game.time % Kitchen.turns;
@@ -177,9 +220,9 @@ class KitchenPainter extends CustomPainter {
     canvas
       ..save()
       ..scale(0.72);
-    paintFighter(canvas, cooks[i], i, facing: c.fx < 0 ? -1 : 1);
+    paintFighter(canvas, c.fighter, i, facing: c.fx < 0 ? -1 : 1);
     canvas.restore();
-    _hat(canvas, Offset(0, -0.72 * cooks[i].foot - 5));
+    _hat(canvas, Offset(0, -0.72 * c.fighter.foot - 5));
     if (c.fy >= 0 && c.holds != 0) _thing(canvas, Offset(c.fx * 24, 12), c.holds);
     if (c.chops) {
       canvas
@@ -191,7 +234,7 @@ class KitchenPainter extends CustomPainter {
         ..restore();
     }
     canvas.restore();
-    if (i != me && i < names.length && names[i].isNotEmpty) nameTag(canvas, names[i], at + Offset(0, -0.72 * cooks[i].foot - 48), 15, color);
+    if (i != me && i < names.length && names[i].isNotEmpty) nameTag(canvas, names[i], at + Offset(0, -0.72 * c.fighter.foot - 48), 15, color);
   }
 
   void _hat(Canvas canvas, Offset at) {
