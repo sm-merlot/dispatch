@@ -270,7 +270,7 @@ const _french = {
   'Ringing…': 'Ça sonne…',
   'Calling…': 'Appel en cours…',
   'Calls this device': 'Appelle cet appareil',
-  'Video call for you': 'T’appelle en vidéo',
+  'Calls you with video': 'T’appelle en vidéo',
   'Calls you': 'T’appelle',
   'Connecting…': 'Connexion…',
   'Connecting again…': 'Reconnexion…',

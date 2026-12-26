@@ -816,7 +816,11 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
     await send(t, feed, board());
-    expect(find.byType(SwitchListTile), findsNWidgets(4));
+    // High enough for all of the settings.
+    t.view.physicalSize = Size(t.view.physicalSize.width, 6000);
+    addTearDown(t.view.reset);
+    await t.pumpAndSettle();
+    expect(find.byType(SwitchListTile), findsNWidgets(7));
     expect(asked.last, containsPair('sessions', true));
     expect(link.notified, hasLength(1));
     await close(t);
