@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../chat/accounts.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../xmpp/link.dart' show LinkError;
+import 'accounts_screen.dart' show inviteGroup;
 import 'encryption_screen.dart';
 import 'own_picture.dart';
 import 'session_icon.dart';
@@ -179,6 +181,14 @@ class GroupScreen extends ConsumerWidget {
                           subtitle: Text(tr('They can read what is written from then on')),
                           onTap: () => go(NewGroupScreen(client, group: group)),
                         ),
+                        // Only the server's admins get an answer.
+                        if (group.members[client.account] == 'owner' && ref.watch(serverAccountsProvider).hasValue)
+                          ListTile(
+                            leading: const Icon(Icons.link),
+                            title: Text(tr('Invite with a link')),
+                            subtitle: Text(tr('For many at once, also without an account')),
+                            onTap: () => inviteGroup(context, group: group),
+                          ),
                       ],
                       for (final m in members)
                         ListTile(

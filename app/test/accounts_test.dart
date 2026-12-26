@@ -26,6 +26,7 @@ class _Kept implements AccountStore {
 void main() {
   late FakeLink link;
   late _Kept kept;
+  late ChatClient client;
   final all = GlobalKey();
 
   Future<void> show(WidgetTester t, Widget screen) async {
@@ -33,11 +34,18 @@ void main() {
       ..physicalSize = const Size(390, 844)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    link = FakeLink();
+    link = FakeLink()..rooms = {};
     kept = _Kept();
-    final client = ChatClient(account: 'me@example.org', domain: 'agents.example.org', link: link, store: ChatStore(sqlite3.openInMemory()));
+    client = ChatClient(account: 'me@example.org', domain: 'agents.example.org', link: link, store: ChatStore(sqlite3.openInMemory()));
     addTearDown(client.dispose);
+    await t.runAsync(() async {
+      link.online();
+      for (var i = 0; i < 50 && client.groups.host == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
     final locked = <String>{};
+    (String, String)? forGroup;
     link.accounts = (asked) {
       final user = asked.attributes['user'];
       switch (asked.tag) {
@@ -45,6 +53,11 @@ void main() {
           locked.add('$user');
         case 'unlock':
           locked.remove(user);
+        case 'invite' when asked.attributes['group'] != null:
+          forGroup = ('${asked.attributes['group']}', '${asked.attributes['most']}');
+          return "<link xmlns='$accountsNs' token='t3' url='https://example.org/invite/t3'/>";
+        case 'allow':
+          forGroup = (forGroup!.$1, '${asked.attributes['most']}');
         case 'invite' || 'reset':
           return "<link xmlns='$accountsNs' token='t2' url='https://example.org/invite/t2'/>";
         case 'password' when asked.attributes['old'] != 'old':
@@ -52,7 +65,8 @@ void main() {
         case 'accounts':
           return "<accounts xmlns='$accountsNs'><account user='me' fixed='true' files='0' created='1790000000'/>"
               "<account user='ana' ${locked.contains('ana') ? "locked='true'" : ''} files='3400000' created='1790000000'/>"
-              "<link token='t1' url='https://example.org/invite/t1' ends='1790600000'/></accounts>";
+              "<link token='t1' url='https://example.org/invite/t1' ends='1790600000'/>"
+              "${forGroup == null ? '' : "<link token='t3' url='https://example.org/invite/t3' ends='1790600000' group='${forGroup!.$1}' most='${forGroup!.$2}' joined='5'/>"}</accounts>";
       }
       return '';
     };
@@ -126,6 +140,47 @@ void main() {
     await t.tap(find.text('Delete'));
     await t.pumpAndSettle();
     expect(link.asked, contains('delete ana'));
+  });
+
+  testWidgets('a group is made with one link for everyone', (t) async {
+    await show(t, const AccountsScreen());
+    await t.tap(find.text('Invite a group'));
+    await t.pumpAndSettle();
+    final make = find.widgetWithText(FilledButton, 'Make the link');
+    await t.enterText(find.byType(TextField).first, 'Fish people');
+    await t.enterText(find.byType(TextField).last, '400');
+    await t.pumpAndSettle();
+    expect((find.text('From 1 to 100').evaluate().length, t.widget<FilledButton>(make).onPressed), (1, null));
+    await t.enterText(find.byType(TextField).last, '8');
+    await t.pumpAndSettle();
+    await picture(t, 'invite-group');
+    await t.tap(make);
+    await t.pumpAndSettle();
+    expect((find.text('https://example.org/invite/t3').evaluate().length, find.text('Invite to Fish people').evaluate().isNotEmpty), (1, true));
+    await picture(t, 'invite-group-link');
+    await t.tap(find.text('Copy'));
+    await t.pumpAndSettle();
+    // The group is there, its maker in it.
+    expect(client.groups.all.map((g) => g.title), ['Fish people']);
+    expect(link.asked, contains('invite ${client.groups.all.single.address} 8'));
+    expect(find.textContaining('5 of 8 joined'), findsOneWidget);
+    await picture(t, 'invite-group-list');
+
+    Future<void> choose(String what) async {
+      await t.tap(find.byTooltip('Options for Fish people'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(what));
+      await t.pumpAndSettle();
+    }
+
+    await choose('Change how many people');
+    await t.enterText(find.byType(TextField), '12');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('5 of 12 joined'), findsOneWidget);
+    await choose('Stop the link');
+    expect(link.asked, contains('withdraw t3'));
   });
 
   testWidgets('the password is changed, and kept', (t) async {
