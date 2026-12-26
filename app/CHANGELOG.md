@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.69.0
+
+### Minor Changes
+
+- 42c4f5a: Notifications also with other people's chat servers, if they support push notifications. They say that there is something new, not what.
+
 ## 0.68.0
 
 ### Minor Changes
