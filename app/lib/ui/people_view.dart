@@ -16,6 +16,7 @@ import '../location/location.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Secrecy;
 import 'account_screen.dart';
+import 'blocked_screen.dart';
 import 'chat_options.dart';
 import 'chat_screen.dart';
 import 'dressed_row.dart';
@@ -207,6 +208,11 @@ class ContactRequest extends ConsumerWidget {
               child: Wrap(
                 spacing: 8,
                 children: [
+                  if (!client.isBot(address))
+                    TextButton(
+                      onPressed: client.state == LinkState.online ? () => blockPerson(context, client, address, address) : null,
+                      child: const Text('Block'),
+                    ),
                   TextButton(
                     onPressed: client.state == LinkState.online ? () => client.refuse(address) : null,
                     child: const Text('Refuse'),
@@ -514,7 +520,16 @@ class PersonMenu extends ConsumerWidget {
             PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
             // A bot could only be added again by its address, which is shown nowhere.
             if (!client.isBot(person.address))
-              PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
+              ...[
+                PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
+                PopupMenuItem(
+                  value: () async {
+                    final open = ref.read(openChatProvider.notifier);
+                    if (await blockPerson(context, client, person.address, person.title)) open.close();
+                  },
+                  child: const Text('Block'),
+                ),
+              ],
           ],
         ],
       );

@@ -516,6 +516,33 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _changed();
   }
 
+  static const _blocking = 'urn:xmpp:blocking';
+
+  /// Who is blocked (XEP-0191). Throws [LinkError].
+  Future<List<String>> blocked() async {
+    final reply = await _link.request(Stanza.iq(type: 'get', children: [XMLNode.xmlns(tag: 'blocklist', xmlns: _blocking)]));
+    return [
+      for (final i in reply.firstTag('blocklist')?.findTags('item') ?? const <XMLNode>[])
+        if (i.attributes['jid'] case final String address) address,
+    ]..sort();
+  }
+
+  /// Takes them off the list, and the server lets nothing of them through any
+  /// more: no messages, calls or requests. They aren't told. Throws [LinkError].
+  Future<void> block(String address) async {
+    // Before they are blocked, as the server then tells them nothing either.
+    if (_contacts.containsKey(address)) await removePerson(address);
+    refuse(address);
+    await _block('block', address);
+  }
+
+  /// They can ask again. Throws [LinkError].
+  Future<void> unblock(String address) => _block('unblock', address);
+
+  Future<void> _block(String what, String address) => _link.request(Stanza.iq(type: 'set', children: [
+        XMLNode.xmlns(tag: what, xmlns: _blocking, children: [XMLNode(tag: 'item', attributes: {'jid': address})]),
+      ]));
+
   @override
   void onMessage(XMLNode message) {
     if (_closed) return;
