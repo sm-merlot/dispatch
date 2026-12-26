@@ -2,8 +2,10 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../games/questions_french.dart';
 import '../../games/know.dart';
 import '../celebration.dart';
+import '../../words/tr.dart';
 
 /// How well do you know me: the questions, the wait for the other one, and what
 /// came of it.
@@ -44,7 +46,7 @@ class _KnowViewState extends State<KnowView> {
   int _shown = 0;
   DateTime? _ended;
 
-  String _word(String option) => switch (option) { Question.other => widget.names[0], Question.by => widget.names[1], _ => option };
+  String _word(String option) => switch (option) { Question.other => widget.names[0], Question.by => widget.names[1], _ => trQuestion(option) };
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -56,7 +58,7 @@ class _KnowViewState extends State<KnowView> {
       );
 
   Widget get _again => Center(
-        child: FilledButton.icon(onPressed: widget.onAgain, icon: const Icon(Icons.replay), label: const Text('More questions')),
+        child: FilledButton.icon(onPressed: widget.onAgain, icon: const Icon(Icons.replay), label: Text(tr('More questions'))),
       );
 
   Widget _ask(BuildContext context) {
@@ -67,18 +69,18 @@ class _KnowViewState extends State<KnowView> {
       return Column(
         spacing: 12,
         children: [
-          Text('That was all. ${widget.game.said.isEmpty ? 'You see the answers once $them is done too.' : 'Ready for the answers?'}', textAlign: TextAlign.center),
+          Text('${tr('That was all.')} ${widget.game.said.isEmpty ? tr('You see the answers once {0} is done too.', [them]) : tr('Ready for the answers?')}', textAlign: TextAlign.center),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             spacing: 8,
             children: [
-              TextButton(onPressed: () => setState(_said.removeLast), child: const Text('Back')),
+              TextButton(onPressed: () => setState(_said.removeLast), child: Text(tr('Back'))),
               FilledButton(
                 onPressed: () {
                   final said = _begun.remove(widget.id)!;
                   widget.onDone!(Answers([for (var i = 0; i < said.length; i += 2) said[i]], [for (var i = 1; i < said.length; i += 2) said[i]]));
                 },
-                child: const Text('Send my answers'),
+                child: Text(tr('Send my answers')),
               ),
             ],
           ),
@@ -94,18 +96,18 @@ class _KnowViewState extends State<KnowView> {
             SizedBox(
               width: 48,
               height: 48,
-              child: n == 0 ? null : IconButton(onPressed: () => setState(_said.removeLast), tooltip: 'Back', icon: const Icon(Icons.arrow_back)),
+              child: n == 0 ? null : IconButton(onPressed: () => setState(_said.removeLast), tooltip: tr('Back'), icon: const Icon(Icons.arrow_back)),
             ),
-            Expanded(child: LinearProgressIndicator(value: n / (_questions.length * 2), borderRadius: BorderRadius.circular(4), semanticsLabel: 'Answered')),
-            SizedBox(width: 64, child: Text('${n ~/ 2 + 1} of ${_questions.length}', textAlign: TextAlign.end, style: theme.textTheme.bodySmall)),
+            Expanded(child: LinearProgressIndicator(value: n / (_questions.length * 2), borderRadius: BorderRadius.circular(4), semanticsLabel: tr('Answered'))),
+            SizedBox(width: 64, child: Text(tr('{0} of {1}', [n ~/ 2 + 1, _questions.length]), textAlign: TextAlign.end, style: theme.textTheme.bodySmall)),
           ],
         ),
         const SizedBox(height: 8),
-        Text(question.ask, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+        Text(trQuestion(question.ask), textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         // The two look different: it is easily mixed up.
         Text(
-          guessing ? 'And what does $them say?' : 'What do you say?',
+          guessing ? tr('And what does {0} say?', [them]) : tr('What do you say?'),
           textAlign: TextAlign.center,
           style: theme.textTheme.titleSmall?.copyWith(color: guessing ? scheme.tertiary : scheme.primary),
         ),
@@ -134,7 +136,7 @@ class _KnowViewState extends State<KnowView> {
           children: [
             Icon(Icons.hourglass_top, size: 40, color: Theme.of(context).colorScheme.primary),
             Text(
-              widget.side == null ? 'They are still answering.' : 'Your answers are sent. They turn over once ${widget.names[1 - widget.side!]} is done too.',
+              widget.side == null ? tr('They are still answering.') : tr('Your answers are sent. They turn over once {0} is done too.', [widget.names[1 - widget.side!]]),
               textAlign: TextAlign.center,
             ),
           ],
@@ -144,8 +146,8 @@ class _KnowViewState extends State<KnowView> {
   /// Whose guess comes first: the user's.
   List<int> get _sides => widget.side == 1 ? const [1, 0] : const [0, 1];
 
-  String _guessed(int side) => '${widget.names[side]} guessed';
-  String _says(int side) => side == widget.side ? 'You say' : '${widget.names[side]} says';
+  String _guessed(int side) => side == widget.side ? tr('You guessed') : tr('{0} guessed', [widget.names[side]]);
+  String _says(int side) => side == widget.side ? tr('You say') : tr('{0} says', [widget.names[side]]);
 
   Widget _turn(BuildContext context) {
     final theme = Theme.of(context), scheme = theme.colorScheme;
@@ -173,7 +175,7 @@ class _KnowViewState extends State<KnowView> {
                 for (final side in _sides) Text('${widget.names[side]}: ${score(side)}', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
               ],
             ),
-            Text(question.ask, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+            Text(trQuestion(question.ask), textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
             for (final (n, side) in _sides.indexed)
               Transform(
                 alignment: Alignment.center,
@@ -190,11 +192,11 @@ class _KnowViewState extends State<KnowView> {
               mainAxisAlignment: MainAxisAlignment.center,
               spacing: 8,
               children: [
-                if (!last) TextButton(onPressed: end, child: const Text('Skip to the end')),
+                if (!last) TextButton(onPressed: end, child: Text(tr('Skip to the end'))),
                 FilledButton(
                   onPressed: last ? end : () => setState(() => _shown++),
                   style: FilledButton.styleFrom(backgroundColor: last ? scheme.tertiary : null, foregroundColor: last ? scheme.onTertiary : null),
-                  child: Text(last ? 'Who won?' : 'Next'),
+                  child: Text(last ? tr('Who won?') : tr('Next')),
                 ),
               ],
             ),
@@ -220,8 +222,8 @@ class _KnowViewState extends State<KnowView> {
                 children: [
                   Text(
                     side == widget.side
-                        ? 'You know ${widget.names[1 - side]} ${game.percent(side)}%'
-                        : '${widget.names[side]} knows ${widget.names[1 - side] == 'You' ? 'you' : widget.names[1 - side]} ${game.percent(side)}%',
+                        ? tr('You know {0} {1}%', [widget.names[1 - side], game.percent(side)])
+                        : tr('{0} knows {1} {2}%', [widget.names[side], 1 - side == widget.side ? tr('you') : widget.names[1 - side], game.percent(side)]),
                     style: theme.textTheme.titleMedium,
                   ),
                   TweenAnimationBuilder(
@@ -243,7 +245,7 @@ class _KnowViewState extends State<KnowView> {
             _again,
             for (final (i, question) in _questions.indexed) ...[
               const Divider(height: 8),
-              Text(question.ask, style: theme.textTheme.titleSmall),
+              Text(trQuestion(question.ask), style: theme.textTheme.titleSmall),
               for (final side in _sides)
                 _Answer(
                   guess: '${_guessed(side)}: ${_word(question.options[game.said[side]!.guess[i]])}',
@@ -263,9 +265,9 @@ class _KnowViewState extends State<KnowView> {
 /// Who won, and what to think of it.
 String verdict(Know game, int? side, List<String> names) {
   final both = game.score(0) + game.score(1), all = game.set.questions.length * 2;
-  final won = switch (game.winner) { null => 'A draw!', final w when w == side => 'You win!', final w => '${names[w]} wins!' };
+  final won = switch (game.winner) { null => tr('A draw!'), final w when w == side => tr('You win!'), final w => tr('{0} wins!', [names[w]]) };
   final much = both / all;
-  return '$won ${much == 1 ? 'Are you the same person?' : much >= 0.8 ? 'You two finish each other\'s sandwiches.' : much >= 0.6 ? 'Not bad at all.' : much >= 0.4 ? 'Still some secrets left.' : much > 0.15 ? 'Oh dear. You should talk more.' : 'Have you met?'}';
+  return '$won ${much == 1 ? tr('Are you the same person?') : much >= 0.8 ? tr('You two finish each other\'s sandwiches.') : much >= 0.6 ? tr('Not bad at all.') : much >= 0.4 ? tr('Still some secrets left.') : much > 0.15 ? tr('Oh dear. You should talk more.') : tr('Have you met?')}';
 }
 
 /// A guess, and what it was. [right] is null while it isn't told.
@@ -296,8 +298,8 @@ class _Answer extends StatelessWidget {
           ),
           switch (right) {
             null => Icon(Icons.question_mark, color: color),
-            true => Icon(Icons.check_circle, color: scheme.primary, semanticLabel: 'Right'),
-            false => Icon(Icons.close, color: scheme.error, semanticLabel: 'Wrong'),
+            true => Icon(Icons.check_circle, color: scheme.primary, semanticLabel: tr('Right')),
+            false => Icon(Icons.close, color: scheme.error, semanticLabel: tr('Wrong')),
           },
         ],
       ),

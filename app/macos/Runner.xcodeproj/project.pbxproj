@@ -38,6 +38,8 @@
 		D15A7C4000000000000000C3 /* Handover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000D2 /* Handover.swift */; };
 		D15A7C4000000000000000C4 /* ShareController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000D3 /* ShareController.swift */; };
 		D15A7C4000000000000000C5 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000D4 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D15A7C4000000000000000BD /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000AD /* InfoPlist.strings */; };
+		D15A7C4000000000000000BE /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000AE /* Localizable.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -119,6 +121,8 @@
 		D15A7C4000000000000000D4 /* Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D15A7C4000000000000000D5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D15A7C4000000000000000D6 /* macOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = macOS.entitlements; sourceTree = "<group>"; };
+		D15A7C4000000000000000CD /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = ../apple/fr.lproj/InfoPlist.strings; sourceTree = SOURCE_ROOT; };
+		D15A7C4000000000000000CE /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = ../apple/fr.lproj/Localizable.strings; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -193,6 +197,8 @@
 			children = (
 				33CC10F22044A3C60003C045 /* Assets.xcassets */,
 				33CC10F42044A3C60003C045 /* MainMenu.xib */,
+				D15A7C4000000000000000AD /* InfoPlist.strings */,
+				D15A7C4000000000000000AE /* Localizable.strings */,
 				33CC10F72044A3C60003C045 /* Info.plist */,
 			);
 			name = Resources;
@@ -352,6 +358,7 @@
 			knownRegions = (
 				en,
 				Base,
+				fr,
 			);
 			mainGroup = 33CC10E42044A3C60003C045;
 			packageReferences = (
@@ -383,6 +390,8 @@
 			files = (
 				33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */,
 				33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */,
+				D15A7C4000000000000000BD /* InfoPlist.strings in Resources */,
+				D15A7C4000000000000000BE /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -492,6 +501,22 @@
 			);
 			name = MainMenu.xib;
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		D15A7C4000000000000000AD /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D15A7C4000000000000000CD /* fr */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		D15A7C4000000000000000AE /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				D15A7C4000000000000000CE /* fr */,
+			);
+			name = Localizable.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */

@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../stickers/cut.dart';
 import '../stickers/own.dart';
 import 'pictures.dart';
+import '../words/tr.dart';
 
 /// Makes a sticker of a photo. Pops with true when it is to be sent: it is then
 /// the first of the own ones.
@@ -72,7 +73,7 @@ class _StickerPageState extends ConsumerState<StickerPage> {
     final scheme = Theme.of(context).colorScheme;
     final sticker = _chosen.isEmpty ? null : _sticker;
     return Scaffold(
-      appBar: AppBar(title: const Text('Make a sticker')),
+      appBar: AppBar(title: Text(tr('Make a sticker'))),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -87,18 +88,18 @@ class _StickerPageState extends ConsumerState<StickerPage> {
                           spacing: 12,
                           children: [
                             Text(_problem!, textAlign: TextAlign.center),
-                            TextButton(onPressed: _find, child: const Text('Try again')),
+                            TextButton(onPressed: _find, child: Text(tr('Try again'))),
                           ],
                         )
                       : _found == null
-                          ? const Column(mainAxisSize: MainAxisSize.min, spacing: 16, children: [CircularProgressIndicator(), Text('Snip, snip…')])
+                          ? Column(mainAxisSize: MainAxisSize.min, spacing: 16, children: [CircularProgressIndicator(), Text(tr('Snip, snip…'))])
                           : sticker == null
-                              ? const Text('Choose who should be on it.')
-                              : Image.memory(sticker, gaplessPlayback: true, semanticLabel: 'The sticker'),
+                              ? Text(tr('Choose who should be on it.'))
+                              : Image.memory(sticker, gaplessPlayback: true, semanticLabel: tr('The sticker')),
                 ),
               ),
               if (_each.isNotEmpty) ...[
-                const Text('Tap to add or leave out'),
+                Text(tr('Tap to add or leave out')),
                 SizedBox(
                   height: 76,
                   child: ListView.separated(
@@ -111,7 +112,7 @@ class _StickerPageState extends ConsumerState<StickerPage> {
                       return Semantics(
                         button: true,
                         selected: on,
-                        label: 'Number ${i + 1}',
+                        label: tr('Number {0}', [i + 1]),
                         excludeSemantics: true,
                         child: Material(
                           color: on ? scheme.secondaryContainer : scheme.surfaceContainerHighest,
@@ -131,8 +132,8 @@ class _StickerPageState extends ConsumerState<StickerPage> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 12,
                 children: [
-                  OutlinedButton(onPressed: sticker == null ? null : () => _keep(send: false), child: const Text('Keep')),
-                  if (widget.sends) FilledButton.icon(onPressed: sticker == null ? null : () => _keep(send: true), icon: const Icon(Icons.arrow_upward), label: const Text('Send')),
+                  OutlinedButton(onPressed: sticker == null ? null : () => _keep(send: false), child: Text(tr('Keep'))),
+                  if (widget.sends) FilledButton.icon(onPressed: sticker == null ? null : () => _keep(send: true), icon: const Icon(Icons.arrow_upward), label: Text(tr('Send'))),
                 ],
               ),
             ],
@@ -171,11 +172,11 @@ class StickerPicker extends ConsumerWidget {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove this sticker?'),
+        title: Text(tr('Remove this sticker?')),
         content: Image.file(sticker, height: 160),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Remove'))),
         ],
       ),
     );
@@ -193,8 +194,8 @@ class StickerPicker extends ConsumerWidget {
           padding: const EdgeInsets.all(24),
           child: Text(
             defaultTargetPlatform == TargetPlatform.android
-                ? 'Tap a sticker that somebody sent, to keep it here.'
-                : 'Tap a sticker that somebody sent, to keep it here. Making them needs iOS 17 or macOS 14.',
+                ? tr('Tap a sticker that somebody sent, to keep it here.')
+                : tr('Tap a sticker that somebody sent, to keep it here. Making them needs iOS 17 or macOS 14.'),
             textAlign: TextAlign.center,
           ),
         ),
@@ -216,7 +217,7 @@ class StickerPicker extends ConsumerWidget {
                 spacing: 4,
                 children: [
                   Icon(Icons.content_cut, color: scheme.onSecondaryContainer),
-                  Text('New', style: TextStyle(color: scheme.onSecondaryContainer)),
+                  Text(tr('New'), style: TextStyle(color: scheme.onSecondaryContainer)),
                 ],
               ),
             ),
@@ -227,7 +228,7 @@ class StickerPicker extends ConsumerWidget {
             borderRadius: BorderRadius.circular(16),
             onTap: () => _pick(ref, s),
             onLongPress: () => _remove(context, ref, s),
-            child: Image.file(s, cacheWidth: 300, semanticLabel: 'Sticker ${i + 1}'),
+            child: Image.file(s, cacheWidth: 300, semanticLabel: tr('Sticker {0}', [i + 1])),
           ),
       ],
     );
@@ -251,21 +252,21 @@ class StickerView extends ConsumerWidget {
         builder: (context) => AlertDialog(
           content: Image.memory(bytes, height: 260),
           actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close')),
-            if (!had) FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Add to my stickers')),
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Close'))),
+            if (!had) FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Add to my stickers'))),
           ],
         ),
       );
       if (keep ?? false) await own.use(bytes);
     } on Exception {
-      messenger.showSnackBar(const SnackBar(content: Text('The sticker can\'t be fetched.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('The sticker can\'t be fetched.'))));
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Semantics(
         button: true,
-        label: 'Sticker',
+        label: tr('Sticker'),
         excludeSemantics: true,
         child: GestureDetector(
           onTap: () => _open(context, ref),

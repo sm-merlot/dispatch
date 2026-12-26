@@ -4,6 +4,7 @@ import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import '../xmpp/link.dart';
 import 'client.dart';
 import 'state.dart';
+import '../words/tr.dart';
 
 const accountsNs = 'urn:merlot:accounts:0';
 
@@ -11,8 +12,9 @@ const accountsNs = 'urn:merlot:accounts:0';
 typedef ServerAccount = ({String user, DateTime? created, bool locked, bool fixed, int files});
 
 /// A link that still works: to make an account, or for [user] to choose a new
-/// password.
-typedef AccountLink = ({String token, String url, String? user, DateTime ends});
+/// password. With a [group] it is for [most] people, who are in that group from
+/// the start; so many have [joined].
+typedef AccountLink = ({String token, String url, String? user, DateTime ends, String? group, int most, int joined});
 
 typedef ServerAccounts = ({List<ServerAccount> all, List<AccountLink> links});
 
@@ -45,18 +47,26 @@ class AccountsAdmin {
       links: [
         for (final l in found?.findTags('link') ?? const <XMLNode>[])
           if (_time(l.attributes['ends']) case final ends?)
-            (token: '${l.attributes['token']}', url: '${l.attributes['url']}', user: l.attributes['user'] as String?, ends: ends),
+            (token: '${l.attributes['token']}', url: '${l.attributes['url']}', user: l.attributes['user'] as String?, ends: ends,
+              group: l.attributes['group'] as String?, most: int.tryParse('${l.attributes['most']}') ?? 1, joined: int.tryParse('${l.attributes['joined']}') ?? 0),
       ]..sort((a, b) => a.ends.compareTo(b.ends)),
     );
   }
 
   Future<String> _link(String what, [Map<String, String> about = const {}]) async {
     final link = (await _ask('set', what, about)).firstTag('link', xmlns: accountsNs);
-    return link?.attributes['url'] as String? ?? (throw const LinkError('The server made no link.'));
+    return link?.attributes['url'] as String? ?? (throw LinkError(tr('The server made no link.')));
   }
 
   /// The address of a page where one person makes an account.
   Future<String> invite() => _link('invite');
+
+  /// The address of a page where [most] people make an account and are in
+  /// [group]. Whoever has an account can join there too, and doesn't count.
+  Future<String> inviteGroup(String group, int most) => _link('invite', {'group': group, 'most': '$most'});
+
+  /// Changes for how many people a group's link is.
+  Future<void> allow(String token, int most) => _ask('set', 'allow', {'token': token, 'most': '$most'});
 
   /// The address of a page where [user] chooses a new password.
   Future<String> reset(String user) => _link('reset', {'user': user});
@@ -76,5 +86,5 @@ final accountsAdminProvider = Provider<AccountsAdmin?>((ref) => switch (ref.watc
 
 /// Everyone on the chat server. An error for who doesn't manage it.
 final serverAccountsProvider = FutureProvider.autoDispose<ServerAccounts>(
-    (ref) => ref.watch(accountsAdminProvider)?.list() ?? (throw const LinkError('Not signed in.')),
+    (ref) => ref.watch(accountsAdminProvider)?.list() ?? (throw LinkError(tr('Not signed in.'))),
     retry: (_, _) => null);

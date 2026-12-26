@@ -121,6 +121,14 @@ class FakeLink implements ChatLink {
           "<item id='${r.key}'><conference xmlns='urn:xmpp:bookmarks:1' name='${r.value.name}'/></item>",
       ].join()}</items></pubsub>");
     }
+    // Whoever sets up a room that isn't there makes it.
+    if (iq.firstTag('query', xmlns: 'http://jabber.org/protocol/muc#owner')?.firstTag('x') case final form? when !rooms.containsKey(iq.to)) {
+      final name = form.findTags('field').firstWhere((f) => f.attributes['var'] == 'muc#roomconfig_roomname').firstTag('value')!.innerText();
+      rooms[iq.to!] = (name: name, members: {'me@example.org': 'owner'});
+      return reply('');
+    }
+    // The list of groups is that of the rooms.
+    if (iq.firstTag('pubsub')?.firstTag('publish')?.attributes['node'] == 'urn:xmpp:bookmarks:1') return reply('');
     final asked = iq.firstTag('query', xmlns: 'http://jabber.org/protocol/muc#admin')?.firstTag('item');
     final room = rooms[iq.to];
     if (asked == null || room == null) return null;

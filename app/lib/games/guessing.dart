@@ -140,6 +140,6 @@ const thingsToDraw = [
   'Pizza', 'Ice cream', 'Banana', 'Pineapple', 'Cheese', 'Croissant', 'Birthday cake', 'Mushroom', 'Carrot', 'Coffee', 'Popcorn', 'Egg', //
   'Umbrella', 'Glasses', 'Clock', 'Key', 'Candle', 'Scissors', 'Ladder', 'Guitar', 'Trumpet', 'Piano', 'Drum', 'Camera', 'Telephone', 'Robot', //
   'Pirate', 'Ghost', 'Witch', 'Mermaid', 'Astronaut', 'Vampire', 'Cowboy', 'King', 'Clown', 'Angel', 'Baby', 'Chef', 'Knight', 'Scarecrow', //
-  'Tree', 'Flower', 'Cactus', 'Leaf', 'Sun', 'Moon', 'Star', 'Cloud', 'Lightning', 'Football', 'Kite', 'Balloon', 'Present', 'Crown', 'Treasure', //
+  'Tree', 'Flower', 'Cactus', 'Leaf', 'Sun', 'Moon', 'Shooting star', 'Cloud', 'Lightning', 'Football', 'Kite', 'Balloon', 'Present', 'Crown', 'Treasure', //
   'Toothbrush', 'Bathtub', 'Bed', 'Chair', 'Lamp', 'Hammer', 'Sock', 'Hat', 'Shoe', 'Backpack', 'Anchor', 'Spider web', 'Swing', 'Roller coaster', //
 ];

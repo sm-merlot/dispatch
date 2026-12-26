@@ -33,6 +33,7 @@ import 'steps_view.dart';
 import 'share_screen.dart';
 import 'theme.dart';
 import 'words.dart';
+import '../words/tr.dart';
 
 bool _roomy(BuildContext context) => roomy(MediaQuery.sizeOf(context));
 
@@ -201,7 +202,7 @@ class _Divider extends ConsumerWidget {
     }
 
     return Semantics(
-      label: 'Width of the list',
+      label: tr('Width of the list'),
       value: '${at.round()}',
       increasedValue: '${(at + 40).clamp(min, max).round()}',
       decreasedValue: '${(at - 40).clamp(min, max).round()}',
@@ -372,9 +373,9 @@ List<({HomeTab tab, IconData icon, String label, int count})> _tabs(WidgetRef re
   }
   final alerts = ref.watch(boardProvider.select((v) => v.board?.alerts.length ?? 0));
   return [
-    (tab: HomeTab.agents, icon: Icons.smart_toy_outlined, label: 'Agents', count: agents),
-    (tab: HomeTab.chats, icon: Icons.chat_bubble_outline, label: 'Chats', count: people),
-    (tab: HomeTab.alerts, icon: Icons.notifications_outlined, label: 'Alerts', count: alerts),
+    (tab: HomeTab.agents, icon: Icons.smart_toy_outlined, label: tr('Agents'), count: agents),
+    (tab: HomeTab.chats, icon: Icons.chat_bubble_outline, label: tr('Chats'), count: people),
+    (tab: HomeTab.alerts, icon: Icons.notifications_outlined, label: tr('Alerts'), count: alerts),
   ];
 }
 
@@ -430,7 +431,7 @@ class _NewGroupButton extends ConsumerWidget {
           ? const SizedBox()
           : IconButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NewGroupScreen(client))),
-              tooltip: 'New group',
+              tooltip: tr('New group'),
               icon: const Icon(Icons.group_add_outlined),
             ),
     );
@@ -449,11 +450,11 @@ class _SettingsButton extends ConsumerWidget {
       builder: (context, _) {
         final count = others.fold(0, (n, o) => n + newIn(o));
         return Semantics(
-          hint: count == 0 ? null : '$count new in your other account',
+          hint: count == 0 ? null : tr('{0} new in your other account', [count]),
           child: IconButton(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
             onLongPress: others.isEmpty ? null : () => unawaited(switchAccount(context, ref, others.first.address)),
-            tooltip: 'Settings',
+            tooltip: tr('Settings'),
             icon: Badge.count(count: count, isLabelVisible: count > 0, child: const Icon(Icons.settings_outlined)),
           ),
         );
@@ -481,17 +482,17 @@ class _Lists extends ConsumerWidget {
     return Scaffold(
       appBar: switch (tab) {
         HomeTab.agents => null,
-        HomeTab.chats => AppBar(title: const Text('Chats'), actions: [
+        HomeTab.chats => AppBar(title: Text(tr('Chats')), actions: [
             if (signedIn) const _NewGroupButton(),
             if (signedIn)
               IconButton(
                 onPressed: () => addPerson(context, ref),
-                tooltip: 'Add a person',
+                tooltip: tr('Add a person'),
                 icon: const Icon(Icons.person_add_outlined),
               ),
             ?settings,
           ]),
-        HomeTab.alerts => AppBar(title: const Text('Alerts'), actions: [?settings]),
+        HomeTab.alerts => AppBar(title: Text(tr('Alerts')), actions: [?settings]),
       },
       // No bar here to set it.
       body: AnnotatedRegion(
@@ -541,7 +542,7 @@ class _Waiting extends StatelessWidget {
   const _Waiting();
 
   @override
-  Widget build(BuildContext context) => const CircularProgressIndicator(semanticsLabel: 'Connecting');
+  Widget build(BuildContext context) => CircularProgressIndicator(semanticsLabel: tr('Connecting'));
 }
 
 /// Says when what is on screen has stopped being live.
@@ -554,13 +555,12 @@ class _LinkNote extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final (String text, String label, VoidCallback act)? note = switch (view.link) {
       Link.live || Link.connecting => null,
-      Link.wrongToken => ('The server no longer accepts this token.', 'Change', onSetup),
+      Link.wrongToken => (tr('The server no longer accepts this token.'), tr('Change'), onSetup),
       Link.lost => (
           view.receivedAt == null
-              ? 'Can\'t reach the server.'
-              : 'Not connected. This is from '
-                  '${span(ref.watch(serverNowProvider).difference(view.receivedAt!.add(view.skew)))} ago.',
-          'Try now',
+              ? tr('Can\'t reach the server.')
+              : tr('Not connected. This is from ' '{0} ago.', [span(ref.watch(serverNowProvider).difference(view.receivedAt!.add(view.skew)))]),
+          tr('Try now'),
           () => ref.read(boardProvider.notifier).reconnect(),
         ),
     };

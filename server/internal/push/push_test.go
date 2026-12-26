@@ -572,3 +572,24 @@ func TestOtherServers(t *testing.T) {
 		t.Fatalf("%d devices: mel, ana and three should be left", n)
 	}
 }
+
+func TestWordsInTheLanguageOfTheDevice(t *testing.T) {
+	for _, c := range []struct{ version, body, want string }{
+		{"0.72.0", "New message", "loc-key"},
+		{"1.0.0", "Sent a file", "loc-key"},
+		{"0.71.0", "New message", "body"},
+		{"", "New message", "body"},
+		{"0.72.0", "Hello", "body"},
+	} {
+		raw, _ := applePayload(Device{Version: c.version}, Note{Kind: Person, Title: "Ana", Body: c.body})
+		var got struct {
+			Aps struct{ Alert map[string]string }
+		}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if a := got.Aps.Alert; a[c.want] != c.body || len(a) != 2 || a["title"] != "Ana" {
+			t.Errorf("%q to %q: %v", c.body, c.version, a)
+		}
+	}
+}

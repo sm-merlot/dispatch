@@ -5,6 +5,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../games/game.dart' show GameMessage;
 import '../omemo/keys.dart';
 import '../xmpp/message.dart';
+import '../words/tr.dart';
 
 enum Delivery {
   /// Not with the server yet; sent when there is a connection.
@@ -103,6 +104,8 @@ class Contact {
 class Me extends Contact {
   const Me(String address) : super(address: address, name: 'Note to self', accepted: true);
   @override
+  String get title => tr(name);
+  @override
   bool get isMe => true;
 }
 
@@ -117,7 +120,7 @@ class Group extends Contact {
   @override
   bool get isGroup => true;
   @override
-  String get title => name.isNotEmpty ? name : 'Group';
+  String get title => name.isNotEmpty ? name : tr('Group');
 
   /// May add and remove people.
   bool manages(String address) => accepted && const {'owner', 'admin'}.contains(members[address]);

@@ -288,6 +288,14 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
   return feed;
 }
 
+/// For the tests in other files: a picture, when they are asked for.
+Future<void> look(WidgetTester t, String name) async {
+  if (shots == null) return;
+  await _fonts(t);
+  await t.pumpAndSettle();
+  await _shoot(t, name);
+}
+
 Future<void> _shoot(WidgetTester t, String name) {
   final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
   return t.runAsync(() async {
@@ -808,7 +816,11 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
     await send(t, feed, board());
-    expect(find.byType(SwitchListTile), findsNWidgets(4));
+    // High enough for all of the settings.
+    t.view.physicalSize = Size(t.view.physicalSize.width, 6000);
+    addTearDown(t.view.reset);
+    await t.pumpAndSettle();
+    expect(find.byType(SwitchListTile), findsNWidgets(7));
     expect(asked.last, containsPair('sessions', true));
     expect(link.notified, hasLength(1));
     await close(t);

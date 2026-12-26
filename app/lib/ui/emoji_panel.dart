@@ -13,6 +13,7 @@ import '../gifs/gifs.dart';
 import 'emoji_picker.dart';
 import 'gif_view.dart';
 import 'stickers.dart';
+import '../words/tr.dart';
 
 enum _Tab { emojis, gifs, stickers }
 
@@ -203,11 +204,11 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
                 width: 56,
                 child: keyboard
                     ? Tooltip(
-                        message: 'Back to the keyboard',
+                        message: tr('Back to the keyboard'),
                         child: TextButton(
                           onPressed: widget.onKeyboard,
                           style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                          child: const Text('ABC', semanticsLabel: 'Back to the keyboard'),
+                          child: Text('ABC', semanticsLabel: tr('Back to the keyboard')),
                         ),
                       )
                     : null,
@@ -220,9 +221,9 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
                     child: Row(
                       spacing: 8,
                       children: [
-                        if (gifs || stickers) tab('Emojis', _Tab.emojis),
+                        if (gifs || stickers) tab(tr('Emojis'), _Tab.emojis),
                         if (gifs) tab('GIFs', _Tab.gifs),
-                        if (stickers) tab('Stickers', _Tab.stickers),
+                        if (stickers) tab(tr('Stickers'), _Tab.stickers),
                       ],
                     ),
                   ),
@@ -263,7 +264,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
         padding: const EdgeInsets.only(top: 4),
         child: Row(
           children: [
-            IconButton(onPressed: _found, tooltip: 'All GIFs', icon: const Icon(Icons.arrow_back)),
+            IconButton(onPressed: _found, tooltip: tr('All GIFs'), icon: const Icon(Icons.arrow_back)),
             Expanded(
               child: TextField(
                 autofocus: true,
@@ -273,7 +274,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
                 },
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Search GIPHY',
+                  hintText: tr('Search GIPHY'),
                   isDense: true,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
                 ),
@@ -288,7 +289,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
         onHeld: widget.onHeld,
         leading: IconButton(
           onPressed: () => setState(() => _searching = true),
-          tooltip: 'Search emojis',
+          tooltip: tr('Search emojis'),
           icon: const Icon(Icons.search),
         ),
         trailing: _Delete(widget.onDelete),
@@ -305,7 +306,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
         SizedBox(
           height: 48,
           child: found.isEmpty
-              ? Center(child: Text(_search.trim().isEmpty ? '' : 'No emojis match “${_search.trim()}”.'))
+              ? Center(child: Text(_search.trim().isEmpty ? '' : tr('No emojis match “{0}”.', [_search.trim()])))
               : ListView.builder(
                   scrollDirection: Axis.horizontal,
                   itemCount: found.length,
@@ -317,7 +318,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
           children: [
             IconButton(
               onPressed: _found,
-              tooltip: 'All emojis',
+              tooltip: tr('All emojis'),
               icon: const Icon(Icons.arrow_back),
             ),
             Expanded(
@@ -331,7 +332,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
                 autocorrect: false,
                 textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
-                  hintText: 'Search emojis',
+                  hintText: tr('Search emojis'),
                   isDense: true,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
                 ),
@@ -378,7 +379,7 @@ class _DeleteState extends State<_Delete> {
         onPointerCancel: (_) => _stop(),
         child: IconButton(
           onPressed: widget.onDelete,
-          icon: const Icon(Icons.backspace_outlined, semanticLabel: 'Delete'),
+          icon: Icon(Icons.backspace_outlined, semanticLabel: tr('Delete')),
         ),
       );
 }

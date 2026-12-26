@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../games/questions_french.dart';
 import '../../chat/client.dart';
 import '../../games/game.dart';
 import '../../games/know.dart';
 import '../../games/play.dart';
 import '../../games/questions.dart';
+import '../../words/tr.dart';
 
 /// The sets that were written on this device.
 class OwnQuestions extends AsyncNotifier<List<QuestionSet>> {
@@ -50,22 +52,22 @@ class QuestionSetsPage extends ConsumerWidget {
     void edit(QuestionSet? set) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _EditPage(set)));
     Widget tile(QuestionSet set, IconData icon, {bool mine = false}) => ListTile(
           leading: Icon(icon),
-          title: Text(set.title),
-          subtitle: Text('${set.questions.length} questions'),
-          trailing: mine ? IconButton(onPressed: () => edit(set), tooltip: 'Edit', icon: const Icon(Icons.edit_outlined)) : null,
+          title: Text(trQuestion(set.title)),
+          subtitle: Text(tr('{0} questions', [set.questions.length])),
+          trailing: mine ? IconButton(onPressed: () => edit(set), tooltip: tr('Edit'), icon: const Icon(Icons.edit_outlined)) : null,
           onTap: () => Navigator.of(context).pop(set),
         );
     return Scaffold(
-      appBar: AppBar(title: const Text('How well do you know me?')),
+      appBar: AppBar(title: Text(tr('How well do you know me?'))),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
             child: ListView(
               children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Text('You both get the same questions, ${QuestionSet.asked} at most. Say what you think, and guess what the other one says.'),
+                  child: Text(tr('You both get the same questions, {0} at most. Say what you think, and guess what the other one says.', [QuestionSet.asked])),
                 ),
                 for (final (i, set) in questionSets.indexed)
                   tile(set, const [Icons.home_outlined, Icons.alt_route, Icons.star_outline, Icons.bolt_outlined, Icons.cloud_outlined, Icons.favorite_outline][i]),
@@ -73,8 +75,8 @@ class QuestionSetsPage extends ConsumerWidget {
                 for (final set in own) tile(set, Icons.edit_note, mine: true),
                 ListTile(
                   leading: const Icon(Icons.add),
-                  title: const Text('Write your own'),
-                  subtitle: const Text('You know the stories'),
+                  title: Text(tr('Write your own')),
+                  subtitle: Text(tr('You know the stories')),
                   onTap: () => edit(null),
                 ),
               ],
@@ -147,14 +149,14 @@ class _EditPageState extends ConsumerState<_EditPage> {
     void changed(String _) => setState(() {});
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.set == null ? 'Your questions' : 'Edit questions'),
+        title: Text(widget.set == null ? tr('Your questions') : tr('Edit questions')),
         actions: [
-          if (widget.set != null) IconButton(onPressed: () => _put(null), tooltip: 'Delete', icon: const Icon(Icons.delete_outline)),
+          if (widget.set != null) IconButton(onPressed: () => _put(null), tooltip: tr('Delete'), icon: const Icon(Icons.delete_outline)),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton(
               onPressed: ready ? () => _put(QuestionSet(_title.text.trim(), [for (final q in written) q!])) : null,
-              child: const Text('Save'),
+              child: Text(tr('Save')),
             ),
           ),
         ],
@@ -166,7 +168,7 @@ class _EditPageState extends ConsumerState<_EditPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                TextField(controller: _title, maxLength: 40, onChanged: changed, textCapitalization: TextCapitalization.sentences, decoration: field('Name of the set')),
+                TextField(controller: _title, maxLength: 40, onChanged: changed, textCapitalization: TextCapitalization.sentences, decoration: field(tr('Name of the set'))),
                 for (final (n, d) in _drafts.indexed)
                   Card(
                     key: ObjectKey(d),
@@ -177,32 +179,32 @@ class _EditPageState extends ConsumerState<_EditPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: 8,
                         children: [
-                          TextField(controller: d.ask, maxLength: Question.longest, onChanged: changed, textCapitalization: TextCapitalization.sentences, decoration: field('Question ${n + 1}')),
+                          TextField(controller: d.ask, maxLength: Question.longest, onChanged: changed, textCapitalization: TextCapitalization.sentences, decoration: field(tr('Question {0}', [n + 1]))),
                           Row(
                             children: [
                               Expanded(
                                 child: Wrap(
                                   spacing: 8,
                                   children: [
-                                    ChoiceChip(label: const Text('One of us two'), selected: d.us, onSelected: (_) => setState(() => d.us = true)),
-                                    ChoiceChip(label: const Text('Answers'), selected: !d.us, onSelected: (_) => setState(() => d.us = false)),
+                                    ChoiceChip(label: Text(tr('One of us two')), selected: d.us, onSelected: (_) => setState(() => d.us = true)),
+                                    ChoiceChip(label: Text(tr('Answers')), selected: !d.us, onSelected: (_) => setState(() => d.us = false)),
                                   ],
                                 ),
                               ),
                               IconButton(
                                 onPressed: () => setState(() => _gone.add(_drafts.removeAt(n))),
-                                tooltip: 'Remove question ${n + 1}',
+                                tooltip: tr('Remove question {0}', [n + 1]),
                                 icon: const Icon(Icons.close),
                               ),
                             ],
                           ),
                           if (!d.us) ...[
                             for (final (i, o) in d.options.indexed)
-                              TextField(controller: o, maxLength: 60, onChanged: changed, textCapitalization: TextCapitalization.sentences, decoration: field('Answer ${i + 1}')),
+                              TextField(controller: o, maxLength: 60, onChanged: changed, textCapitalization: TextCapitalization.sentences, decoration: field(tr('Answer {0}', [i + 1]))),
                             if (d.options.length < Question.most)
                               Align(
                                 alignment: AlignmentDirectional.centerStart,
-                                child: TextButton(onPressed: () => setState(() => d.options.add(TextEditingController())), child: const Text('Another answer')),
+                                child: TextButton(onPressed: () => setState(() => d.options.add(TextEditingController())), child: Text(tr('Another answer'))),
                               ),
                           ],
                         ],
@@ -211,9 +213,9 @@ class _EditPageState extends ConsumerState<_EditPage> {
                   ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: OutlinedButton.icon(onPressed: () => setState(() => _drafts.add(_Draft())), icon: const Icon(Icons.add), label: const Text('Another question')),
+                  child: OutlinedButton.icon(onPressed: () => setState(() => _drafts.add(_Draft())), icon: const Icon(Icons.add), label: Text(tr('Another question'))),
                 ),
-                if (!ready) Text('It needs a name, and $_least questions with two different answers or more.', style: Theme.of(context).textTheme.bodySmall),
+                if (!ready) Text(tr('It needs a name, and {0} questions with two different answers or more.', [_least]), style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
           ),

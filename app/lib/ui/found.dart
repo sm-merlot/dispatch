@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import '../words/tr.dart';
 
 /// What is looked for in a text. [words] is in lower case, [current] the
 /// place, counted from 0, that the arrows are at.
@@ -128,13 +129,13 @@ class FindBar extends StatelessWidget implements PreferredSizeWidget {
           onChanged: (_) => onChanged(),
           // Keeps the keyboard, to go on to the next.
           onEditingComplete: () => onOlder?.call(),
-          decoration: const InputDecoration(hintText: 'Search in this chat', border: InputBorder.none),
+          decoration: InputDecoration(hintText: tr('Search in this chat'), border: InputBorder.none),
         ),
         actions: [
           if (text.text.trim().length > 1)
-            Semantics(liveRegion: true, child: Text(of == 0 ? 'None' : '$at of $of', style: Theme.of(context).textTheme.bodySmall)),
-          IconButton(onPressed: onOlder, tooltip: 'Older', icon: const Icon(Icons.keyboard_arrow_up)),
-          IconButton(onPressed: onNewer, tooltip: 'Newer', icon: const Icon(Icons.keyboard_arrow_down)),
+            Semantics(liveRegion: true, child: Text(of == 0 ? tr('None') : tr('{0} of {1}', [at, of]), style: Theme.of(context).textTheme.bodySmall)),
+          IconButton(onPressed: onOlder, tooltip: tr('Older'), icon: const Icon(Icons.keyboard_arrow_up)),
+          IconButton(onPressed: onNewer, tooltip: tr('Newer'), icon: const Icon(Icons.keyboard_arrow_down)),
         ],
       );
 }

@@ -11,6 +11,7 @@ import '../chat/state.dart';
 import '../emoji/emoji.dart';
 import 'code.dart' show codeStyle;
 import 'motifs.dart';
+import '../words/tr.dart';
 
 /// Whose colours bubbles can have: a theme's, or some of their own.
 sealed class BubbleColours implements Enum {
@@ -36,9 +37,10 @@ enum Look implements BubbleColours, Backdrop {
   candy('Candy'),
   mono('Mono');
 
-  const Look(this.title);
+  const Look(this._title);
+  final String _title;
   @override
-  final String title;
+  String get title => tr(_title);
 }
 
 /// Colours for bubbles that no theme has: one, or two that run into each other.
@@ -58,9 +60,10 @@ enum Tint implements BubbleColours {
   cocoa('Cocoa', [0xFF6B4532]),
   rainbow('Rainbow', [0xFFFFB3BA, 0xFFFFE3A3, 0xFFB5F0C0, 0xFFB3DDFF, 0xFFDCC6FF], darkInk: true);
 
-  const Tint(this.title, this.colours, {this.darkInk = false});
+  const Tint(this._title, this.colours, {this.darkInk = false});
+  final String _title;
   @override
-  final String title;
+  String get title => tr(_title);
   final List<int> colours;
   final bool darkInk;
 }
@@ -80,9 +83,10 @@ enum Scene implements Backdrop {
   dawn('Dawn', [0xFFFFF0E0, 0xFFFFE3EC, 0xFFE8E4FF], [0xFF2E1D18, 0xFF2A1826, 0xFF1A1833], Pattern.none),
   northern('Northern lights', [0xFFE0F8EC, 0xFFE0F0FF, 0xFFF0E6FF], [0xFF0C2A22, 0xFF0F2036, 0xFF20153A], Pattern.none);
 
-  const Scene(this.title, this.light, this.dark, this.pattern);
+  const Scene(this._title, this.light, this.dark, this.pattern);
+  final String _title;
   @override
-  final String title;
+  String get title => tr(_title);
   final List<int> light, dark;
   final Pattern pattern;
 }
@@ -95,8 +99,9 @@ enum Lettering {
   handwritten('Handwritten', family: 'PatrickHand', size: 17),
   typewriter('Typewriter');
 
-  const Lettering(this.title, {this.family, this.size = 15});
-  final String title;
+  const Lettering(this._title, {this.family, this.size = 15});
+  final String _title;
+  String get title => tr(_title);
   final String? family;
   final double size;
 }
@@ -175,8 +180,9 @@ enum Pattern implements Motif {
   rules('Lines'),
   grid('Grid');
 
-  const Pattern(this.title);
-  final String title;
+  const Pattern(this._title);
+  final String _title;
+  String get title => tr(_title);
   @override
   String get word => name;
 }
@@ -188,8 +194,9 @@ enum Shape {
   soft('Soft', 10),
   square('Square', 2);
 
-  const Shape(this.title, this.radius, {this.tail = false});
-  final String title;
+  const Shape(this._title, this.radius, {this.tail = false});
+  final String _title;
+  String get title => tr(_title);
   final double radius;
   final bool tail;
 }
@@ -612,7 +619,7 @@ typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats, List<O
 
 /// 'Aurora', or what the user called it.
 String themeName(Chosen chosen, Style style) =>
-    chosen.own.where((o) => o.style == style).firstOrNull?.name ?? (style.ready ? style.look.title : 'Not in your themes');
+    chosen.own.where((o) => o.style == style).firstOrNull?.name ?? (style.ready ? style.look.title : tr('Not in your themes'));
 
 class ChosenLook extends AsyncNotifier<Chosen> {
   // The first is from when there were only whole themes.
@@ -660,7 +667,8 @@ class ChosenLook extends AsyncNotifier<Chosen> {
   }
 
   /// 'My theme', or 'My theme 2' when there is one.
-  static String freeName(List<OwnTheme> own, [String wanted = 'My theme']) {
+  static String freeName(List<OwnTheme> own, [String? wanted]) {
+    wanted ??= tr('My theme');
     final taken = {for (final o in own) o.name};
     for (var i = 1;; i++) {
       final name = i == 1 ? wanted : '$wanted $i';

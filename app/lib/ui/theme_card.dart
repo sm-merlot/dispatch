@@ -5,6 +5,7 @@ import '../chat/shared_theme.dart';
 import '../chat/state.dart';
 import 'look_screen.dart' show ThemePreview;
 import 'looks.dart';
+import '../words/tr.dart';
 
 /// A theme that was sent, as it looks, with what can be done with it.
 class ThemeCard extends ConsumerWidget {
@@ -39,12 +40,12 @@ class ThemeCard extends ConsumerWidget {
                 TextButton(
                   style: button,
                   onPressed: kept ? null : () => looks.add((name: ChosenLook.freeName(chosen?.own ?? const [], shared.name), style: style), choose: false),
-                  child: Text(kept ? 'In your themes' : 'Add to my themes'),
+                  child: Text(kept ? tr('In your themes') : tr('Add to my themes')),
                 ),
                 TextButton(
                   style: button,
                   onPressed: here || chat == null ? null : () => looks.set(style, chat: chat),
-                  child: Text(here ? 'Used here' : 'Use here'),
+                  child: Text(here ? tr('Used here') : tr('Use here')),
                 ),
               ],
             ),

@@ -237,14 +237,14 @@ object Update {
         activity?.takeIf { Push.inFront }?.let { return it.startActivity(question) }
         if (Build.VERSION.SDK_INT < 26) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, Words.tr(context, "Updates"), NotificationManager.IMPORTANCE_LOW))
         question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         manager.notify(
             CHANNEL, 1,
             Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Dispatch $version is ready")
-                .setContentText("Tap to install it")
+                .setContentTitle(Words.tr(context, "Dispatch %s is ready", version))
+                .setContentText(Words.tr(context, "Tap to install it"))
                 .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(context, REQUEST, question, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 .build(),
@@ -283,7 +283,7 @@ class UpdateReceiver : BroadcastReceiver() {
         if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
             // Aborted: the user said no.
             if (status > PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED && Push.inFront) {
-                Toast.makeText(context, "Android did not install the update ($status)", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, Words.tr(context, "Android did not install the update (%s)", status), Toast.LENGTH_LONG).show()
             }
             return
         }

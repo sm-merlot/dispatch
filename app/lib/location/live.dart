@@ -11,6 +11,7 @@ import '../chat/client.dart';
 import '../chat/state.dart';
 import '../xmpp/link.dart' show ChatAccount;
 import 'location.dart';
+import '../words/tr.dart';
 
 /// Where this device is, again and again, also with the app in the background.
 final placesProvider = Provider<Stream<Place> Function()>((_) => () => Geolocator.getPositionStream(
@@ -18,10 +19,10 @@ final placesProvider = Provider<Stream<Place> Function()>((_) => () => Geolocato
         TargetPlatform.android => AndroidSettings(
             intervalDuration: const Duration(seconds: 10),
             // Without it Android stops the app soon after it leaves the screen.
-            foregroundNotificationConfig: const ForegroundNotificationConfig(
-              notificationTitle: 'Sharing your live location',
-              notificationText: 'Open $appName to stop.',
-              notificationChannelName: 'Live location',
+            foregroundNotificationConfig: ForegroundNotificationConfig(
+              notificationTitle: tr('Sharing your live location'),
+              notificationText: tr('Open {0} to stop.', [appName]),
+              notificationChannelName: tr('Live location'),
               notificationIcon: AndroidResource(name: 'ic_notification'),
               enableWakeLock: true,
               setOngoing: true,

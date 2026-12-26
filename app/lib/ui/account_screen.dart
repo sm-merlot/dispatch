@@ -13,6 +13,7 @@ import '../xmpp/link.dart';
 import 'accounts_screen.dart';
 import 'own_picture.dart';
 import 'setup_screen.dart';
+import '../words/tr.dart';
 
 /// Asks for the XMPP account, and tries it before saving. With an account it
 /// shows which, and can sign out.
@@ -44,8 +45,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   Future<void> _signIn() async {
     final address = ChatAccount.parseAddress(_address.text);
-    if (address == null) return setState(() => _error = 'Enter the address as name@example.org.');
-    if (_password.text.isEmpty) return setState(() => _error = 'Enter the password.');
+    if (address == null) return setState(() => _error = tr('Enter the address as name@example.org.'));
+    if (_password.text.isEmpty) return setState(() => _error = tr('Enter the password.'));
     setState(() {
       _checking = true;
       _error = null;
@@ -56,7 +57,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       error = await ref.read(accountCheckProvider)(account);
       if (error == null) await ref.read(accountsProvider.notifier).add(account);
     } on Exception catch (e) {
-      error = 'Couldn\'t sign in: $e';
+      error = tr('Couldn\'t sign in: {0}', [e]);
     }
     if (!mounted) return;
     setState(() {
@@ -95,7 +96,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   Widget build(BuildContext context) {
     final account = widget.another ? null : ref.watch(accountProvider).value;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.first ? appName : widget.another ? 'Add an account' : 'Chat account')),
+      appBar: AppBar(title: Text(widget.first ? appName : widget.another ? tr('Add an account') : tr('Chat account'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
@@ -108,39 +109,38 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                       ChangePicture(
                         Contact(address: client.account),
                         client: client,
-                        words: 'Your picture. The people you chat with see it.',
+                        words: tr('Your picture. The people you chat with see it.'),
                         onSet: client.setOwnPicture,
                       ),
                       const SizedBox(height: 24),
                     ],
-                    Text('Signed in as ${account.address}. Signing out removes the messages from this device. '
-                        'Encrypted ones can\'t be read again afterwards without a backup: Settings, Backup and storage.'),
+                    Text(tr('Signed in as {0}. Signing out removes the messages from this device. ' 'Encrypted ones can\'t be read again afterwards without a backup: Settings, Backup and storage.', [account.address])),
                     const SizedBox(height: 24),
                     OutlinedButton(
                       onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PasswordScreen())),
-                      child: const Text('Change password'),
+                      child: Text(tr('Change password')),
                     ),
                     const SizedBox(height: 12),
-                    OutlinedButton(onPressed: _signOut, child: const Text('Sign out')),
+                    OutlinedButton(onPressed: _signOut, child: Text(tr('Sign out'))),
                   ]
                 : [
                     Text(widget.first || widget.another
-                        ? 'Sign in with your chat address and password.'
-                        : 'Chats with agents and people come over XMPP. Sign in with your account there.'),
+                        ? tr('Sign in with your chat address and password.')
+                        : tr('Chats with agents and people come over XMPP. Sign in with your account there.')),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _address,
                       keyboardType: TextInputType.emailAddress,
                       autocorrect: false,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'Address', border: OutlineInputBorder()),
+                      decoration: InputDecoration(labelText: tr('Address'), border: OutlineInputBorder()),
                     ),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _password,
                       obscureText: true,
                       onSubmitted: (_) => _checking ? null : _signIn(),
-                      decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
+                      decoration: InputDecoration(labelText: tr('Password'), border: OutlineInputBorder()),
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 16),
@@ -152,7 +152,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     const SizedBox(height: 24),
                     FilledButton(
                       onPressed: _checking ? null : _signIn,
-                      child: Text(_checking ? 'Signing in…' : 'Sign in'),
+                      child: Text(_checking ? tr('Signing in…') : tr('Sign in')),
                     ),
                     if (widget.first) ...[
                       const SizedBox(height: 16),
@@ -160,7 +160,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                         onPressed: _checking
                             ? null
                             : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SetupScreen())),
-                        child: const Text('Connect to a board server'),
+                        child: Text(tr('Connect to a board server')),
                       ),
                     ],
                   ],

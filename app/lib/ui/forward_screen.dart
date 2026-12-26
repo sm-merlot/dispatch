@@ -4,18 +4,19 @@ import '../chat/client.dart';
 import '../chat/store.dart';
 import 'people_view.dart' show personWords;
 import 'session_icon.dart';
+import '../words/tr.dart';
 
 /// Asks who to send [messages] on to, and does it.
 Future<void> forward(BuildContext context, ChatClient client, List<ChatMessage> messages) async {
   final messenger = ScaffoldMessenger.of(context);
-  final to = await choosePerson(context, client, 'Forward to');
+  final to = await choosePerson(context, client, tr('Forward to'));
   if (to == null) return;
   final sent = await client.forward(to.address, messages);
   messenger.showSnackBar(SnackBar(
     behavior: SnackBarBehavior.floating,
     content: Text(sent
-        ? 'Forwarded to ${to.title}'
-        : 'Not forwarded: this message was encrypted, and the chat with ${to.title} is not.'),
+        ? tr('Forwarded to {0}', [to.title])
+        : tr('Not forwarded: this message was encrypted, and the chat with {0} is not.', [to.title])),
   ));
 }
 
@@ -51,7 +52,7 @@ class _ChooseScreenState extends State<_ChooseScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: TextField(
                 onChanged: (text) => setState(() => _search = text),
-                decoration: const InputDecoration(hintText: 'Search', prefixIcon: Icon(Icons.search)),
+                decoration: InputDecoration(hintText: tr('Search'), prefixIcon: Icon(Icons.search)),
               ),
             ),
             Expanded(

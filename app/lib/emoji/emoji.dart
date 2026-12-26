@@ -3,10 +3,13 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../games/guessing.dart' show plainLetters;
+import '../words/tr.dart';
 import 'data.dart';
+import 'data_french.dart';
 
 class Emoji {
-  Emoji._(this.text, this.category, this.names, this.description, this._tags);
+  Emoji._(this.text, this.category, this.names, this._description, this._tags);
   final String text;
 
   /// Its place in [emojiCategories].
@@ -14,10 +17,14 @@ class Emoji {
 
   /// What goes between colons, the usual one first.
   final List<String> names;
-  final String description;
-  final String _tags;
+  final String _description, _tags;
 
-  late final _words = [for (final n in names) ...n.split('_'), ...'$description $_tags'.toLowerCase().split(' ')];
+  /// What it is called, in the user's language.
+  String get description => _inFrench?.$1 ?? _description;
+
+  (String, List<String>)? get _inFrench => language == Language.french ? _french[text] : null;
+
+  late final _words = [for (final n in names) ...n.split('_'), ...'$_description $_tags'.toLowerCase().split(' ')];
 
   /// The name to show for what was typed: that may be a second one.
   String nameFor(String typed) =>
@@ -28,9 +35,18 @@ class Emoji {
     final name = words.join('_');
     if (names.contains(name)) return 0;
     if (names.any((n) => n.startsWith(name))) return 1;
-    return words.every((s) => _words.any((w) => w.startsWith(s))) ? 2 : null;
+    final french = _inFrench?.$2 ?? const [];
+    return words.every((s) => _words.any((w) => w.startsWith(s)) || french.any((w) => w.startsWith(plainLetters(s)))) ? 2 : null;
   }
 }
+
+/// Their names in French, and what else they are found by: in capitals and
+/// without accents.
+final _french = {
+  for (final row in emojiRowsFrench.split('\n'))
+    if (row.split('|') case [final text, final name, final words])
+      text: (name, plainLetters('$name $words').split(RegExp(r"[ ’']"))),
+};
 
 final List<Emoji> allEmojis = [
   for (final row in emojiRows.trimRight().split('\n'))
@@ -39,7 +55,8 @@ final List<Emoji> allEmojis = [
 ];
 
 /// What each is called.
-final emojiNames = {for (final e in allEmojis) e.text: e.description};
+String emojiName(String emoji) => _byText[emoji]?.description ?? emoji;
+final _byText = {for (final e in allEmojis) e.text: e};
 
 final _byName = {for (final e in allEmojis) for (final n in e.names) n: e};
 

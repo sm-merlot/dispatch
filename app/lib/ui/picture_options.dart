@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../chat/client.dart';
 import '../chat/picture_menu.dart';
+import '../words/tr.dart';
 
 /// Opens the models and LoRAs of the picture bot. What is chosen counts at
 /// once.
@@ -18,7 +19,7 @@ Future<void> pickPictureOptions(BuildContext context, ChatClient client, String 
       builder: (_) => PictureOptionsSheet(client: client, chat: chat),
     );
 
-const _sizes = [('Square', (1024, 1024)), ('Portrait', (832, 1216)), ('Landscape', (1216, 832))];
+List<(String, (int, int))> get _sizes => [(tr('Square'), (1024, 1024)), (tr('Portrait'), (832, 1216)), (tr('Landscape'), (1216, 832))];
 
 /// After how many steps.
 const _previews = [1, 2, 5, 10];
@@ -99,7 +100,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             Row(
               children: [
                 Expanded(
-                  child: Text(_kind == PictureKind.fresh ? 'For new pictures' : 'To change a picture', style: theme.textTheme.titleLarge),
+                  child: Text(_kind == PictureKind.fresh ? tr('For new pictures') : tr('To change a picture'), style: theme.textTheme.titleLarge),
                 ),
                 TextButton(
                   onPressed: now.isEmpty
@@ -109,31 +110,31 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
                           _seed.clear();
                           _set(const PictureOptions());
                         },
-                  child: const Text('Reset'),
+                  child: Text(tr('Reset')),
                 ),
               ],
             ),
             if (_asking)
-              const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: LinearProgressIndicator(semanticsLabel: 'Loading'))
+              Padding(padding: EdgeInsets.symmetric(vertical: 8), child: LinearProgressIndicator(semanticsLabel: tr('Loading')))
             else if (_silent)
               Row(
                 children: [
-                  Expanded(child: Text(menu == null ? 'The bot doesn\'t answer.' : 'The bot doesn\'t answer. This is its last list.')),
-                  TextButton(onPressed: () => setState(() => unawaited(_ask())), child: const Text('Try again')),
+                  Expanded(child: Text(menu == null ? tr('The bot doesn\'t answer.') : tr('The bot doesn\'t answer. This is its last list.'))),
+                  TextButton(onPressed: () => setState(() => unawaited(_ask())), child: Text(tr('Try again'))),
                 ],
               )
             else if (menu != null && !menu.ready)
-              Text('The ${menu.worker.isEmpty ? 'computer that draws' : menu.worker} is off.${menu.models.isEmpty ? '' : ' This is its last list.'}'),
+              Text('${menu.worker.isEmpty ? tr('The computer that draws is off.') : tr('The {0} is off.', [menu.worker])}${menu.models.isEmpty ? '' : ' ${tr('This is its last list.')}'}'),
             if (models.isNotEmpty) ...[
-              title('Model'),
+              title(tr('Model')),
               choices([
-                ('Usual (${usual!.label})', now.model == null, () => _model(menu!, null)),
+                (tr('Usual ({0})', [usual!.label]), now.model == null, () => _model(menu!, null)),
                 for (final m in models) (m.label, now.model == m.name, () => _model(menu!, m.name)),
-                if (models.length > 1) ('Compare all', now.model == PictureOptions.all, () => _model(menu!, PictureOptions.all)),
+                if (models.length > 1) (tr('Compare all'), now.model == PictureOptions.all, () => _model(menu!, PictureOptions.all)),
               ]),
             ],
             if (loras.isNotEmpty) ...[
-              title('LoRAs'),
+              title(tr('LoRAs')),
               for (final l in loras)
                 if (few || now.loras.containsKey(l.name)) _lora(l, now.loras[l.name]),
               if (!few)
@@ -149,23 +150,23 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
                       builder: (_) => LoraSheet(client: widget.client, chat: widget.chat, kind: _kind),
                     ),
                     icon: const Icon(Icons.add),
-                    label: Text('Add LoRAs (${loras.length})'),
+                    label: Text(tr('Add LoRAs ({0})', [loras.length])),
                   ),
                 ),
             ],
-            title('Size'),
+            title(tr('Size')),
             choices([
-              ('Usual', now.size == null, () => _set(_now.withSize(null))),
+              (tr('Usual'), now.size == null, () => _set(_now.withSize(null))),
               for (final (name, size) in _sizes) (name, now.size == size, () => _set(_now.withSize(size))),
             ]),
             if (menu != null && menu.previews) ...[
-              title('Show it while it is made'),
+              title(tr('Show it while it is made')),
               choices([
-                ('Off', now.preview == null, () => _set(_now.withPreview(null))),
+                (tr('Off'), now.preview == null, () => _set(_now.withPreview(null))),
                 for (final n in _previews)
-                  (n == 1 ? 'Every step' : 'Every $n steps', now.preview == n, () => _set(_now.withPreview(n))),
+                  (n == 1 ? tr('Every step') : tr('Every {0} steps', [n]), now.preview == n, () => _set(_now.withPreview(n))),
               ]),
-              Padding(padding: const EdgeInsets.only(top: 4), child: Text('This takes longer, the more so the more often.', style: theme.textTheme.bodySmall)),
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text(tr('This takes longer, the more so the more often.'), style: theme.textTheme.bodySmall)),
             ],
             const SizedBox(height: 16),
             Row(
@@ -173,11 +174,11 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
               spacing: 12,
               children: [
                 Expanded(
-                  child: _number(_steps, 'Steps', model?.steps == null ? 'Usual' : 'Usual: ${model!.steps}', 3,
+                  child: _number(_steps, tr('Steps'), model?.steps == null ? tr('Usual') : tr('Usual: {0}', [model!.steps]), 3,
                       (n) => _set(_now.withSteps(n == null || n < 1 ? null : min(n, 200)))),
                 ),
                 Expanded(
-                  child: _number(_seed, 'Seed, for the next one', 'Random', 10, (n) => _set(_now.withSeed(n == null ? null : min(n, 0xFFFFFFFF)))),
+                  child: _number(_seed, tr('Seed, for the next one'), tr('Random'), 10, (n) => _set(_now.withSeed(n == null ? null : min(n, 0xFFFFFFFF)))),
                 ),
               ],
             ),
@@ -204,7 +205,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             dense: true,
             value: strength != null,
             title: Text(l.label),
-            subtitle: strength == null || l.words.isEmpty ? null : Text('Write: ${l.words}'),
+            subtitle: strength == null || l.words.isEmpty ? null : Text(tr('Write: {0}', [l.words])),
             secondary: strength == null ? null : Text(strengthWords(strength)),
             onChanged: (on) => _set(_now.withLora(l.name, on! ? l.strength.clamp(0, 1.5) : null)),
           ),
@@ -214,7 +215,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
               max: 1.5,
               divisions: 30,
               label: strengthWords(strength),
-              semanticFormatterCallback: (v) => '${l.label}, strength ${strengthWords(v)}',
+              semanticFormatterCallback: (v) => tr('{0}, strength {1}', [l.label, strengthWords(v)]),
               onChanged: (v) => _set(_now.withLora(l.name, (v * 20).round() / 20)),
             ),
         ],
@@ -258,7 +259,7 @@ class _LoraSheetState extends State<LoraSheet> {
               if (group == null || group == name)
                 if (loras.where((l) => l.matches(_search.text)).toList() case final some when some.isNotEmpty) (name, some),
           ];
-          String title(String group) => group.isEmpty ? 'Other' : group;
+          String title(String group) => group.isEmpty ? tr('Other') : tr(group == 'Light' ? 'Lighting' : group);
           return Padding(
             // Above the keyboard.
             padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -271,9 +272,9 @@ class _LoraSheetState extends State<LoraSheet> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(now.loras.isEmpty ? 'LoRAs' : 'LoRAs, ${now.loras.length} chosen', style: theme.textTheme.titleLarge),
+                        child: Text(now.loras.isEmpty ? tr('LoRAs') : tr('LoRAs, {0} chosen', [now.loras.length]), style: theme.textTheme.titleLarge),
                       ),
-                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+                      TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done'))),
                     ],
                   ),
                 ),
@@ -284,11 +285,11 @@ class _LoraSheetState extends State<LoraSheet> {
                     autocorrect: false,
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
-                      hintText: 'Search',
+                      hintText: tr('Search'),
                       prefixIcon: const Icon(Icons.search),
                       suffixIcon: _search.text.isEmpty
                           ? null
-                          : IconButton(onPressed: _search.clear, tooltip: 'Clear', icon: const Icon(Icons.close)),
+                          : IconButton(onPressed: _search.clear, tooltip: tr('Clear'), icon: const Icon(Icons.close)),
                       border: const OutlineInputBorder(),
                       isDense: true,
                     ),
@@ -301,7 +302,7 @@ class _LoraSheetState extends State<LoraSheet> {
                     child: Row(
                       spacing: 8,
                       children: [
-                        ChoiceChip(label: const Text('All'), selected: group == null, onSelected: (_) => setState(() => _group = null)),
+                        ChoiceChip(label: Text(tr('All')), selected: group == null, onSelected: (_) => setState(() => _group = null)),
                         for (final (name, _) in all)
                           ChoiceChip(label: Text(title(name)), selected: group == name, onSelected: (_) => setState(() => _group = name)),
                       ],
@@ -309,7 +310,7 @@ class _LoraSheetState extends State<LoraSheet> {
                   ),
                 Expanded(
                   child: found.isEmpty
-                      ? const Center(child: Text('Nothing found.'))
+                      ? Center(child: Text(tr('Nothing found.')))
                       : CustomScrollView(
                           slivers: [
                             for (final (name, loras) in found) ...[
@@ -359,13 +360,13 @@ class ChosenOptions extends StatelessWidget {
     if (o.isEmpty) return const SizedBox.shrink();
     final menu = client.pictureMenu(chat);
     String model(String name) =>
-        name == PictureOptions.all ? 'All models' : menu?.models.where((m) => m.name == name).firstOrNull?.label ?? name;
+        name == PictureOptions.all ? tr('All models') : menu?.models.where((m) => m.name == name).firstOrNull?.label ?? name;
     Widget chip(String label, PictureOptions without) => InputChip(
           label: Text(label),
           visualDensity: VisualDensity.compact,
           onPressed: () => pickPictureOptions(context, client, chat),
           onDeleted: () => client.setPictureOptions(chat, kind, without),
-          deleteButtonTooltipMessage: 'Without $label',
+          deleteButtonTooltipMessage: tr('Without {0}', [label]),
         );
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 0, 4),
@@ -380,9 +381,9 @@ class ChosenOptions extends StatelessWidget {
             for (final l in o.loras.entries) chip('${l.key} ${strengthWords(l.value)}', o.withLora(l.key, null)),
             if (o.size case (final w, final h) && final size)
               chip(_sizes.where((s) => s.$2 == size).firstOrNull?.$1 ?? '$w×$h', o.withSize(null)),
-            if (o.steps case final steps?) chip('$steps steps', o.withSteps(null)),
+            if (o.steps case final steps?) chip(tr('{0} steps', [steps]), o.withSteps(null)),
             if (o.preview case final n?) chip('P${previewWords(n).substring(1)}', o.withPreview(null)),
-            if (o.seed case final seed?) chip('Seed $seed', o.withSeed(null)),
+            if (o.seed case final seed?) chip(tr('Seed {0}', [seed]), o.withSeed(null)),
           ],
         ),
       ),

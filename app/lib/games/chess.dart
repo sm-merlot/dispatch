@@ -1,5 +1,4 @@
 import 'position.dart';
-
 /// Chess. The board has a8 first and h1 last, with pieces as in FEN: white's
 /// in capitals, '' for an empty square. White is player 0. A move is where from
 /// and where to, and what a pawn becomes: e2e4, e7e8q.

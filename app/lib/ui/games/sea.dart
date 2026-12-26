@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../games/battleships.dart';
 import '../../games/guessing.dart' show hideWord;
 import 'boards.dart';
+import '../../words/tr.dart';
 
 /// Battleships, from [side]'s place; null for who only looks on, and sees no
 /// ships until they are sunk. Theirs is large, to shoot at, and one's own below.
@@ -21,7 +22,7 @@ class SeaBoard extends StatelessWidget {
   Widget build(BuildContext context) {
     final onPlay = this.onPlay, side = this.side;
     if (!game.ready) {
-      if (onPlay != null) return PlaceFleet(button: 'Ready', onDone: (fleet) => onPlay(hideWord(fleet.text)));
+      if (onPlay != null) return PlaceFleet(button: tr('Ready'), onDone: (fleet) => onPlay(hideWord(fleet.text)));
       // Theirs is still to come. The own one can be seen meanwhile.
       return AspectRatio(aspectRatio: 1, child: Sea(ships: side == 1 ? game.fleets[1]!.ships : const [], mine: true));
     }
@@ -59,7 +60,7 @@ class SeaBoard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 6,
                   children: [
-                    Text(game.end != null ? 'Their ships' : side == null ? 'Still afloat above' : 'Still to sink', style: theme.textTheme.labelMedium),
+                    Text(game.end != null ? tr('Their ships') : side == null ? tr('Still afloat above') : tr('Still to sink'), style: theme.textTheme.labelMedium),
                     _Afloat(game, theirs),
                   ],
                 ),
@@ -83,7 +84,7 @@ class _Afloat extends StatelessWidget {
     final colors = gameColors(context);
     final ships = game.fleets[player]!.ships;
     return Semantics(
-      label: '${game.afloat(player).length} of ${ships.length} ships',
+      label: tr('{0} of {1} ships', [game.afloat(player).length, ships.length]),
       child: Wrap(
         spacing: 10,
         runSpacing: 6,
@@ -292,11 +293,11 @@ class Sea extends StatelessWidget {
     );
   }
 
-  String get _words => '${mine ? 'Your' : 'Their'} sea: ${hits.values.where((h) => h).length} hits, ${hits.values.where((h) => !h).length} misses';
+  String get _words => tr(mine ? 'Your sea: {0} hits, {1} misses' : 'Their sea: {0} hits, {1} misses', [hits.values.where((h) => h).length, hits.values.where((h) => !h).length]);
 
   Widget _cell(int cell, void Function(int) onShoot) => Semantics(
         button: !hits.containsKey(cell),
-        label: '${Fleet.nameOf(cell)}${switch (hits[cell]) { true => sunk.contains(cell) ? ', sunk' : ', hit', false => ', missed', null => '' }}',
+        label: '${Fleet.nameOf(cell)}${switch (hits[cell]) { true => sunk.contains(cell) ? tr(', sunk') : tr(', hit'), false => tr(', missed'), null => '' }}',
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
           onTap: hits.containsKey(cell) ? null : () => onShoot(cell),
@@ -511,20 +512,20 @@ class _PlaceFleetState extends State<PlaceFleet> {
                   _held = null;
                 }),
                 child: Semantics(
-                  label: 'Your ships: ${fleet.ships.map((s) => '${s.kind.title}, ${s.size} cells from ${Fleet.nameOf(s.at)} ${s.down ? 'down' : 'to the right'}').join(', ')}',
+                  label: tr('Your ships: {0}', [fleet.ships.map((s) => tr('{0}, {1} cells from {2} {3}', [s.kind.title, s.size, Fleet.nameOf(s.at), s.down ? tr('down') : tr('to the right')])).join(', ')]),
                   child: Sea(ships: _ships, mine: true, wrong: _wrong),
                 ),
               ),
             ),
           ),
         ),
-        Text('Drag a ship to move it, tap it to turn it.', style: Theme.of(context).textTheme.bodySmall),
+        Text(tr('Drag a ship to move it, tap it to turn it.'), style: Theme.of(context).textTheme.bodySmall),
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 12,
           runSpacing: 4,
           children: [
-            OutlinedButton.icon(onPressed: () => setState(() => _ships = [...Fleet.any().ships]), icon: const Icon(Icons.shuffle), label: const Text('Shuffle')),
+            OutlinedButton.icon(onPressed: () => setState(() => _ships = [...Fleet.any().ships]), icon: const Icon(Icons.shuffle), label: Text(tr('Shuffle'))),
             FilledButton(onPressed: fleet.sound ? () => widget.onDone(fleet) : null, child: Text(widget.button)),
           ],
         ),
@@ -545,8 +546,8 @@ Future<Fleet?> askFleet(BuildContext context) => showDialog<Fleet>(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 14,
             children: [
-              Text('Place your ships', style: Theme.of(context).textTheme.headlineSmall),
-              PlaceFleet(button: 'Start', onDone: Navigator.of(context).pop),
+              Text(tr('Place your ships'), style: Theme.of(context).textTheme.headlineSmall),
+              PlaceFleet(button: tr('Start'), onDone: Navigator.of(context).pop),
             ],
           ),
         ),

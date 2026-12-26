@@ -13,6 +13,7 @@ import '../chat/store.dart';
 import '../voice/voice.dart' show clock;
 import 'voice_view.dart' show RecordingBar;
 import 'session_icon.dart';
+import '../words/tr.dart';
 
 const _green = Color(0xFF2E9E5B);
 const _red = Color(0xFFD93A3A);
@@ -111,13 +112,13 @@ class _CallCoverState extends ConsumerState<CallCover> {
 bool get _phone => defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
 
 String _nameOf(ChatClient client, Call call) =>
-    call.chat == client.account ? 'Your other device' : client.person(call.chat)?.title ?? call.chat;
+    call.chat == client.account ? tr('Your other device') : client.person(call.chat)?.title ?? call.chat;
 
 String _words(Call call, bool toSelf) => switch (call.phase) {
-      CallPhase.calling => call.rings ? 'Ringing…' : 'Calling…',
-      CallPhase.ringing => '${toSelf ? 'Calls this device' : 'Calls you'}${call.video ? ' with video' : ''}',
-      CallPhase.connecting || CallPhase.arriving => 'Connecting…',
-      CallPhase.talking when call.interrupted => 'Connecting again…',
+      CallPhase.calling => call.rings ? tr('Ringing…') : tr('Calling…'),
+      CallPhase.ringing => toSelf ? tr('Calls this device') : call.video ? tr('Calls you with video') : tr('Calls you'),
+      CallPhase.connecting || CallPhase.arriving => tr('Connecting…'),
+      CallPhase.talking when call.interrupted => tr('Connecting again…'),
       CallPhase.talking => clock(DateTime.now().difference(call.since!)),
       CallPhase.over => call.why ?? '',
     };
@@ -321,7 +322,7 @@ class _CallScreenState extends State<_CallScreen> {
                           alignment: Alignment.bottomRight,
                           child: IconButton(
                             onPressed: calls.flip,
-                            icon: const Icon(Icons.cameraswitch, color: Colors.white, semanticLabel: 'Other camera', shadows: [Shadow(blurRadius: 6)]),
+                            icon: Icon(Icons.cameraswitch, color: Colors.white, semanticLabel: tr('Other camera'), shadows: [Shadow(blurRadius: 6)]),
                           ),
                         ),
                     ],
@@ -354,7 +355,7 @@ class _CallScreenState extends State<_CallScreen> {
                       alignment: AlignmentDirectional.centerStart,
                       child: IconButton(
                         onPressed: onSmaller,
-                        icon: const Icon(Icons.keyboard_arrow_down, size: 32, semanticLabel: 'Back to the chats'),
+                        icon: Icon(Icons.keyboard_arrow_down, size: 32, semanticLabel: tr('Back to the chats')),
                       ),
                     ),
             ),
@@ -381,7 +382,7 @@ class _CallScreenState extends State<_CallScreen> {
             if (call.shows && !call.isOver)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text('You are showing your screen', style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
+                child: Text(tr('You are showing your screen'), style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
               ),
             if (call.problem case final problem? when !call.isOver)
               Padding(
@@ -401,28 +402,28 @@ class _CallScreenState extends State<_CallScreen> {
                         spacing: 20,
                         children: switch (call.phase) {
                           CallPhase.over => [
-                              _Round(Icons.close, 'Close', onPressed: calls.end),
-                              if (call.canLeave) _Round(Icons.voicemail, 'Leave a message', color: _green, onPressed: calls.leaveMessage),
+                              _Round(Icons.close, tr('Close'), onPressed: calls.end),
+                              if (call.canLeave) _Round(Icons.voicemail, tr('Leave a message'), color: _green, onPressed: calls.leaveMessage),
                             ],
-                          CallPhase.arriving => [_Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end)],
+                          CallPhase.arriving => [_Round(Icons.call_end, tr('Decline'), color: _red, onPressed: calls.end)],
                           CallPhase.ringing => [
-                              _Round(Icons.call_end, 'Decline', color: _red, onPressed: calls.end),
+                              _Round(Icons.call_end, tr('Decline'), color: _red, onPressed: calls.end),
                               if (!call.video) const SizedBox(width: 48),
-                              _Round(Icons.call, 'Pick up', color: _green, onPressed: calls.pickUp),
-                              if (call.video) _Round(Icons.videocam, 'With video', color: _green, onPressed: () => calls.pickUp(video: true)),
+                              _Round(Icons.call, tr('Pick up'), color: _green, onPressed: calls.pickUp),
+                              if (call.video) _Round(Icons.videocam, tr('With video'), color: _green, onPressed: () => calls.pickUp(video: true)),
                             ],
                           _ => [
-                              _Round(call.muted ? Icons.mic_off : Icons.mic, 'Mute', on: call.muted, onPressed: calls.toggleMute),
-                              if (call.canVideo) _Round(Icons.videocam, 'Camera', on: call.camera && !call.shows, onPressed: calls.toggleCamera),
+                              _Round(call.muted ? Icons.mic_off : Icons.mic, tr('Mute'), on: call.muted, onPressed: calls.toggleMute),
+                              if (call.canVideo) _Round(Icons.videocam, tr('Camera'), on: call.camera && !call.shows, onPressed: calls.toggleCamera),
                               if (call.canVideo && Calls.canShow && call.phase == CallPhase.talking)
-                                _Round(Icons.screen_share, 'Screen', on: call.shows, onPressed: call.shows ? calls.stopShowing : _show),
+                                _Round(Icons.screen_share, tr('Screen'), on: call.shows, onPressed: call.shows ? calls.stopShowing : _show),
                               if (_phone && call.devices.any((d) => d.place == SoundPlace.headset))
-                                _Round(_iconOf(calls.inUse(DeviceKind.output)), 'Sound', onPressed: () => setState(() => _choosing = true))
+                                _Round(_iconOf(calls.inUse(DeviceKind.output)), tr('Sound'), onPressed: () => setState(() => _choosing = true))
                               else if (_phone)
-                                _Round(Icons.volume_up, 'Speaker', on: call.speaker, onPressed: calls.toggleSpeaker)
+                                _Round(Icons.volume_up, tr('Speaker'), on: call.speaker, onPressed: calls.toggleSpeaker)
                               else if (call.devices.isNotEmpty)
-                                _Round(Icons.settings_voice, 'Devices', onPressed: () => setState(() => _choosing = true)),
-                              _Round(Icons.call_end, 'Hang up', color: _red, onPressed: calls.end),
+                                _Round(Icons.settings_voice, tr('Devices'), onPressed: () => setState(() => _choosing = true)),
+                              _Round(Icons.call_end, tr('Hang up'), color: _red, onPressed: calls.end),
                             ],
                         },
                       ),
@@ -458,7 +459,7 @@ class _Devices extends StatelessWidget {
       children: [
         Positioned.fill(
           child: Semantics(
-            label: 'Close',
+            label: tr('Close'),
             button: true,
             child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onDone, child: const ColoredBox(color: Colors.black54)),
           ),
@@ -477,7 +478,7 @@ class _Devices extends StatelessWidget {
                   shrinkWrap: true,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   children: [
-                    for (final (kind, name) in const [(DeviceKind.output, 'Sound'), (DeviceKind.microphone, 'Microphone'), (DeviceKind.camera, 'Camera')])
+                    for (final (kind, name) in [(DeviceKind.output, tr('Sound')), (DeviceKind.microphone, tr('Microphone')), (DeviceKind.camera, tr('Camera'))])
                       if ([for (final d in call.devices) if (d.kind == kind) d] case final some when some.isNotEmpty) ...[
                         Padding(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
@@ -572,14 +573,14 @@ class _Screens extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('What do you want to show?', style: theme.textTheme.titleLarge)),
-                  IconButton(onPressed: onDone, icon: const Icon(Icons.close, semanticLabel: 'Close')),
+                  Expanded(child: Text(tr('What do you want to show?'), style: theme.textTheme.titleLarge)),
+                  IconButton(onPressed: onDone, icon: Icon(Icons.close, semanticLabel: tr('Close'))),
                 ],
               ),
               Expanded(
                 child: CustomScrollView(slivers: [
-                  if (screens.any((s) => !s.window)) group('Screens', false),
-                  if (screens.any((s) => s.window)) group('Windows', true),
+                  if (screens.any((s) => !s.window)) group(tr('Screens'), false),
+                  if (screens.any((s) => s.window)) group(tr('Windows'), true),
                 ]),
               ),
             ],
@@ -625,10 +626,10 @@ class _LeaveState extends ConsumerState<_Leave> {
       if (problem == null) return widget.onDone();
       setState(() => _words = problem);
     } else {
-      setState(() => _words = 'Sending…');
+      setState(() => _words = tr('Sending…'));
       if (await widget.client.sendVoice(widget.chat, bytes)) return mounted ? widget.onDone() : null;
       if (!mounted) return;
-      setState(() => _words = 'It could not be sent. It waits in the chat.');
+      setState(() => _words = tr('It could not be sent. It waits in the chat.'));
     }
     await Future<void>.delayed(const Duration(seconds: 4));
     if (mounted) widget.onDone();
@@ -637,7 +638,7 @@ class _LeaveState extends ConsumerState<_Leave> {
   @override
   Widget build(BuildContext context) => switch (_words) {
         final words? => Text(words, textAlign: TextAlign.center),
-        _ when !_toned => const Text('Speak after the tone…', textAlign: TextAlign.center),
+        _ when !_toned => Text(tr('Speak after the tone…'), textAlign: TextAlign.center),
         // Its buttons have tooltips, and the call is outside of the navigator.
         _ => SizedBox(height: 56, child: Overlay.wrap(child: Material(type: MaterialType.transparency, child: RecordingBar(onDone: _done)))),
       };

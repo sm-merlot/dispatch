@@ -7,8 +7,10 @@ import 'package:share_plus/share_plus.dart';
 
 import '../chat/accounts.dart';
 import '../chat/state.dart';
+import '../chat/store.dart';
 import '../files/kept.dart';
 import '../xmpp/link.dart';
+import '../words/tr.dart';
 
 /// Who has an account on the chat server, for whoever manages it: invites
 /// people, locks or deletes an account, and helps with a forgotten password.
@@ -30,7 +32,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     try {
       await act(admin);
     } on LinkError catch (e) {
-      problem = 'That didn\'t work: $e';
+      problem = tr('That didn\'t work: {0}', [e]);
     }
     if (!mounted) return;
     setState(() => _busy = false);
@@ -39,6 +41,14 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   }
 
   Future<void> _show(String url, String? user) => showDialog<void>(context: context, builder: (_) => _LinkDialog(url, user: user));
+
+  /// What a group's link is for: its name, when this account knows it.
+  String _group(String address) => ref.read(chatProvider)?.groups[address]?.title ?? tr('a group');
+
+  Future<void> _more(AccountLink link) async {
+    final most = await showDialog<int>(context: context, builder: (_) => _MoreDialog(link));
+    if (most != null) await _do((admin) => admin.allow(link.token, most));
+  }
 
   void _invite() => unawaited(_do((admin) async {
         final url = await admin.invite();
@@ -49,14 +59,13 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Delete $user?'),
-        content: const Text('The account goes, with its messages and files on the server. This can\'t be undone, '
-            'and nobody can have this name again. What they sent to others stays there.'),
+        title: Text(tr('Delete {0}?', [user])),
+        content: Text(tr('The account goes, with its messages and files on the server. This can\'t be undone, ' 'and nobody can have this name again. What they sent to others stays there.')),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text('Delete', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            child: Text(tr('Delete'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
         ],
       ),
@@ -74,9 +83,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
           child: Semantics(header: true, child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary))),
         );
     return Scaffold(
-      appBar: AppBar(title: const Text('Accounts')),
+      appBar: AppBar(title: Text(tr('Accounts'))),
       floatingActionButton: found.hasValue
-          ? FloatingActionButton.extended(onPressed: _busy ? null : _invite, icon: const Icon(Icons.person_add_alt), label: const Text('Invite'))
+          ? FloatingActionButton.extended(onPressed: _busy ? null : _invite, icon: const Icon(Icons.person_add_alt), label: Text(tr('Invite')))
           : null,
       body: SafeArea(
         child: Center(
@@ -86,34 +95,65 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
               AsyncValue(:final value?) => ListView(
                   padding: const EdgeInsets.only(bottom: 88),
                   children: [
-                    if (value.links.isNotEmpty) header('Links that still work'),
+                    ListTile(
+                      leading: const Icon(Icons.group_add_outlined),
+                      title: Text(tr('Invite a group')),
+                      subtitle: Text(tr('One link for everyone, to bring an old group chat here')),
+                      onTap: _busy
+                          ? null
+                          : () async {
+                              await inviteGroup(context);
+                              if (mounted) ref.invalidate(serverAccountsProvider);
+                            },
+                    ),
+                    if (value.links.isNotEmpty) header(tr('Links that still work')),
                     for (final l in value.links)
-                      ListTile(
-                        leading: Icon(l.user == null ? Icons.mail_outline : Icons.key_outlined),
-                        title: Text(l.user == null ? 'Invite' : 'New password for ${l.user}'),
-                        subtitle: Text('Until ${words.formatMediumDate(l.ends)}'),
-                        onTap: () => unawaited(_show(l.url, l.user)),
-                        trailing: IconButton(
-                          onPressed: _busy ? null : () => unawaited(_do((admin) => admin.withdraw(l.token))),
-                          tooltip: 'Withdraw',
-                          icon: const Icon(Icons.close),
+                      if (l.group case final group?)
+                        ListTile(
+                          leading: const Icon(Icons.groups_outlined),
+                          title: Text(tr('Invite to {0}', [_group(group)])),
+                          subtitle: Text([
+                            tr('{0} of {1} joined', [l.joined, l.most]),
+                            tr('Until {0}', [words.formatMediumDate(l.ends)]),
+                          ].join(' · ')),
+                          onTap: () => unawaited(showDialog<void>(context: context, builder: (_) => _LinkDialog(l.url, group: _group(group), most: l.most))),
+                          trailing: PopupMenuButton<VoidCallback>(
+                            enabled: !_busy,
+                            tooltip: tr('Options for {0}', [_group(group)]),
+                            onSelected: (act) => act(),
+                            itemBuilder: (_) => [
+                              PopupMenuItem(value: () => unawaited(_more(l)), child: Text(tr('Change how many people'))),
+                              PopupMenuItem(value: () => unawaited(_do((admin) => admin.withdraw(l.token))), child: Text(tr('Stop the link'))),
+                            ],
+                          ),
+                        )
+                      else
+                        ListTile(
+                          leading: Icon(l.user == null ? Icons.mail_outline : Icons.key_outlined),
+                          title: Text(l.user == null ? tr('Invite') : tr('New password for {0}', [l.user])),
+                          subtitle: Text(tr('Until {0}', [words.formatMediumDate(l.ends)])),
+                          onTap: () => unawaited(_show(l.url, l.user)),
+                          trailing: IconButton(
+                            onPressed: _busy ? null : () => unawaited(_do((admin) => admin.withdraw(l.token))),
+                            tooltip: tr('Withdraw'),
+                            icon: const Icon(Icons.close),
+                          ),
                         ),
-                      ),
-                    header('Accounts'),
+                    header(tr('Accounts')),
                     for (final a in value.all)
                       ListTile(
                         leading: Icon(a.locked ? Icons.lock_outline : Icons.person_outline),
                         title: Text(a.user),
                         subtitle: Text([
-                          if (a.locked) 'Locked',
-                          if (a.created case final at?) 'Since ${words.formatShortDate(at)}',
-                          if (a.files > 0) '${sizeWords(a.files)} of files',
+                          if (a.locked) tr('Locked'),
+                          if (a.created case final at?) tr('Since {0}', [words.formatShortDate(at)]),
+                          if (a.files > 0) tr('{0} of files', [sizeWords(a.files)]),
                         ].join(' · ')),
                         trailing: a.fixed
                             ? null
                             : PopupMenuButton<VoidCallback>(
                                 enabled: !_busy,
-                                tooltip: 'Options for ${a.user}',
+                                tooltip: tr('Options for {0}', [a.user]),
                                 onSelected: (act) => act(),
                                 itemBuilder: (_) => [
                                   PopupMenuItem(
@@ -121,13 +161,13 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                                       final url = await admin.reset(a.user);
                                       if (mounted) unawaited(_show(url, a.user));
                                     })),
-                                    child: const Text('Link for a new password'),
+                                    child: Text(tr('Link for a new password')),
                                   ),
                                   PopupMenuItem(
                                     value: () => unawaited(_do((admin) => admin.lock(a.user, !a.locked))),
-                                    child: Text(a.locked ? 'Unlock' : 'Lock'),
+                                    child: Text(a.locked ? tr('Unlock') : tr('Lock')),
                                   ),
-                                  PopupMenuItem(value: () => unawaited(_delete(a.user)), child: const Text('Delete…')),
+                                  PopupMenuItem(value: () => unawaited(_delete(a.user)), child: Text(tr('Delete…'))),
                                 ],
                               ),
                       ),
@@ -138,8 +178,8 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                     mainAxisSize: MainAxisSize.min,
                     spacing: 12,
                     children: [
-                      const Text('The accounts can\'t be fetched now.'),
-                      OutlinedButton(onPressed: () => ref.invalidate(serverAccountsProvider), child: const Text('Try again')),
+                      Text(tr('The accounts can\'t be fetched now.')),
+                      OutlinedButton(onPressed: () => ref.invalidate(serverAccountsProvider), child: Text(tr('Try again'))),
                     ],
                   ),
                 ),
@@ -152,23 +192,185 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   }
 }
 
-class _LinkDialog extends StatelessWidget {
-  const _LinkDialog(this.url, {this.user});
-  final String url;
-  final String? user;
+/// Makes a link with which many people join a group: [group], or a new one.
+Future<void> inviteGroup(BuildContext context, {Group? group}) async {
+  final made = await showDialog<_GroupLink>(context: context, builder: (_) => _InviteGroupDialog(group));
+  if (made == null || !context.mounted) return;
+  await showDialog<void>(context: context, builder: (_) => _LinkDialog(made.url, group: made.group, most: made.most));
+}
+
+typedef _GroupLink = ({String url, String group, int most});
+
+const _mostPeople = 100;
+
+/// How many people, or null when that is no number from 1 to [_mostPeople].
+int? _people(String text) => switch (int.tryParse(text.trim())) { final n? when n >= 1 && n <= _mostPeople => n, _ => null };
+
+class _PeopleField extends StatelessWidget {
+  const _PeopleField(this.field, {required this.onChanged, this.onDone, this.autofocus = false});
+  final TextEditingController field;
+  final VoidCallback onChanged;
+  final VoidCallback? onDone;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: field,
+        autofocus: autofocus,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        onChanged: (_) => onChanged(),
+        onSubmitted: (_) => onDone?.call(),
+        decoration: InputDecoration(
+          labelText: tr('How many people'),
+          errorText: field.text.isEmpty || _people(field.text) != null ? null : tr('From 1 to {0}', [_mostPeople]),
+          border: const OutlineInputBorder(),
+        ),
+      );
+}
+
+class _InviteGroupDialog extends ConsumerStatefulWidget {
+  const _InviteGroupDialog(this.group);
+  final Group? group;
+
+  @override
+  ConsumerState<_InviteGroupDialog> createState() => _InviteGroupDialogState();
+}
+
+class _InviteGroupDialogState extends ConsumerState<_InviteGroupDialog> {
+  final _name = TextEditingController(), _most = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  /// The new group: when only the link failed, the next try is for the same.
+  String? _made;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _most.dispose();
+    super.dispose();
+  }
+
+  Future<void> _make() async {
+    final admin = ref.read(accountsAdminProvider), client = ref.read(chatProvider), most = _people(_most.text);
+    final name = widget.group?.title ?? _name.text.trim();
+    if (_busy || admin == null || client == null || most == null || name.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final group = widget.group?.address ?? (_made ??= await client.groups.create(name, const []));
+      final url = await admin.inviteGroup(group, most);
+      if (mounted) Navigator.of(context).pop((url: url, group: name, most: most));
+    } on LinkError catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = tr('That didn\'t work: {0}', [e]);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = !_busy && _people(_most.text) != null && (widget.group != null || _name.text.trim().isNotEmpty);
+    return AlertDialog(
+      title: Text(switch (widget.group) { null => tr('Invite a group'), final g => tr('Invite to {0}', [g.title]) }),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 16,
+          children: [
+            Text(tr('You get one link to put in the old group chat. Whoever opens it makes an account, and is in the group here. Those who have an account can join with it too.')),
+            if (widget.group == null)
+              TextField(
+                controller: _name,
+                autofocus: true,
+                enabled: _made == null,
+                maxLength: 60,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(labelText: tr('Name of the group'), border: const OutlineInputBorder()),
+              ),
+            _PeopleField(_most, autofocus: widget.group != null, onChanged: () => setState(() {}), onDone: _make),
+            if (_error case final error?)
+              Semantics(liveRegion: true, child: Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: ready ? _make : null, child: Text(_busy ? tr('One moment…') : tr('Make the link'))),
+      ],
+    );
+  }
+}
+
+class _MoreDialog extends StatefulWidget {
+  const _MoreDialog(this.link);
+  final AccountLink link;
+
+  @override
+  State<_MoreDialog> createState() => _MoreDialogState();
+}
+
+class _MoreDialogState extends State<_MoreDialog> {
+  late final _most = TextEditingController(text: '${widget.link.most}');
+
+  @override
+  void dispose() {
+    _most.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    if (_people(_most.text) case final most?) Navigator.of(context).pop(most);
+  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(user == null ? 'Invite someone' : 'New password for $user'),
+        title: Text(tr('Change how many people')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 16,
+          children: [
+            Text(tr('{0} of {1} joined', [widget.link.joined, widget.link.most])),
+            _PeopleField(_most, autofocus: true, onChanged: () => setState(() {}), onDone: _done),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: _people(_most.text) == null ? null : _done, child: Text(tr('Save'))),
+        ],
+      );
+}
+
+class _LinkDialog extends StatelessWidget {
+  const _LinkDialog(this.url, {this.user, this.group, this.most = 1});
+  final String url;
+  final String? user, group;
+  final int most;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(group != null ? tr('Invite to {0}', [group]) : user == null ? tr('Invite someone') : tr('New password for {0}', [user])),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 16,
             children: [
-              Text(user == null
-                  ? 'Send this link to one person. They choose their own name and password, and you are in each other\'s contacts right away. It works once.'
-                  : 'Send this link to $user only: whoever opens it can choose the password. It works once.'),
+              Text(group != null
+                  ? tr('Put this link in the old group chat. Up to {0} people can make an account with it. It works for 7 days, and you hear about everyone who joins.', [most])
+                  : user == null
+                  ? tr('Send this link to one person. They choose their own name and password, and you are in each other\'s contacts right away. It works once.')
+                  : tr('Send this link to {0} only: whoever opens it can choose the password. It works once.', [user])),
               SelectableText(url),
             ],
           ),
@@ -179,7 +381,7 @@ class _LinkDialog extends StatelessWidget {
               unawaited(Clipboard.setData(ClipboardData(text: url)));
               Navigator.of(context).pop();
             },
-            child: const Text('Copy'),
+            child: Text(tr('Copy')),
           ),
           Builder(
             builder: (context) => FilledButton(
@@ -187,7 +389,7 @@ class _LinkDialog extends StatelessWidget {
                 final box = context.findRenderObject()! as RenderBox;
                 unawaited(SharePlus.instance.share(ShareParams(uri: Uri.parse(url), sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size)));
               },
-              child: const Text('Share'),
+              child: Text(tr('Share')),
             ),
           ),
         ],
@@ -216,8 +418,8 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
   }
 
   Future<void> _save() async {
-    if (_new.text.length < 10) return setState(() => _error = 'The new password needs at least 10 characters.');
-    if (_new.text != _again.text) return setState(() => _error = 'The two new passwords are not the same.');
+    if (_new.text.length < 10) return setState(() => _error = tr('The new password needs at least 10 characters.'));
+    if (_new.text != _again.text) return setState(() => _error = tr('The two new passwords are not the same.'));
     final admin = ref.read(accountsAdminProvider);
     final account = ref.read(accountProvider).value;
     if (admin == null || account == null) return;
@@ -234,17 +436,17 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
       return setState(() {
         _busy = false;
         _error = switch (e.message) {
-          'not-authorized' => 'The old password is not right.',
-          'not-acceptable' => 'The server doesn\'t take this password.',
-          'service-unavailable' || 'feature-not-implemented' => 'This server doesn\'t let you change it here.',
-          final other => 'That didn\'t work: $other',
+          'not-authorized' => tr('The old password is not right.'),
+          'not-acceptable' => tr('The server doesn\'t take this password.'),
+          'service-unavailable' || 'feature-not-implemented' => tr('This server doesn\'t let you change it here.'),
+          final other => tr('That didn\'t work: {0}', [other]),
         };
       });
     }
     if (!mounted) return;
     final messages = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
-    messages.showSnackBar(const SnackBar(content: Text('Password changed. Your other devices ask for the new one.')));
+    messages.showSnackBar(SnackBar(content: Text(tr('Password changed. Your other devices ask for the new one.'))));
   }
 
   @override
@@ -258,7 +460,7 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
           decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
         );
     return Scaffold(
-      appBar: AppBar(title: const Text('Change password')),
+      appBar: AppBar(title: Text(tr('Change password'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
@@ -267,17 +469,17 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
               shrinkWrap: true,
               padding: const EdgeInsets.all(24),
               children: [
-                field(_old, 'Old password', const [AutofillHints.password]),
+                field(_old, tr('Old password'), const [AutofillHints.password]),
                 const SizedBox(height: 16),
-                field(_new, 'New password', const [AutofillHints.newPassword]),
+                field(_new, tr('New password'), const [AutofillHints.newPassword]),
                 const SizedBox(height: 16),
-                field(_again, 'New password again', const [AutofillHints.newPassword]),
+                field(_again, tr('New password again'), const [AutofillHints.newPassword]),
                 if (_error case final error?) ...[
                   const SizedBox(height: 16),
                   Semantics(liveRegion: true, child: Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error))),
                 ],
                 const SizedBox(height: 24),
-                FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Change password')),
+                FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? tr('Saving…') : tr('Change password'))),
               ],
             ),
           ),

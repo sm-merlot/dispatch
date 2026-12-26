@@ -1,0 +1,9 @@
+/* What the system asks, for both Apple apps. The English is in each Info.plist. */
+"NSFaceIDUsageDescription" = "Pour ouvrir l’appli, quand tu as activé son verrou.";
+"NSCameraUsageDescription" = "Pour prendre une photo ou une vidéo à envoyer, et pour les appels vidéo.";
+"NSMicrophoneUsageDescription" = "Pour enregistrer un message vocal ou une vidéo, et pour les appels.";
+"NSLocationUsageDescription" = "Pour envoyer ta position dans une discussion, quand tu le choisis.";
+"NSLocationWhenInUseUsageDescription" = "Pour envoyer ta position dans une discussion, quand tu le choisis.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Pour envoyer ta position dans une discussion, quand tu le choisis.";
+"NSPhotoLibraryUsageDescription" = "Pour envoyer une photo dans une discussion.";
+"NSLocalNetworkUsageDescription" = "Pour relier un appel directement à un appareil près de toi.";

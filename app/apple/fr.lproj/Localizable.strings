@@ -1,0 +1,3 @@
+/* Notifications in which the server can't show what was written: server/internal/push/apns.go. */
+"New message" = "Nouveau message";
+"Sent a file" = "A envoyé un fichier";

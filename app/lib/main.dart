@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_name.dart';
@@ -8,6 +9,7 @@ import 'calls/calls.dart';
 import 'calls/other_accounts.dart';
 import 'chat/state.dart';
 import 'emoji/data.dart' show emojiLicense;
+import 'emoji/data_french.dart' show cldrLicense;
 import 'push/reader.dart';
 import 'state.dart';
 import 'ui/account_screen.dart';
@@ -18,15 +20,18 @@ import 'ui/home_screen.dart';
 import 'ui/looks.dart';
 import 'ui/theme.dart';
 import 'ui/theme_sync.dart';
+import 'words/language.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(['gemoji'], emojiLicense)));
+  LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(['Unicode CLDR'], cldrLicense)));
   LicenseRegistry.addLicense(() async* {
     for (final font in ['Nunito', 'Lora', 'PatrickHand', 'NotoEmoji']) {
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('assets/fonts/$font-OFL.txt'));
     }
   });
+  await loadLanguage();
   final container = ProviderContainer();
   // First, or the app would open in the wrong colours.
   await container.read(lookProvider.future).then((_) {}, onError: (_) {});
@@ -51,8 +56,12 @@ class ClientApp extends ConsumerWidget {
     ref.listen(themeSyncProvider, (_, _) {});
     final style = ref.watch(lookProvider.select((l) => l.value?.style)) ?? const Style();
     final mode = ref.watch(lookProvider.select((l) => l.value?.mode)) ?? ThemeMode.system;
-    return MaterialApp(
+    return InLanguage(
+      child: MaterialApp(
         title: appName,
+        locale: switch (ref.watch(languageProvider)) { null => null, final l => Locale(l.code) },
+        supportedLocales: [for (final l in Language.values) Locale(l.code)],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         debugShowCheckedModeBanner: false,
         theme: appTheme(style, Brightness.light),
         darkTheme: appTheme(style, Brightness.dark),
@@ -68,6 +77,7 @@ class ClientApp extends ConsumerWidget {
           AsyncData() => home,
           _ => const Scaffold(),
         },
-      );
+      ),
+    );
   }
 }

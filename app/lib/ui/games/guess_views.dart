@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../games/guessing.dart';
 import '../celebration.dart' show Pop;
+import '../../words/tr.dart';
 
 /// Hangman: the drawing so far, the word, and the letters to try.
 class HangmanView extends StatelessWidget {
@@ -24,7 +25,7 @@ class HangmanView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
-          label: '${game.wrong} of ${Hangman.lives} wrong',
+          label: tr('{0} of {1} wrong', [game.wrong, Hangman.lives]),
           child: SizedBox(
             width: 150,
             height: 130,
@@ -66,7 +67,7 @@ class HangmanView extends StatelessWidget {
           ),
         ),
         if (game.tried.where((t) => t.length > 1).toList() case final words when words.isNotEmpty && !game.solved)
-          Padding(padding: const EdgeInsets.only(top: 8), child: Text('Not ${words.join(', ')}', style: theme.textTheme.bodySmall)),
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text(tr('Not {0}', [words.join(', ')]), style: theme.textTheme.bodySmall)),
         if (!over) ...[
           const SizedBox(height: 12),
           Wrap(
@@ -96,7 +97,7 @@ class HangmanView extends StatelessWidget {
           ),
           if (onGuess case final guess?) ...[
             const SizedBox(height: 10),
-            GuessField(hint: 'The whole word', onGuess: guess),
+            GuessField(hint: tr('The whole word'), onGuess: guess),
           ],
         ],
       ],
@@ -195,7 +196,7 @@ class DrawingView extends StatelessWidget {
         spacing: 10,
         children: [
           ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340), child: AspectRatio(aspectRatio: 1, child: SketchView(game.sketch, draws: !mine && !game.found))),
-          if (mine) Text('You drew: ${game.word}', style: Theme.of(context).textTheme.titleMedium),
+          if (mine) Text(tr('You drew: {0}', [game.word]), style: Theme.of(context).textTheme.titleMedium),
           if (game.tried.isNotEmpty)
             Wrap(
               alignment: WrapAlignment.center,
@@ -210,7 +211,7 @@ class DrawingView extends StatelessWidget {
                   ),
               ],
             ),
-          if (onGuess case final guess?) GuessField(hint: 'What is it?', onGuess: guess),
+          if (onGuess case final guess?) GuessField(hint: tr('What is it?'), onGuess: guess),
         ],
       );
 }
@@ -226,7 +227,7 @@ class SketchView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         image: true,
-        label: 'A drawing',
+        label: tr('A drawing'),
         child: ClipRRect(borderRadius: BorderRadius.circular(12), child: TweenAnimationBuilder(
             tween: Tween(begin: draws && !MediaQuery.disableAnimationsOf(context) ? 0.0 : 1.0, end: 1.0),
             duration: Duration(milliseconds: min(4000, 600 + sketch.points * 8)),
@@ -321,7 +322,7 @@ class _GuessFieldState extends State<GuessField> {
             counterText: '',
             isDense: true,
             border: const OutlineInputBorder(),
-            suffixIcon: IconButton(onPressed: _send, tooltip: 'Guess', icon: const Icon(Icons.send)),
+            suffixIcon: IconButton(onPressed: _send, tooltip: tr('Guess'), icon: const Icon(Icons.send)),
           ),
         ),
       );

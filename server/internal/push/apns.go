@@ -82,6 +82,16 @@ func (a *APNs) bearer() (string, error) {
 	return a.token, nil
 }
 
+// Whether the app has these words of the chat server in the device's language:
+// app/apple/fr.lproj. iOS shows nothing sensible for words that it lacks.
+func translates(d Device, body string) bool {
+	var major, minor int
+	if n, _ := fmt.Sscanf(d.Version, "%d.%d", &major, &minor); n < 2 || major == 0 && minor < 72 {
+		return false
+	}
+	return body == "New message" || body == "Sent a file"
+}
+
 func applePayload(d Device, n Note) ([]byte, string) {
 	aps := map[string]any{}
 	kind := "alert"
@@ -89,7 +99,12 @@ func applePayload(d Device, n Note) ([]byte, string) {
 		kind = "background"
 		aps["content-available"] = 1
 	} else {
-		alert := map[string]string{"title": n.Title, "body": n.Body}
+		alert := map[string]string{"title": n.Title}
+		if translates(d, n.Body) {
+			alert["loc-key"] = n.Body
+		} else {
+			alert["body"] = n.Body
+		}
 		if d.shared && d.address() != "" {
 			alert["subtitle"] = d.address()
 		}

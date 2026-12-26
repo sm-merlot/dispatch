@@ -4,8 +4,10 @@ import 'know.dart';
 /// it is one of the two who play. A game takes its questions along, so these can
 /// change at any time.
 final questionSets = [
-  for (final text in const [_us, _rather, _favourites, _likely, _dreams, _date]) QuestionSet.read(text.trim())!,
+  for (final text in questionTexts) QuestionSet.read(text.trim())!,
 ];
+
+const questionTexts = [_us, _rather, _favourites, _likely, _dreams, _date];
 
 const _us = '''
 Everyday us

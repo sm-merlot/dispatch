@@ -1,4 +1,5 @@
 import '../voice/voice.dart' show clock;
+import '../words/tr.dart';
 
 enum CallOutcome { talked, missed, declined, failed }
 
@@ -41,9 +42,9 @@ class CallNote {
 
   /// For the one who called when [mine], else for the other.
   String words({required bool mine, bool toSelf = false}) => switch (outcome) {
-        CallOutcome.talked => '${toSelf ? 'Call' : mine ? 'Outgoing call' : 'Incoming call'} · ${clock(length)}',
-        CallOutcome.missed => mine && !toSelf ? 'No answer' : 'Missed call',
-        CallOutcome.declined => 'Declined call',
-        CallOutcome.failed => 'Call didn\'t connect',
+        CallOutcome.talked => '${toSelf ? tr('Call') : mine ? tr('Outgoing call') : tr('Incoming call')} · ${clock(length)}',
+        CallOutcome.missed => mine && !toSelf ? tr('No answer') : tr('Missed call'),
+        CallOutcome.declined => tr('Declined call'),
+        CallOutcome.failed => tr('Call didn\'t connect'),
       };
 }

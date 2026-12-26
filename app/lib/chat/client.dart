@@ -30,6 +30,7 @@ import 'picture_menu.dart';
 import 'previews.dart';
 import 'poll.dart';
 import 'store.dart';
+import '../words/tr.dart';
 
 /// A file to go with a message.
 class Attachment {
@@ -259,7 +260,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         final clear = m.sealed == null ? m : await _open(m, (opened) => parse(raw, opened: opened), old: old);
         if (clear != null && _isChat(clear.chat)) read.add(clear);
       }
-      if (_closed) throw const SealError('Signed out');
+      if (_closed) throw SealError(tr('Signed out'));
       save(read, store.keys.commit);
       return read;
     });
@@ -632,7 +633,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!groups.has(chat)) return null;
     await groups.refresh(chat);
     final group = groups[chat];
-    if (group == null || !group.accepted) throw const SealError('You are no longer in this group');
+    if (group == null || !group.accepted) throw SealError(tr('You are no longer in this group'));
     return [for (final m in group.members.keys) if (m != account) m];
   }
 
@@ -651,7 +652,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       final quote = _withPicture(m.chat, m.quote);
       final sealed = await omemo.seal(m.chat, quotedText(m.body, quote), members: others, strangers: others?.where((o) => !_contacts.containsKey(o)) ?? const []);
       if (!current()) return;
-      if (sealed == null && m.urls.any(isSealedFile)) throw const SealError('They can\'t open encrypted files');
+      if (sealed == null && m.urls.any(isSealedFile)) throw SealError(tr('They can\'t open encrypted files'));
       store.setEncrypted(m.chat, m.id, encrypted: sealed != null);
       _changed();
       XMLNode? about;
@@ -672,7 +673,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     } on SealError catch (e) {
       _notSent(m, current(), e.message);
     } on LinkError {
-      _notSent(m, current() && _state == LinkState.online, 'Their keys can\'t be fetched');
+      _notSent(m, current() && _state == LinkState.online, tr('Their keys can\'t be fetched'));
     }
   }
 
@@ -1543,7 +1544,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!isBot(chat)) return react(chat, prompt.id, answer.emoji);
     if (_state != LinkState.online) return false;
     final quote = Quote(id: prompt.id, mine: false, text: quotable(prompt), sender: prompt.sender);
-    store.addWaiting(chat, _newId(), answer.label, _after(chat), quote: quote, encrypted: encryptsTo(chat));
+    store.addWaiting(chat, _newId(), answer.text, _after(chat), quote: quote, encrypted: encryptsTo(chat));
     _changed();
     _flush();
     return true;
@@ -1742,7 +1743,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 }
 
-/// How a message starts, to quote it.
+/// How a message starts, to quote it: in English, for it goes along with the
+/// answer. [shownQuote] is what the user sees.
 String quotable(ChatMessage m) {
   final text = [
     for (final l in m.body.split('\n'))
@@ -1761,13 +1763,22 @@ String quotable(ChatMessage m) {
   return letters.length <= 300 ? text : '${String.fromCharCodes(letters.take(300)).trimRight()}…';
 }
 
+String shownQuote(String quoted) {
+  if (GameMessage.saidIn(quoted) case final said?) return said;
+  final files = RegExp(r'^(\d+) files$').firstMatch(quoted);
+  return files == null ? trKnown(quoted) : tr('{0} files', [files[1]]);
+}
+
 enum Answer {
   yes('Yes', '👍'),
   always('Always', '❤️'),
   no('No', '👎');
 
-  const Answer(this.label, this.emoji);
-  final String label;
+  const Answer(this.text, this.emoji);
+
+  /// What is sent.
+  final String text;
+  String get label => tr(text);
 
   /// The reaction the agents take for it.
   final String emoji;

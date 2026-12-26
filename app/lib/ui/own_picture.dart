@@ -12,6 +12,7 @@ import '../chat/store.dart' show Contact;
 import '../xmpp/link.dart' show LinkError;
 import 'picture_editor.dart';
 import 'session_icon.dart';
+import '../words/tr.dart';
 
 /// Lets the user choose a picture.
 final choosePictureProvider = Provider<Future<XFile?> Function()>((_) => () => ImagePicker().pickImage(source: ImageSource.gallery));
@@ -66,9 +67,9 @@ class _ChangePictureState extends ConsumerState<ChangePicture> {
       final png = await picture();
       if (png != null || remove) await widget.onSet(png);
     } on LinkError {
-      say('Can\'t reach the chat server. Try again in a moment.');
+      say(tr('Can\'t reach the chat server. Try again in a moment.'));
     } on Exception {
-      say('Can\'t read that picture.');
+      say(tr('Can\'t read that picture.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -101,9 +102,9 @@ class _ChangePictureState extends ConsumerState<ChangePicture> {
                                     final part = await chooseSquare(context, bytes);
                                     return part == null ? null : smallSquare(bytes, part: part);
                                   }),
-                          child: Text(_busy ? 'One moment…' : has ? 'Change' : 'Choose a picture'),
+                          child: Text(_busy ? tr('One moment…') : has ? tr('Change') : tr('Choose a picture')),
                         ),
-                        if (has && !_busy) TextButton(onPressed: () => _set(() async => null, remove: true), child: const Text('Remove')),
+                        if (has && !_busy) TextButton(onPressed: () => _set(() async => null, remove: true), child: Text(tr('Remove'))),
                       ],
                     ),
                   ],

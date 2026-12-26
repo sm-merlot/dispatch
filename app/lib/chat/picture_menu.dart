@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../words/tr.dart';
 
 /// What the picture bot can do, and what was chosen of it. The bot itself only
 /// knows text: the choice goes at the end of a prompt, as "--model krea".
@@ -86,9 +87,9 @@ enum Repeat {
   seed('again same seed', 'Same seed'),
   settings('again same settings', 'Same settings');
 
-  const Repeat(this.order, this.label);
-  final String order;
-  final String label;
+  const Repeat(this.order, this._label);
+  final String order, _label;
+  String get label => tr(_label);
 }
 
 /// The models and LoRAs there are. The names can be private: not for logs.
@@ -256,7 +257,7 @@ class PictureOptions {
 }
 
 /// 'preview every 2 steps'.
-String previewWords(int? steps) => steps == 0 ? 'no preview' : 'preview every ${steps == null || steps == 1 ? 'step' : '$steps steps'}';
+String previewWords(int? steps) => steps == 0 ? tr('no preview') : steps == null || steps == 1 ? tr('preview every step') : tr('preview every {0} steps', [steps]);
 
 /// '0.8', '1'.
 String strengthWords(double strength) =>
@@ -276,10 +277,10 @@ class PicturePrompt {
         for (final (name, value) in options)
           ...switch (name) {
             'lora' => [for (final l in value.split(RegExp(r'\s*[,;]\s*'))) if (l.isNotEmpty) l.replaceFirst(':', ' ')],
-            'steps' => ['$value steps'],
-            'seed' => ['seed $value'],
+            'steps' => [tr('{0} steps', [value])],
+            'seed' => [tr('seed {0}', [value])],
             'preview' => [previewWords(int.tryParse(value))],
-            'model' when value.toLowerCase() == PictureOptions.all => ['all models'],
+            'model' when value.toLowerCase() == PictureOptions.all => [tr('all models')],
             _ => [value],
           },
       ];

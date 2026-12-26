@@ -13,6 +13,7 @@ import '../xmpp/link.dart' show ChatAccount;
 import 'account_screen.dart';
 import 'session_icon.dart';
 import 'unread.dart';
+import '../words/tr.dart';
 
 /// The agents that were on an account's board the last time it was in front.
 final _agentsProvider = FutureProvider.family<Set<String>, String>((ref, account) async {
@@ -53,7 +54,7 @@ Future<void> switchAccount(BuildContext context, WidgetRef ref, String address) 
   void say(String text) => messenger
     ..clearSnackBars()
     ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2)));
-  if (ref.read(callsProvider)?.busy ?? false) return say('You can switch once the call is over.');
+  if (ref.read(callsProvider)?.busy ?? false) return say(tr('You can switch once the call is over.'));
   await ref.read(accountsProvider.notifier).show(address);
   say(address);
 }
@@ -81,7 +82,7 @@ class Accounts extends ConsumerWidget {
         subtitle: Text(address),
         selected: here && all.length > 1,
         trailing: here
-            ? all.length > 1 ? const Icon(Icons.check, semanticLabel: 'In use') : null
+            ? all.length > 1 ? Icon(Icons.check, semanticLabel: tr('In use')) : null
             : count > 0 ? Unread(count) : null,
         onTap: () => here ? go(const AccountScreen()) : unawaited(switchAccount(context, ref, address)),
       );
@@ -94,7 +95,7 @@ class Accounts extends ConsumerWidget {
           for (final address in all) row(address),
           ListTile(
             leading: const Icon(Icons.person_add_alt),
-            title: const Text('Add an account'),
+            title: Text(tr('Add an account')),
             onTap: () => go(const AccountScreen(another: true)),
           ),
         ],

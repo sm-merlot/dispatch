@@ -1,5 +1,4 @@
 import 'position.dart';
-
 /// Games in which so many of one's own in a row win.
 abstract class Rows extends Position {
   Rows(this.cells, this.turn);

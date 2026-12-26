@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import '../chat/client.dart';
 import '../files/backup.dart';
 import '../files/kept.dart';
+import '../words/tr.dart';
 
 /// Makes a file of the messages and pictures on this device, and takes one in.
 class BackupScreen extends ConsumerStatefulWidget {
@@ -35,7 +36,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     } on BackupError catch (e) {
       said = e.message;
     } on FileSystemException {
-      said = 'The file can\'t be read or written. Is there enough space?';
+      said = tr('The file can\'t be read or written. Is there enough space?');
     } finally {
       if (mounted) {
         setState(() {
@@ -59,12 +60,12 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (defaultTargetPlatform == TargetPlatform.macOS) {
       final where = await getSaveLocation(suggestedName: name);
       if (where == null) return;
-      return _during('Making the backup…', () async {
+      return _during(tr('Making the backup…'), () async {
         await write(File(where.path));
-        return 'Backup saved.';
+        return tr('Backup saved.');
       });
     }
-    await _during('Making the backup…', () async {
+    await _during(tr('Making the backup…'), () async {
       final folder = await (await getTemporaryDirectory()).createTemp('backup');
       final file = File(p.join(folder.path, name));
       try {
@@ -83,9 +84,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (file == null || !mounted) return;
     final password = await showDialog<String>(context: context, builder: (_) => const PasswordDialog(isNew: false));
     if (password == null || !mounted) return;
-    await _during('Reading the backup…', () async {
+    await _during(tr('Reading the backup…'), () async {
       final n = await widget.client.restore(File(file.path), password);
-      return n == 0 ? 'All of it was here already.' : n == 1 ? '1 message added.' : '$n messages added.';
+      return n == 0 ? tr('All of it was here already.') : n == 1 ? tr('1 message added.') : tr('{0} messages added.', [n]);
     });
   }
 
@@ -93,17 +94,16 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove the files from this device?'),
-        content: const Text('The messages stay. Pictures, videos and voice messages from the last 30 days can be '
-            'fetched again. Older ones are gone, unless you have a backup.'),
+        title: Text(tr('Remove the files from this device?')),
+        content: Text(tr('The messages stay. Pictures, videos and voice messages from the last 30 days can be ' 'fetched again. Older ones are gone, unless you have a backup.')),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Remove'))),
         ],
       ),
     );
     if (sure != true) return;
-    await _during('Removing…', () async {
+    await _during(tr('Removing…'), () async {
       await keptFiles.clear();
       return null;
     });
@@ -113,7 +113,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   Widget build(BuildContext context) {
     final busy = _busy != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Backup and storage')),
+      appBar: AppBar(title: Text(tr('Backup and storage'))),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -121,15 +121,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
-                const Text('A new phone can\'t read old encrypted messages by itself. A backup brings them over: '
-                    'make one here, keep the file somewhere safe, and open it on the new phone after signing in. '
-                    'To a device you use already, you can also send it in “Note to self”.'),
+                Text(tr('A new phone can\'t read old encrypted messages by itself. A backup brings them over: ' 'make one here, keep the file somewhere safe, and open it on the new phone after signing in. ' 'To a device you use already, you can also send it in “Note to self”.')),
                 const SizedBox(height: 24),
                 Builder(
-                  builder: (button) => FilledButton(onPressed: busy ? null : () => _make(button), child: const Text('Make a backup')),
+                  builder: (button) => FilledButton(onPressed: busy ? null : () => _make(button), child: Text(tr('Make a backup'))),
                 ),
                 const SizedBox(height: 8),
-                OutlinedButton(onPressed: busy ? null : _restore, child: const Text('Add messages from a backup')),
+                OutlinedButton(onPressed: busy ? null : _restore, child: Text(tr('Add messages from a backup'))),
                 if (_busy case final words?) ...[
                   const SizedBox(height: 24),
                   Semantics(
@@ -145,13 +143,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   future: _size,
                   builder: (_, size) => ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Files on this device'),
+                    title: Text(tr('Files on this device')),
                     subtitle: Text(switch (size.data) {
                       null => '',
-                      0 => 'None yet. Pictures and videos from encrypted chats stay here once you have seen them.',
-                      final n => '${sizeWords(n)} of pictures, videos and voice messages',
+                      0 => tr('None yet. Pictures and videos from encrypted chats stay here once you have seen them.'),
+                      final n => tr('{0} of pictures, videos and voice messages', [sizeWords(n)]),
                     }),
-                    trailing: (size.data ?? 0) == 0 ? null : TextButton(onPressed: busy ? null : _clear, child: const Text('Remove')),
+                    trailing: (size.data ?? 0) == 0 ? null : TextButton(onPressed: busy ? null : _clear, child: Text(tr('Remove'))),
                   ),
                 ),
               ],
@@ -183,42 +181,42 @@ class _PasswordDialogState extends State<PasswordDialog> {
   }
 
   void _done() {
-    if (widget.isNew && _first.text.length < 10) return setState(() => _error = 'At least 10 characters.');
-    if (widget.isNew && _first.text != _again.text) return setState(() => _error = 'The two are not the same.');
+    if (widget.isNew && _first.text.length < 10) return setState(() => _error = tr('At least 10 characters.'));
+    if (widget.isNew && _first.text != _again.text) return setState(() => _error = tr('The two are not the same.'));
     if (_first.text.isNotEmpty) Navigator.of(context).pop(_first.text);
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.isNew ? 'A password for the backup' : 'The backup\'s password'),
+        title: Text(widget.isNew ? tr('A password for the backup') : tr('The backup\'s password')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             spacing: 12,
             children: [
               if (widget.isNew)
-                const Text('The file is locked with it. Without it nobody can open the backup, and it can\'t be reset.'),
+                Text(tr('The file is locked with it. Without it nobody can open the backup, and it can\'t be reset.')),
               TextField(
                 controller: _first,
                 autofocus: true,
                 obscureText: true,
                 textInputAction: widget.isNew ? TextInputAction.next : TextInputAction.done,
                 onSubmitted: widget.isNew ? null : (_) => _done(),
-                decoration: InputDecoration(labelText: 'Password', errorText: _error),
+                decoration: InputDecoration(labelText: tr('Password'), errorText: _error),
               ),
               if (widget.isNew)
                 TextField(
                   controller: _again,
                   obscureText: true,
                   onSubmitted: (_) => _done(),
-                  decoration: const InputDecoration(labelText: 'Again'),
+                  decoration: InputDecoration(labelText: tr('Again')),
                 ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: _done, child: const Text('Go on')),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: _done, child: Text(tr('Go on'))),
         ],
       );
 }

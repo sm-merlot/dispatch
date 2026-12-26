@@ -19,7 +19,6 @@ import '../chat/state.dart';
 import '../state.dart';
 import '../xmpp/link.dart' show LinkState;
 import 'reader.dart';
-
 /// A notification that was tapped. [session] is an agent's name or a person's
 /// address; an alert has none. [account]: whose it is, empty when the server
 /// didn't say.

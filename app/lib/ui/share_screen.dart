@@ -11,6 +11,7 @@ import '../state.dart';
 import 'people_view.dart';
 import 'session_icon.dart';
 import 'words.dart';
+import '../words/tr.dart';
 
 /// Who to send what was shared. Pops with the chosen [Peer].
 class ShareScreen extends ConsumerStatefulWidget {
@@ -54,7 +55,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
       if (shared?.text case final text? when text.isNotEmpty) text,
     ].join(', ');
     return Scaffold(
-      appBar: AppBar(leading: const CloseButton(), title: const Text('Send to')),
+      appBar: AppBar(leading: const CloseButton(), title: Text(tr('Send to'))),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -70,12 +71,12 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: TextField(
                     onChanged: (text) => setState(() => _search = text),
-                    decoration: const InputDecoration(hintText: 'Search', prefixIcon: Icon(Icons.search)),
+                    decoration: InputDecoration(hintText: tr('Search'), prefixIcon: Icon(Icons.search)),
                   ),
                 ),
                 Expanded(
                   child: (ref.watch(aloneProvider) ? client == null : board == null || board.chatDomain.isEmpty)
-                      ? const Center(child: CircularProgressIndicator(semanticsLabel: 'Connecting'))
+                      ? Center(child: CircularProgressIndicator(semanticsLabel: tr('Connecting')))
                       : ListView(children: [...people.map(person), ...agents.map(agent)]),
                 ),
               ],

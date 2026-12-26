@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../chat/poll.dart';
+import '../words/tr.dart';
 
 /// A poll in a message: what was asked, and how many chose each answer.
 class PollCard extends StatelessWidget {
@@ -55,7 +56,7 @@ class PollCard extends StatelessWidget {
                                 children: [
                                   Expanded(child: Text(option, style: style)),
                                   const SizedBox(width: 8),
-                                  Text('${counts[i]}', semanticsLabel: counts[i] == 1 ? '1 vote' : '${counts[i]} votes', style: style),
+                                  Text('${counts[i]}', semanticsLabel: counts[i] == 1 ? tr('1 vote') : tr('{0} votes', [counts[i]]), style: style),
                                 ],
                               ),
                               const SizedBox(height: 4),
@@ -116,13 +117,13 @@ class _NewPollState extends State<_NewPoll> {
     final ready = _question.text.trim().isNotEmpty && options.length > 1;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('New poll'),
+        title: Text(tr('New poll')),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton(
               onPressed: ready ? () => Navigator.pop(context, Poll(_question.text.trim(), options)) : null,
-              child: const Text('Send'),
+              child: Text(tr('Send')),
             ),
           ),
         ],
@@ -137,7 +138,7 @@ class _NewPollState extends State<_NewPoll> {
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
               onChanged: (_) => _changed(),
-              decoration: const InputDecoration(labelText: 'Question', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Question'), border: OutlineInputBorder()),
             ),
             const SizedBox(height: 16),
             for (final (i, option) in _options.indexed)
@@ -148,7 +149,7 @@ class _NewPollState extends State<_NewPoll> {
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.next,
                   onChanged: (_) => _changed(),
-                  decoration: InputDecoration(labelText: 'Answer ${i + 1}', border: const OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Answer {0}', [i + 1]), border: const OutlineInputBorder()),
                 ),
               ),
           ],

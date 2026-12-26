@@ -23,6 +23,7 @@ import 'package:re_highlight/styles/github-dark.dart';
 import 'package:re_highlight/styles/github.dart';
 
 import 'found.dart';
+import '../words/tr.dart';
 
 /// A part of a message: plain text, or code from between ``` fences.
 class Piece {
@@ -169,7 +170,7 @@ class _CodeBlockState extends State<CodeBlock> {
                 onPressed: _copy,
                 style: TextButton.styleFrom(foregroundColor: muted),
                 icon: Icon(_copied == null ? Icons.copy : Icons.check, size: 16),
-                label: Text(_copied == null ? 'Copy' : 'Copied'),
+                label: Text(_copied == null ? tr('Copy') : tr('Copied')),
               ),
             ],
           ),

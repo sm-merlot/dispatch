@@ -6,6 +6,7 @@ import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import 'people_view.dart' show preview;
+import '../words/tr.dart';
 
 /// A message to go to, once its chat is on the screen.
 final jumpProvider = NotifierProvider<Jump, FoundMessage?>(Jump.new);
@@ -42,7 +43,7 @@ class FoundTile extends ConsumerWidget {
           spacing: 8,
           children: [
             Expanded(
-              child: Text(found.message.mine ? 'You${!alone && !person.isMe ? ' to ${person.title}' : ''}' : person.title,
+              child: Text(found.message.mine ? !alone && !person.isMe ? tr('You to {0}', [person.title]) : tr('You') : person.title,
                   maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
             Text(MaterialLocalizations.of(context).formatCompactDate(found.message.at.toLocal()), style: Theme.of(context).textTheme.bodySmall),
@@ -64,7 +65,7 @@ class StarredScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Starred messages')),
+        appBar: AppBar(title: Text(tr('Starred messages'))),
         body: SafeArea(
           child: ListenableBuilder(
             listenable: client,
@@ -72,10 +73,10 @@ class StarredScreen extends StatelessWidget {
               final people = {for (final p in [...client.people, client.me]) if (person == null || p.address == person!.address) p.address: p};
               final starred = client.store.starred(people.keys.toSet());
               if (starred.isEmpty) {
-                return const Center(
+                return Center(
                   child: Padding(
                     padding: EdgeInsets.all(32),
-                    child: Text('Messages you star show here. The star is with the three dots beside a message.', textAlign: TextAlign.center),
+                    child: Text(tr('Messages you star show here. The star is with the three dots beside a message.'), textAlign: TextAlign.center),
                   ),
                 );
               }

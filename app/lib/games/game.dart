@@ -6,6 +6,7 @@ import 'guessing.dart';
 import 'know.dart';
 import 'position.dart';
 import 'rows.dart';
+import '../words/tr.dart';
 
 enum GameKind {
   ticTacToe('ttt', 'Tic-tac-toe'),
@@ -16,11 +17,12 @@ enum GameKind {
   drawing('draw', 'Draw and guess'),
   know('know', 'How well do you know me?');
 
-  const GameKind(this.id, this.title);
-  final String id, title;
+  const GameKind(this.id, this.english);
+  final String id, english;
+  String get title => tr(english);
 
   /// After its name, which can be a question.
-  String get colon => title.endsWith('?') ? ' ' : ': ';
+  String get colon => english.endsWith('?') ? ' ' : ': ';
 
   /// Everyone guesses, and nobody has to wait for a turn.
   bool get guessing => this == hangman || this == drawing;
@@ -79,7 +81,7 @@ class GameMessage {
   static String newId() => [for (var i = 0; i < 4; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
 
   /// [words]: how it ended, for the one that ends it.
-  String text([String words = '']) => '${move == null || over ? shown : hidden}${kind.title}'
+  String text([String words = '']) => '${move == null || over ? shown : hidden}${kind.english}'
       '${words.isNotEmpty ? '${kind.colon}$words' : move == null ? kind == GameKind.know ? '' : ', who dares?' : '${kind.colon}move $move'}\n'
       '${[
         'game: ${kind.id}', 'id: $id', //
@@ -90,6 +92,26 @@ class GameMessage {
         if (word != null) 'word: $word',
         if (sketch != null) 'sketch: $sketch',
       ].join(', ')}';
+
+  /// The first line of a message, in the user's language. Null when it is not
+  /// about a game.
+  static String? saidIn(String line) {
+    if (!line.startsWith(shown) && !line.startsWith(hidden)) return null;
+    final said = line.substring(shown.length);
+    final kind = GameKind.values.where((k) => said.startsWith(k.english)).firstOrNull;
+    if (kind == null) return null;
+    final rest = said.substring(kind.english.length);
+    if (rest == ', who dares?') return '$shown${tr('{0}, who dares?', [kind.title])}';
+    if (rest.isEmpty || !rest.startsWith(kind.colon)) return '$shown${kind.title}$rest';
+    final how = rest.substring(kind.colon.length);
+    for (final known in const ['I got it, it\'s {0}! 🎉', 'it was {0}', 'move {0}']) {
+      final [before, after] = known.split('{0}');
+      if (how.length > before.length + after.length && how.startsWith(before) && how.endsWith(after)) {
+        return '$shown${kind.title}${kind.colon}${tr(known, [how.substring(before.length, how.length - after.length)])}';
+      }
+    }
+    return '$shown${kind.title}${kind.colon}${trKnown(how)}';
+  }
 
   static final _part = RegExp(r'^(\w+): ([^\s,]+)$');
 
@@ -184,7 +206,7 @@ class Game {
         ],
       final Battleships b when !b.ready => [
           'First place your ships, on a board with columns a to j and rows 1 to 10.',
-          'Below is a fleet you can use. Or make your own: ${[for (final k in ShipKind.values) '${k.title} (${k.size} cells)'].join(', ')}, in this order, each as its first cell and h (to the right) or v (down), with dots between.',
+          'Below is a fleet you can use. Or make your own: ${[for (final k in ShipKind.values) '${k.english} (${k.size} cells)'].join(', ')}, in this order, each as its first cell and h (to the right) or v (down), with dots between.',
           'The word above is my fleet, hidden. Do not read it: that would be cheating.',
         ],
       final Battleships b => [

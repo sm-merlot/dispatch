@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../words/tr.dart';
 
 const _channel = MethodChannel('dispatch/update');
 
@@ -26,8 +27,8 @@ class SelfUpdate extends AsyncNotifier<bool?> {
   /// from here, and ends the app.
   Future<String?> now() async => switch (await _channel.invokeMethod<String>('now')) {
         'found' => null,
-        'newest' => 'This is the newest version.',
-        _ => 'The update could not be fetched.',
+        'newest' => tr('This is the newest version.'),
+        _ => tr('The update could not be fetched.'),
       };
 }
 

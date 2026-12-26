@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
+import '../words/tr.dart';
 
 /// Something drawn on a picture. All places are in the picture's own pixels.
 sealed class Mark {
@@ -191,8 +192,8 @@ class _SquareScreenState extends State<_SquareScreen> {
   Widget build(BuildContext context) => _Dark(
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Move and zoom'),
-            actions: [TextButton(onPressed: () => Navigator.pop(context, _part), child: const Text('Done')), const SizedBox(width: 8)],
+            title: Text(tr('Move and zoom')),
+            actions: [TextButton(onPressed: () => Navigator.pop(context, _part), child: Text(tr('Done'))), const SizedBox(width: 8)],
           ),
           body: SafeArea(
             child: Column(
@@ -224,7 +225,7 @@ class _SquareScreenState extends State<_SquareScreen> {
                           value: _zoom,
                           min: 1,
                           max: _closest,
-                          semanticFormatterCallback: (v) => 'Zoom ${v.toStringAsFixed(1)}',
+                          semanticFormatterCallback: (v) => tr('Zoom {0}', [v.toStringAsFixed(1)]),
                           onChanged: (v) => _to(zoom: v),
                         ),
                       ),
@@ -309,8 +310,9 @@ enum _Tool {
   arrow('Arrow', Icons.arrow_outward),
   words('Text', Icons.title);
 
-  const _Tool(this.label, this.icon);
-  final String label;
+  const _Tool(this._label, this.icon);
+  final String _label;
+  String get label => tr(_label);
   final IconData icon;
 }
 
@@ -434,7 +436,7 @@ class _EditScreenState extends State<_EditScreen> {
     final text = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Text'),
+        title: Text(tr('Text')),
         content: TextField(
           controller: field,
           autofocus: true,
@@ -443,8 +445,8 @@ class _EditScreenState extends State<_EditScreen> {
           textCapitalization: TextCapitalization.sentences,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, field.text.trim()), child: const Text('Add')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(context, field.text.trim()), child: Text(tr('Add'))),
         ],
       ),
     );
@@ -460,12 +462,12 @@ class _EditScreenState extends State<_EditScreen> {
             actions: [
               IconButton(
                 onPressed: _before.isEmpty ? null : () => setState(() => _edit = _before.removeLast()),
-                tooltip: 'Undo',
+                tooltip: tr('Undo'),
                 icon: const Icon(Icons.undo),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context, _before.isEmpty ? null : _edit),
-                child: const Text('Done'),
+                child: Text(tr('Done')),
               ),
               const SizedBox(width: 8),
             ],
@@ -500,14 +502,14 @@ class _EditScreenState extends State<_EditScreen> {
                 SizedBox(
                   height: 48,
                   child: _tool == _Tool.crop
-                      ? const Center(child: Text('Drag the edges'))
+                      ? Center(child: Text(tr('Drag the edges')))
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            for (final MapEntry(key: name, value: c) in _inks.entries)
+                            for (final MapEntry(:key, value: c) in _inks.entries)
                               IconButton(
                                 onPressed: () => setState(() => _ink = c),
-                                tooltip: name,
+                                tooltip: tr(key),
                                 isSelected: c == _ink,
                                 icon: Container(
                                   width: 28,

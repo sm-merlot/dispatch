@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show generateRandomBytes;
 
 import '../files/kept.dart';
+import '../words/tr.dart';
 
 /// Files in encrypted chats (XEP-0454): the server keeps the encrypted file,
 /// and its address in the message carries the key.
@@ -38,7 +39,7 @@ class SealedFileError implements Exception {
 Future<Uint8List> unsealFile(Uint8List bytes, String key) async {
   // The key is the last 32 bytes; before it come 12, from some apps 16.
   if (!RegExp(r'^([0-9a-fA-F]{88}|[0-9a-fA-F]{96})$').hasMatch(key) || bytes.length < 16) {
-    throw const SealedFileError('This file can\'t be decrypted.');
+    throw SealedFileError(tr('This file can\'t be decrypted.'));
   }
   try {
     return await Isolate.run(() async {
@@ -52,7 +53,7 @@ Future<Uint8List> unsealFile(Uint8List bytes, String key) async {
       return Uint8List.fromList(clear);
     });
   } on Exception {
-    throw const SealedFileError('This file can\'t be decrypted.');
+    throw SealedFileError(tr('This file can\'t be decrypted.'));
   }
 }
 
@@ -62,7 +63,7 @@ const _largest = 200 * 1024 * 1024;
 /// then [kept]. Throws [SealedFileError].
 Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}) async {
   final uri = Uri.tryParse(url);
-  if (uri == null || uri.scheme != sealedScheme) throw const SealedFileError('This is not a file.');
+  if (uri == null || uri.scheme != sealedScheme) throw SealedFileError(tr('This is not a file.'));
   final files = kept ?? keptFiles;
   if (await files.read(url) case final sealed?) {
     try {
@@ -77,12 +78,12 @@ Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}
         .send(http.Request('GET', uri.replace(scheme: 'https').removeFragment()))
         .timeout(const Duration(seconds: 30));
     if (reply.statusCode != 200) {
-      throw SealedFileError(reply.statusCode == 404 ? 'The server no longer has this file.' : 'The file can\'t be fetched (${reply.statusCode}).');
+      throw SealedFileError(reply.statusCode == 404 ? tr('The server no longer has this file.') : tr('The file can\'t be fetched ({0}).', [reply.statusCode]));
     }
     final bytes = BytesBuilder(copy: false);
     await for (final part in reply.stream.timeout(const Duration(seconds: 60))) {
       bytes.add(part);
-      if (bytes.length > _largest) throw const SealedFileError('This file is too big.');
+      if (bytes.length > _largest) throw SealedFileError(tr('This file is too big.'));
     }
     final sealed = bytes.takeBytes();
     final clear = await unsealFile(sealed, uri.fragment);
@@ -91,7 +92,7 @@ Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}
   } on SealedFileError {
     rethrow;
   } on Exception {
-    throw const SealedFileError('The file can\'t be fetched.');
+    throw SealedFileError(tr('The file can\'t be fetched.'));
   } finally {
     if (client == null) web.close();
   }

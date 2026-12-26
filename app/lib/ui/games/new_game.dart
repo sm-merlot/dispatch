@@ -14,6 +14,7 @@ import 'boards.dart';
 import 'guess_views.dart';
 import 'question_sets.dart';
 import 'sea.dart';
+import '../../words/tr.dart';
 
 /// Asks which game, and for what it needs. Returns the id of the game that was
 /// begun in [chat], or null.
@@ -30,7 +31,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
         shrinkWrap: true,
         padding: const EdgeInsets.only(bottom: 12),
         children: [
-          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Play a game', style: Theme.of(context).textTheme.titleLarge)),
+          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(tr('Play a game'), style: Theme.of(context).textTheme.titleLarge)),
           // An agent has no eyes for a drawing, and could read the word.
           for (final kind in GameKind.values)
             // Nobody can hide ships from themselves, or guess what they say.
@@ -39,13 +40,13 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
                 leading: SizedBox(width: 48, height: 48, child: ExcludeSemantics(child: _Sample(kind))),
                 title: Text(kind.title),
                 subtitle: Text(switch (kind) {
-                  GameKind.ticTacToe => 'Three in a row wins',
-                  GameKind.fourInARow => 'Drop them in, four in a row wins',
-                  GameKind.chess => 'Take your time, days if you like',
-                  GameKind.battleships => 'Find their ships before they find yours',
-                  GameKind.hangman => 'Think of a word for the others',
-                  GameKind.drawing => 'Draw something for the others',
-                  GameKind.know => 'Both answer, and guess what the other says',
+                  GameKind.ticTacToe => tr('Three in a row wins'),
+                  GameKind.fourInARow => tr('Drop them in, four in a row wins'),
+                  GameKind.chess => tr('Take your time, days if you like'),
+                  GameKind.battleships => tr('Find their ships before they find yours'),
+                  GameKind.hangman => tr('Think of a word for the others'),
+                  GameKind.drawing => tr('Draw something for the others'),
+                  GameKind.know => tr('Both answer, and guess what the other says'),
                 }),
                 onTap: () => Navigator.of(context).pop(kind),
               ),
@@ -118,7 +119,7 @@ class _WordDialogState extends State<_WordDialog> {
     final word = _word.text.trim(), fits = Hangman.fits(word);
     void done() => Navigator.of(context).pop(word);
     return AlertDialog(
-      title: const Text('Your word'),
+      title: Text(tr('Your word')),
       content: TextField(
         controller: _word,
         autofocus: true,
@@ -127,14 +128,14 @@ class _WordDialogState extends State<_WordDialog> {
         onChanged: (_) => setState(() {}),
         onSubmitted: fits ? (_) => done() : null,
         decoration: InputDecoration(
-          hintText: 'A word, or a few',
-          errorText: word.length > 1 && !fits ? 'Only letters and spaces' : null,
+          hintText: tr('A word, or a few'),
+          errorText: word.length > 1 && !fits ? tr('Only letters and spaces') : null,
           border: const OutlineInputBorder(),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(onPressed: fits ? done : null, child: const Text('Start')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: fits ? done : null, child: Text(tr('Start'))),
       ],
     );
   }
@@ -153,7 +154,7 @@ class _DrawPageState extends State<DrawPage> {
   final _strokes = <Stroke>[];
   int _colour = 0, _width = 1;
 
-  static String _any() => thingsToDraw[Random().nextInt(thingsToDraw.length)];
+  static String _any() => tr(thingsToDraw[Random().nextInt(thingsToDraw.length)]);
 
   bool get _full => Sketch(_strokes).points >= Sketch.most;
 
@@ -186,11 +187,11 @@ class _DrawPageState extends State<DrawPage> {
     final ready = _strokes.isNotEmpty && word.isNotEmpty;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Draw'),
+        title: Text(tr('Draw')),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: FilledButton(onPressed: ready ? () => Navigator.of(context).pop((word: word, sketch: Sketch([..._strokes]))) : null, child: const Text('Send')),
+            child: FilledButton(onPressed: ready ? () => Navigator.of(context).pop((word: word, sketch: Sketch([..._strokes]))) : null, child: Text(tr('Send'))),
           ),
         ],
       ),
@@ -208,10 +209,10 @@ class _DrawPageState extends State<DrawPage> {
                     maxLength: Drawing.longest,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      labelText: 'What you draw',
+                      labelText: tr('What you draw'),
                       counterText: '',
                       border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(onPressed: () => setState(() => _word.text = _any()), tooltip: 'Something else', icon: const Icon(Icons.casino_outlined)),
+                      suffixIcon: IconButton(onPressed: () => setState(() => _word.text = _any()), tooltip: tr('Something else'), icon: const Icon(Icons.casino_outlined)),
                     ),
                   ),
                   Expanded(
@@ -233,7 +234,7 @@ class _DrawPageState extends State<DrawPage> {
                       ),
                     ),
                   ),
-                  if (_full) const Text('That is as much as fits.'),
+                  if (_full) Text(tr('That is as much as fits.')),
                   Wrap(
                     alignment: WrapAlignment.center,
                     children: [
@@ -241,7 +242,7 @@ class _DrawPageState extends State<DrawPage> {
                         Semantics(
                           button: true,
                           selected: i == _colour,
-                          label: const ['Black', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Brown', 'White'][i],
+                          label: [tr('Black'), tr('Red'), tr('Orange'), tr('Yellow'), tr('Green'), tr('Blue'), tr('Purple'), tr('Brown'), tr('White')][i],
                           child: InkResponse(
                             onTap: () => setState(() => _colour = i),
                             radius: 22,
@@ -262,7 +263,7 @@ class _DrawPageState extends State<DrawPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      for (final (i, name) in const ['Thin', 'Medium', 'Thick'].indexed)
+                      for (final (i, name) in [tr('Thin'), tr('Medium'), tr('Thick')].indexed)
                         IconButton(
                           onPressed: () => setState(() => _width = i),
                           isSelected: i == _width,
@@ -273,12 +274,12 @@ class _DrawPageState extends State<DrawPage> {
                       const SizedBox(width: 24),
                       IconButton(
                         onPressed: _strokes.isEmpty ? null : () => setState(_strokes.removeLast),
-                        tooltip: 'Undo',
+                        tooltip: tr('Undo'),
                         icon: const Icon(Icons.undo),
                       ),
                       IconButton(
                         onPressed: _strokes.isEmpty ? null : () => setState(_strokes.clear),
-                        tooltip: 'Start again',
+                        tooltip: tr('Start again'),
                         icon: const Icon(Icons.delete_outline),
                       ),
                     ],

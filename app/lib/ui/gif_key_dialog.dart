@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../gifs/gifs.dart';
+import '../words/tr.dart';
 
 /// Asks for the user's own key for GIPHY.
 class GifKeyDialog extends ConsumerStatefulWidget {
@@ -37,25 +38,24 @@ class _GifKeyDialogState extends ConsumerState<GifKeyDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 16,
             children: [
-              const Text('They come from GIPHY, which wants a key. Your chat server may give you one. '
-                  'If not, make your own on GIPHY\'s site and enter it here. Leave it empty to go without your own.'),
+              Text(tr('They come from GIPHY, which wants a key. Your chat server may give you one. ' 'If not, make your own on GIPHY\'s site and enter it here. Leave it empty to go without your own.')),
               TextField(
                 controller: _key,
                 autocorrect: false,
                 enableSuggestions: false,
                 onSubmitted: (_) => _save(),
-                decoration: const InputDecoration(labelText: 'Your key', border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('Your key'), border: OutlineInputBorder()),
               ),
               TextButton(
                 onPressed: () => unawaited(launchUrl(Uri.https('developers.giphy.com', '/dashboard/'), mode: LaunchMode.externalApplication)),
-                child: const Text('Open GIPHY\'s site'),
+                child: Text(tr('Open GIPHY\'s site')),
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: _save, child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: _save, child: Text(tr('Save'))),
         ],
       );
 }

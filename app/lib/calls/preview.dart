@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'media.dart';
+import '../words/tr.dart';
 
 /// What a computer has to hear, speak and film with, while there is no call.
 abstract class CallDevices {
@@ -159,6 +160,6 @@ class _PreviewState extends State<_Preview> {
 
   @override
   Widget build(BuildContext context) => _refused
-      ? const Center(child: Text('The camera can\'t be used.'))
+      ? Center(child: Text(tr('The camera can\'t be used.')))
       : RTCVideoView(_picture, mirror: true, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover);
 }

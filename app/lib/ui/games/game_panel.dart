@@ -14,6 +14,7 @@ import 'know_view.dart';
 import 'question_sets.dart';
 import 'new_game.dart';
 import 'sea.dart';
+import '../../words/tr.dart';
 
 /// The game that is open, beside its chat or on top of it.
 class OpenGame extends Notifier<({String chat, String id})?> {
@@ -116,14 +117,14 @@ class GamePanel extends ConsumerWidget {
               ),
               if (!game.over && (plays || game.by == me))
                 PopupMenuButton<void>(
-                  tooltip: 'More about the game',
+                  tooltip: tr('More about the game'),
                   itemBuilder: (_) => [
-                    if (game.kind == GameKind.chess && game.offers == null) PopupMenuItem(onTap: () => play(GameMessage.draw), child: const Text('Offer a draw')),
-                    PopupMenuItem(onTap: () => _resign(context, play), child: Text(game.kind.guessing ? 'Give it away' : 'Give up')),
+                    if (game.kind == GameKind.chess && game.offers == null) PopupMenuItem(onTap: () => play(GameMessage.draw), child: Text(tr('Offer a draw'))),
+                    PopupMenuItem(onTap: () => _resign(context, play), child: Text(game.kind.guessing ? tr('Give it away') : tr('Give up'))),
                   ],
                 ),
-              if (onFold != null) IconButton(onPressed: onFold, tooltip: 'Fold', icon: const Icon(Icons.expand_less)),
-              IconButton(onPressed: ref.read(openGameProvider.notifier).close, tooltip: 'Close game', icon: const Icon(Icons.close)),
+              if (onFold != null) IconButton(onPressed: onFold, tooltip: tr('Fold'), icon: const Icon(Icons.expand_less)),
+              IconButton(onPressed: ref.read(openGameProvider.notifier).close, tooltip: tr('Close game'), icon: const Icon(Icons.close)),
             ],
           ),
         ),
@@ -138,14 +139,14 @@ class GamePanel extends ConsumerWidget {
                   if (game.hangman case final hangman?)
                     HangmanView(hangman, mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
                   else if (game.drawing case final drawing?)
-                    DrawingView(drawing, guessers: [for (final g in game.guessers) g == me ? 'You' : name(g)], mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
+                    DrawingView(drawing, guessers: [for (final g in game.guessers) g == me ? tr('You') : name(g)], mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
                   else if (game.know case final know?)
                     KnowView(
                       know,
                       key: ValueKey(game.id),
                       id: game.id,
                       side: game.sideOf(me) ?? (game.other == null ? 0 : null),
-                      names: [for (final side in const [0, 1]) switch (game.playerOf(side)) { null => 'the other one', final who => name(who) }],
+                      names: [for (final side in const [0, 1]) switch (game.playerOf(side)) { null => tr('the other one'), final who => name(who) }],
                       over: game.over,
                       onDone: mine ? (a) => play(a.play) : null,
                       onAgain: () => _again(context, ref, client, chat, game),
@@ -161,13 +162,13 @@ class GamePanel extends ConsumerWidget {
                         for (final id in unsent) {
                           client.retry(chat, id);
                         }
-                      }, child: const Text('Not sent. Send again')),
-                  if (asked && !game.over) FilledButton(onPressed: () => play(GameMessage.draw), child: const Text('Agree to a draw')),
+                      }, child: Text(tr('Not sent. Send again'))),
+                  if (asked && !game.over) FilledButton(onPressed: () => play(GameMessage.draw), child: Text(tr('Agree to a draw'))),
                   if (game.over && game.know == null && (plays || game.kind.guessing))
                     FilledButton.icon(
                       onPressed: () => _again(context, ref, client, chat, game),
                       icon: const Icon(Icons.replay),
-                      label: Text(game.kind.guessing ? 'New game' : 'Rematch'),
+                      label: Text(game.kind.guessing ? tr('New game') : tr('Rematch')),
                     ),
                 ],
               ),
@@ -185,11 +186,11 @@ class GamePanel extends ConsumerWidget {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(game.kind.guessing ? 'Give it away?' : 'Give up?'),
-        content: Text(game.kind.guessing ? 'The others see what it was, and the game is over.' : 'You lose this game.'),
+        title: Text(game.kind.guessing ? tr('Give it away?') : tr('Give up?')),
+        content: Text(game.kind.guessing ? tr('The others see what it was, and the game is over.') : tr('You lose this game.')),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep playing')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(game.kind.guessing ? 'Give it away' : 'Give up')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Keep playing'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(game.kind.guessing ? tr('Give it away') : tr('Give up'))),
         ],
       ),
     );
@@ -256,7 +257,7 @@ class _GameDockState extends ConsumerState<GameDock> {
                           ref.read(putAwayProvider.notifier).add(game);
                           ref.read(openGameProvider.notifier).close();
                         },
-                        tooltip: 'Close game',
+                        tooltip: tr('Close game'),
                         icon: const Icon(Icons.close, size: 20),
                       ),
                     ],
@@ -326,7 +327,7 @@ class GameButton extends ConsumerWidget {
             smallSize: 12,
             child: IconButton.filledTonal(
               onPressed: () => games.length == 1 ? open(games.single) : menu.isOpen ? menu.close() : menu.open(),
-              tooltip: games.length == 1 ? 'Open the game' : 'Open a game',
+              tooltip: games.length == 1 ? tr('Open the game') : tr('Open a game'),
               icon: const Icon(Icons.sports_esports_outlined),
             ),
           ),
@@ -365,7 +366,7 @@ class GameCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
-          Text(ends ? text : '${GameMessage.shown}${game.kind.title}', style: style.copyWith(fontWeight: FontWeight.w600)),
+          Text(ends ? GameMessage.saidIn(text) ?? text : '${GameMessage.shown}${game.kind.title}', style: style.copyWith(fontWeight: FontWeight.w600)),
           // Once is enough.
           if (ends || !game.over && !here)
             ExcludeSemantics(
@@ -388,19 +389,19 @@ class GameCard extends ConsumerWidget {
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
               onPressed: () => ref.read(openGameProvider.notifier).open(chat, game.id),
-              child: const Text('See the answers'),
+              child: Text(tr('See the answers')),
             )
           else if (!here && !game.over)
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
               onPressed: () => ref.read(openGameProvider.notifier).open(chat, game.id),
-              child: Text(game.turnOf(me) ? 'Play' : 'Look'),
+              child: Text(game.turnOf(me) ? tr('Play') : tr('Look')),
             )
           else if (ends && !again && (game.sideOf(me) != null || game.kind.guessing))
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
               onPressed: () => _again(context, ref, client, chat, game),
-              child: Text(game.kind.guessing ? 'New game' : game.know != null ? 'More questions' : 'Rematch'),
+              child: Text(game.kind.guessing ? tr('New game') : game.know != null ? tr('More questions') : tr('Rematch')),
             ),
         ],
       ),

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../words/tr.dart';
 
 /// A spot on the map, as chats send it: a `geo:` address (RFC 5870) that is
 /// all of a message.
@@ -47,8 +48,8 @@ class Place {
   /// "Within 15 m", when known.
   String? get exactness => switch (within) {
         null => null,
-        final m when m < 1000 => 'Within $m m',
-        final m => 'Within ${(m / 1000).toStringAsFixed(m < 10000 ? 1 : 0)} km',
+        final m when m < 1000 => tr('Within {0} m', [m]),
+        final m => tr('Within {0} km', [(m / 1000).toStringAsFixed(m < 10000 ? 1 : 0)]),
       };
 
   /// Addresses that open it in a maps app, the best first.
@@ -87,23 +88,23 @@ typedef Locator = Future<Place> Function();
 final locatorProvider = Provider<Locator>((_) => () async {
       try {
         if (!await Geolocator.isLocationServiceEnabled()) {
-          throw const LocationError('Location is turned off on this device.');
+          throw LocationError(tr('Location is turned off on this device.'));
         }
         var allowed = await Geolocator.checkPermission();
         if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
         if (allowed == LocationPermission.deniedForever) {
-          throw const LocationError('Dispatch may not see where you are. You can allow it in this device\'s settings.', settings: true);
+          throw LocationError(tr('Dispatch may not see where you are. You can allow it in this device\'s settings.'), settings: true);
         }
-        if (allowed == LocationPermission.denied) throw const LocationError('Dispatch may not see where you are.');
+        if (allowed == LocationPermission.denied) throw LocationError(tr('Dispatch may not see where you are.'));
         final p = await Geolocator.getCurrentPosition(
             locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 30)));
         return placeOf(p);
       } on LocationError {
         rethrow;
       } on TimeoutException {
-        throw const LocationError('Can\'t find where you are. It works best outside or near a window.');
+        throw LocationError(tr('Can\'t find where you are. It works best outside or near a window.'));
       } on Exception {
-        throw const LocationError('Can\'t find where you are.');
+        throw LocationError(tr('Can\'t find where you are.'));
       }
     });
 

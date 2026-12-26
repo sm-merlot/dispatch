@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
+import '../words/tr.dart';
 
 class ServerConfig {
   const ServerConfig({required this.url, required this.token});
@@ -62,7 +63,7 @@ Stream<Board> boardStream(
     if (res.statusCode == 401) throw const WrongToken();
     final type = res.headers['content-type'] ?? '';
     if (res.statusCode != 200 || !type.startsWith('text/event-stream')) {
-      throw ServerFailure('The server answered ${res.statusCode}, not the board.');
+      throw ServerFailure(tr('The server answered {0}, not the board.', [res.statusCode]));
     }
     final data = StringBuffer();
     final lines = res.stream.timeout(silence).transform(utf8.decoder).transform(const LineSplitter());
@@ -99,12 +100,12 @@ Future<String> _ask(ServerConfig config, String method, String path, {String? su
     final said = res.body.trim();
     throw ServerFailure(switch (res.statusCode) {
       404 || 409 || 503 when said.isNotEmpty && said.length < 300 => said,
-      _ => 'the server answered ${res.statusCode}',
+      _ => tr('the server answered {0}', [res.statusCode]),
     });
   } on ServerFailure {
     rethrow;
   } on Exception {
-    throw const ServerFailure('the server can\'t be reached');
+    throw ServerFailure(tr('the server can\'t be reached'));
   } finally {
     client.close();
   }

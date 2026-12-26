@@ -165,7 +165,7 @@ object Push {
         val tag = chat(account, session) + if (chat) "" else id
         val builder = builder(context, manager, about, tag, body)
         if (chat) {
-            stack(manager, tag, title, body, builder)
+            stack(context, manager, tag, title, body, builder)
             actions(context, about, tag, builder)
         }
         manager.notify(tag, 1, builder.build())
@@ -178,9 +178,9 @@ object Push {
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannels(
                 listOf(
-                    NotificationChannel(SESSIONS, "Agents", NotificationManager.IMPORTANCE_HIGH),
-                    NotificationChannel(PEOPLE, "People", NotificationManager.IMPORTANCE_HIGH),
-                    NotificationChannel(ALERTS, "Alerts", NotificationManager.IMPORTANCE_HIGH),
+                    NotificationChannel(SESSIONS, Words.tr(context, "Agents"), NotificationManager.IMPORTANCE_HIGH),
+                    NotificationChannel(PEOPLE, Words.tr(context, "People"), NotificationManager.IMPORTANCE_HIGH),
+                    NotificationChannel(ALERTS, Words.tr(context, "Alerts"), NotificationManager.IMPORTANCE_HIGH),
                 ),
             )
             Notification.Builder(context, into)
@@ -215,9 +215,9 @@ object Push {
         )
         // Android fills in what was typed.
         val typed = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        val reply = Notification.Action.Builder(null, "Reply", intent("reply", typed))
-            .addRemoteInput(RemoteInput.Builder("text").setLabel("Message").build())
-        val read = Notification.Action.Builder(null, "Mark as read", intent("read", PendingIntent.FLAG_IMMUTABLE))
+        val reply = Notification.Action.Builder(null, Words.tr(context, "Reply"), intent("reply", typed))
+            .addRemoteInput(RemoteInput.Builder("text").setLabel(Words.tr(context, "Message")).build())
+        val read = Notification.Action.Builder(null, Words.tr(context, "Mark as read"), intent("read", PendingIntent.FLAG_IMMUTABLE))
         if (Build.VERSION.SDK_INT >= 28) {
             reply.setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
             read.setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ)
@@ -238,7 +238,7 @@ object Push {
     }
 
     /** Adds a message to those the session's notification already shows. */
-    private fun stack(manager: NotificationManager, tag: String, title: String, body: String, builder: Notification.Builder) {
+    private fun stack(context: Context, manager: NotificationManager, tag: String, title: String, body: String, builder: Notification.Builder) {
         val old = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras
         val texts = (old?.getStringArrayList("texts") ?: arrayListOf()).apply { add(body) }
         val times = (old?.getLongArray("times") ?: longArrayOf()) + System.currentTimeMillis()
@@ -248,12 +248,12 @@ object Push {
         val at = times.copyOfRange(from, times.size)
         val style = if (Build.VERSION.SDK_INT >= 28) {
             val session = Person.Builder().setName(title).build()
-            Notification.MessagingStyle(Person.Builder().setName("You").build()).also {
+            Notification.MessagingStyle(Person.Builder().setName(Words.tr(context, "You")).build()).also {
                 shown.forEachIndexed { i, text -> it.addMessage(text, at[i], session) }
             }
         } else {
             @Suppress("DEPRECATION")
-            Notification.MessagingStyle("You").also {
+            Notification.MessagingStyle(Words.tr(context, "You")).also {
                 shown.forEachIndexed { i, text -> it.addMessage(text, at[i], title) }
             }
         }
@@ -283,9 +283,9 @@ class AnswerReceiver : BroadcastReceiver() {
                 over = true
                 when {
                     what == "read" || result == "sent" -> Push.clear(context, account, session)
-                    result == "failed" -> Push.note(context, about, "Could not be sent: $text")
-                    result == "waiting" -> Push.note(context, about, "Not sent yet: it goes out when you open Dispatch.")
-                    else -> Push.note(context, about, "Open Dispatch to check that this was sent: $text")
+                    result == "failed" -> Push.note(context, about, Words.tr(context, "Could not be sent: %s", text))
+                    result == "waiting" -> Push.note(context, about, Words.tr(context, "Not sent yet: it goes out when you open Dispatch."))
+                    else -> Push.note(context, about, Words.tr(context, "Open Dispatch to check that this was sent: %s", text))
                 }
                 pending.finish()
             }
@@ -321,7 +321,7 @@ class PushService : FirebaseMessagingService() {
                 val body = d["body"] ?: ""
                 // All the server can say of an encrypted one.
                 val text = if (kind == "person" && body == "New message" && wanted()) read(account, session, id) else null
-                Push.show(this, d, text ?: if (kind == "person" && Ring.missed(id)) "📞 Missed call" else body)
+                Push.show(this, d, text ?: if (kind == "person" && Ring.missed(id)) Words.tr(this, "📞 Missed call") else if (body in Words.fromServer) Words.tr(this, body) else body)
             }
         }
     }

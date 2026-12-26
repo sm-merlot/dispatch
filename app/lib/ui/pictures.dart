@@ -15,6 +15,7 @@ import 'chat_screen.dart' show textWithoutFiles;
 import '../stickers/cut.dart';
 import 'sealed_file.dart';
 import 'stickers.dart';
+import '../words/tr.dart';
 
 export '../voice/voice.dart' show isPicture;
 
@@ -94,7 +95,7 @@ class PictureGrid extends StatelessWidget {
             aspectRatio: shape,
             child: Semantics(
               button: true,
-              label: 'Picture ${i + 1} of ${urls.length}',
+              label: tr('Picture {0} of {1}', [i + 1, urls.length]),
               excludeSemantics: true,
               child: Stack(
                 fit: StackFit.expand,
@@ -156,7 +157,7 @@ class PictureView extends ConsumerWidget {
           Center(
             child: retry == null
                 ? const Icon(Icons.broken_image_outlined)
-                : IconButton(onPressed: retry, tooltip: 'Try again', icon: const Icon(Icons.refresh)),
+                : IconButton(onPressed: retry, tooltip: tr('Try again'), icon: const Icon(Icons.refresh)),
           ),
         ]);
     if (!isSealedFile(url)) {
@@ -179,7 +180,7 @@ class PictureView extends ConsumerWidget {
 Future<Uint8List> pictureBytes(WidgetRef ref, String url) async {
   if (isSealedFile(url)) return ref.read(sealedFileProvider(url).future);
   final answer = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
-  if (answer.statusCode != 200) throw const SealedFileError('The picture can\'t be fetched.');
+  if (answer.statusCode != 200) throw SealedFileError(tr('The picture can\'t be fetched.'));
   return answer.bodyBytes;
 }
 
@@ -247,7 +248,7 @@ class _PictureScreenState extends ConsumerState<PictureScreen> {
     try {
       await act(url, await pictureBytes(ref, url));
     } on Exception catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e is SealedFileError ? e.message : 'The picture can\'t be fetched.')));
+      messenger.showSnackBar(SnackBar(content: Text(e is SealedFileError ? e.message : tr('The picture can\'t be fetched.'))));
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
@@ -281,18 +282,18 @@ class _PictureScreenState extends ConsumerState<PictureScreen> {
           appBar: AppBar(
             backgroundColor: Colors.black,
             foregroundColor: Colors.white,
-            title: count > 1 ? Text('${_at + 1} of $count') : null,
+            title: count > 1 ? Text(tr('{0} of {1}', [_at + 1, count])) : null,
             actions: [
               if (ref.watch(canCutProvider).value ?? false)
                 IconButton(
                   onPressed: _sharing ? null : _sticker,
-                  tooltip: 'Make a sticker',
+                  tooltip: tr('Make a sticker'),
                   icon: const Icon(Icons.content_cut),
                 ),
               Builder(
                 builder: (context) => IconButton(
                   onPressed: _sharing ? null : () => _share(context),
-                  tooltip: 'Save or share',
+                  tooltip: tr('Save or share'),
                   icon: const Icon(Icons.ios_share),
                 ),
               ),
@@ -321,8 +322,8 @@ class _PictureScreenState extends ConsumerState<PictureScreen> {
                   ),
                 ),
               ),
-              if (arrows && _at > 0) arrow(-1, Icons.chevron_left, 'Previous picture'),
-              if (arrows && _at < count - 1) arrow(1, Icons.chevron_right, 'Next picture'),
+              if (arrows && _at > 0) arrow(-1, Icons.chevron_left, tr('Previous picture')),
+              if (arrows && _at < count - 1) arrow(1, Icons.chevron_right, tr('Next picture')),
             ],
           ),
         ),
