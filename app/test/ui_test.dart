@@ -300,6 +300,13 @@ Future<void> look(WidgetTester t, String name) async {
   await _shoot(t, name);
 }
 
+/// The same while something moves.
+Future<void> picture(WidgetTester t, String name) async {
+  if (shots == null) return;
+  await _fonts(t);
+  await _shoot(t, name);
+}
+
 Future<void> _shoot(WidgetTester t, String name) {
   final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
   return t.runAsync(() async {

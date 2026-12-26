@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../chat/client.dart';
 import '../../games/battleships.dart';
+import '../../games/brawl.dart';
 import '../../games/chess.dart';
 import '../../games/game.dart';
 import '../../games/guessing.dart';
@@ -11,6 +12,8 @@ import '../../games/play.dart';
 import '../../games/position.dart';
 import '../../games/rows.dart';
 import '../../games/table.dart';
+import '../brawl/brawl_screen.dart';
+import '../brawl/painter.dart';
 import 'boards.dart';
 import 'guess_views.dart';
 import 'last_card_view.dart';
@@ -22,6 +25,9 @@ import 'word_view.dart';
 import 'game_sign.dart';
 import '../../words/tr.dart';
 
+/// Not a game in the chat yet.
+const _tryOut = 'dust-up';
+
 /// Asks which game, and for what it needs. Returns the id of the game that was
 /// begun in [chat], or null.
 Future<String?> newGame(BuildContext context, ChatClient client, String chat) async {
@@ -31,7 +37,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
   bool fits(GameKind kind) => (!kind.guessing && !kind.atTable && kind != GameKind.know || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && kind != GameKind.know || chat != client.account);
   // Three are enough to find them again.
   final last = {for (final g in client.games(chat).values.toList().reversed) g.kind}.where(fits).take(3).toList();
-  final kind = await showModalBottomSheet<GameKind>(
+  final kind = await showModalBottomSheet<Object>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
@@ -78,12 +84,26 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
                   onTap: () => Navigator.of(context).pop(kind),
                 ),
             ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),
+            child: Semantics(header: true, child: Text(tr('Being tried out'), style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary))),
+          ),
+          ListTile(
+            leading: const FighterView(Fighter.dot, 0, size: 48),
+            title: Text(tr('Dust-up')),
+            subtitle: Text(tr('Knock the computer off the stage. Soon against each other')),
+            onTap: () => Navigator.of(context).pop(_tryOut),
+          ),
         ],
       ),
     ),
   );
   if (kind == null || !navigator.mounted) return null;
-  switch (kind) {
+  if (kind == _tryOut) {
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => const BrawlScreen()));
+    return null;
+  }
+  switch (kind as GameKind) {
     case GameKind.hangman:
       final word = await showDialog<String>(context: navigator.context, builder: (_) => const _WordDialog());
       return word == null ? null : client.startGame(chat, kind, word: word);
