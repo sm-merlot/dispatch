@@ -430,6 +430,20 @@ ChatClient clientOf(WidgetTester t) => ProviderScope.containerOf(t.element(find.
 final shots = Platform.environment['SHOTS'];
 
 /// Real letters and icons, for pictures to look at.
+class _Large extends CustomPainter {
+  const _Large(this.path);
+  final Path path;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..translate(size.width / 2, size.height / 2 + 8)
+    ..scale(6.3)
+    ..drawPath(path, Paint()..color = const Color(0xFF6B4532));
+
+  @override
+  bool shouldRepaint(_Large old) => old.path != path;
+}
+
 Future<void> _fonts(WidgetTester t) async {
   await t.runAsync(() async {
     final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
@@ -5550,25 +5564,27 @@ void main() {
 
   testWidgets('pictures: motifs', (t) async {
     await _fonts(t);
+    final all = [for (final p in Pattern.values) for (final (i, d) in (drawingsOf(p) ?? const <Path>[]).indexed) (i == 0 ? p.title : '', d)];
+    const across = 8, down = 5;
     t.view
-      ..physicalSize = const Size(1800, 1108)
-      ..devicePixelRatio = 2;
+      ..physicalSize = const Size(across * 230, down * 230)
+      ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    await t.pumpWidget(RepaintBoundary(
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        home: GridView.count(crossAxisCount: 5, childAspectRatio: 1.3, children: [
-          for (final p in Pattern.values)
-            if (drawingsOf(p) != null)
-              Theme(
-                data: appTheme(Style(look: Look.paper, motif: p), Brightness.light),
-                child: Material(child: ChatBackground(child: Align(alignment: Alignment.bottomLeft, child: Text(p.title)))),
-              ),
-        ]),
-      ),
-    ));
-    await t.pumpAndSettle();
-    await _shoot(t, 'motifs');
+    for (var page = 0; page * across * down < all.length; page++) {
+      await t.pumpWidget(RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: Material(
+            color: const Color(0xFFFBF3E4),
+            child: Wrap(children: [
+              for (final (title, path) in all.skip(page * across * down).take(across * down))
+                SizedBox.square(dimension: 230, child: CustomPaint(painter: _Large(path), child: Text(' $title', style: const TextStyle(fontSize: 20)))),
+            ]),
+          ),
+        ),
+      ));
+      await _shoot(t, 'motifs-$page');
+    }
   }, skip: shots == null);
 
   testWidgets('confetti for a party, once, and reactions pop', (t) async {
