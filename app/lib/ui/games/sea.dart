@@ -267,9 +267,8 @@ class Sea extends StatelessWidget {
     final onShoot = this.onShoot;
     final sea = TweenAnimationBuilder(
       key: ValueKey(hits.length),
-      tween: Tween(begin: still ? 1.0 : 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
+      tween: Tween(begin: still || MediaQuery.disableAnimationsOf(context) ? 1.0 : 0.0, end: 1.0),
+      duration: Duration(milliseconds: hits[last] != true ? 700 : sunk.contains(last) ? 1500 : 1000),
       builder: (_, done, _) => CustomPaint(size: Size.infinite, painter: _SeaPainter(this, gameColors(context), scheme, done)),
     );
     if (onShoot == null) return Semantics(label: _words, child: sea);
@@ -320,10 +319,14 @@ class _SeaPainter extends CustomPainter {
     final cell = size.width / Fleet.side;
     Rect of(int i) => Offset(i % Fleet.side * cell, i ~/ Fleet.side * cell) & Size.square(cell);
     final round = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(cell * 0.35));
+    final last = sea.last, hit = sea.hits[last] ?? false;
+    // Those that just went down burn from the first cell to the last.
+    final sinking = done < 1 && sea.sunk.contains(last) ? sea.ships.where((s) => s.cells.contains(last)).firstOrNull : null;
     canvas
       ..save()
       ..clipRRect(round)
       ..drawRRect(round, Paint()..color = colors.rack);
+    if (hit && done < 0.5) canvas.translate(sin(done * 60) * cell * 0.12 * (1 - 2 * done), cos(done * 47) * cell * 0.07 * (1 - 2 * done));
     final line = Paint()
       ..color = scheme.surface.withValues(alpha: 0.5)
       ..strokeWidth = max(0.7, cell * 0.035);
@@ -334,13 +337,13 @@ class _SeaPainter extends CustomPainter {
     }
     for (final ship in sea.ships) {
       final over = of(ship.cells.first).expandToInclude(of(ship.cells.last));
-      final wrong = ship.cells.any(sea.wrong.contains);
-      if (ship.cells.every(sea.sunk.contains)) canvas.saveLayer(over, Paint()..color = Colors.black.withValues(alpha: 0.55));
+      final wrong = ship.cells.any(sea.wrong.contains), gone = ship.cells.every(sea.sunk.contains);
+      if (gone) canvas.saveLayer(over, Paint()..color = Colors.black.withValues(alpha: 1 - 0.45 * (ship == sinking ? done : 1)));
       paintShip(canvas, over, ship.kind, wrong ? [scheme.error] : sea.mine ? colors.mine : colors.theirs, down: ship.down);
-      if (ship.cells.every(sea.sunk.contains)) canvas.restore();
+      if (gone) canvas.restore();
     }
     for (final MapEntry(key: i, value: hit) in sea.hits.entries) {
-      final at = of(i).center, falls = i == sea.last ? done : 1.0;
+      final at = of(i).center, falls = i == last ? Curves.easeOutBack.transform(min(1, done * 2)) : 1.0;
       if (!hit) {
         canvas.drawCircle(at, cell * 0.13 * falls, Paint()..color = scheme.onSurface.withValues(alpha: 0.55));
       } else {
@@ -348,19 +351,67 @@ class _SeaPainter extends CustomPainter {
           ..drawCircle(at, cell * 0.31 * falls, Paint()..color = scheme.surface)
           ..drawCircle(at, cell * 0.25 * falls, Paint()..color = scheme.error);
       }
-      if (i == sea.last) {
-        // The splash, and then a ring to find it.
-        final r = cell * (0.43 + 0.5 * (1 - (2 * done - 1).abs()) * (done < 1 ? 1 : 0));
-        canvas.drawCircle(
-            at,
-            r,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = max(1.2, cell * 0.06)
-              ..color = scheme.onSurface.withValues(alpha: 0.7 * done));
+      // To find it.
+      if (i == last) _ring(canvas, at, cell * 0.43, max(1.2, cell * 0.06), scheme.onSurface.withValues(alpha: 0.7 * done));
+    }
+    if (last != null && done < 1) {
+      if (!hit) {
+        _splash(canvas, of(last).center, cell);
+      } else if (sinking != null) {
+        for (final (i, c) in sinking.cells.indexed) {
+          _explosion(canvas, of(c).center, cell, (done * 1.6 - i * 0.6 / sinking.size).clamp(0, 1), c);
+        }
+      } else {
+        _explosion(canvas, of(last).center, cell, done, last);
       }
     }
     canvas.restore();
+  }
+
+  static void _ring(Canvas canvas, Offset at, double radius, double width, Color color) => canvas.drawCircle(
+      at,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..color = color);
+
+  /// Two rings going out, and drops.
+  void _splash(Canvas canvas, Offset at, double cell) {
+    final white = Colors.white.withValues(alpha: 0.9 * (1 - done));
+    for (final late in [0.0, 0.25]) {
+      final t = ((done - late) / (1 - late)).clamp(0.0, 1.0);
+      if (t > 0) _ring(canvas, at, cell * (0.15 + 0.75 * Curves.easeOut.transform(t)), max(1, cell * 0.08 * (1 - t)), white);
+    }
+    for (var i = 0; i < 7; i++) {
+      final way = Offset.fromDirection(i * 2 * pi / 7 + 0.4, cell * 0.65 * Curves.easeOut.transform(done));
+      canvas.drawCircle(at + way - Offset(0, sin(done * pi) * cell * 0.35), cell * 0.07 * (1 - done * 0.6), Paint()..color = white);
+    }
+  }
+
+  /// A flash, a ball of fire that turns to smoke, and sparks. [t]: from 0 to 1.
+  static void _explosion(Canvas canvas, Offset at, double cell, double t, int seed) {
+    if (t <= 0 || t >= 1) return;
+    final out = Curves.easeOutCubic.transform(t), random = Random(seed);
+    for (var i = 0; i < 6; i++) {
+      final way = Offset.fromDirection(i * pi / 3 + random.nextDouble(), cell * 0.42 * out);
+      // Yellow, red, and then smoke.
+      final fire = t < 0.35
+          ? Color.lerp(const Color(0xFFFFC107), const Color(0xFFFF5722), t / 0.35)!
+          : Color.lerp(const Color(0xFFFF5722), const Color(0xFF55504C), min(1, (t - 0.35) * 3))!;
+      canvas.drawCircle(at + way, cell * (0.2 + 0.2 * out), Paint()..color = fire.withValues(alpha: 0.9 * (1 - t * t)));
+    }
+    canvas.drawCircle(at, cell * 0.55 * out, Paint()..color = const Color(0xFFFFF3C4).withValues(alpha: max(0, 1 - t * 2.6)));
+    for (var i = 0; i < 10; i++) {
+      final angle = i * pi / 5 + random.nextDouble() * 0.5, far = cell * (0.7 + 0.8 * random.nextDouble());
+      canvas.drawLine(
+          at + Offset.fromDirection(angle, far * max(0, out - 0.18)),
+          at + Offset.fromDirection(angle, far * out),
+          Paint()
+            ..color = Color.lerp(const Color(0xFFFFE082), const Color(0xFFE64A19), t)!.withValues(alpha: 1 - t)
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = max(1, cell * 0.07));
+    }
   }
 
   @override

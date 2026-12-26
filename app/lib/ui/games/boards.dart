@@ -24,13 +24,16 @@ class Board extends StatelessWidget {
   final bool still, looksOn;
 
   @override
-  Widget build(BuildContext context) => switch (position) {
+  Widget build(BuildContext context) {
+    final still = this.still || MediaQuery.disableAnimationsOf(context);
+    return switch (position) {
         final TicTacToe p => AspectRatio(aspectRatio: 1, child: _TicTacToeBoard(p, side, onPlay, still)),
         final FourInARow p => AspectRatio(aspectRatio: 7 / 6, child: _FourBoard(p, side, onPlay, still)),
         final Chess p => AspectRatio(aspectRatio: 1, child: _ChessBoard(p, side, onPlay)),
-        final Battleships p => SeaBoard(p, side: looksOn ? null : side, onPlay: onPlay, still: still),
+        final Battleships p => SeaBoard(p, side: looksOn ? null : side, onPlay: onPlay, still: this.still),
         _ => const SizedBox(),
       };
+  }
 }
 
 /// The colours of a game, from the chat's theme: [mine] as one's own bubbles,
@@ -111,10 +114,14 @@ class _TicTacToeBoard extends StatelessWidget {
                   onTap: onPlay == null || who != null ? null : () => onPlay!('${i + 1}'),
                   child: who == null
                       ? const SizedBox.expand()
-                      : TweenAnimationBuilder(
-                          tween: Tween(begin: still ? 1.0 : 0.0, end: 1.0),
-                          duration: const Duration(milliseconds: 260),
-                          builder: (_, done, _) => CustomPaint(size: Size.infinite, painter: _Mark(who == 0, who == side ? colors.mine : colors.theirs, done)),
+                      : _Hop(
+                          place: position.won.indexOf(i),
+                          still: still,
+                          child: TweenAnimationBuilder(
+                            tween: Tween(begin: still ? 1.0 : 0.0, end: 1.0),
+                            duration: const Duration(milliseconds: 260),
+                            builder: (_, done, _) => CustomPaint(size: Size.infinite, painter: _Mark(who == 0, who == side ? colors.mine : colors.theirs, done)),
+                          ),
                         ),
                 ),
               ),
@@ -123,6 +130,30 @@ class _TicTacToeBoard extends StatelessWidget {
       );
     });
   }
+}
+
+/// Those that won jump for joy, one after the other. [place]: which of them it
+/// is, or -1.
+class _Hop extends StatelessWidget {
+  const _Hop({required this.place, required this.still, required this.child});
+  final int place;
+  final bool still;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder(
+        tween: Tween(begin: 0.0, end: place < 0 || still ? 0.0 : 1.0),
+        duration: const Duration(milliseconds: 1500),
+        builder: (_, t, child) {
+          final own = ((t * 1500 - 260 - place * 140) / 900).clamp(0.0, 1.0);
+          final up = sin(own * 2 * pi).abs() * (1 - own * 0.5);
+          return FractionalTranslation(
+            translation: Offset(0, -0.16 * up),
+            child: Transform.rotate(angle: sin(own * 4 * pi) * 0.22 * (1 - own), child: child),
+          );
+        },
+        child: child,
+      );
 }
 
 /// One colour, or more that run into each other as on a bubble.
@@ -171,19 +202,20 @@ class _FourBoard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = gameColors(context);
     final last = position.last;
+    final falls = last == null ? 1 : 380 + 70 * (last ~/ 7), all = falls + (position.won.isEmpty ? 0 : 700);
     return LayoutBuilder(builder: (context, box) {
       final cell = box.maxWidth / 7;
       return Stack(
         children: [
-          // The last one falls into its place.
+          // The last one falls into its place, and those that won smile.
           TweenAnimationBuilder(
             key: ValueKey(position.cells.where((c) => c != null).length),
             tween: Tween(begin: still ? 1.0 : 0.0, end: 1.0),
-            duration: Duration(milliseconds: last == null ? 1 : 160 + 60 * (last ~/ 7)),
-            curve: Curves.easeIn,
+            duration: Duration(milliseconds: all),
             builder: (_, done, _) => CustomPaint(
               size: Size(box.maxWidth, cell * 6),
-              painter: _FourPainter(position, side, colors, done),
+              painter: _FourPainter(position, side, colors,
+                  fallen: Curves.bounceOut.transform(min(1, done * all / falls)), smile: falls == all ? 0 : max(0, (done * all - falls) / (all - falls))),
             ),
           ),
           Row(
@@ -213,11 +245,13 @@ extension on String {
 }
 
 class _FourPainter extends CustomPainter {
-  const _FourPainter(this.position, this.side, this.colors, this.done);
+  const _FourPainter(this.position, this.side, this.colors, {required this.fallen, required this.smile});
   final FourInARow position;
   final int side;
   final GameColors colors;
-  final double done;
+
+  /// How far the last one is, and the faces, from 0 to 1.
+  final double fallen, smile;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -226,7 +260,7 @@ class _FourPainter extends CustomPainter {
     for (final (i, who) in position.cells.indexed) {
       if (who == null) continue;
       final color = who == side ? colors.mine : colors.theirs;
-      final at = i == position.last ? Offset.lerp(centre(i % 7) - Offset(0, cell), centre(i), done)! : centre(i);
+      final at = i == position.last ? Offset.lerp(centre(i % 7) - Offset(0, cell), centre(i), fallen)! : centre(i);
       canvas
         ..drawCircle(at, r * 1.06, gamePaint(color, Rect.fromCircle(center: at, radius: r)))
         ..drawCircle(
@@ -236,7 +270,7 @@ class _FourPainter extends CustomPainter {
               ..color = Colors.black.withValues(alpha: 0.16)
               ..style = PaintingStyle.stroke
               ..strokeWidth = r * 0.12);
-      if (done == 1 && position.won.contains(i)) canvas.drawCircle(at, r * 0.36, Paint()..color = Colors.white);
+      if (smile > 0 && position.won.contains(i)) _face(canvas, at, r * Curves.elasticOut.transform(smile));
     }
     // The frame is before them, with holes.
     final holes = Path()
@@ -248,8 +282,24 @@ class _FourPainter extends CustomPainter {
     canvas.drawPath(holes, Paint()..color = colors.rack);
   }
 
+  static void _face(Canvas canvas, Offset at, double r) {
+    final white = Paint()..color = Colors.white;
+    for (final x in [-0.26, 0.26]) {
+      canvas.drawOval(Rect.fromCenter(center: at + Offset(x * r, -0.18 * r), width: r * 0.2, height: r * 0.3), white);
+    }
+    canvas.drawArc(
+        Rect.fromCircle(center: at, radius: r * 0.48),
+        0.35,
+        pi - 0.7,
+        false,
+        white
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = r * 0.14);
+  }
+
   @override
-  bool shouldRepaint(_FourPainter old) => old.position != position || old.done != done || old.colors != colors;
+  bool shouldRepaint(_FourPainter old) => old.position != position || old.fallen != fallen || old.smile != smile || old.colors != colors;
 }
 
 const _names = {'p': 'pawn', 'n': 'knight', 'b': 'bishop', 'r': 'rook', 'q': 'queen', 'k': 'king'};
@@ -264,13 +314,34 @@ class _ChessBoard extends StatefulWidget {
   State<_ChessBoard> createState() => _ChessBoardState();
 }
 
-class _ChessBoardState extends State<_ChessBoard> {
+class _ChessBoardState extends State<_ChessBoard> with SingleTickerProviderStateMixin {
   int? _from;
+
+  /// First the piece goes to its place, and then a king who is in check shakes
+  /// or, when it is mate, falls over.
+  late final _go = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100), value: 1);
+  late final _glide = CurvedAnimation(parent: _go, curve: const Interval(0, 0.36, curve: Curves.easeInOut));
+  late final _after = CurvedAnimation(parent: _go, curve: const Interval(0.36, 1));
+
+  /// The board before the last move.
+  List<String>? _before;
+
+  @override
+  void dispose() {
+    _glide.dispose();
+    _after.dispose();
+    _go.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(_ChessBoard old) {
     super.didUpdateWidget(old);
-    if (old.position.last != widget.position.last) _from = null;
+    if (old.position.last == widget.position.last) return;
+    _from = null;
+    final next = widget.position.last != null && !MediaQuery.disableAnimationsOf(context);
+    _before = next ? old.position.board : null;
+    next ? _go.forward(from: 0) : _go.value = 1;
   }
 
   Future<void> _tap(int square) async {
@@ -316,24 +387,59 @@ class _ChessBoardState extends State<_ChessBoard> {
     final king = p.check ? p.board.indexOf(p.turn == 0 ? 'K' : 'k') : null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Column(
-        children: [
-          for (var row = 0; row < 8; row++)
-            Expanded(
-              child: Row(
+      child: AnimatedBuilder(
+        animation: _go,
+        builder: (context, _) {
+          final goes = _going(p);
+          return Stack(
+            children: [
+              Column(
                 children: [
-                  for (var column = 0; column < 8; column++)
-                    Expanded(child: _square(widget.side == 0 ? row * 8 + column : 63 - row * 8 - column, colors, targets, king)),
+                  for (var row = 0; row < 8; row++)
+                    Expanded(
+                      child: Row(
+                        children: [
+                          for (var column = 0; column < 8; column++)
+                            Expanded(child: _square(_place(row * 8 + column), colors, targets, king, goes)),
+                        ],
+                      ),
+                    ),
                 ],
               ),
-            ),
-        ],
+              Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _Moving(goes, _glide.value, _place)))),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _square(int i, GameColors colors, List<int> targets, int? king) {
+  /// The square of a place on the screen, and the other way round.
+  int _place(int i) => widget.side == 0 ? i : 63 - i;
+
+  /// The pieces on their way: two when castling.
+  List<_Going> _going(Chess p) {
+    final last = p.last, before = _before;
+    if (_glide.isCompleted || last == null || before == null) return const [];
+    final (:from, :to) = last;
+    final castles = before[from].toLowerCase() == 'k' && (to - from).abs() == 2;
+    return [
+      (piece: before[from], from: from, to: to, takes: before[to]),
+      if (castles) (piece: p.board[(from + to) ~/ 2], from: to > from ? from + 3 : from - 4, to: (from + to) ~/ 2, takes: ''),
+    ];
+  }
+
+  /// The king who lost lies down, one in check shakes.
+  double _lean(int i, int? king) {
+    if (i != king) return 0;
+    final t = _after.value;
+    if (widget.position.end != null) return Curves.bounceOut.transform(t) * pi / 2;
+    return sin(t * 8 * pi) * 0.2 * (1 - t);
+  }
+
+  Widget _square(int i, GameColors colors, List<int> targets, int? king, List<_Going> goes) {
     final p = widget.position, piece = p.board[i];
+    final away = goes.any((g) => g.to == i);
     final plain = (i % 8 + i ~/ 8).isOdd ? colors.dark : colors.light;
     final marked = i == _from || i == p.last?.from || i == p.last?.to;
     final target = targets.contains(i);
@@ -354,13 +460,62 @@ class _ChessBoardState extends State<_ChessBoard> {
                   : plain,
           child: CustomPaint(
             size: Size.infinite,
-            painter: piece.isEmpty ? null : PiecePainter(piece),
             foregroundPainter: target ? _Target(piece.isNotEmpty) : null,
+            child: Transform.rotate(
+              angle: _lean(i, king),
+              alignment: const Alignment(0, 0.08),
+              child: CustomPaint(size: Size.infinite, painter: piece.isEmpty || away ? null : PiecePainter(piece)),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// [takes]: what stood where it goes, if anything.
+typedef _Going = ({String piece, int from, int to, String takes});
+
+/// Pieces between two squares. A knight jumps, the others are lifted a little.
+class _Moving extends CustomPainter {
+  const _Moving(this.goes, this.t, this.place);
+  final List<_Going> goes;
+  final double t;
+  final int Function(int) place;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 8;
+    Offset at(int i) => Offset(place(i) % 8 + 0.5, place(i) ~/ 8 + 0.5) * s;
+    void piece(String what, Offset centre, double scale) {
+      canvas
+        ..save()
+        ..translate(centre.dx, centre.dy)
+        ..scale(scale)
+        ..translate(-s / 2, -s / 2);
+      PiecePainter(what).paint(canvas, Size.square(s));
+      canvas.restore();
+    }
+
+    for (final g in goes) {
+      final to = at(g.to);
+      if (g.takes.isNotEmpty) {
+        // It is there until the other lands, and leaves in a puff.
+        final gone = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
+        if (gone < 1) piece(g.takes, to, 1 - gone);
+        if (gone > 0) {
+          for (var i = 0; i < 7; i++) {
+            canvas.drawCircle(to + Offset.fromDirection(i * 2 * pi / 7, s * 0.55 * gone), s * 0.17 * (1 - gone * 0.5), Paint()..color = Colors.white.withValues(alpha: 0.75 * (1 - gone)));
+          }
+        }
+      }
+      final up = sin(t * pi), jumps = g.piece.toLowerCase() == 'n';
+      piece(g.piece, Offset.lerp(at(g.from), to, t)! - Offset(0, up * s * (jumps ? 0.55 : 0.08)), 1 + up * (jumps ? 0.3 : 0.1));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Moving old) => old.t != t || old.goes.isNotEmpty || goes.isNotEmpty;
 }
 
 /// Where the piece can go: a dot, or a ring around what it takes.

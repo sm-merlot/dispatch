@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../games/guessing.dart';
+import '../celebration.dart' show Pop;
 
 /// Hangman: the drawing so far, the word, and the letters to try.
 class HangmanView extends StatelessWidget {
@@ -24,7 +25,16 @@ class HangmanView extends StatelessWidget {
       children: [
         Semantics(
           label: '${game.wrong} of ${Hangman.lives} wrong',
-          child: SizedBox(width: 150, height: 130, child: CustomPaint(painter: GallowsPainter(game.wrong, scheme.onSurface, scheme.error))),
+          child: SizedBox(
+            width: 150,
+            height: 130,
+            child: TweenAnimationBuilder(
+              key: ValueKey((game.wrong, game.found)),
+              tween: Tween(begin: MediaQuery.disableAnimationsOf(context) ? 1.0 : 0.0, end: 1.0),
+              duration: Duration(milliseconds: game.found ? 1600 : 450),
+              builder: (_, done, _) => CustomPaint(painter: GallowsPainter(game.wrong, scheme.onSurface, scheme.error, done: done, saved: game.found, glad: scheme.primary)),
+            ),
+          ),
         ),
         const SizedBox(height: 10),
         Semantics(
@@ -43,9 +53,13 @@ class HangmanView extends StatelessWidget {
                     width: 22,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(border: Border(bottom: BorderSide(width: 2, color: scheme.onSurface))),
-                    child: Text(
-                      c ?? (mine || over ? game.word[i].toUpperCase() : ' '),
-                      style: theme.textTheme.titleLarge?.copyWith(color: c == null ? scheme.outline : null, fontWeight: FontWeight.w600),
+                    child: Pop(
+                      fresh: false,
+                      count: c == null ? 0 : 1,
+                      child: Text(
+                        c ?? (mine || over ? game.word[i].toUpperCase() : ' '),
+                        style: theme.textTheme.titleLarge?.copyWith(color: c == null ? scheme.outline : null, fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ),
             ],
@@ -90,10 +104,15 @@ class HangmanView extends StatelessWidget {
   }
 }
 
+/// [done]: how much of the last part is drawn. [saved]: the word was found, and
+/// the figure jumps next to the gallows in the colour [glad].
 class GallowsPainter extends CustomPainter {
-  const GallowsPainter(this.wrong, this.wood, this.figure);
+  const GallowsPainter(this.wrong, this.wood, this.figure, {this.done = 1, this.saved = false, this.glad});
   final int wrong;
   final Color wood, figure;
+  final double done;
+  final bool saved;
+  final Color? glad;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -103,25 +122,61 @@ class GallowsPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 4;
-    void line(double x1, double y1, double x2, double y2) => canvas.drawLine(Offset(x1, y1), Offset(x2, y2), pen);
-    line(20, 124, 100, 124);
-    if (wrong > 0) {
-      line(40, 124, 40, 8);
-      line(40, 8, 95, 8);
-      line(40, 30, 60, 8);
+    void line(int part, double x1, double y1, double x2, double y2) {
+      if (wrong < part && !(saved && part > 2)) return;
+      final to = part == wrong && !saved ? done : 1.0;
+      canvas.drawLine(Offset(x1, y1), Offset.lerp(Offset(x1, y1), Offset(x2, y2), to)!, pen);
     }
-    if (wrong > 1) line(95, 8, 95, 22);
-    pen.color = figure;
-    if (wrong > 2) canvas.drawCircle(const Offset(95, 34), 12, pen);
-    if (wrong > 3) line(95, 46, 95, 84);
-    if (wrong > 4) line(95, 56, 78, 70);
-    if (wrong > 5) line(95, 56, 112, 70);
-    if (wrong > 6) line(95, 84, 80, 106);
-    if (wrong > 7) line(95, 84, 110, 106);
+
+    line(0, 20, 124, 100, 124);
+    line(1, 40, 124, 40, 8);
+    line(1, 40, 8, 95, 8);
+    line(1, 40, 30, 60, 8);
+    if (!saved) line(2, 95, 8, 95, 22);
+    pen.color = saved ? glad ?? figure : figure;
+    if (saved) canvas.translate(0, 17 - 16 * sin(done * 3 * pi).abs());
+    if (wrong > 2 || saved) {
+      canvas.drawArc(Rect.fromCircle(center: const Offset(95, 34), radius: 12), -pi / 2, 2 * pi * (wrong == 3 && !saved ? done : 1), false, pen);
+      if (wrong > 3 || saved || done == 1) _face(canvas, pen.color);
+    }
+    line(4, 95, 46, 95, 84);
+    // Up in the air when it is saved.
+    line(5, 95, 56, 78, saved ? 42 : 70);
+    line(6, 95, 56, 112, saved ? 42 : 70);
+    line(7, 95, 84, 80, 106);
+    line(8, 95, 84, 110, 106);
+  }
+
+  /// More worried with each part.
+  void _face(Canvas canvas, Color color) {
+    final fine = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.8;
+    final lost = wrong >= Hangman.lives && !saved;
+    for (final x in [90.5, 99.5]) {
+      if (lost) {
+        canvas
+          ..drawLine(Offset(x - 2, 29), Offset(x + 2, 33), fine)
+          ..drawLine(Offset(x + 2, 29), Offset(x - 2, 33), fine);
+      } else {
+        canvas.drawCircle(Offset(x, 31), 0.8, fine);
+      }
+    }
+    if (saved) {
+      canvas.drawArc(const Rect.fromLTRB(89, 31, 101, 41), 0.3, pi - 0.6, false, fine);
+    } else if (wrong < 5) {
+      canvas.drawLine(const Offset(91.5, 39), const Offset(98.5, 39), fine);
+    } else if (lost || wrong < 7) {
+      canvas.drawArc(const Rect.fromLTRB(90, 37.5, 100, 45), pi + 0.4, pi - 0.8, false, fine);
+    } else {
+      canvas.drawOval(const Rect.fromLTRB(92.5, 36.5, 97.5, 42), fine);
+    }
   }
 
   @override
-  bool shouldRepaint(GallowsPainter old) => old.wrong != wrong || old.wood != wood || old.figure != figure;
+  bool shouldRepaint(GallowsPainter old) => old.wrong != wrong || old.done != done || old.saved != saved || old.wood != wood || old.figure != figure;
 }
 
 /// Draw and guess: the drawing, what was tried, and a box to guess in.
@@ -139,7 +194,7 @@ class DrawingView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 10,
         children: [
-          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340), child: AspectRatio(aspectRatio: 1, child: SketchView(game.sketch))),
+          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340), child: AspectRatio(aspectRatio: 1, child: SketchView(game.sketch, draws: !mine && !game.found))),
           if (mine) Text('You drew: ${game.word}', style: Theme.of(context).textTheme.titleMedium),
           if (game.tried.isNotEmpty)
             Wrap(
@@ -162,27 +217,42 @@ class DrawingView extends StatelessWidget {
 
 /// A drawing on its paper.
 class SketchView extends StatelessWidget {
-  const SketchView(this.sketch, {super.key});
+  const SketchView(this.sketch, {super.key, this.draws = false});
   final Sketch sketch;
+
+  /// It appears line by line, as it was drawn.
+  final bool draws;
 
   @override
   Widget build(BuildContext context) => Semantics(
         image: true,
         label: 'A drawing',
-        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: CustomPaint(size: Size.infinite, painter: SketchPainter(sketch.strokes))),
+        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: TweenAnimationBuilder(
+            tween: Tween(begin: draws && !MediaQuery.disableAnimationsOf(context) ? 0.0 : 1.0, end: 1.0),
+            duration: Duration(milliseconds: min(4000, 600 + sketch.points * 8)),
+            builder: (_, done, _) => CustomPaint(size: Size.infinite, painter: SketchPainter(sketch.strokes, (sketch.points * done).ceil())),
+          ),
+        ),
       );
 }
 
 class SketchPainter extends CustomPainter {
-  const SketchPainter(this.strokes);
+  const SketchPainter(this.strokes, this.points);
   final List<Stroke> strokes;
+
+  /// How many of them are there already.
+  final int points;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas
       ..drawRect(Offset.zero & size, Paint()..color = const Color(0xFFFFFFFF))
       ..scale(size.width / 255, size.height / 255);
-    for (final s in strokes) {
+    var left = points;
+    for (final all in strokes) {
+      if (left <= 0) break;
+      final s = Stroke(all.colour, all.width, all.points.take(left).toList());
+      left -= all.points.length;
       final pen = Paint()
         ..color = Color(Sketch.colours[s.colour])
         ..style = PaintingStyle.stroke
