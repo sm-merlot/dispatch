@@ -17,6 +17,8 @@ import 'know_view.dart';
 import 'question_sets.dart';
 import 'new_game.dart';
 import 'sea.dart';
+import 'choices.dart';
+import 'playing_card.dart';
 import 'table_view.dart';
 import 'word_view.dart';
 import '../../words/tr.dart';
@@ -200,7 +202,7 @@ class GamePanel extends ConsumerWidget {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(tr('The rules')),
-          content: Text(rulesOf(setup).join('\n')),
+          content: Text(rulesOf(game.kind, setup).join('\n')),
           actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Close')))],
         ),
       );
@@ -401,6 +403,7 @@ class GameCard extends ConsumerWidget {
                       Game(:final hangman?) => CustomPaint(size: const Size(150, 130), painter: GallowsPainter(hangman.wrong, color, color)),
                       Game(:final drawing?) => AspectRatio(aspectRatio: 1, child: SketchView(drawing.sketch)),
                       Game(table: GameTable(:final WordByWord round)) => WordBoard(round),
+                      Game(kind: GameKind.gin) => const SizedBox(width: 150, child: Row(spacing: 6, children: [Expanded(child: PlayingCard(0)), Expanded(child: PlayingCard(13))])),
                       Game(table: _?) => const SizedBox.square(dimension: 72, child: WordTile('W', worth: 4)),
                       Game(know: _?) => Icon(Icons.favorite_outline, size: 72, color: color),
                       _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),

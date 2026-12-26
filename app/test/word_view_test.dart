@@ -5,6 +5,7 @@ import 'package:client/games/guessing.dart';
 import 'package:client/games/table.dart';
 import 'package:client/games/word_by_word.dart';
 import 'package:client/games/word_list.dart';
+import 'package:client/ui/games/choices.dart';
 import 'package:client/ui/games/table_view.dart';
 import 'package:client/ui/games/word_view.dart';
 import 'package:client/ui/looks.dart';
@@ -182,8 +183,8 @@ void main() {
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
     await t.tap(find.text('3'));
-    await t.tap(find.text('French words'));
-    await t.tap(find.text('Check the words'));
+    await t.tap(find.text('French'));
+    await t.tap(find.text('Any word goes'));
     await t.pumpAndSettle();
     await ui.look(t, 'words-rules');
     await t.tap(find.text('Start'));

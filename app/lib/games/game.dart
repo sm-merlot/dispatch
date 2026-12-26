@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'battleships.dart';
 import 'chess.dart';
+import 'gin.dart';
 import 'guessing.dart';
 import 'know.dart';
 import 'position.dart';
@@ -18,7 +19,8 @@ enum GameKind {
   hangman('hangman', 'Hangman'),
   drawing('draw', 'Draw and guess'),
   know('know', 'How well do you know me?'),
-  words('words', 'Word by word');
+  words('words', 'Word by word'),
+  gin('gin', 'Gin rummy');
 
   const GameKind(this.id, this.english);
   final String id, english;
@@ -31,7 +33,10 @@ enum GameKind {
   bool get guessing => this == hangman || this == drawing;
 
   /// For two or more, with rules that are chosen at the start.
-  bool get atTable => this == words;
+  bool get atTable => this == words || this == gin;
+  int get mostSeats => this == words ? 4 : 2;
+
+  Round _deal(Setup setup, int players) => this == words ? WordByWord.deal(setup, players) : GinRummy.deal(setup, players);
 
   /// How one on a board begins. Null for the others.
   Position? start(GameMessage first) => switch (this) {
@@ -39,7 +44,7 @@ enum GameKind {
         fourInARow => FourInARow(),
         chess => Chess(),
         battleships => Battleships(Fleet.read(first.word!)!),
-        hangman || drawing || know || words => null,
+        hangman || drawing || know || words || gin => null,
       };
 }
 
@@ -148,7 +153,7 @@ class Game {
         hangman = first.kind == GameKind.hangman ? Hangman(showWord(first.word!)!) : null,
         drawing = first.kind == GameKind.drawing ? Drawing(showWord(first.word!)!, Sketch.parse(first.sketch!)!) : null,
         know = first.kind == GameKind.know ? Know.start(first.word) : null,
-        table = first.kind.atTable ? GameTable.lay(Setup.read(showWord(first.word!)!)!, [by, if (other != null && other != by) other], WordByWord.deal) : null;
+        table = first.kind.atTable ? GameTable.lay(Setup.read(showWord(first.word!)!)!, [by, if (other != null && other != by) other], first.kind._deal) : null;
 
   final GameMessage first;
   GameKind get kind => first.kind;
@@ -241,7 +246,7 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
         GameKind.battleships => Fleet.read(m.word ?? '') != null,
         GameKind.drawing => (showWord(m.word ?? '')?.trim() ?? '').isNotEmpty && Sketch.parse(m.sketch ?? '') != null,
         GameKind.know => Know.start(m.word) != null,
-        GameKind.words => Setup.read(showWord(m.word ?? '') ?? '') != null,
+        GameKind.words || GameKind.gin => switch (Setup.read(showWord(m.word ?? '') ?? '')) { final s? => s.seats <= m.kind.mostSeats, null => false },
         _ => true,
       };
 

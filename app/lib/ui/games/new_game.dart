@@ -15,7 +15,8 @@ import 'boards.dart';
 import 'guess_views.dart';
 import 'question_sets.dart';
 import 'sea.dart';
-import 'table_view.dart';
+import 'choices.dart';
+import 'playing_card.dart';
 import 'word_view.dart';
 import '../../words/tr.dart';
 
@@ -50,6 +51,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
                   GameKind.hangman => tr('Think of a word for the others'),
                   GameKind.drawing => tr('Draw something for the others'),
                   GameKind.know => tr('Both answer, and guess what the other says'),
+                  GameKind.gin => tr('Collect cards that go together, and knock first'),
                   GameKind.words => tr('Lay words that cross, with the tiles you draw'),
                 }),
                 onTap: () => Navigator.of(context).pop(kind),
@@ -71,7 +73,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
       return fleet == null ? null : client.startGame(chat, kind, word: fleet.text);
     case GameKind.know:
       return newKnow(navigator.context, client, chat);
-    case GameKind.words:
+    case GameKind.words || GameKind.gin:
       final setup = await showDialog<Setup>(context: navigator.context, builder: (_) => RulesDialog(kind, group: client.groups.has(chat)));
       return setup == null ? null : client.startGame(chat, kind, word: setup.text);
     case _:
@@ -101,6 +103,7 @@ class _Sample extends StatelessWidget {
       GameKind.hangman => CustomPaint(painter: GallowsPainter(5, scheme.onSurface, scheme.error)),
       GameKind.drawing => Icon(Icons.draw_outlined, size: 34, color: scheme.primary),
       GameKind.know => Icon(Icons.favorite_outline, size: 34, color: scheme.primary),
+      GameKind.gin => const Row(children: [Expanded(child: PlayingCard(0)), Expanded(child: PlayingCard(13))]),
       GameKind.words => GridView.count(
           crossAxisCount: 2,
           padding: EdgeInsets.zero,
