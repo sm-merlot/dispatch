@@ -269,7 +269,7 @@ class StickerView extends ConsumerWidget {
         excludeSemantics: true,
         child: GestureDetector(
           onTap: () => _open(context, ref),
-          child: SizedBox.square(dimension: 180, child: PictureView(url, fit: BoxFit.contain)),
+          child: SizedBox.square(dimension: 180, child: PictureView(url, fit: BoxFit.contain, bare: true)),
         ),
       );
 }

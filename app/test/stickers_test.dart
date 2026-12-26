@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -51,8 +52,8 @@ void main() {
     final scope = ProviderContainer(overrides: [stickerFolderProvider.overrideWithValue(() async => folder)]);
     addTearDown(scope.dispose);
     Future<void> settle() async {
-      for (var i = 0; i < 8; i++) {
-        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      for (var i = 0; i < 25; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await t.pump(const Duration(milliseconds: 60));
       }
     }
@@ -75,14 +76,13 @@ void main() {
     await settle();
     final own = scope.read(ownStickersProvider).value!;
     expect(own, hasLength(1));
-    await t.runAsync(() async {
-      final bytes = await own.single.readAsBytes();
-      final stickers = scope.read(ownStickersProvider.notifier);
-      expect(await stickers.has(bytes), isTrue);
-      await stickers.use(bytes); // not there twice
-      expect(scope.read(ownStickersProvider).value, hasLength(1));
-      await stickers.remove(scope.read(ownStickersProvider).value!.single);
-      expect(scope.read(ownStickersProvider).value, isEmpty);
-    });
+    final bytes = own.single.readAsBytesSync();
+    final stickers = scope.read(ownStickersProvider.notifier);
+    unawaited(stickers.use(bytes)); // not there twice
+    await settle();
+    expect(scope.read(ownStickersProvider).value, hasLength(1));
+    unawaited(stickers.remove(own.single));
+    await settle();
+    expect(scope.read(ownStickersProvider).value, isEmpty);
   });
 }

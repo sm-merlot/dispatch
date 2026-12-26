@@ -138,16 +138,19 @@ class PictureGrid extends StatelessWidget {
 
 /// A picture from the web, or from an encrypted chat.
 class PictureView extends ConsumerWidget {
-  const PictureView(this.url, {super.key, required this.fit, this.width});
+  const PictureView(this.url, {super.key, required this.fit, this.width, this.bare = false});
   final String url;
   final BoxFit fit;
 
   /// To decode it no larger than this.
   final int? width;
 
+  /// Nothing behind it while it is fetched.
+  final bool bare;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final grey = ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+    final grey = bare ? const SizedBox.shrink() : ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
     Widget missing([VoidCallback? retry]) => Stack(fit: StackFit.expand, children: [
           grey,
           Center(
