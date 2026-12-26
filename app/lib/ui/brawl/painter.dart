@@ -638,9 +638,9 @@ class BrawlPainter extends CustomPainter {
       case Attack.goo:
         final wide = r * 1.3 * min(1.0, s.left / 40), pool = Rect.fromCenter(center: at + const Offset(0, 1), width: wide * 2, height: 15);
         canvas
-          ..drawOval(pool, Paint()..color = const Color(0xff7fd957))
+          ..drawOval(pool, Paint()..color = game.bodies[s.by].fighter == Fighter.gruyere ? const Color(0xffffd65c) : const Color(0xff7fd957))
           ..drawOval(pool, edge)
-          ..drawCircle(at + Offset(wide * 0.3, -3 - (t * 0.2) % 8), 4, Paint()..color = const Color(0xffb8f29b));
+          ..drawCircle(at + Offset(wide * 0.3, -3 - (t * 0.2) % 8), 4, Paint()..color = game.bodies[s.by].fighter == Fighter.gruyere ? const Color(0xfffff0b8) : const Color(0xffb8f29b));
       default:
         return false;
     }
@@ -793,7 +793,7 @@ class BrawlPainter extends CustomPainter {
   }
 
   /// Whether what one sees of a hit is in front of who does it.
-  static bool _over(Attack a) => a.smash && !a.around || const {Attack.lasso, Attack.angling, Attack.flame}.contains(a);
+  static bool _over(Attack a) => a.smash && !a.around || const {Attack.lasso, Attack.angling, Attack.flame, Attack.flurry, Attack.ram, Attack.cling, Attack.bulldoze, Attack.barrow}.contains(a);
 
   static const _grey = ColorFilter.matrix([0.3, 0.45, 0.1, 0, 14, 0.3, 0.45, 0.1, 0, 14, 0.3, 0.45, 0.1, 0, 20, 0, 0, 0, 1, 0]);
 
@@ -955,6 +955,234 @@ class BrawlPainter extends CustomPainter {
     }
   }
 
+  /// What one needs for a special to the side or up: a crane, a tree, a flying
+  /// saucer. Whether there is something.
+  bool _prop(Canvas canvas, Body b, Offset at) {
+    final a = b.attack!, t = game.time.toDouble(), r = b.fighter.radius.toDouble(), tall = b.fighter.foot.toDouble(), n = b.frame - a.before;
+    final edge = Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 3..strokeJoin = StrokeJoin.round;
+    void shape(Path path, Color fill) => canvas
+      ..drawPath(path, Paint()..color = fill)
+      ..drawPath(path, edge);
+    void line(Offset from, Offset to, Color tint, double wide) => canvas
+      ..drawLine(from, to, Paint()..color = _ink..strokeWidth = wide + 5..strokeCap = StrokeCap.round)
+      ..drawLine(from, to, Paint()..color = tint..strokeWidth = wide..strokeCap = StrokeCap.round);
+    void ball(Offset middle, double size, Color fill) => canvas
+      ..drawCircle(middle, size, Paint()..color = fill)
+      ..drawCircle(middle, size, edge);
+    /// Small things that stay behind, on the way [to] there.
+    void trail(int count, Offset from, Offset to, double size, Color start, Color end, {double spread = 0.6}) {
+      for (var i = 0; i < count; i++) {
+        final way = (t * 0.06 + i / count) % 1;
+        canvas.drawCircle(Offset.lerp(from, to, way)! + Offset(cos(i * 2.4), sin(i * 2.4)) * (way * size * spread * 2), size * (1 - way * 0.6), Paint()..color = Color.lerp(start, end, way)!.withValues(alpha: 0.95 - way * 0.6));
+      }
+    }
+
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..scale(b.facing.toDouble(), 1);
+    var known = true;
+    switch (a) {
+      // Up.
+      case Attack.rise:
+        // Served from below.
+        canvas
+          ..save()
+          ..translate(-r * 0.6, tall + 26 + n * 3)
+          ..rotate(-0.5 + n * 0.06);
+        line(const Offset(-70, 8), const Offset(-34, 2), const Color(0xffe0352f), 8);
+        canvas
+          ..drawOval(const Rect.fromLTRB(-34, -20, 38, 20), Paint()..color = const Color(0x66ffffff))
+          ..drawOval(const Rect.fromLTRB(-34, -20, 38, 20), Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 10)
+          ..drawOval(const Rect.fromLTRB(-34, -20, 38, 20), Paint()..color = const Color(0xffe0352f)..style = PaintingStyle.stroke..strokeWidth = 5);
+        for (var i = -2; i < 3; i++) {
+          canvas.drawLine(Offset(2.0 + i * 11, -16), Offset(2.0 + i * 11, 16), Paint()..color = Colors.white..strokeWidth = 1.6);
+        }
+        canvas.restore();
+      case Attack.rocket || Attack.hatRocket:
+        trail(16, Offset(0, tall * 0.8), Offset(0, tall + 110), 19, const Color(0xffffe066), const Color(0xffff4f1a));
+      case Attack.heave:
+        // Somebody has a crane.
+        canvas.drawLine(Offset(0, -tall - 420), Offset(0, -tall - 26), Paint()..color = _ink..strokeWidth = 5);
+        line(Offset(0, -tall - 30), Offset(0, -tall - 18), const Color(0xffffcf33), 14);
+        canvas.drawArc(Rect.fromCircle(center: Offset(0, -tall + 2), radius: 15), -pi / 2, pi * 1.4, false, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 8..strokeCap = StrokeCap.round);
+      case Attack.vault:
+        final bent = Path()..moveTo(-r * 0.2, tall * 0.2)..quadraticBezierTo(-90 + n * 2, tall + 10, -60 - n * 3, tall + 120);
+        canvas
+          ..drawPath(bent, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 12..strokeCap = StrokeCap.round)
+          ..drawPath(bent, Paint()..color = const Color(0xffe8c07a)..style = PaintingStyle.stroke..strokeWidth = 7..strokeCap = StrokeCap.round);
+      case Attack.copter:
+        line(Offset(0, -tall), Offset(0, -tall - 24), const Color(0xffb9bfca), 5);
+        final wide = 95 * cos(t * 0.9);
+        shape(Path()..addOval(Rect.fromCenter(center: Offset(0, -tall - 26), width: wide.abs() * 2 + 14, height: 13)), const Color(0xffdfe5ee));
+      case Attack.portal:
+        for (final (size, tint) in const [(1.0, Color(0xff7a3df0)), (0.72, Color(0xffb57bff)), (0.4, Color(0xfff1e4ff))]) {
+          canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: r * 2.6 * size, height: tall * 3.4 * size), Paint()..color = tint.withValues(alpha: 0.85));
+        }
+        canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: r * 2.6, height: tall * 3.4), edge);
+      case Attack.soar:
+        for (final (i, tint) in const [Color(0xffe0352f), Color(0xffff9a2e), Color(0xffffe066), Color(0xff57c462), Color(0xff4a90e2), Color(0xff9b5de5)].indexed) {
+          canvas.drawPath(Path()..moveTo(-6, -18.0 + i * 8)..quadraticBezierTo(-90, -10.0 + i * 8, -130, 90.0 + i * 9), Paint()..color = tint..style = PaintingStyle.stroke..strokeWidth = 9);
+        }
+      case Attack.balloon:
+        for (final (x, y, tint) in const [(-34.0, -52.0, Color(0xffff5a7a)), (34.0, -56.0, Color(0xff4a90e2)), (0.0, -82.0, Color(0xffffcf33))]) {
+          final top = Offset(x + sin(t * 0.1 + x) * 5, y - tall);
+          canvas.drawLine(Offset(0, -tall * 0.5), top + const Offset(0, 28), Paint()..color = _ink..strokeWidth = 2);
+          shape(Path()..addOval(Rect.fromCenter(center: top, width: 46, height: 56)), tint);
+        }
+      case Attack.pogo:
+        line(Offset(-24, tall + 2), Offset(24, tall + 2), const Color(0xffe0352f), 7);
+        final spring = Path()..moveTo(0, tall + 4);
+        for (var i = 1; i < 7; i++) {
+          spring.lineTo(i.isEven ? -11 : 11, tall + 4 + i * (7 + min(n, 8) * 0.6));
+        }
+        canvas.drawPath(spring, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 5..strokeJoin = StrokeJoin.round);
+      case Attack.climb:
+        // A tree that wasn't there a second ago.
+        final foot = max(tall + 60, -at.dy);
+        shape(Path()..moveTo(-20, -tall - 40)..lineTo(16, -tall - 40)..quadraticBezierTo(16, foot - 50, 34, foot)..lineTo(-38, foot)..quadraticBezierTo(-20, foot - 50, -20, -tall - 40)..close(), const Color(0xffcbb79c));
+        for (var y = -tall; y < foot - 20; y += 34) {
+          canvas.drawLine(Offset(-14, y), Offset(-2, y + 5), Paint()..color = const Color(0xff8a7558)..strokeWidth = 4..strokeCap = StrokeCap.round);
+        }
+        for (final (x, y, size) in const [(-46.0, -52.0, 32.0), (44.0, -56.0, 34.0), (0.0, -82.0, 42.0)]) {
+          ball(Offset(x, y - tall), size, const Color(0xff5fae5b));
+        }
+      case Attack.souffle:
+        shape(Path()..moveTo(-r * 1.25, tall * 0.5)..lineTo(r * 1.25, tall * 0.5)..lineTo(r, tall + 26)..lineTo(-r, tall + 26)..close(), const Color(0xfffbf6e9));
+        for (var i = -2; i < 3; i++) {
+          canvas.drawLine(Offset(i * r * 0.45, tall * 0.5 + 8), Offset(i * r * 0.4, tall + 20), Paint()..color = const Color(0xffd8cfb8)..strokeWidth = 4);
+        }
+      case Attack.leaven:
+        trail(14, Offset(0, tall * 0.8), Offset(-20, tall + 90), 22, Colors.white, const Color(0xfff0dcb4), spread: 1);
+      case Attack.jet:
+        trail(16, Offset(0, tall * 0.8), Offset(0, tall + 120), 13, const Color(0xffa9744a), const Color(0xff6f4a2e), spread: 1.2);
+      case Attack.fizz:
+        // The cork was too tight.
+        trail(20, Offset(0, tall * 0.6), Offset(-10, tall + 130), 14, const Color(0xffffd3df), const Color(0xffa6203f), spread: 1.4);
+        shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, -tall - 40 - n * 4), width: 22, height: 30), const Radius.circular(5))), const Color(0xffd9a56a));
+      case Attack.untwist:
+        final coil = Path()..moveTo(0, tall * 0.5);
+        for (var i = 0; i < 4; i++) {
+          final y = tall * 0.5 + i * 24;
+          coil
+            ..cubicTo(44, y + 2, 44, y + 14, 0, y + 12)
+            ..cubicTo(-44, y + 10, -44, y + 24, 0, y + 24);
+        }
+        canvas
+          ..drawPath(coil, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 15..strokeCap = StrokeCap.round)
+          ..drawPath(coil, Paint()..color = const Color(0xffc9762f)..style = PaintingStyle.stroke..strokeWidth = 9..strokeCap = StrokeCap.round);
+      case Attack.flap:
+        for (var i = 0; i < 7; i++) {
+          final way = (t * 0.03 + i / 7) % 1, p = Offset(sin(i * 2.4 + t * 0.12) * r * 1.6, tall * 0.4 + way * 120);
+          canvas
+            ..save()
+            ..translate(p.dx, p.dy)
+            ..rotate(sin(t * 0.12 + i) * 0.9);
+          shape(Path()..moveTo(-16, 0)..quadraticBezierTo(0, -11, 17, 0)..quadraticBezierTo(0, 8, -16, 0)..close(), i % 3 == 0 ? const Color(0xff33303c) : const Color(0xfffaf7ee));
+          canvas.restore();
+        }
+      case Attack.wingbeat:
+        final beat = sin(t * 0.55) * 46;
+        for (final side in const [-1.0, 1.0]) {
+          shape(Path()..moveTo(side * r * 0.4, -4)..quadraticBezierTo(side * 70, -90 - beat, side * 134, -34 - beat)..lineTo(side * 104, -8 - beat * 0.6)..lineTo(side * 92, 18 - beat * 0.5)..lineTo(side * 66, 4 - beat * 0.3)..lineTo(side * 48, 26)..close(), const Color(0xffe0482f));
+        }
+      case Attack.saucer:
+        // A saucer that flies.
+        canvas.drawPath(Path()..addPolygon([Offset(-26, tall + 14), Offset(26, tall + 14), Offset(80, tall + 150), Offset(-80, tall + 150)], true), Paint()..color = const Color(0xff9ff5c4).withValues(alpha: 0.35 + 0.2 * sin(t * 0.6)));
+        shape(Path()..addOval(Rect.fromCenter(center: Offset(0, tall + 6), width: r * 3.6, height: 34)), const Color(0xfffbf6e9));
+        for (var i = -2; i < 3; i++) {
+          canvas.drawCircle(Offset(i * r * 0.62, tall + 9), 5.5, Paint()..color = (t ~/ 4 + i).isEven ? const Color(0xffff5a36) : const Color(0xff2f5fb3));
+        }
+
+      // To the side.
+      case Attack.flurry:
+        for (var i = 0; i < 4; i++) {
+          final far = (t * 0.17 + i / 4) % 1;
+          ball(Offset(r + 6 + far * 44, -20.0 + (i * 17 + t ~/ 5 * 11) % 44), 14, const Color(0xffe0352f).withValues(alpha: 1 - far * 0.55));
+        }
+      case Attack.ram:
+        // On a chain, out of a building site.
+        for (var i = 0; i < 4; i++) {
+          canvas.drawOval(Rect.fromCenter(center: Offset(r * 0.5 + i * 11, -8), width: 15, height: 9), Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 4);
+        }
+        ball(Offset(r + 42, -4), 31, const Color(0xff5d6472));
+        canvas.drawArc(Rect.fromCircle(center: Offset(r + 42, -4), radius: 21), -2.6, 1.1, false, Paint()..color = const Color(0xffaab2c2)..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round);
+      case Attack.thrust || Attack.wheelie || Attack.roll || Attack.dropKick:
+        // Faster than one can see.
+        for (var i = 0; i < 5; i++) {
+          final y = -tall * 0.8 + i * tall * 0.4, long = 60.0 + (i * 37 + t * 9) % 50;
+          line(Offset(-r - 10, y), Offset(-r - 10 - long, y), switch (a) { Attack.roll => i.isEven ? const Color(0xff2f5fb3) : const Color(0xfffbf6e9), Attack.wheelie => const Color(0xffc9762f), Attack.dropKick => const Color(0xffffcf33), _ => const Color(0xff7fd08a) }, 5);
+        }
+        if (a == Attack.wheelie) {
+          for (var i = 0; i < 6; i++) {
+            final way = (t * 0.07 + i / 6) % 1;
+            canvas.drawRect(Rect.fromCenter(center: Offset(-r - way * 90, tall - 8 - sin(way * pi) * 44), width: 9, height: 7), Paint()..color = Colors.white);
+          }
+        }
+        if (a == Attack.dropKick) {
+          shape(Path()..addPolygon([for (var i = 0; i < 16; i++) Offset(r + 38, 2) + Offset.fromDirection(i * pi / 8, i.isEven ? 34 : 19)], true), const Color(0xffffcf33));
+        }
+      case Attack.glide:
+        for (var i = 0; i < 10; i++) {
+          final way = i * pi / 5 + t * 0.5, from = Offset(cos(way), sin(way) * 0.4) * (r + 12) + Offset(0, tall * 0.5);
+          canvas.drawLine(from, from * 1.5, Paint()..color = i.isEven ? const Color(0xffffe066) : const Color(0xffff8a2a)..strokeWidth = 5..strokeCap = StrokeCap.round);
+        }
+      case Attack.cling:
+        for (var i = 0; i < 3; i++) {
+          final x = r + 4.0 + i * 15, high = t ~/ 5 % 2 == 0 ? 1.0 : -1.0;
+          final cut = Path()..moveTo(x + 10 * high, -32)..quadraticBezierTo(x + 14, 0, x - 10 * high, 32);
+          canvas
+            ..drawPath(cut, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 9..strokeCap = StrokeCap.round)
+            ..drawPath(cut, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 5..strokeCap = StrokeCap.round);
+        }
+      case Attack.slide:
+        shape(Path()..moveTo(r, tall + 2)..quadraticBezierTo(-20, tall - 26, -r - 90, tall + 2)..close(), const Color(0xffffd65c));
+      case Attack.fleche:
+        // Allez les bleus.
+        for (final (i, tint) in const [Color(0xff2b4fa8), Color(0xffffffff), Color(0xffe0352f)].indexed) {
+          final ribbon = Path()..moveTo(0, -13.0 + i * 12);
+          for (var x = 1; x < 7; x++) {
+            ribbon.lineTo(-x * 24, -13.0 + i * 12 + sin(t * 0.4 + x) * x * 1.8);
+          }
+          canvas.drawPath(ribbon, Paint()..color = tint..style = PaintingStyle.stroke..strokeWidth = 12..strokeJoin = StrokeJoin.round);
+        }
+      case Attack.bulldoze:
+        final soil = switch (game.place) { Place.outback => const Color(0xffc2512b), Place.roofs => const Color(0xff7c8ca6), _ => const Color(0xff9b6f4c) };
+        shape(Path()..moveTo(r - 4, tall)..quadraticBezierTo(r + 6, tall - 78, r + 44, tall - 50)..quadraticBezierTo(r + 74, tall - 30, r + 84, tall)..close(), soil);
+        trail(6, Offset(r + 30, tall - 50), Offset(r - 30, tall - 110), 8, soil, soil, spread: 2);
+      case Attack.stagger:
+        for (var i = 0; i < 9; i++) {
+          final way = (t * 0.05 + i / 9) % 1, up = sin(way * pi) * 60;
+          canvas.drawCircle(Offset((i.isEven ? 1 : -1) * way * 95, -tall - up + way * 60), 9 - way * 4, Paint()..color = const Color(0xffa6203f));
+        }
+      case Attack.barrow:
+        // With what one needs for a garden.
+        for (final (x, tint) in const [(14.0, Color(0xffff5a7a)), (34.0, Color(0xffffcf33)), (54.0, Color(0xffb57bff))]) {
+          canvas.drawLine(Offset(r + x, tall - 40), Offset(r + x, tall - 66), Paint()..color = const Color(0xff3f8f4a)..strokeWidth = 5);
+          ball(Offset(r + x, tall - 72 + sin(t * 0.8 + x) * 2), 10, tint);
+        }
+        line(Offset(-4, tall - 34), Offset(r + 12, tall - 30), const Color(0xff9b6f4c), 5);
+        shape(Path()..addPolygon([Offset(r - 2, tall - 46), Offset(r + 72, tall - 46), Offset(r + 54, tall - 16), Offset(r + 14, tall - 16)], true), const Color(0xff3f9f6a));
+        ball(Offset(r + 58, tall - 11), 12, const Color(0xff4a4452));
+      case Attack.swoop:
+        for (var i = 0; i < 3; i++) {
+          // Down from behind, and up again in front.
+          final wind = Path()
+            ..moveTo(-r - 80, -70.0 + i * 20)
+            ..quadraticBezierTo(0, tall + 10 + i * 9, r + 74, -46.0 + i * 20);
+          canvas
+            ..drawPath(wind, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 11..strokeCap = StrokeCap.round)
+            ..drawPath(wind, Paint()..color = i == 1 ? const Color(0xffef5b2f) : Colors.white..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round);
+        }
+      case Attack.rage:
+        trail(18, Offset(r * 0.6, 0), Offset(-r - 80, -10), 26, const Color(0xffffc21a), const Color(0xffff3d0a));
+      default:
+        known = false;
+    }
+    canvas.restore();
+    return known;
+  }
+
   /// Where it hits.
   void _swing(Canvas canvas, Body b, Offset at, Color color) {
     final a = b.attack!, done = (b.frame - a.before) / a.on;
@@ -1007,6 +1235,7 @@ class BrawlPainter extends CustomPainter {
       canvas.drawOval(Rect.fromCenter(center: to, width: size * (1.9 + done * 0.3), height: size * (a.y > 20 ? 0.8 : 1.9)), glow..style = PaintingStyle.stroke..strokeWidth = 10);
       return;
     }
+    if (_prop(canvas, b, at)) return;
     canvas.drawCircle(to, size * (0.75 + done * 0.35), glow..color = glow.color.withValues(alpha: glow.color.a * (a.normal ? 0.6 : 0.8)));
     if (!a.smash) return;
     // One hears it, nearly.
