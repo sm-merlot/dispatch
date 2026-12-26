@@ -1,3 +1,4 @@
+import 'package:client/games/brawl.dart' show Fighter;
 import 'package:client/games/fast.dart';
 import 'package:client/games/football.dart';
 import 'package:client/games/invite.dart';
@@ -26,7 +27,7 @@ void main() {
     await t.pump();
     await t.tap(find.text('Hoop'));
     await t.pump();
-    expect(find.textContaining('it comes back'), findsOneWidget);
+    expect(find.textContaining('is saved comes back'), findsOneWidget);
     await t.tap(find.text('Alone'));
     await frames(t, 95);
     await frames(t, 240);
@@ -47,9 +48,36 @@ void main() {
     await frames(t, 2);
     final shot = await t.startGesture(t.getCenter(find.bySemanticsLabel('Shoot or tackle')));
     await frames(t, 48);
+    final d = g.duel!;
+    await frames(t, 25);
+    await ui.picture(t, 'football-wind');
+    // To the middle, and let go.
+    while ((d.needle - d.sweet).abs() > 4) {
+      await frames(t, 1);
+    }
     await shot.up();
-    await frames(t, 7);
+    await frames(t, 32);
+    await ui.picture(t, 'football-perfect');
+    while (d.shots.isEmpty || d.age < d.shots[2].from + 12) {
+      await frames(t, 1);
+    }
     await ui.picture(t, 'football-super');
+    while (g.duel != null) {
+      await frames(t, 5);
+    }
+    // And the other way round: now the user saves.
+    g
+      ..cheer = 0
+      ..duel = (Duel(g.players.indexWhere((p) => p.team == 1 && p.role == 3), Fighter.whirl, 100)..mark = 100);
+    final theirs = g.duel!;
+    while (theirs.shots.isEmpty || theirs.age < theirs.shots.first.at - 4) {
+      await frames(t, 1);
+    }
+    await t.tap(find.bySemanticsLabel('Shoot or tackle'));
+    await frames(t, 5);
+    await ui.picture(t, 'football-save');
+    expect(theirs.shots.first.inside, false);
+    g.duel = null;
     g.goals[0] = 3;
     g.time = Football.lasts - 2;
     g.cheer = 0;

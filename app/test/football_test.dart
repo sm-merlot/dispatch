@@ -84,23 +84,98 @@ void main() {
     expect(f.ball.by, isNot(i));
   });
 
-  test('each has a super shot, and every gift does something', () {
-    for (final who in Fighter.values) {
-      final f = alone(who: who), me = f.players[0]..power = Football.full;
-      f.ball.by = 0;
-      me.x = 0;
-      for (final o in f.players.skip(1)) {
-        o.ice = 999;
-      }
-      for (var i = 0; i < Football.charged; i++) {
-        f.step([32]);
-      }
-      f.step([0]);
-      expect((f.ball.magic, f.ball.by, me.power), (who, -1, 0));
-      for (var i = 0; i < 200; i++) {
-        f.step([0]);
-      }
+  /// Wound up by the first one, who lets go [beside] of the middle.
+  Football duel({Fighter who = Fighter.brick, int beside = 0, List<int> teams = const [0], int seed = 1}) {
+    final f = Football([for (final t in teams) (fighter: who, team: t)], skill: 1, seed: seed), me = f.players[0]..power = Football.full;
+    f.ball.by = 0;
+    me.x = 0;
+    for (final o in f.players.skip(1)) {
+      o
+        ..x = -500 * Football.one
+        ..ice = 999;
     }
+    List<int> p(int mine) => [mine, for (final _ in teams.skip(1)) 0];
+    for (var i = 0; i < Football.charged; i++) {
+      f.step(p(32));
+    }
+    final d = f.duel!;
+    expect(me.power, 0);
+    while (d.age < 20 || (d.needle - d.sweet).abs() < beside || (d.needle - d.sweet).abs() > beside + 4) {
+      f.step(p(32));
+    }
+    f.step(p(0));
+    expect((d.needle - d.sweet).abs(), lessThan(beside + 9));
+    while (d.shots.isEmpty) {
+      f.step(p(0));
+    }
+    return f;
+  }
+
+  test('a super goal: the better the needle, the more balls and the less time', () {
+    final counts = <int>[], times = <int>[];
+    for (final beside in [0, 14, 34, 60, 88]) {
+      final f = duel(beside: beside), d = f.duel!;
+      counts.add(d.shots.length);
+      times.add(d.shots.first.at - d.shots.first.from);
+    }
+    expect(counts, [6, 5, 4, 3, 2]);
+    expect(times, [...times]..sort());
+    // Held for ever it goes by itself.
+    final f = alone()..duel = Duel(0, Fighter.dot, 100);
+    for (var i = 0; i < 320; i++) {
+      f.step([32]);
+    }
+    expect(f.duel!.shots, isNotEmpty);
+  });
+
+  test('tapped in time all are saved, not at all none, and hammering is no good', () {
+    for (final who in Fighter.values) {
+      var hammered = 0, all = 0;
+      for (var seed = 1; seed <= 6; seed++) {
+        for (final how in ['well', 'never', 'hammer']) {
+          final f = duel(who: who, teams: [0, 1], seed: seed), d = f.duel!, time = f.time;
+          while (f.duel != null) {
+            final tap = switch (how) {
+              'well' => d.shots.any((s) => s.flies && s.at - d.age == 3),
+              'never' => false,
+              _ => d.age.isEven,
+            };
+            f.step([0, tap ? 32 : 0]);
+          }
+          final inside = d.shots.where((s) => s.inside).length;
+          expect(f.goals, [inside, 0]);
+          expect(f.time, time);
+          expect(d.shots, hasLength(who == Fighter.hoop && how != 'never' && inside < d.shots.length ? 7 : 6));
+          if (how == 'well') {
+            expect((inside, f.cheer, f.players[f.ball.by].role, f.players[f.ball.by].team), (0, 0, 0, 1), reason: who.title);
+          } else if (how == 'never') {
+            expect((inside, f.cheer > 0, f.scorer), (6, true, 0));
+          } else {
+            hammered += inside;
+            all += d.shots.length;
+          }
+        }
+      }
+      expect(hammered / all, greaterThan(0.25), reason: who.title);
+    }
+  });
+
+  test('the computer winds up and saves too, also when somebody leaves in between', () {
+    final f = duel(teams: [0, 1]), g = f.copy(), d = f.duel!;
+    while (f.duel != null) {
+      f.step([Fast.gone, Fast.gone]);
+      g.step([Fast.gone, Fast.gone]);
+      expect(g.check, f.check);
+    }
+    expect(f.goals[0], d.shots.where((s) => s.inside).length);
+    final wound = alone()..duel = Duel(0, Fighter.spike, 120);
+    for (var i = 0; i < 900 && wound.duel != null; i++) {
+      wound.step([Fast.gone]);
+    }
+    expect(wound.duel, null);
+  });
+
+  test('every gift does something', () {
     for (final g in Gift.values.where((g) => g != Gift.slime)) {
       final f = alone(), me = f.players[0];
       f.ball.by = -1;

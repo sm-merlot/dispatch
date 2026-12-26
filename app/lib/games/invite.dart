@@ -4,7 +4,7 @@ import '../words/tr.dart';
 enum FastKind {
   dustUp('dust-up', 'Dust-up', rules: 2),
   kitchen('kitchen', 'Too many cooks', rules: 2),
-  football('football', 'Studs up', rules: 2),
+  football('football', 'Studs up', rules: 3),
   party('party', 'Party games', rules: 2);
 
   const FastKind(this.id, this.english, {required this.rules});
