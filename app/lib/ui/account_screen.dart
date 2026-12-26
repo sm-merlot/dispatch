@@ -5,6 +5,7 @@ import '../app_name.dart';
 import '../chat/state.dart';
 import '../chat/store.dart' show Contact;
 import '../files/kept.dart';
+import '../omemo/files.dart' show isSealedFile;
 import '../push/muted.dart';
 import '../push/push.dart';
 import '../state.dart';
@@ -15,7 +16,10 @@ import 'setup_screen.dart';
 /// Asks for the XMPP account, and tries it before saving. With an account it
 /// shows which, and can sign out.
 class AccountScreen extends ConsumerStatefulWidget {
-  const AccountScreen({super.key, this.first = false});
+  const AccountScreen({super.key, this.first = false, this.another = false});
+
+  /// For one more than those that are here.
+  final bool another;
 
   /// The app starts here: there is nothing to go back to.
   final bool first;
@@ -49,7 +53,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     String? error;
     try {
       error = await ref.read(accountCheckProvider)(account);
-      if (error == null) await ref.read(accountProvider.notifier).save(account);
+      if (error == null) await ref.read(accountsProvider.notifier).add(account);
     } on Exception catch (e) {
       error = 'Couldn\'t sign in: $e';
     }
@@ -62,15 +66,25 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 
   Future<void> _signOut() async {
+    final account = ref.read(addressProvider);
+    if (account == null) return;
     final client = ref.read(chatProvider);
+    final accounts = ref.read(accountsProvider.notifier);
     final alone = ref.read(aloneProvider);
+    final last = (ref.read(accountsProvider).value ?? const []).length < 2;
     await ref.read(pushProvider.notifier).leave();
     await client?.leave();
+    if (last) {
+      await keptFiles.clear();
+    } else {
+      // The other account keeps its own.
+      await Future.wait([for (final url in client?.store.files() ?? const <String>[]) if (isSealedFile(url)) keptFiles.forget(url)]);
+    }
     client?.store.wipe();
-    await keptFiles.clear();
-    if (client != null) await noteMuted(client.store);
-    await ref.read(accountProvider.notifier).save(null);
-    if (!mounted) return;
+    await forgetMuted(account);
+    await accounts.remove(account);
+    // With another account the app starts anew.
+    if (!mounted || !last) return;
     // Without a board server there is nothing left but to sign in again.
     final navigator = Navigator.of(context);
     alone ? navigator.popUntil((route) => route.isFirst) : navigator.pop();
@@ -78,9 +92,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final account = ref.watch(accountProvider).value;
+    final account = widget.another ? null : ref.watch(accountProvider).value;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.first ? appName : 'Chat account')),
+      appBar: AppBar(title: Text(widget.first ? appName : widget.another ? 'Add an account' : 'Chat account')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
@@ -104,7 +118,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     OutlinedButton(onPressed: _signOut, child: const Text('Sign out')),
                   ]
                 : [
-                    Text(widget.first
+                    Text(widget.first || widget.another
                         ? 'Sign in with your chat address and password.'
                         : 'Chats with agents and people come over XMPP. Sign in with your account there.'),
                     const SizedBox(height: 16),

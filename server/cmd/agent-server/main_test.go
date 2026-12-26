@@ -126,6 +126,8 @@ func TestHandler(t *testing.T) {
 		says       string
 	}{
 		{"messages", `{"text":"hi"}`, nil, 200, `{"result":"→ demo: hi"}`},
+		{"edit", `{"mark":"[#1]","text":"[#1] hi","unread":true}`, nil, 200, `{"result":"→ demo: [#1] hi true"}`},
+		{"edit", `{"mark":"[#1]","text":"[#1] hi"}`, agents.ErrDone, 409, "already dealt with"},
 		{"messages", `{"text":" "}`, nil, 400, ""},
 		{"messages", `hi`, nil, 400, ""},
 		{"messages", `{"text":"hi"}`, agents.ErrUnknown, 404, ""},
@@ -207,6 +209,9 @@ func (d fakeDoer) Begin(_ context.Context, name, text string) (string, error) {
 }
 func (d fakeDoer) Seen(_ context.Context, name string, since int64) ([]string, error) {
 	return []string{fmt.Sprint(name, " ", since)}, *d.refusal
+}
+func (d fakeDoer) Edit(_ context.Context, name string, c agents.Correction) (string, error) {
+	return fmt.Sprint("→ ", name, ": ", c.Text, " ", c.Unread), *d.refusal
 }
 func (d fakeDoer) Halt(_ context.Context, name string) error { *d.asked = name; return *d.refusal }
 func (d fakeDoer) PutQuestions(_ context.Context, q agents.Asking) (agents.Outcome, error) {

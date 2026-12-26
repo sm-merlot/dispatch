@@ -12,6 +12,7 @@ import '../calls/note.dart';
 import '../location/location.dart';
 import '../files/backup.dart';
 import '../files/kept.dart';
+import '../games/game.dart' show GameMessage;
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
 import '../voice/voice.dart' show isPicture, isSound, isVideo;
@@ -650,6 +651,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!current()) return;
     final body = c.body;
     if (body == null) return _sendWaiting(c.id, retractMessage(c.chat, c.id, c.target));
+    if (isAgent(c.chat)) return _sendWaiting(c.id, textMessage(c.chat, c.id, body, quote: c.quote, account: account, replaces: c.target));
     try {
       final others = await _others(c.chat);
       final quote = _withPicture(c.chat, c.quote);
@@ -668,10 +670,22 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
   }
 
-  /// Text this account wrote to a person can be changed. An agent has already
-  /// acted on what it got.
-  bool canEdit(String chat, ChatMessage m) =>
-      canDelete(chat, m) && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && Gif.parse(m.body) == null && SharedTheme.parse(m.body) == null && CallNote.parse(m.body) == null;
+  /// How long after it was sent a message can be changed.
+  static const editable = Duration(hours: 24);
+
+  /// Text this account wrote can be changed for a day. That to an agent only
+  /// while it can still make a difference: until the agent has read it, and the
+  /// newest one while the agent is [busy]. The agent server has the last word.
+  bool canEdit(String chat, ChatMessage m, {bool busy = false}) {
+    if (!_isText(m)) return false;
+    if (m.delivery == Delivery.waiting || m.delivery == Delivery.failed) return true;
+    if (DateTime.now().difference(m.at) > editable) return false;
+    if (!isAgent(chat)) return true;
+    return busy && store.isNewest(chat, m) || m.delivery != Delivery.read && !store.hidesRead;
+  }
+
+  static bool _isText(ChatMessage m) =>
+      m.mine && !m.retracted && m.urls.isEmpty && m.secrecy != Secrecy.unreadable && Place.parse(m.body) == null && Poll.parse(m.body) == null && Gif.parse(m.body) == null && SharedTheme.parse(m.body) == null && GameMessage.parse(m.body) == null && CallNote.parse(m.body) == null;
   bool canDelete(String chat, ChatMessage m) => m.mine && !m.retracted && !isAgent(chat);
 
   /// The message whose text is being changed in the message box, and what was
@@ -680,7 +694,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   ChatMessage? editing(String chat) => _editing[chat]?.message;
 
   void startEdit(String chat, ChatMessage m) {
-    if (_closed || !canEdit(chat, m)) return;
+    if (_closed || !_isText(m)) return;
     _editing[chat] = (message: m, draft: _editing[chat]?.draft ?? drafts[chat] ?? '');
     drafts[chat] = m.body;
     _changed();
@@ -1612,6 +1626,7 @@ String quotable(ChatMessage m) {
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
   if (SharedTheme.parse(text) case final theme?) return theme.line;
+  if (GameMessage.parse(text) != null) return text.split('\n').first;
   if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';

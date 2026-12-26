@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/board_client.dart';
 import 'api/models.dart';
+import 'chat/state.dart';
 
 /// The device's keychain.
 const deviceSecrets = FlutterSecureStorage(
@@ -18,43 +19,75 @@ const deviceSecrets = FlutterSecureStorage(
   mOptions: MacOsOptions(usesDataProtectionKeychain: false),
 );
 
-/// Where the server's address and token are kept.
+/// Where the board server's address and token are kept, for each account. A
+/// board needs no account: then that is null.
 abstract interface class ConfigStore {
-  Future<ServerConfig?> load();
-  Future<void> save(ServerConfig config);
+  Future<ServerConfig?> load(String? account);
+  Future<void> save(String? account, ServerConfig config);
 }
 
 class DeviceConfigStore implements ConfigStore {
   static const _url = 'server_url';
   static const _token = 'server_token';
 
+  /// Whose the first board is. It was there before there could be several
+  /// accounts, or before the account.
+  static const _owner = 'server_account';
+
+  /// What the keys of an account's board end with. The first account to come
+  /// takes the first board, and gives it back when no account is left.
+  static Future<String> _end(SharedPreferences prefs, String? account) async {
+    if (account == null) {
+      await prefs.remove(_owner);
+      return '';
+    }
+    final owner = prefs.getString(_owner);
+    if (owner == null) await prefs.setString(_owner, account);
+    return owner == null || owner == account ? '' : ':$account';
+  }
+
   @override
-  Future<ServerConfig?> load() async {
-    final url = ServerConfig.parseUrl((await SharedPreferences.getInstance()).getString(_url) ?? '');
-    final token = await deviceSecrets.read(key: _token);
+  Future<ServerConfig?> load(String? account) async {
+    final prefs = await SharedPreferences.getInstance();
+    final end = await _end(prefs, account);
+    final url = ServerConfig.parseUrl(prefs.getString('$_url$end') ?? '');
+    final token = await deviceSecrets.read(key: '$_token$end');
     return url == null || token == null ? null : ServerConfig(url: url, token: token);
   }
 
   @override
-  Future<void> save(ServerConfig config) async {
-    await deviceSecrets.write(key: _token, value: config.token);
-    await (await SharedPreferences.getInstance()).setString(_url, config.url.toString());
+  Future<void> save(String? account, ServerConfig config) async {
+    final prefs = await SharedPreferences.getInstance();
+    final end = await _end(prefs, account);
+    await deviceSecrets.write(key: '$_token$end', value: config.token);
+    await prefs.setString('$_url$end', config.url.toString());
   }
 }
 
 final configStoreProvider = Provider<ConfigStore>((_) => DeviceConfigStore());
 
+/// The board server of an account, or with null of whoever has none.
 class ConfigNotifier extends AsyncNotifier<ServerConfig?> {
+  ConfigNotifier(this.account);
+  final String? account;
+
   @override
-  Future<ServerConfig?> build() => ref.watch(configStoreProvider).load();
+  Future<ServerConfig?> build() => ref.watch(configStoreProvider).load(account);
 
   Future<void> save(ServerConfig config) async {
-    await ref.read(configStoreProvider).save(config);
+    await ref.read(configStoreProvider).save(account, config);
     state = AsyncData(config);
   }
 }
 
-final configProvider = AsyncNotifierProvider<ConfigNotifier, ServerConfig?>(ConfigNotifier.new);
+final configOfProvider = AsyncNotifierProvider.family<ConfigNotifier, ServerConfig?, String?>(ConfigNotifier.new);
+
+/// That of the account in front.
+final configProvider = Provider<AsyncValue<ServerConfig?>>((ref) {
+  final accounts = ref.watch(accountsProvider);
+  if (!accounts.hasValue && !accounts.hasError) return const AsyncLoading();
+  return ref.watch(configOfProvider(ref.watch(addressProvider)));
+});
 
 /// The app is used without a board server: for chats with people only.
 final aloneProvider = Provider<bool>((ref) {

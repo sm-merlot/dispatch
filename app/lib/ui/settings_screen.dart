@@ -14,6 +14,7 @@ import '../push/reader.dart';
 import '../state.dart';
 import '../update/update.dart';
 import 'account_screen.dart';
+import 'accounts.dart';
 import 'app_lock.dart';
 import 'board_view.dart';
 import 'call_devices_screen.dart';
@@ -50,11 +51,13 @@ class SettingsScreen extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 640),
             child: ListView(
               children: [
-                if (chats)
+                if (account != null)
+                  const Accounts()
+                else if (chats)
                   ListTile(
                     leading: const Icon(Icons.person_outline),
                     title: const Text('Chat account'),
-                    subtitle: Text(account?.address ?? 'Not signed in'),
+                    subtitle: const Text('Not signed in'),
                     onTap: () => go(const AccountScreen()),
                   ),
                 if (account != null && chats)

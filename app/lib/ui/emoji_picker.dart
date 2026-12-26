@@ -221,8 +221,6 @@ class EmojiButton extends StatelessWidget {
   final void Function(String emoji) onPick;
   final void Function(BigEmoji)? onHeld;
 
-  static final _byText = {for (final e in allEmojis) e.text: e};
-
   @override
   Widget build(BuildContext context) {
     final onHeld = this.onHeld;
@@ -234,7 +232,7 @@ class EmojiButton extends StatelessWidget {
       child: Center(child: Text(emoji, style: const TextStyle(fontSize: 26), textScaler: TextScaler.noScaling)),
     );
     return Semantics(
-      label: _byText[emoji]?.description ?? emoji,
+      label: emojiNames[emoji] ?? emoji,
       button: true,
       excludeSemantics: true,
       onTap: () => onPick(emoji),

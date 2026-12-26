@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// A call for which the phone opened the app. [declined]: only to say so.
-typedef OpenedFor = ({String id, String chat, bool answer, bool locked, bool declined});
+/// [account]: whose it is, empty when it isn't known.
+typedef OpenedFor = ({String id, String chat, String account, bool answer, bool locked, bool declined});
 
 /// How Android rings while the app isn't in front, and shows it on a locked
 /// phone: Ring.kt. An iPhone rings with the system's own screen for calls:
@@ -48,12 +49,23 @@ class CallSystem {
     }
   }
 
+  OpenedFor? _back;
+
+  /// The next one to [take] it is another account's.
+  void putBack(OpenedFor it) => _back = it;
+
   /// The call the app was opened for, once.
-  Future<OpenedFor?> take() async => switch (await _tell<Map<Object?, Object?>>('take')) {
+  Future<OpenedFor?> take() async {
+    if (_back case final it?) {
+      _back = null;
+      return it;
+    }
+    return switch (await _tell<Map<Object?, Object?>>('take')) {
         {'id': final String id, 'chat': final String chat, 'answer': final bool answer, 'locked': final bool locked} && final all =>
-          (id: id, chat: chat, answer: answer, locked: locked, declined: all['declined'] == true),
+          (id: id, chat: chat, account: all['account'] as String? ?? '', answer: answer, locked: locked, declined: all['declined'] == true),
         _ => null,
       };
+  }
 
   /// True when the system rings for this call, or keeps it silent for the user:
   /// then the app must not ring.

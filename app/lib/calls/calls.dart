@@ -89,6 +89,13 @@ class Call {
   bool get isOver => phase == CallPhase.over;
 }
 
+/// The accounts of this device, when a call is for another than the one in front.
+typedef CallAccounts = ({
+  bool Function() several,
+  bool Function(String address) has,
+  ChatClient? Function(String address) chats,
+});
+
 /// One call at a time, with sound and maybe pictures, between two devices that have the app open.
 ///
 /// What they tell each other goes through the chat server, encrypted like a
@@ -102,10 +109,10 @@ class Call {
 /// `by` is the device that writes. `sees` in a call or answer: it can show
 /// pictures. `video` in a call: the camera is on.
 class Calls extends ChangeNotifier {
-  Calls({required this._client, required this._media, required this._ringer, required this._system}) {
+  Calls({required this._client, required this._media, required this._ringer, required this._system, this._accounts}) {
     _client.onCall = _heard;
     _system
-      ..onOpened = (() => unawaited(_opened()))
+      ..onOpened = _onOpened
       ..onHangUp = end
       ..onMute = ((on) {
         if (on != _call?.muted) toggleMute();
@@ -117,6 +124,9 @@ class Calls extends ChangeNotifier {
   final CallMedia Function() _media;
   final Ringer _ringer;
   final CallSystem _system;
+
+  /// Null where there is one account.
+  final CallAccounts? _accounts;
 
   /// This device, until the app closes.
   final _me = const Uuid().v4();
@@ -319,6 +329,8 @@ class Calls extends ChangeNotifier {
     final call = _begin(const Uuid().v4(), chat, CallPhase.calling)
       ..video = video
       ..camera = video;
+    // The one who is called can be another account on this device.
+    unawaited(_system.ended(call.id));
     _patience = Timer(patience, () => _finish(call, 'No answer', tell: 'missed'));
     notifyListeners();
     final String offer;
@@ -349,14 +361,29 @@ class Calls extends ChangeNotifier {
 
   static const _noMicrophone = 'Dispatch may not use the microphone. You can allow it in the device\'s settings.';
 
+  /// The app was opened for a call to this account, which has to come in front:
+  /// other_accounts.dart.
+  String? elsewhere;
+
+  void _onOpened() => unawaited(_opened());
+
   /// The phone opened the app for a call. It is said again every few seconds,
   /// so it comes in once the chat server is reached.
   Future<void> _opened() async {
     final it = await _system.take();
-    if (it == null || _disposed) return;
+    if (it == null) return;
+    // Another account came in front meanwhile.
+    if (_disposed) return _system.putBack(it);
+    final accounts = _accounts;
+    final other = it.account.isNotEmpty && it.account != _client.account && accounts != null && accounts.has(it.account);
+    if (it.declined) return _decline(it.id, it.chat, other ? () => accounts.chats(it.account) : () => _client);
+    if (other && !busy) {
+      _system.putBack(it);
+      elsewhere = it.account;
+      return notifyListeners();
+    }
     _client.wake();
     final now = _call;
-    if (it.declined) return _decline(it.id, it.chat);
     if (now != null && now.id == it.id && !now.isOver) {
       now
         ..locked = it.locked
@@ -379,12 +406,13 @@ class Calls extends ChangeNotifier {
   }
 
   /// Declined on the system's screen. The chat server may not be reached yet.
-  Future<void> _decline(String id, String chat) async {
+  Future<void> _decline(String id, String chat, ChatClient? Function() chats) async {
     _past.add(id);
     final call = _call;
     if (call != null && call.id == id) _finish(call, null);
     for (var i = 0; i < 40 && !_disposed; i++) {
-      if (await _client.declineCall(chat, id)) return;
+      final client = chats()?..wake();
+      if (client != null && await client.declineCall(chat, id)) return;
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
   }
@@ -522,6 +550,12 @@ class Calls extends ChangeNotifier {
   }
 
   /// [mine]: written by a device of this account.
+  /// Kept by the server while this device was away. Clocks differ a bit.
+  static bool isLate(Map<String, Object?> said) {
+    final at = DateTime.tryParse('${said['at']}');
+    return at == null || DateTime.now().difference(at).abs() > const Duration(minutes: 1);
+  }
+
   void _heard(String chat, bool mine, Map<String, Object?> said) {
     if (_disposed) return;
     if (said case {'id': final String id, 'what': final String what, 'by': final String by}) {
@@ -529,11 +563,8 @@ class Calls extends ChangeNotifier {
       final toSelf = chat == _client.account;
       final call = _call;
       if (what == 'call') {
-        final at = DateTime.tryParse('${said['at']}');
-        // Kept by the server while this device was away. Clocks differ a bit.
-        final late = at == null || DateTime.now().difference(at).abs() > const Duration(minutes: 1);
         final expected = id == call?.id && call?.phase == CallPhase.arriving;
-        if (mine && !toSelf || late || id == call?.id && !expected || _past.contains(id)) return;
+        if (mine && !toSelf || isLate(said) || id == call?.id && !expected || _past.contains(id)) return;
         if (said['sdp'] case final String offer) _ring(id, chat, by, offer, sees: said['sees'] == 'true', video: said['video'] == 'true', expected: expected ? call : null);
         return;
       }
@@ -613,7 +644,8 @@ class Calls extends ChangeNotifier {
 
   Future<void> _ringFor(Call call) async {
     final name = call.chat == _client.account ? 'Your other device' : _client.person(call.chat)?.title ?? call.chat;
-    final rings = await _system.rings(call.id, call.chat, name, video: call.video);
+    final to = _accounts?.several() ?? false ? ' · ${_client.account}' : '';
+    final rings = await _system.rings(call.id, call.chat, '$name$to', video: call.video);
     if (!rings && _is(call) && call.phase == CallPhase.ringing) await _ringer.start();
   }
 
@@ -635,11 +667,14 @@ class Calls extends ChangeNotifier {
     _patience?.cancel();
     _again?.cancel();
     _goodbye?.cancel();
-    _client.onCall = null;
-    _system
-      ..onOpened = null
-      ..onHangUp = null
-      ..onMute = null;
+    // Unless somebody else listens there by now: other_accounts.dart.
+    if (_client.onCall == _heard) _client.onCall = null;
+    if (_system.onOpened == _onOpened) {
+      _system
+        ..onOpened = null
+        ..onHangUp = null
+        ..onMute = null;
+    }
     _disposed = true;
     super.dispose();
   }
@@ -654,6 +689,11 @@ final callsProvider = Provider<Calls?>((ref) {
     media: ref.watch(callMediaProvider),
     ringer: ref.watch(ringerProvider),
     system: ref.watch(callSystemProvider),
+    accounts: (
+      several: () => (ref.read(accountsProvider).value?.length ?? 0) > 1,
+      has: (address) => ref.read(accountsProvider).value?.any((a) => a.address == address) ?? false,
+      chats: (address) => ref.read(chatsProvider)[address],
+    ),
   );
   ref.onDispose(calls.dispose);
   return calls;

@@ -1,0 +1,258 @@
+import 'dart:math';
+
+import 'chess.dart';
+import 'guessing.dart';
+import 'position.dart';
+import 'rows.dart';
+
+enum GameKind {
+  ticTacToe('ttt', 'Tic-tac-toe'),
+  fourInARow('four', 'Four in a row'),
+  chess('chess', 'Chess'),
+  hangman('hangman', 'Hangman'),
+  drawing('draw', 'Draw and guess');
+
+  const GameKind(this.id, this.title);
+  final String id, title;
+
+  /// Everyone guesses, and nobody has to wait for a turn.
+  bool get guessing => this == hangman || this == drawing;
+
+  Position get start => switch (this) {
+        ticTacToe => TicTacToe(),
+        fourInARow => FourInARow(),
+        _ => Chess(),
+      };
+}
+
+/// Something about a game, in an ordinary message, so it is encrypted and kept
+/// like all others. The first line is for people, the second for the app:
+///
+///     🎮 Four in a row, who dares?
+///     game: four, id: 1f3a9c02
+///
+/// What one does in it has another sign, and isn't shown in the chat but on the
+/// board:
+///
+///     🕹 Four in a row: move 5
+///     game: four, id: 1f3a9c02, move: 5, play: d
+///
+/// The one that ends it is shown again, with `over`. An agent gets more lines,
+/// with how to answer: see [Game.howTo]. Which of them count is up
+/// to [Game.all].
+class GameMessage {
+  const GameMessage({required this.kind, required this.id, this.move, this.play, this.over = false, this.after, this.word, this.sketch});
+  final GameKind kind;
+
+  /// Of the game, not the message.
+  final String id;
+
+  /// The first is 1. Null in the message that starts a game.
+  final int? move;
+  final String? play;
+  final bool over;
+
+  /// The game that this one follows: it is a rematch.
+  final String? after;
+
+  /// To be guessed, hidden from a quick look.
+  final String? word;
+  final String? sketch;
+
+  static const shown = '🎮 ', hidden = '🕹 ';
+
+  /// Gives up, and asks for a draw or agrees to it.
+  static const resign = 'resign', draw = 'draw';
+
+  static final _random = Random.secure();
+  static String newId() => [for (var i = 0; i < 4; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+
+  /// [words]: how it ended, for the one that ends it.
+  String text([String words = '']) => '${move == null || over ? shown : hidden}${kind.title}'
+      '${words.isNotEmpty ? ': $words' : move == null ? ', who dares?' : ': move $move'}\n'
+      '${[
+        'game: ${kind.id}', 'id: $id', //
+        if (move != null) 'move: $move',
+        if (play != null) 'play: $play',
+        if (over) 'over: yes',
+        if (after != null) 'after: $after',
+        if (word != null) 'word: $word',
+        if (sketch != null) 'sketch: $sketch',
+      ].join(', ')}';
+
+  static final _part = RegExp(r'^(\w+): ([^\s,]+)$');
+
+  static GameMessage? parse(String body) {
+    if (!body.startsWith(shown) && !body.startsWith(hidden)) return null;
+    final lines = body.trimRight().split('\n');
+    if (lines.length < 2) return null;
+    final said = <String, String>{};
+    for (final part in lines[1].split(', ')) {
+      final m = _part.firstMatch(part);
+      if (m == null) return null;
+      said[m[1]!] = m[2]!;
+    }
+    final kind = GameKind.values.where((k) => k.id == said['game']).firstOrNull;
+    final id = said['id'], move = int.tryParse(said['move'] ?? '');
+    if (kind == null || id == null || said.containsKey('move') != said.containsKey('play') || said.containsKey('move') && move == null) return null;
+    return GameMessage(kind: kind, id: id, move: move, play: said['play'], over: said['over'] == 'yes', after: said['after'], word: said['word'], sketch: said['sketch']);
+  }
+}
+
+/// How a game ended: [winner] is an address, null when nobody won.
+typedef Ending = ({String? winner, String how});
+
+/// A game as it is now, from all that was said about it.
+class Game {
+  Game._(this.first, this.by, this.other, this.at)
+      : position = first.kind.guessing ? null : first.kind.start,
+        hangman = first.kind == GameKind.hangman ? Hangman(showWord(first.word!)!) : null,
+        drawing = first.kind == GameKind.drawing ? Drawing(showWord(first.word!)!, Sketch.parse(first.sketch!)!) : null;
+
+  final GameMessage first;
+  GameKind get kind => first.kind;
+  String get id => first.id;
+
+  /// Who asked for it. The other one begins. In a group that is who plays
+  /// first; until then it is null.
+  final String by;
+  String? other;
+
+  /// When something last happened.
+  DateTime at;
+  int moves = 0;
+
+  /// For two on a board.
+  Position? position;
+  Hangman? hangman;
+  Drawing? drawing;
+
+  /// Who made each guess.
+  final guessers = <String>[];
+
+  /// Who asked for a draw, until the next move.
+  String? offers;
+  Ending? ending;
+
+  bool get over => ending != null;
+
+  /// What is to be guessed.
+  String? get word => hangman?.word ?? drawing?.word;
+
+  /// 0 for who begins.
+  int? sideOf(String who) => who == other ? 0 : who == by ? 1 : null;
+  String? playerOf(int side) => side == 0 ? other : by;
+
+  /// Whether [who] can do something now.
+  bool turnOf(String who) {
+    if (over) return false;
+    if (kind.guessing) return who != by;
+    return position!.turn == 0 ? who == other || other == null && who != by : who == by;
+  }
+
+  /// For an agent, which has no board to look at: how it stands, and how to
+  /// play. Its answer is a message like any other of a game.
+  String get howTo {
+    final now = position!;
+    if (over) return '\n(The game is over. There is nothing to answer.)';
+    final board = switch (now) {
+      final Chess c => [
+          for (var y = 0; y < 8; y++) '${8 - y} ${[for (final p in c.board.skip(y * 8).take(8)) p.isEmpty ? '.' : p].join(' ')}',
+          '  a b c d e f g h',
+          'White has the capitals. You are ${now.turn == 0 ? 'white' : 'black'}.',
+        ],
+      final Rows r => [
+          for (var y = 0; y < r.height; y++) [for (var x = 0; x < r.width; x++) const {0: 'x', 1: 'o'}[r.at(x, y)] ?? '.'].join(' '),
+          r is FourInARow ? 'a b c d e f g' : 'The cells go from 1 to 9, as you read them.',
+          'You are ${now.turn == 0 ? 'x' : 'o'}.',
+        ],
+      _ => const <String>[],
+    };
+    return '''
+
+(A game in Dispatch, just for fun: play to win, but don't take long. It is your move.
+${board.join('\n')}
+Allowed: ${now.allowed.join(' ')}
+Answer with the notify skill, with a message of exactly these two lines, your move in place of MOVE:
+${GameMessage(kind: kind, id: id, move: moves + 1, play: 'MOVE').text()}
+To talk about it, send another message. To give up, the move is ${GameMessage.resign}.)''';
+  }
+
+  static bool _sound(GameMessage m) => switch (m.kind) {
+        GameKind.hangman => switch (showWord(m.word ?? '')) { final w? => Hangman.fits(w), null => false },
+        GameKind.drawing => (showWord(m.word ?? '')?.trim() ?? '').isNotEmpty && Sketch.parse(m.sketch ?? '') != null,
+        _ => true,
+      };
+
+  /// The games in these messages, which come oldest first with who sent them.
+  /// Moves that are not allowed, or not that player's, don't count. [other]: the
+  /// only one there is to play with, in a chat of two.
+  static Map<String, Game> all(Iterable<({String who, DateTime at, String body})> messages, {String Function(String by)? other}) {
+    final games = <String, Game>{};
+    for (final (:who, :at, :body) in messages) {
+      final m = GameMessage.parse(body);
+      if (m == null) continue;
+      if (m.move == null) {
+        if (_sound(m)) games.putIfAbsent(m.id, () => Game._(m, who, other?.call(who), at));
+      } else if (games[m.id] case final game? when game.kind == m.kind && game._take(who, m)) {
+        game.at = at;
+      }
+    }
+    return games;
+  }
+
+  bool _take(String who, GameMessage m) {
+    final play = m.play!;
+    if (over) return false;
+    if (kind.guessing) {
+      // Who set it can only give the answer away.
+      if (who == by) {
+        if (play != GameMessage.resign) return false;
+        ending = (winner: null, how: '');
+        moves++;
+        return true;
+      }
+      final said = showWord(play);
+      if (said == null) return false;
+      if (hangman case final now?) {
+        final next = now.guess(said);
+        if (next == null) return false;
+        hangman = next;
+        if (next.found) ending = (winner: who, how: '');
+        if (next.lost) ending = (winner: by, how: '');
+      } else {
+        final next = drawing!.guess(said);
+        if (next == null) return false;
+        drawing = next;
+        if (next.found) ending = (winner: who, how: '');
+      }
+      guessers.add(who);
+      moves++;
+      return true;
+    }
+    // With oneself, one plays both sides.
+    final alone = other == by;
+    if (sideOf(who) != null && play == GameMessage.resign) {
+      ending = (winner: alone ? null : who == by ? other : by, how: 'gave up');
+      return true;
+    }
+    if (sideOf(who) != null && play == GameMessage.draw) {
+      if (offers == who && !alone) return false;
+      if (offers == null && !alone) {
+        offers = who;
+      } else {
+        ending = (winner: null, how: 'agreed');
+      }
+      return true;
+    }
+    if (m.move != moves + 1 || !turnOf(who)) return false;
+    final next = position!.play(play);
+    if (next == null) return false;
+    other ??= who;
+    position = next;
+    offers = null;
+    moves++;
+    if (next.end case final end?) ending = (winner: end.winner == null ? null : playerOf(end.winner!), how: end.how);
+    return true;
+  }
+}

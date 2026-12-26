@@ -1,5 +1,78 @@
 # dispatch-app
 
+## 0.64.0
+
+### Minor Changes
+
+- eeccec1: A chat's theme can be changed for that chat alone, without a name. Add it to your themes later to use it elsewhere. The preview shows buttons, the bar at the top and the field to write in.
+- 2b48469: Games have the colours of the chat's theme, and your pieces that of your bubbles.
+
+### Patch Changes
+
+- eae47de: A game's board in the chat no longer draws itself again when a new message arrives.
+
+## 0.63.0
+
+### Minor Changes
+
+- e15c7dc: Any theme can be shared, also one that is not in your list, and from a chat it goes straight to that person. Eight new motifs: recycling, charts, brass, documents, folders, popcorn, speech bubbles and servers. Or choose any emojis as the motif, up to five, drawn in one colour. The other motifs have more different drawings, in different sizes.
+
+### Patch Changes
+
+- 639d868: Calling one of your own accounts from another works when both are on the device you call from.
+
+## 0.62.0
+
+### Minor Changes
+
+- 16eab99: Two accounts in one app. Add another one at the top of the settings, and go from one to the other there, or by holding the settings button. Notifications and calls keep coming for both and say which one they are for. Each account has its own themes, muted chats and board server.
+
+## 0.61.0
+
+### Minor Changes
+
+- e8bddff: Games in your chats: tic-tac-toe, four in a row, chess, hangman, and draw and guess. Start one with the + button. The board opens beside the chat, or on top of it on a phone, so you can keep chatting while you play. You can also challenge an agent.
+
+## 0.60.1
+
+### Patch Changes
+
+- 3505bc6: Editing a theme is easy to find again. The Theme page has an Edit button for whichever theme is chosen, also in a chat with a theme of its own, and "Manage" has one for each of your themes.
+
+## 0.60.0
+
+### Minor Changes
+
+- e74affc: When you make a theme, the backgrounds that go well with your bubbles come first, and the bubbles that go well with your background.
+
+### Patch Changes
+
+- 09b965b: A blue background: Blue sky, with clouds.
+
+## 0.59.0
+
+### Minor Changes
+
+- 58005a1: Edit a message to an agent as long as it isn't done with it: hold the message and choose Edit. Messages to people can be edited for 24 hours.
+- 7a0db50: Eleven more motifs for the background of a chat: music notes, cats, birds, film, cameras, paint, kitchen, tools, houses, cross-stitch and ticks.
+- 85f2958: Themes, and the parts to make one from, fill the page instead of a row. Your own themes have a place to themselves and a page to manage them, with where each is used. A theme that you use from a chat is no longer added to them, and one that you delete stays where it is used.
+
+## 0.58.0
+
+### Minor Changes
+
+- 9ab1268: On the iPad, drag pictures and files from another app into a chat to add them to your message.
+
+### Patch Changes
+
+- aeaf4c2: The questions of an agent have the colours of the chat's theme.
+
+## 0.57.0
+
+### Minor Changes
+
+- 7116879: Your themes, and which chat has which, are the same on all your devices. Light or dark is still up to each one. Share a theme you made with others: they see it in the chat, and can use it with a tap. Agents can send themes too.
+
 ## 0.56.0
 
 ### Minor Changes

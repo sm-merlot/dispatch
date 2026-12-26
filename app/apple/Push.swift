@@ -21,7 +21,8 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
   /// The token for calls: see Ring.swift.
   private var ringToken: String?
   private var tap: [String: Any]?
-  private var showing: String?
+  /// The chat on screen, and whose it is.
+  private var showing: (session: String, account: String)?
 
   func rings(_ token: String) {
     ringToken = token
@@ -46,7 +47,8 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
       case "start":
         self.start(result)
       case "showing":
-        self.showing = call.arguments as? String
+        let about = call.arguments as? [String: Any]
+        self.showing = (about?["session"] as? String).map { ($0, about?["account"] as? String ?? "") }
         #if os(iOS)
           let front = UIApplication.shared.applicationState == .active
         #else
@@ -97,11 +99,18 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     clearShown()
   }
 
+  /// A server before 0.19 doesn't say which account.
+  private static func isAbout(_ note: UNNotification, _ session: String, of account: String) -> Bool {
+    let info = note.request.content.userInfo
+    let its = info["account"] as? String ?? ""
+    return (info["session"] as? String ?? "") == session && (its.isEmpty || account.isEmpty || its == account)
+  }
+
   /// Those of the chat on screen, or of the alerts, whose session is empty.
   private func clearShown() {
     guard let showing else { return }
     center.getDeliveredNotifications { all in
-      let seen = all.filter { ($0.request.content.userInfo["session"] as? String ?? "") == showing }
+      let seen = all.filter { Self.isAbout($0, showing.session, of: showing.account) }
       self.center.removeDeliveredNotifications(withIdentifiers: seen.map(\.request.identifier))
     }
   }
@@ -121,7 +130,7 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
       let id = info["id"] as? String ?? ""
       let read = all.filter {
         let about = $0.request.content.userInfo
-        guard about["session"] as? String == session else { return false }
+        guard Self.isAbout($0, session, of: info["account"] as? String ?? "") else { return false }
         guard id.hasPrefix("callend-") else { return true }
         guard let call = about["id"] as? String, call.hasPrefix("call-") else { return false }
         return id.contains(call.dropFirst(5))
@@ -135,9 +144,8 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    let session = notification.request.content.userInfo["session"] as? String
     DispatchQueue.main.async {
-      let reading = session != nil && session == self.showing
+      let reading = self.showing.map { !$0.session.isEmpty && Self.isAbout(notification, $0.session, of: $0.account) } ?? false
       done(reading ? [] : [.banner, .list, .sound])
     }
   }
@@ -149,7 +157,7 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     let info = response.notification.request.content.userInfo
     let session = info["session"] as? String ?? ""
     guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return done() }
-    let tap = ["kind": info["kind"] as? String ?? "", "session": session]
+    let tap = ["kind": info["kind"] as? String ?? "", "session": session, "account": info["account"] as? String ?? ""]
     DispatchQueue.main.async {
       if self.started { self.channel?.invokeMethod("tapped", arguments: tap) } else { self.tap = tap }
       done()

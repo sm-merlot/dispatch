@@ -7,7 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/shared_theme.dart';
+import '../chat/state.dart';
+import '../emoji/emoji.dart';
 import 'code.dart' show codeStyle;
+import 'motifs.dart';
 
 /// Whose colours bubbles can have: a theme's, or some of their own.
 sealed class BubbleColours implements Enum {
@@ -67,6 +70,7 @@ enum Tint implements BubbleColours {
 enum Scene implements Backdrop {
   hearts('Blush', [0xFFFFECF0, 0xFFFFE0EA], [0xFF2E1820, 0xFF26131F], Pattern.hearts),
   stars('Night sky', [0xFFEDF0FF, 0xFFE2E6FB], [0xFF10132B, 0xFF1B1433], Pattern.stars),
+  blue('Blue sky', [0xFFCFE3FF, 0xFFE3EFFF], [0xFF0B2148, 0xFF0C1833], Pattern.clouds),
   waves('Lagoon', [0xFFE6F6FB, 0xFFD6EEF5], [0xFF0D2530, 0xFF0A1D29], Pattern.waves),
   confetti('Cream', [0xFFFFFBF0], [0xFF1F1E24], Pattern.confetti),
   honeycomb('Honey', [0xFFFFF4D6, 0xFFFFECC2], [0xFF2A2110, 0xFF22190B], Pattern.honeycomb),
@@ -97,8 +101,40 @@ enum Lettering {
   final double size;
 }
 
-/// The motif on a background. Kept by name.
-enum Pattern {
+/// What is on a background, by the word it is kept by.
+sealed class Motif {
+  String get word;
+}
+
+/// A few emojis as the motif, drawn in one colour. Kept as they are.
+class Emojis implements Motif {
+  Emojis(Iterable<String> emojis) : word = emojis.take(most).join();
+  @override
+  final String word;
+
+  static const most = 5;
+
+  /// Without what makes no difference to the drawing: colour and skin.
+  static String _plain(String emoji) => emoji.replaceAll(RegExp('[\uFE0F\u{1F3FB}-\u{1F3FF}]', unicode: true), '');
+  static final _known = {for (final e in allEmojis) _plain(e.text): e.text};
+
+  /// Null when there is anything else in it.
+  static Emojis? from(Object? word) {
+    if (word is! String || word.isEmpty) return null;
+    final all = [for (final c in word.characters) _known[_plain(c)]];
+    return all.contains(null) ? null : Emojis(all.nonNulls);
+  }
+
+  List<String> get all => [...word.characters];
+
+  @override
+  bool operator ==(Object other) => other is Emojis && other.word == word;
+  @override
+  int get hashCode => word.hashCode;
+}
+
+/// The motifs that were drawn for this. Kept by name.
+enum Pattern implements Motif {
   none('None'),
   trees('Trees'),
   leaves('Leaves'),
@@ -110,6 +146,25 @@ enum Pattern {
   snow('Snowflakes'),
   paws('Paw prints'),
   fish('Fish'),
+  cats('Cats'),
+  birds('Birds'),
+  notes('Music notes'),
+  film('Film'),
+  cameras('Cameras'),
+  paint('Paint'),
+  kitchen('Kitchen'),
+  tools('Tools'),
+  houses('Houses'),
+  stitches('Cross-stitch'),
+  recycle('Recycling'),
+  charts('Charts'),
+  brass('Brass'),
+  documents('Documents'),
+  folders('Folders'),
+  popcorn('Popcorn'),
+  chat('Speech bubbles'),
+  servers('Servers'),
+  ticks('Ticks'),
   waves('Waves'),
   rings('Bubbles'),
   confetti('Confetti'),
@@ -122,6 +177,8 @@ enum Pattern {
 
   const Pattern(this.title);
   final String title;
+  @override
+  String get word => name;
 }
 
 /// The shapes that bubbles can have in any theme. Kept by name too.
@@ -148,11 +205,11 @@ class Style {
   /// there is the one that belongs to the background.
   final BubbleColours? bubbles;
   final Backdrop? background;
-  final Pattern? motif;
+  final Motif? motif;
   final Shape? shape;
   final Lettering? lettering;
 
-  Style copyWith({Look? look, BubbleColours? bubbles, Backdrop? background, Pattern? motif, Shape? shape, Lettering? lettering}) => Style(
+  Style copyWith({Look? look, BubbleColours? bubbles, Backdrop? background, Motif? motif, Shape? shape, Lettering? lettering}) => Style(
         look: look ?? this.look,
         bubbles: bubbles ?? this.bubbles,
         background: background ?? this.background,
@@ -169,7 +226,7 @@ class Style {
   /// One of the ready themes, as it is.
   bool get ready => this == Style(look: look);
 
-  Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'motif': ?motif?.name, 'shape': ?shape?.name, 'font': ?lettering?.name};
+  Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'motif': ?motif?.word, 'shape': ?shape?.name, 'font': ?lettering?.name};
 
   /// What this version doesn't know is the theme's own.
   static Style fromJson(Object? json) {
@@ -179,7 +236,7 @@ class Style {
       look: looks[json['look']] ?? Look.classic,
       bubbles: looks[json['bubbles']] ?? Tint.values.asNameMap()[json['bubbles']],
       background: looks[json['background']] ?? Scene.values.asNameMap()[json['background']],
-      motif: Pattern.values.asNameMap()[json['motif']],
+      motif: Pattern.values.asNameMap()[json['motif']] ?? Emojis.from(json['motif']),
       shape: Shape.values.asNameMap()[json['shape']],
       lettering: Lettering.values.asNameMap()[json['font']],
     );
@@ -233,14 +290,14 @@ class ChatLook extends ThemeExtension<ChatLook> {
 
   /// Behind the messages: nothing special, one colour, or more from top to bottom.
   final List<Color> background;
-  final Pattern pattern;
+  final Motif pattern;
   final Lettering lettering;
 
-  (List<Color>, Pattern) get behind => (background, pattern);
+  (List<Color>, Motif) get behind => (background, pattern);
 
   /// This one, with parts of others. [surface] is behind the messages when the
   /// background is nothing special.
-  ChatLook mixed({required ChatLook bubbles, required (List<Color>, Pattern) background, required Color surface, Pattern? motif, Shape? shape, Lettering? lettering}) {
+  ChatLook mixed({required ChatLook bubbles, required (List<Color>, Motif) background, required Color surface, Motif? motif, Shape? shape, Lettering? lettering}) {
     final (colours, pattern) = background;
     final behind = colours.isEmpty ? [surface] : colours;
     // A line around bubbles that would be lost on it.
@@ -375,7 +432,7 @@ class ChatBackground extends StatelessWidget {
 class _Background extends CustomPainter {
   const _Background(this.colors, this.pattern, this.line);
   final List<Color> colors;
-  final Pattern pattern;
+  final Motif pattern;
   final Color line;
 
   @override
@@ -388,7 +445,9 @@ class _Background extends CustomPainter {
           : (Paint()
             ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors).createShader(all)),
     );
-    if (pattern == Pattern.none) return;
+    final pattern = this.pattern;
+    if (pattern is Emojis) return _emojis(canvas, size, pattern);
+    if (pattern is! Pattern || pattern == Pattern.none) return;
     final paint = Paint()..color = line;
     const step = 28.0;
     if (pattern == Pattern.dots) {
@@ -429,132 +488,39 @@ class _Background extends CustomPainter {
     }
   }
 
+  void _emojis(Canvas canvas, Size size, Emojis emojis) {
+    final drawn = [
+      for (final emoji in emojis.all)
+        TextPainter(
+          text: TextSpan(
+            text: emoji,
+            style: TextStyle(fontFamily: 'NotoEmoji', fontVariations: const [FontVariation.weight(600)], fontSize: 25, height: 1, color: line.withValues(alpha: line.a * 2.4)),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(),
+    ];
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size);
+    _scatter(canvas, size, (canvas, i) {
+      final one = drawn[i % drawn.length];
+      one.paint(canvas, Offset(-one.width / 2, -one.height / 2));
+    });
+    canvas.restore();
+    for (final one in drawn) {
+      one.dispose();
+    }
+  }
+
   /// Draws the figure of a pattern around its middle; the number tells one from the next.
   void Function(Canvas, int)? _figure(Pattern pattern) {
-    final full = Paint()..color = line.withValues(alpha: line.a * 1.5);
+    final full = Paint()..color = line.withValues(alpha: line.a * 1.6);
     final thin = Paint()
       ..color = line.withValues(alpha: line.a * 1.8)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4;
+    if (drawingsOf(pattern) case final drawings?) return (canvas, i) => canvas.drawPath(drawings[i % drawings.length], full);
     return switch (pattern) {
-      Pattern.hearts => (canvas, i) => canvas
-        ..rotate(i.isEven ? 0.25 : -0.3)
-        ..scale(i % 3 == 0 ? 1.3 : 0.9)
-        ..drawPath(
-            Path()
-              ..moveTo(0, 8)
-              ..cubicTo(-14, -2, -7, -12, 0, -4)
-              ..cubicTo(7, -12, 14, -2, 0, 8),
-            full),
-      Pattern.stars => (canvas, i) {
-          final r = i % 3 == 0 ? 8.0 : 4.5, w = r * 0.22;
-          canvas.drawPath(
-              Path()
-                ..moveTo(0, -r)
-                ..lineTo(w, -w)
-                ..lineTo(r, 0)
-                ..lineTo(w, w)
-                ..lineTo(0, r)
-                ..lineTo(-w, w)
-                ..lineTo(-r, 0)
-                ..lineTo(-w, -w)
-                ..close(),
-              full);
-        },
-      Pattern.trees => (canvas, i) {
-          canvas.scale(i % 3 == 0 ? 1.25 : 0.85);
-          // Firs, and here and there a round one.
-          final path = Path()..addRect(const Rect.fromLTRB(-1.6, 9, 1.6, 14));
-          if (i % 4 == 1) {
-            path.addOval(const Rect.fromLTRB(-9, -11, 9, 9.5));
-          } else {
-            for (final (top, wide) in const [(-14.0, 6.0), (-8.0, 8.5), (-1.5, 11.0)]) {
-              path.addPolygon([Offset(0, top), Offset(wide, top + 11), Offset(-wide, top + 11)], true);
-            }
-          }
-          canvas.drawPath(path, full);
-        },
-      Pattern.leaves => (canvas, i) {
-          canvas
-            ..rotate(i * 1.9)
-            ..scale(i % 3 == 0 ? 1.2 : 0.85)
-            ..drawPath(
-                Path()
-                  ..moveTo(0, -12)
-                  ..quadraticBezierTo(11, -2, 0, 11)
-                  ..quadraticBezierTo(-11, -2, 0, -12),
-                full)
-            ..drawLine(const Offset(0, -6), const Offset(0, 15), thin);
-        },
-      Pattern.flowers => (canvas, i) {
-          canvas
-            ..rotate(i * 0.7)
-            ..scale(i % 3 == 0 ? 1.2 : 0.8);
-          for (var p = 0; p < 5; p++) {
-            canvas
-              ..drawOval(const Rect.fromLTRB(-3.6, -12, 3.6, -3.6), full)
-              ..rotate(math.pi * 2 / 5);
-          }
-          canvas.drawCircle(Offset.zero, 2.6, full);
-        },
-      Pattern.moons => (canvas, i) {
-          if (i % 3 != 0) return canvas.drawCircle(Offset.zero, i.isEven ? 1.6 : 2.4, full);
-          canvas
-            ..rotate(-0.4)
-            ..drawPath(
-                Path.combine(PathOperation.difference, Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: 10)),
-                    Path()..addOval(Rect.fromCircle(center: const Offset(5, -2), radius: 8.5))),
-                full);
-        },
-      Pattern.clouds => (canvas, i) => canvas
-        ..scale(i % 3 == 0 ? 1.25 : 0.85)
-        ..drawPath(
-            Path()
-              ..addOval(const Rect.fromLTRB(-14, -3, -3, 7))
-              ..addOval(const Rect.fromLTRB(-8, -9, 6, 6))
-              ..addOval(const Rect.fromLTRB(2, -4, 14, 7))
-              ..addRect(const Rect.fromLTRB(-9, 0, 9, 7)),
-            full),
-      Pattern.snow => (canvas, i) {
-          canvas
-            ..rotate(i * 0.4)
-            ..scale(i % 3 == 0 ? 1.2 : 0.75);
-          for (var arm = 0; arm < 6; arm++) {
-            canvas
-              ..drawPath(
-                  Path()
-                    ..moveTo(0, -1.5)
-                    ..lineTo(0, -12)
-                    ..moveTo(-3.5, -11)
-                    ..lineTo(0, -7.5)
-                    ..lineTo(3.5, -11),
-                  thin)
-              ..rotate(math.pi / 3);
-          }
-        },
-      Pattern.paws => (canvas, i) => canvas
-        ..rotate(i.isEven ? 0.35 : -0.25)
-        ..scale(i % 3 == 0 ? 1.15 : 0.85)
-        ..drawPath(
-            Path()
-              ..addOval(const Rect.fromLTRB(-6.5, -1, 6.5, 9))
-              ..addOval(const Rect.fromLTRB(-11, -5, -6, 2))
-              ..addOval(const Rect.fromLTRB(-5.8, -10, -0.8, -2.5))
-              ..addOval(const Rect.fromLTRB(0.8, -10, 5.8, -2.5))
-              ..addOval(const Rect.fromLTRB(6, -5, 11, 2)),
-            full),
-      Pattern.fish => (canvas, i) => canvas
-        ..scale(i % 4 < 2 ? 1 : -1, 1)
-        ..scale(i % 3 == 0 ? 1.2 : 0.85)
-        ..drawPath(
-            Path()
-              ..moveTo(-12, 0)
-              ..quadraticBezierTo(-3, -9, 6, 0)
-              ..lineTo(12, -5)
-              ..lineTo(12, 5)
-              ..lineTo(6, 0)
-              ..quadraticBezierTo(-3, 9, -12, 0),
-            full),
       Pattern.confetti => (canvas, i) {
           final paint = Paint()..color = const [Color(0xFFE8506A), Color(0xFF2F9BE0), Color(0xFFE5A100), Color(0xFF35A26B), Color(0xFF8B5CF6)][i % 5].withValues(alpha: 0.3);
           canvas.rotate(i * 1.3);
@@ -565,14 +531,23 @@ class _Background extends CustomPainter {
     };
   }
 
-  /// In rows, every other one shifted by half a step.
+  /// In rows, every other one shifted by half a step. Each has its own size and
+  /// a slight tilt.
   void _scatter(Canvas canvas, Size size, void Function(Canvas, int) figure) {
     const step = 46.0;
     for (var row = 0; row * step < size.height + step; row++) {
       for (var column = 0; column * step < size.width + step; column++) {
+        // From 0 to 1, and the same each time.
+        double any(int what) {
+          final x = math.sin(row * 127.1 + column * 311.7 + what * 74.7) * 43758.5453;
+          return x - x.floorToDouble();
+        }
+
         canvas
           ..save()
-          ..translate((column + (row.isOdd ? 0.5 : 0)) * step, (row + 0.4) * step);
+          ..translate((column + (row.isOdd ? 0.5 : 0)) * step, (row + 0.4) * step)
+          ..rotate((any(1) - 0.5) * 0.4)
+          ..scale(0.76 + 0.46 * any(2));
         figure(canvas, row * 7 + column * 11);
         canvas.restore();
       }
@@ -628,16 +603,16 @@ class _Background extends CustomPainter {
   bool shouldRepaint(_Background old) => !listEquals(old.colors, colors) || old.pattern != pattern || old.line != line;
 }
 
-/// A theme that the user made.
+/// A theme in the user's list: made here, or sent by someone.
 typedef OwnTheme = ({String name, Style style});
 
 /// What was chosen: for all chats, and for some their own, by
-/// the key of who they are with. [own] has every style in use that isn't a
-/// ready theme. All but [mode] are the same on all devices of the account.
+/// the key of who they are with. Those can be in the list [own] or not. All but [mode] are the same on all devices of the account.
 typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats, List<OwnTheme> own});
 
 /// 'Aurora', or what the user called it.
-String themeName(Chosen chosen, Style style) => chosen.own.where((o) => o.style == style).firstOrNull?.name ?? style.look.title;
+String themeName(Chosen chosen, Style style) =>
+    chosen.own.where((o) => o.style == style).firstOrNull?.name ?? (style.ready ? style.look.title : 'Not in your themes');
 
 class ChosenLook extends AsyncNotifier<Chosen> {
   // The first is from when there were only whole themes.
@@ -673,10 +648,6 @@ class ChosenLook extends AsyncNotifier<Chosen> {
         for (final o in own)
           if (o case {'name': final String name, 'style': final Object style}) (name: name, style: Style.fromJson(style)),
     ];
-    // Mixed when parts of a ready theme could be changed.
-    for (final s in {all, ...each.values}) {
-      if (!s.ready && !mine.any((o) => o.style == s)) mine.add((name: freeName(mine), style: s));
-    }
     return (style: all, mode: mode, chats: each, own: mine);
   }
 
@@ -722,10 +693,33 @@ class ChosenLook extends AsyncNotifier<Chosen> {
     await _keep((style: was.style, mode: mode, chats: was.chats, own: was.own), changed: false);
   }
 
+  static String _keptFor(String account) => 'look_kept:$account';
+
+  /// [account] came in front: its themes, as they were here the last time.
+  /// Those of the account before are kept, if it is still on this device.
+  Future<void> turnTo(String account) async {
+    final prefs = await SharedPreferences.getInstance();
+    final was = await future;
+    final before = prefs.getString(_account);
+    if (before == null || before == account) return;
+    if (ref.read(accountsProvider).value?.any((a) => a.address == before) ?? false) {
+      await prefs.setString(_keptFor(before), jsonEncode({'themes': _text(was), 'unsent': _isUnsent}));
+    }
+    final kept = _read(prefs.getString(_keptFor(account)));
+    final themes = switch (kept) { {'themes': final String text} => _read(text), _ => null };
+    _isUnsent = kept is Map && kept['unsent'] == true;
+    await prefs.setBool(_unsent, _isUnsent);
+    await prefs.setString(_account, account);
+    await prefs.remove(_keptFor(account));
+    final all = themes is Map ? themes : const {};
+    await _keep(_chosen(mode: was.mode, style: all['style'], chats: all['chats'], own: all['own']), changed: false);
+  }
+
   /// Brings what [account] has together with what is here. [theirs] is null
   /// when it has nothing yet. Returns what it is to have instead, if anything,
   /// for [sent] to confirm.
   Future<({String text, int change})?> meet(String account, String? theirs) async {
+    await turnTo(account);
     final prefs = await SharedPreferences.getInstance();
     final was = await future;
     final before = prefs.getString(_account);
@@ -733,12 +727,7 @@ class ChosenLook extends AsyncNotifier<Chosen> {
       final Map all => _chosen(mode: was.mode, style: all['style'], chats: all['chats'], own: all['own']),
       _ => null,
     };
-    if (before != null && before != account) {
-      // Someone else's until now.
-      _isUnsent = false;
-      await prefs.setBool(_unsent, false);
-      await _keep(read ?? (style: const Style(), mode: was.mode, chats: const {}, own: const []), changed: false);
-    } else if (read == null) {
+    if (read == null) {
       // As it came, it is no choice that others should follow.
       if (_isUnsent || _text(was) != _text(_chosen(mode: was.mode, style: null, chats: null, own: null))) await _keep(was);
     } else if (before == null) {
@@ -792,10 +781,10 @@ class ChosenLook extends AsyncNotifier<Chosen> {
     ]));
   }
 
-  /// Where it was used, the ready theme that it began with comes back.
-  Future<void> remove(OwnTheme theme) async {
+  /// Takes some off the list. Where they are used, they stay.
+  Future<void> remove(Set<OwnTheme> themes) async {
     final was = await future;
-    await _keep(_instead(was, theme.style, Style(look: theme.style.look), [...was.own.where((o) => o != theme)]));
+    await _keep((style: was.style, mode: was.mode, chats: was.chats, own: [...was.own.where((o) => !themes.contains(o))]));
   }
 
   static Chosen _instead(Chosen was, Style from, Style to, List<OwnTheme> own) {

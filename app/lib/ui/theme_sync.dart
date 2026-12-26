@@ -47,5 +47,7 @@ final themeSyncProvider = Provider<void>((ref) {
     gone = true;
     client.themes.onNews = null;
   });
+  // Also without a connection.
+  unawaited(looks.turnTo(client.account));
   if (client.state == LinkState.online) unawaited(sync());
 });

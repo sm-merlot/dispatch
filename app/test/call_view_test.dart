@@ -224,7 +224,7 @@ void main() {
     // The locked phone opened the app for a call: nothing else is to be seen.
     system
       ..did.clear()
-      ..opened = (id: '7', chat: _ana, answer: false, locked: true, declined: false)
+      ..opened = (id: '7', chat: _ana, account: '', answer: false, locked: true, declined: false)
       ..onOpened!();
     await t.pump();
     await t.pump();
@@ -250,7 +250,7 @@ void main() {
 
     // Picked up on the notification: at once when it comes in.
     system
-      ..opened = (id: '8', chat: _ana, answer: true, locked: false, declined: false)
+      ..opened = (id: '8', chat: _ana, account: '', answer: true, locked: false, declined: false)
       ..onOpened!();
     await t.pump();
     await t.pump();
@@ -271,7 +271,7 @@ void main() {
     await t.pump();
     expect((system.rung!.single, rings), ('20 Ana true', false));
     system
-      ..opened = (id: '20', chat: _ana, answer: true, locked: false, declined: false)
+      ..opened = (id: '20', chat: _ana, account: '', answer: true, locked: false, declined: false)
       ..onOpened!();
     await t.pump();
     await t.pump();
@@ -284,12 +284,12 @@ void main() {
 
     // Picked up there before their side is heard, then declined there.
     system
-      ..opened = (id: '21', chat: _ana, answer: false, locked: false, declined: false)
+      ..opened = (id: '21', chat: _ana, account: '', answer: false, locked: false, declined: false)
       ..onOpened!();
     await t.pump();
     await t.pump();
     system
-      ..opened = (id: '21', chat: _ana, answer: true, locked: false, declined: false)
+      ..opened = (id: '21', chat: _ana, account: '', answer: true, locked: false, declined: false)
       ..onOpened!();
     await t.pump();
     sent.clear();
@@ -304,7 +304,7 @@ void main() {
     say('end', {'id': '21', 'why': 'over'});
     await t.pump(const Duration(seconds: 7));
     system
-      ..opened = (id: '23', chat: _ana, answer: false, locked: false, declined: true)
+      ..opened = (id: '23', chat: _ana, account: '', answer: false, locked: false, declined: true)
       ..onOpened!();
     await t.pump();
     await t.pump();
@@ -316,7 +316,7 @@ void main() {
 
     // It was over before the app was there.
     system
-      ..opened = (id: '9', chat: _ana, answer: false, locked: false, declined: false)
+      ..opened = (id: '9', chat: _ana, account: '', answer: false, locked: false, declined: false)
       ..onOpened!();
     await t.pump();
     await t.pump(const Duration(seconds: 41));

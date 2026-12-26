@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import '../games/game.dart' show GameMessage;
 import '../omemo/keys.dart';
 import '../xmpp/message.dart';
 
@@ -406,6 +407,9 @@ class ChatStore {
       });
 
   /// Leaves nothing behind on the device.
+  /// Where the files of all messages are.
+  Iterable<String> files() => [for (final r in _db.select('SELECT url FROM messages WHERE url IS NOT NULL')) ..._split(r['url'])];
+
   void wipe() {
     _together(() {
       for (final table in ['messages', 'previews', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'groups', 'meta', ...KeyStore.tables]) {
@@ -576,6 +580,10 @@ class ChatStore {
   bool hasReadable(String chat) =>
       _db.select('SELECT 1 FROM messages WHERE chat = ? AND secrecy <> ? LIMIT 1', [chat, Secrecy.unreadable.index]).isNotEmpty;
 
+  /// Whether this is the last message written by this account in the chat.
+  bool isNewest(String chat, ChatMessage m) =>
+      _db.select('SELECT id FROM messages WHERE chat = ? AND mine = 1 ORDER BY at DESC, seq DESC LIMIT 1', [chat]).firstOrNull?['id'] == m.id;
+
   /// How many messages are newer than this one. Null when it isn't here.
   int? newerThan(String chat, String id, {required bool mine}) => _db.select(
       'SELECT (SELECT count(*) FROM messages n WHERE n.chat = m.chat AND (n.at, n.seq) > (m.at, m.seq)) AS n '
@@ -719,10 +727,10 @@ class ChatStore {
   /// SQLite only knows the case of plain letters, so it is done here.
   List<FoundMessage> search(String words, Set<String> chats, {int most = 100}) {
     final all = _db.prepare('SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m '
-        "WHERE retracted = 0 AND body <> '' AND body NOT LIKE 'geo:%' ORDER BY at DESC, seq DESC");
+        "WHERE retracted = 0 AND body <> '' AND body NOT LIKE 'geo:%' AND substr(body, 1, 2) <> ? ORDER BY at DESC, seq DESC");
     try {
       final found = <FoundMessage>[];
-      final rows = all.selectCursor();
+      final rows = all.selectCursor([GameMessage.hidden]);
       while (found.length < most && rows.moveNext()) {
         final r = rows.current;
         if (!chats.contains(r['chat'])) continue;
@@ -786,8 +794,17 @@ class ChatStore {
   void react(String chat, String target, String? emoji) => _add(Incoming(
       chat: chat, mine: true, at: DateTime.now().toUtc(), reactsTo: target, reactions: [?emoji]));
 
-  /// The newest [limit] messages, newest first.
-  List<ChatMessage> messages(String chat, {int limit = 60}) {
+  /// All about games in a chat, oldest first.
+  List<ChatMessage> aboutGames(String chat) => [
+        for (final r in _db.select('SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m '
+            'WHERE chat = ? AND substr(body, 1, 2) IN (?, ?) AND retracted = 0 ORDER BY at, seq',
+            [chat, GameMessage.shown, GameMessage.hidden]))
+          _read(r, 0),
+      ];
+
+  /// The newest [limit] messages, newest first. Without [moves], those in
+  /// games are left out.
+  List<ChatMessage> messages(String chat, {int limit = 60, bool moves = true}) {
     final theirRead = hidesRead ? 0 : _db.select('SELECT their_read_at FROM chats WHERE chat = ?', [chat]).firstOrNull?['their_read_at'] as int? ?? 0;
     return [
       for (final r in _db.select(
@@ -795,8 +812,8 @@ class ChatStore {
           'WHERE t.chat = m.chat AND t.target = m.id AND t.mine = 0) AS theirs, o.emojis AS ours, c.id AS changing FROM messages m '
           'LEFT JOIN changes c ON c.chat = m.chat AND c.target = m.id AND m.mine = 1 '
           'LEFT JOIN reactions o ON o.chat = m.chat AND o.target = m.id AND o.mine = 1 '
-          'WHERE m.chat = ? ORDER BY m.at DESC, m.seq DESC LIMIT ?',
-          [chat, limit]))
+          'WHERE m.chat = ? ${moves ? '' : 'AND substr(m.body, 1, 2) <> ? '}ORDER BY m.at DESC, m.seq DESC LIMIT ?',
+          [chat, if (!moves) GameMessage.hidden, limit]))
         _read(r, theirRead),
     ];
   }

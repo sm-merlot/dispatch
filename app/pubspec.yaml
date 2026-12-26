@@ -1,7 +1,7 @@
 name: client
 description: "Live board of Claude sessions and alerts, and chat."
 publish_to: 'none'
-version: 0.56.0
+version: 0.64.0
 
 environment:
   sdk: ^3.13.2
@@ -60,3 +60,5 @@ flutter:
       fonts: [{asset: assets/fonts/Lora.ttf}]
     - family: PatrickHand
       fonts: [{asset: assets/fonts/PatrickHand-Regular.ttf}]
+    - family: NotoEmoji
+      fonts: [{asset: assets/fonts/NotoEmoji.ttf}]

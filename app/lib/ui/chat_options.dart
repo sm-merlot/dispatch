@@ -32,7 +32,7 @@ List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact pe
           final until = now.muted ? DateTime.fromMillisecondsSinceEpoch(0) : await _askHowLong(context, person);
           if (until == null) return;
           client.arrange(chat, mutedUntil: until);
-          await noteMuted(client.store);
+          await noteMuted(client.account, client.store);
         },
       ),
     if (arranged) (
