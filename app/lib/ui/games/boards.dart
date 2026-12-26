@@ -28,31 +28,32 @@ class Board extends StatelessWidget {
       };
 }
 
-/// The colours of a game, from the chat's theme: [mine] and [theirs] as the
-/// bubbles, lighter or darker where they would be lost on the board. [light]
-/// and [dark] are the squares of a chessboard, whose pieces stay white and black.
+/// The colours of a game, from the chat's theme: [mine] as one's own bubbles,
+/// lighter or darker where it would be lost on the board. [theirs] is from
+/// across the colour wheel, as their bubbles are close to grey. [light] and
+/// [dark] are the squares of a chessboard, whose pieces stay white and black.
 typedef GameColors = ({Color mine, Color theirs, Color cell, Color rack, Color light, Color dark, Color mark});
 
 GameColors gameColors(BuildContext context) {
   final chat = ChatLook.of(context);
   final cell = Theme.of(context).colorScheme.surfaceContainerHighest;
   final rack = Color.lerp(cell, chat.accent, 0.28)!;
-  double apart(Color a, List<Color> from) => [for (final b in from) contrast(a, b)].reduce(min);
-
-  // The first of these that can be told from the others, or else the best one.
-  Color pick(List<Color> shades, List<Color> from, double enough) =>
-      shades.where((c) => apart(c, from) >= enough).firstOrNull ?? shades.reduce((a, b) => apart(b, from) > apart(a, from) ? b : a);
-
-  // Lighter in the dark, or they would look like holes.
-  final way = Theme.of(context).brightness == Brightness.dark ? 1 : -1;
   final hole = Theme.of(context).colorScheme.surface;
+  double apart(Color a, List<Color> from) => [for (final b in from) contrast(a, b)].reduce(min);
+  Color best(Iterable<Color> shades, List<Color> from) => shades.reduce((a, b) => apart(b, from) > apart(a, from) ? b : a);
+
+  // Lighter in the dark, or it would look like a hole.
+  final way = Theme.of(context).brightness == Brightness.dark ? 1 : -1;
   final own = HSLColor.fromColor(chat.mine.first);
-  final mine = pick([
+  final shades = [
     for (var i = 0; i <= 60; i++)
       if (own.lightness + way * i / 100 case final l when l >= 0 && l <= 1) own.withLightness(l).toColor(),
-  ], [cell, rack, hole], 1.9);
-  // Theirs is often close to white or grey, and stays so.
-  final theirs = pick([for (var i = 0; i <= 50; i++) Color.lerp(chat.theirs, chat.onTheirs, i / 50)!], [cell, rack, hole, mine], 1.6);
+  ];
+  final mine = shades.where((c) => apart(c, [cell, rack, hole]) >= 1.9).firstOrNull ?? best(shades, [cell, rack, hole]);
+  final theirs = best([
+    for (var i = 35; i <= 75; i++)
+      HSLColor.fromAHSL(1, (own.hue + 165) % 360, own.saturation < 0.12 ? 0 : max(own.saturation, 0.65), i / 100).toColor(),
+  ], [cell, rack, hole, mine]);
 
   final base = HSLColor.fromColor(chat.accent);
   final grey = base.saturation < 0.12;
