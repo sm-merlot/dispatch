@@ -1,5 +1,24 @@
 # dispatch-app
 
+## 0.94.0
+
+### Minor Changes
+
+- e98e92b: Six new characters from Asia, in all the games:
+  
+  - Shizi, a dancing lion from China with two people in it: throws firecrackers, and its back half can go and fight on its own.
+  - Dokkaebi, a goblin from Korea: puts on its hat, and nobody sees where it strikes.
+  - Bagh, an Indian tiger with a cricket bat: everything thrown at it comes back faster.
+  - Tuk-tuk from Bangkok: honks, runs you over and leaves its smoke behind.
+  - Phở, noodle soup from Vietnam: pulls you near with a noodle, then the broth boils over.
+  - Durian from Malaysia: spiky and smelly, and whoever hits it is hurt too.
+- b44c87f: Five new characters from western Europe, in all the games: Tripel, the Belgian beer that shoots its cork and rolls barrels; Klomp, a Dutch clog that flies on windmill sails and lets the sea in; Fiets, a bicycle without brakes that plants tulips; Bath, a Roman bathtub with a giant rubber duck; and Pie, who flings pea soup.
+- 0026db1: Five more characters from Europe, in all the games: Mélusine, the mermaid of Luxembourg, who catches you in a bubble; Freya, goddess of love and war, with a cart pulled by two cats; Moka, the coffee pot that boils over; Toro, a bull with one idea in its head; and Nata, a custard tart that calls the tram.
+- 580fc19: Dispatch speaks German: all of the app, the quiz questions, and the emojis are found by German words. On a device set to German it does so by itself; Settings, Language has the choice.
+- 844683e: Kiwi, from New Zealand, in all the games: kicks an oval ball that bounces wherever it wants, tackles, goes up on a bungee cord as it can't fly, and lays an egg that breaks under whoever steps on it, or hatches.
+- e98e92b: In Studs up every character is now better at something: faster, a harder shot, shots with a curve, a ball that sticks to the foot, tackles from further away and more. The choice says at what. And once in each half a golden crate lands at the edge of the pitch: for ten seconds your skill is a super one, reaches further and is back at once.
+- 66ccd81: Six new characters from the rest of the world, in all the games: Nessie, who dives and comes up below you; Medusa, who turns you to stone with a look; Yaga, the hut of a witch on the legs of a hen; Daruma, the doll from Japan that always gets up again; Piñata, who throws sweets at whoever hits it; and Poutine, with a snowball that grows and grows. All of them speak Platt, too.
+
 ## 0.93.0
 
 ### Minor Changes

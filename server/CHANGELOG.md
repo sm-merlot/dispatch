@@ -1,5 +1,11 @@
 # board-server
 
+## 0.25.1
+
+### Patch Changes
+
+- 580fc19: Dispatch speaks German: all of the app, the quiz questions, and the emojis are found by German words. On a device set to German it does so by itself; Settings, Language has the choice.
+
 ## 0.25.0
 
 ### Minor Changes
