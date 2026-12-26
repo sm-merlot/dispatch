@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.68.0
+
+### Minor Changes
+
+- 1f0d757: GIFs: the key for GIPHY comes from your chat server, or enter your own in Settings.
+- 1f0d757: Works with more chat servers: one that is at another address than its domain is found by itself.
+- 0287239: Android: Dispatch gets its own updates from GitHub now, no longer from Docker Hub.
+
 ## 0.67.0
 
 ### Minor Changes
