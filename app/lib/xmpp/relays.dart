@@ -27,5 +27,14 @@ class Relay {
             ),
       ];
 
+  /// The key for GIPHY that the chat server gives its people, one for each
+  /// [platform] as GIPHY wants it. Null when it has none.
+  static String? gifKey(XMLNode reply, String platform) => reply
+      .firstTag('services', xmlns: relaysNs)
+      ?.findTags('service')
+      .where((s) => s.attributes['type'] == 'gifs' && s.attributes['username'] == platform)
+      .firstOrNull
+      ?.attributes['password'] as String?;
+
   static const _types = {'stun', 'stuns', 'turn', 'turns'};
 }

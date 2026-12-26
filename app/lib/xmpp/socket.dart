@@ -4,18 +4,19 @@ import 'dart:io';
 
 import 'package:moxxmpp/moxxmpp.dart';
 
+import 'lookup.dart';
+
 typedef TcpConnect = Future<Socket> Function(String host, int port);
 
 /// The TCP connection under XMPP, with STARTTLS. Unlike moxxmpp's own it
 /// decodes text as a stream, since a letter may arrive in two packets, and
 /// checks the certificate against the account's domain.
 class XmppSocket extends BaseSocketWrapper {
-  XmppSocket({TcpConnect? connect, this.context}) : _connect = connect ?? _tcp;
+  XmppSocket({TcpConnect? connect, this.context}) : _lookup = connect == null ? _shared : ServerLookup(connect: connect);
 
-  static Future<Socket> _tcp(String host, int port) =>
-      Socket.connect(host, port, timeout: const Duration(seconds: 10));
-
-  final TcpConnect _connect;
+  /// All connections know what one found.
+  static final _shared = ServerLookup();
+  final ServerLookup _lookup;
 
   /// The certificates to trust; the system's when null.
   final SecurityContext? context;
@@ -45,7 +46,7 @@ class XmppSocket extends BaseSocketWrapper {
   Future<bool> connect(String domain, {String? host, int? port}) async {
     _drop();
     try {
-      _listen(await _connect(host ?? domain, port ?? 5222));
+      _listen(await (host == null ? _lookup.connect(domain) : Socket.connect(host, port ?? 5222, timeout: const Duration(seconds: 10))));
       return true;
     } on Exception {
       return false;

@@ -14,6 +14,7 @@ import '../push/reader.dart';
 import '../state.dart';
 import '../update/update.dart';
 import '../chat/accounts.dart';
+import '../gifs/gifs.dart';
 import 'account_screen.dart';
 import 'accounts_screen.dart';
 import 'accounts.dart';
@@ -23,6 +24,7 @@ import 'call_devices_screen.dart';
 import 'changes_screen.dart';
 import 'backup_screen.dart';
 import 'encryption_screen.dart';
+import 'gif_key_dialog.dart';
 import 'look_screen.dart';
 import 'looks.dart';
 import 'setup_screen.dart';
@@ -95,6 +97,16 @@ class SettingsScreen extends ConsumerWidget {
                   subtitle: Text(switch (ref.watch(lookProvider).value) { null => '', final look => themeName(look, look.style) }),
                   onTap: () => go(const LookScreen()),
                 ),
+                if (account != null)
+                  ListTile(
+                    title: const Text('GIFs'),
+                    subtitle: Text(switch ((ref.watch(ownGifKeyProvider).value ?? '', ref.watch(gifKeyProvider))) {
+                      (_, '') => 'Off. They need a key from GIPHY',
+                      ('', _) => 'From GIPHY, through your chat server\'s key',
+                      _ => 'From GIPHY, with your own key',
+                    }),
+                    onTap: () => showDialog<void>(context: context, builder: (_) => const GifKeyDialog()),
+                  ),
                 if (account != null && defaultTargetPlatform == TargetPlatform.macOS)
                   ListTile(
                     title: const Text('Calls'),
