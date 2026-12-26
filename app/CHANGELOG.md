@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.91.0
+
+### Minor Changes
+
+- 5c5f021: Characters can have nicknames. Give them one where you choose who you are: it floats above them in all four games, and everybody who plays sees it.
+- 5c5f021: The app speaks Platt, the one of the Moselle: choose it in the settings, under Language. Everything but the games is translated so far, and what is missing is shown in French. It's a first draft that somebody who grew up with it still has to read.
+
 ## 0.90.0
 
 ### Minor Changes
