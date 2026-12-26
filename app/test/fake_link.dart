@@ -45,6 +45,16 @@ class FakeLink implements ChatLink {
   final notified = <Map<String, String>>[];
   bool refusesDevices = false;
 
+  /// False: anyone's chat server, without our modules.
+  bool knowsDispatch = true;
+
+  /// Who says that this server, any other one, can send notifications.
+  String? pushes;
+
+  /// What such a server was told, and the devices registered where it sends to.
+  final pushesTo = <String>[];
+  final gated = <Map<String, String>>[];
+
   /// The chats that were cleared. Null: this server can't.
   List<XMLNode>? clears;
 
@@ -147,9 +157,21 @@ class FakeLink implements ChatLink {
     if (_room(iq) case final reply?) return reply;
     if (iq.firstTag('query', xmlns: 'jabber:iq:roster') case final query?) return _changed(query);
     if (iq.firstTag('device', xmlns: 'urn:dispatch:push:0') case final device?) {
-      if (refusesDevices) throw const LinkError('service-unavailable');
+      if (iq.to == 'dispatch-push.merlot.family') {
+        gated.add({...device.attributes.cast<String, String>()}..remove('xmlns'));
+        return XMLNode.fromString("<iq type='result'><node xmlns='urn:dispatch:push:0' node='p-1'/></iq>");
+      }
+      if (!knowsDispatch) throw const LinkError('service-unavailable');
+      if (refusesDevices) throw const LinkError('internal-server-error');
       notified.add({...device.attributes.cast<String, String>()}..remove('xmlns'));
       return XMLNode(tag: 'iq');
+    }
+    if (iq.children.firstOrNull case final set? when set.attributes['xmlns'] == 'urn:xmpp:push:0') {
+      pushesTo.add('${set.tag} ${set.attributes['jid']} ${set.attributes['node']}');
+      return XMLNode(tag: 'iq');
+    }
+    if (iq.firstTag('query', xmlns: 'http://jabber.org/protocol/disco#info') != null && pushes != null && iq.to == pushes) {
+      return XMLNode.fromString("<iq type='result'><query xmlns='http://jabber.org/protocol/disco#info'><feature var='urn:xmpp:push:0'/></query></iq>");
     }
     if (iq.firstTag('clear', xmlns: clearNs) case final clear?) {
       final clears = this.clears;

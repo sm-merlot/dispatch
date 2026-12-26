@@ -168,6 +168,7 @@ class PushNotifier extends Notifier<PushSettings> {
       // Allowed in the system's settings meanwhile, or the server is back.
       if (state.allowed == false) unawaited(_start());
       if (_retry != null) unawaited(_register());
+      _show();
     });
     ref
       ..onDispose(() {
@@ -203,7 +204,10 @@ class PushNotifier extends Notifier<PushSettings> {
   /// What is on the screen: an open chat, or the alerts, which have no name.
   void _show() {
     final open = ref.read(openChatProvider)?.key ?? (ref.read(tabProvider) == HomeTab.alerts ? '' : null);
-    unawaited(ref.read(pushDeviceProvider).showing(open, account: ref.read(addressProvider) ?? ''));
+    final device = ref.read(pushDeviceProvider);
+    // The app is open, so what is new can be seen.
+    if (_clients.values.any((c) => c.notifiesNewOnly)) unawaited(device.showing(ChatClient.pushedNew));
+    unawaited(device.showing(open, account: ref.read(addressProvider) ?? ''));
   }
 
   /// The chats that a notification is about.

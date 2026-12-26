@@ -531,3 +531,44 @@ func TestAccountsApart(t *testing.T) {
 	s.Send(ctx, Note{Kind: Person, Session: "ana@x", ID: "7"})
 	expect("the owner's is still there", "owner person 7")
 }
+
+func TestOtherServers(t *testing.T) {
+	f := &fake{}
+	s := service(t, filepath.Join(t.TempDir(), "push.json"), f)
+	in := s.Internal()
+	do := func(method, path, body string, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		in.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+	}
+	device := func(token string) string { return `{"platform":"apple","token":"` + token + `","people":true}` }
+	note := `{"kind":"person","session":"new@push","id":"new","body":"New message"}`
+
+	do("PUT", "/v1/accounts/mel@x/devices/mel", device("aa"), 204)
+	do("PUT", "/v1/accounts/p-one/devices/one", device("bb"), 204)
+	do("POST", "/v1/accounts/p-one/push", note, 202)
+	do("POST", "/v1/accounts/p-two/push", note, 404)
+	// Ours are told nothing new: their server has no use for it.
+	do("POST", "/v1/accounts/ana@x/push", note, 202)
+
+	// The code is of no use to the app.
+	raw, _ := applePayload(Device{Account: "p-one", Address: ""}, Note{Kind: Person})
+	if strings.Contains(string(raw), "p-one") {
+		t.Errorf("tells the code: %s", raw)
+	}
+
+	defer func(most int, age time.Duration) { maxElsewhere, elsewhereFor = most, age }(maxElsewhere, elsewhereFor)
+	maxElsewhere = 2
+	do("PUT", "/v1/accounts/p-two/devices/two", device("cc"), 204)
+	do("PUT", "/v1/accounts/p-three/devices/three", device("dd"), 507)
+	do("PUT", "/v1/accounts/p-two/devices/two", device("ee"), 204)
+	do("PUT", "/v1/accounts/ana@x/devices/ana", device("ff"), 204)
+	elsewhereFor = -time.Second
+	do("PUT", "/v1/accounts/p-three/devices/three", device("dd"), 204)
+	if _, _, n := s.Counts(); n != 3 {
+		t.Fatalf("%d devices: mel, ana and three should be left", n)
+	}
+}

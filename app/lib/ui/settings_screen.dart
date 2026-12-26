@@ -127,7 +127,9 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 SwitchListTile(
                   title: const Text('People'),
-                  subtitle: const Text('Messages from people you chat with'),
+                  subtitle: Text(ref.watch(chatProvider)?.canNotify == false
+                      ? 'Your chat server can\'t send any. Whoever runs it can turn on "push notifications" (XEP-0357)'
+                      : 'Messages from people you chat with'),
                   value: push.people,
                   onChanged: (on) => want(people: on),
                 ),

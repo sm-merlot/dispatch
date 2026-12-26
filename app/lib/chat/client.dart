@@ -1428,6 +1428,68 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         }),
       ]));
       return true;
+    } on LinkError catch (e) {
+      // Not one that knows Dispatch.
+      return switch (e.message) {
+        'service-unavailable' || 'feature-not-implemented' => _notifyElsewhere(device, wants),
+        _ => false,
+      };
+    }
+  }
+
+  /// Only those who make the app can send to it through Apple and Google. So any
+  /// other chat server tells this address when there is something new, and
+  /// nothing of what it is (XEP-0357).
+  static const pushGate = 'dispatch-push.merlot.family';
+
+  /// What such a notification says it is about: no chat has it.
+  static const pushedNew = 'new@push';
+
+  /// Whether this chat server can have notifications sent. Null when unknown.
+  bool? get canNotify => _canNotify;
+  bool? _canNotify;
+
+  /// Whether its notifications only say that there is something new.
+  bool get notifiesNewOnly => _notifiesNewOnly;
+  bool _notifiesNewOnly = false;
+
+  Future<bool> _notifyElsewhere(String device, Map<String, Object>? wants) async {
+    const ns = 'urn:xmpp:push:0';
+    Future<bool> has(String to) async {
+      try {
+        final about = await _link.request(Stanza.iq(to: to, type: 'get', children: [
+          XMLNode.xmlns(tag: 'query', xmlns: 'http://jabber.org/protocol/disco#info'),
+        ]));
+        return about.firstTag('query')?.findTags('feature').any((f) => f.attributes['var'] == ns) ?? false;
+      } on LinkError {
+        return false;
+      }
+    }
+
+    // By the rules it is the account that has it. Some servers say it of themselves.
+    final can = await has(account) || await has(account.split('@').last);
+    if (_canNotify != can) {
+      _canNotify = can;
+      _changed();
+    }
+    // Nothing to try again.
+    if (!can) return true;
+    try {
+      final reply = await _link.request(Stanza.iq(to: pushGate, type: 'set', children: [
+        XMLNode.xmlns(tag: 'device', xmlns: 'urn:dispatch:push:0', attributes: {
+          'id': device,
+          if (wants != null)
+            for (final k in const ['platform', 'token', 'system', 'version'])
+              if (wants[k] case final value?) k: '$value',
+        }),
+      ]));
+      final node = reply.firstTag('node')?.attributes['node'];
+      if (node is! String) return false;
+      await _link.request(Stanza.iq(type: 'set', children: [
+        XMLNode.xmlns(tag: wants == null ? 'disable' : 'enable', xmlns: ns, attributes: {'jid': pushGate, 'node': node}),
+      ]));
+      _notifiesNewOnly = wants != null;
+      return true;
     } on LinkError {
       return false;
     }

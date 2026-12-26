@@ -86,7 +86,13 @@ type Device struct {
 
 // address is the chat account it is registered for. Empty when an owner's app
 // before 0.61 didn't say.
-func (d Device) address() string { return cmp.Or(d.Account, d.Address) }
+// Nor for somebody on another server: the app knows no such account.
+func (d Device) address() string {
+	if strings.HasPrefix(d.Account, elsewhere) {
+		return ""
+	}
+	return cmp.Or(d.Account, d.Address)
+}
 
 func (d Device) wants(n Note) bool {
 	switch {
@@ -207,6 +213,38 @@ func (s *Service) Register(d Device) error {
 		s.trim(d.Account)
 	}
 	return s.save()
+}
+
+// elsewhere begins the accounts of people on other chat servers. The rest is a
+// code that home's push-gate.lua makes: we don't get their address.
+const elsewhere = "p-"
+
+// Those of other servers can't push out the ones here, nor fill the disk. One
+// that wasn't started for half a year makes room.
+var maxElsewhere, elsewhereFor = 5000, 180 * 24 * time.Hour
+
+func (s *Service) has(account string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.state.Devices, func(d Device) bool { return d.Account == account })
+}
+
+// full says whether there is no room for another device of other servers.
+func (s *Service) full() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	s.state.Devices = slices.DeleteFunc(s.state.Devices, func(d Device) bool {
+		if !strings.HasPrefix(d.Account, elsewhere) {
+			return false
+		}
+		old := time.Since(time.Unix(d.Seen, 0)) > elsewhereFor
+		if !old {
+			n++
+		}
+		return old
+	})
+	return n >= maxElsewhere
 }
 
 // maxPerAccount keeps an account from filling the state.
