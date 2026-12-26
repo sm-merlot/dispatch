@@ -1,0 +1,1 @@
+const inFrench = <String, String>{};
