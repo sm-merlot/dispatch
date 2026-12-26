@@ -218,7 +218,7 @@ class ContactRequest extends ConsumerWidget {
                     onPressed: client.state == LinkState.online ? () => client.refuse(address) : null,
                     child: Text(tr('Refuse')),
                   ),
-                  FilledButton(onPressed: () => _accept(context, ref), child: const Text('Accept')),
+                  FilledButton(onPressed: () => _accept(context, ref), child: Text(tr('Accept'))),
                 ],
               ),
             ),
@@ -325,14 +325,14 @@ String preview(ChatMessage m) {
   if (GameMessage.parse(m.body) case final game?) return gameLine(game, m);
   final body = textWithoutFiles(m);
   final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
-  if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : tr('📍 Live location');
+  if (Place.parse(text) case final place?) return place.until == null ? tr('📍 Location') : tr('📍 Live location');
   if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
   if (m.urls.length == 1 && isSound(m.urls.single)) return tr('🎤 Voice message');
-  if (m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
+  if (m.urls.length == 1 && isVideo(m.urls.single)) return tr('🎬 Video');
   if (m.urls.length == 1 && isSticker(m.urls.single)) return tr('Sticker');
-  if (m.urls.length == 1 && isPicture(m.urls.single)) return '📷 Photo';
+  if (m.urls.length == 1 && isPicture(m.urls.single)) return tr('📷 Photo');
   return m.urls.length == 1 ? tr('A file') : tr('{0} files', [m.urls.length]);
 }
 

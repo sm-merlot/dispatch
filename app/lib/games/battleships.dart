@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'guessing.dart' show showWord;
 import 'position.dart';
+import '../words/tr.dart';
 
 enum ShipKind {
   battleship('battleship', 5),
@@ -10,8 +11,9 @@ enum ShipKind {
   submarine('submarine', 3),
   patrolBoat('patrol boat', 2);
 
-  const ShipKind(this.title, this.size);
-  final String title;
+  const ShipKind(this.english, this.size);
+  final String english;
+  String get title => tr(english);
   final int size;
 }
 

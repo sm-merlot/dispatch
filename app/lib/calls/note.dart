@@ -17,10 +17,10 @@ class CallNote {
   static const _end = '\u{2063}';
 
   String get message => '$_sign${switch (outcome) {
-        CallOutcome.talked => tr('Call · {0}', [clock(length)]),
-        CallOutcome.missed => tr('Missed call'),
-        CallOutcome.declined => tr('Declined call'),
-        CallOutcome.failed => tr('Call didn\'t connect'),
+        CallOutcome.talked => 'Call · ${clock(length)}',
+        CallOutcome.missed => 'Missed call',
+        CallOutcome.declined => 'Declined call',
+        CallOutcome.failed => 'Call didn\'t connect',
       }}$_end';
 
   static final _talked = RegExp(r'^Call · (\d{1,4}):([0-5]\d)$');

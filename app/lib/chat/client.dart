@@ -1544,7 +1544,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!isBot(chat)) return react(chat, prompt.id, answer.emoji);
     if (_state != LinkState.online) return false;
     final quote = Quote(id: prompt.id, mine: false, text: quotable(prompt), sender: prompt.sender);
-    store.addWaiting(chat, _newId(), answer.label, _after(chat), quote: quote, encrypted: encryptsTo(chat));
+    store.addWaiting(chat, _newId(), answer.text, _after(chat), quote: quote, encrypted: encryptsTo(chat));
     _changed();
     _flush();
     return true;
@@ -1743,23 +1743,30 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 }
 
-/// How a message starts, to quote it.
+/// How a message starts, to quote it: in English, for it goes along with the
+/// answer. [shownQuote] is what the user sees.
 String quotable(ChatMessage m) {
   final text = [
     for (final l in m.body.split('\n'))
       if (!m.urls.contains(l.trim()) && !l.trimLeft().startsWith('```')) l,
   ].join('\n').trim();
-  if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : tr('📍 Live location');
+  if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
   if (SharedTheme.parse(text) case final theme?) return theme.line;
   if (GameMessage.parse(text) != null) return text.split('\n').first;
   if (Gif.parse(m.body) != null) return 'GIF';
-  if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return tr('🎤 Voice message');
+  if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
   if (text.isEmpty && m.urls.length == 1 && isPicture(m.urls.single)) return '📷 Photo';
-  if (text.isEmpty) return m.urls.length > 1 ? tr('{0} files', [m.urls.length]) : tr('A file');
+  if (text.isEmpty) return m.urls.length > 1 ? '${m.urls.length} files' : 'A file';
   final letters = text.runes;
   return letters.length <= 300 ? text : '${String.fromCharCodes(letters.take(300)).trimRight()}…';
+}
+
+String shownQuote(String quoted) {
+  if (GameMessage.saidIn(quoted) case final said?) return said;
+  final files = RegExp(r'^(\d+) files$').firstMatch(quoted);
+  return files == null ? trKnown(quoted) : tr('{0} files', [files[1]]);
 }
 
 enum Answer {
@@ -1767,8 +1774,11 @@ enum Answer {
   always('Always', '❤️'),
   no('No', '👎');
 
-  const Answer(this.label, this.emoji);
-  final String label;
+  const Answer(this.text, this.emoji);
+
+  /// What is sent.
+  final String text;
+  String get label => tr(text);
 
   /// The reaction the agents take for it.
   final String emoji;

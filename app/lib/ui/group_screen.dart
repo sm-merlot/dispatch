@@ -18,7 +18,7 @@ String nameOf(ChatClient client, String address) =>
 /// Who is in it, for under its name.
 String groupWords(ChatClient client, Group group) => !group.accepted
     ? tr('You are no longer in this group')
-    : ([for (final m in group.members.keys) if (m != client.account) nameOf(client, m)]..sort()).followedBy(['you']).join(', ');
+    : ([for (final m in group.members.keys) if (m != client.account) nameOf(client, m)]..sort()).followedBy([tr('you')]).join(', ');
 
 /// Contacts to choose from. Null when it was closed.
 class _Choose extends StatelessWidget {

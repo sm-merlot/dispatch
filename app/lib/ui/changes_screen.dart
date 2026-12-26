@@ -34,8 +34,9 @@ enum Part {
   board('Board server'),
   agents('Agent server');
 
-  const Part(this.title);
-  final String title;
+  const Part(this._title);
+  final String _title;
+  String get title => tr(_title);
 }
 
 final releasesProvider = FutureProvider.autoDispose.family<List<Release>, Part>((ref, part) async {

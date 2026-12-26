@@ -154,7 +154,7 @@ class _DrawPageState extends State<DrawPage> {
   final _strokes = <Stroke>[];
   int _colour = 0, _width = 1;
 
-  static String _any() => thingsToDraw[Random().nextInt(thingsToDraw.length)];
+  static String _any() => tr(thingsToDraw[Random().nextInt(thingsToDraw.length)]);
 
   bool get _full => Sketch(_strokes).points >= Sketch.most;
 

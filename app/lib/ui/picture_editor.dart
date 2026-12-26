@@ -310,18 +310,19 @@ enum _Tool {
   arrow('Arrow', Icons.arrow_outward),
   words('Text', Icons.title);
 
-  const _Tool(this.label, this.icon);
-  final String label;
+  const _Tool(this._label, this.icon);
+  final String _label;
+  String get label => tr(_label);
   final IconData icon;
 }
 
-final _inks = {
-  tr('Red'): Color(0xFFFF3B30),
-  tr('Yellow'): Color(0xFFFFCC00),
-  tr('Green'): Color(0xFF34C759),
-  tr('Blue'): Color(0xFF0A84FF),
-  tr('White'): Colors.white,
-  tr('Black'): Colors.black,
+const _inks = {
+  'Red': Color(0xFFFF3B30),
+  'Yellow': Color(0xFFFFCC00),
+  'Green': Color(0xFF34C759),
+  'Blue': Color(0xFF0A84FF),
+  'White': Colors.white,
+  'Black': Colors.black,
 };
 
 class _EditScreen extends StatefulWidget {
@@ -505,10 +506,10 @@ class _EditScreenState extends State<_EditScreen> {
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            for (final MapEntry(key: name, value: c) in _inks.entries)
+                            for (final MapEntry(:key, value: c) in _inks.entries)
                               IconButton(
                                 onPressed: () => setState(() => _ink = c),
-                                tooltip: name,
+                                tooltip: tr(key),
                                 isSelected: c == _ink,
                                 icon: Container(
                                   width: 28,

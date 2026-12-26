@@ -9,6 +9,7 @@ import '../chat/store.dart';
 import '../ui/people_view.dart' show preview;
 import '../xmpp/link.dart' show LinkState;
 import '../xmpp/message.dart' show Secrecy;
+import '../words/language.dart';
 
 /// What a person's message says, for its notification: the server only knows
 /// that there is one. Null when it can't be fetched or read in time.
@@ -130,7 +131,9 @@ void readInBackground() {
   // Only the accounts that are asked for something get connected.
   final chats = <String, ProviderSubscription<ChatClient?>>{};
   var closed = false;
+  final language = loadLanguage();
   readerChannel.setMethodCallHandler((call) async {
+    await language;
     switch (call.method) {
       case 'close' when !closed:
         closed = true;

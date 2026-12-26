@@ -366,7 +366,7 @@ class GameCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
-          Text(ends ? text : '${GameMessage.shown}${game.kind.title}', style: style.copyWith(fontWeight: FontWeight.w600)),
+          Text(ends ? GameMessage.saidIn(text) ?? text : '${GameMessage.shown}${game.kind.title}', style: style.copyWith(fontWeight: FontWeight.w600)),
           // Once is enough.
           if (ends || !game.over && !here)
             ExcludeSemantics(

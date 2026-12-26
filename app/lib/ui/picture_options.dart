@@ -19,7 +19,7 @@ Future<void> pickPictureOptions(BuildContext context, ChatClient client, String 
       builder: (_) => PictureOptionsSheet(client: client, chat: chat),
     );
 
-final _sizes = [(tr('Square'), (1024, 1024)), (tr('Portrait'), (832, 1216)), (tr('Landscape'), (1216, 832))];
+List<(String, (int, int))> get _sizes => [(tr('Square'), (1024, 1024)), (tr('Portrait'), (832, 1216)), (tr('Landscape'), (1216, 832))];
 
 /// After how many steps.
 const _previews = [1, 2, 5, 10];
@@ -124,7 +124,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
                 ],
               )
             else if (menu != null && !menu.ready)
-              Text(tr('The {0} is off.{1}', [menu.worker.isEmpty ? tr('computer that draws') : menu.worker, menu.models.isEmpty ? '' : tr(' This is its last list.')])),
+              Text('${menu.worker.isEmpty ? tr('The computer that draws is off.') : tr('The {0} is off.', [menu.worker])}${menu.models.isEmpty ? '' : ' ${tr('This is its last list.')}'}'),
             if (models.isNotEmpty) ...[
               title(tr('Model')),
               choices([
@@ -259,7 +259,7 @@ class _LoraSheetState extends State<LoraSheet> {
               if (group == null || group == name)
                 if (loras.where((l) => l.matches(_search.text)).toList() case final some when some.isNotEmpty) (name, some),
           ];
-          String title(String group) => group.isEmpty ? tr('Other') : group;
+          String title(String group) => group.isEmpty ? tr('Other') : tr(group == 'Light' ? 'Lighting' : group);
           return Padding(
             // Above the keyboard.
             padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),

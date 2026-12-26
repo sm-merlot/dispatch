@@ -792,7 +792,7 @@ class _DropZoneState extends State<_DropZone> {
 }
 
 /// The files' addresses are lines of the text, for other apps.
-final unreadableText = tr('This message can\'t be read on this device.');
+String get unreadableText => tr('This message can\'t be read on this device.');
 
 String textWithoutFiles(ChatMessage m) =>
     m.urls.isEmpty ? m.body : m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n').trim();
@@ -1093,7 +1093,7 @@ class _BubbleState extends State<_Bubble> {
         onPointerUp: _onUp,
         onPointerCancel: _onUp,
         child: Semantics(
-          customSemanticsActions: {const CustomSemanticsAction(label: 'Reply'): ?widget.onReply},
+          customSemanticsActions: {CustomSemanticsAction(label: tr('Reply')): ?widget.onReply},
           child: Stack(
             alignment: Alignment.centerLeft,
             children: [
@@ -1463,7 +1463,7 @@ class _QuoteView extends StatelessWidget {
             Text(quote.mine ? tr('You') : session,
                 style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
             Text(
-              quote.text.isEmpty ? tr('An earlier message') : shownText(quote.text, agent: agent).replaceAll(RegExp(r'\s+'), ' '),
+              quote.text.isEmpty ? tr('An earlier message') : shownText(shownQuote(quote.text), agent: agent).replaceAll(RegExp(r'\s+'), ' '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: color.withValues(alpha: 0.8), fontSize: 13),

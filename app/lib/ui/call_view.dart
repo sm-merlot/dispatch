@@ -116,7 +116,7 @@ String _nameOf(ChatClient client, Call call) =>
 
 String _words(Call call, bool toSelf) => switch (call.phase) {
       CallPhase.calling => call.rings ? tr('Ringing…') : tr('Calling…'),
-      CallPhase.ringing => '${toSelf ? tr('Calls this device') : tr('Calls you')}${call.video ? tr(' with video') : ''}',
+      CallPhase.ringing => toSelf ? tr('Calls this device') : call.video ? tr('Video call for you') : tr('Calls you'),
       CallPhase.connecting || CallPhase.arriving => tr('Connecting…'),
       CallPhase.talking when call.interrupted => tr('Connecting again…'),
       CallPhase.talking => clock(DateTime.now().difference(call.since!)),

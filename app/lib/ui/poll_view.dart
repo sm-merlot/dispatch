@@ -56,7 +56,7 @@ class PollCard extends StatelessWidget {
                                 children: [
                                   Expanded(child: Text(option, style: style)),
                                   const SizedBox(width: 8),
-                                  Text('${counts[i]}', semanticsLabel: counts[i] == 1 ? '1 vote' : tr('{0} votes', [counts[i]]), style: style),
+                                  Text('${counts[i]}', semanticsLabel: counts[i] == 1 ? tr('1 vote') : tr('{0} votes', [counts[i]]), style: style),
                                 ],
                               ),
                               const SizedBox(height: 4),

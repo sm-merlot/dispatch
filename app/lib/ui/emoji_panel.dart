@@ -214,14 +214,19 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
                     : null,
               ),
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 8,
-                  children: [
-                    if (gifs || stickers) tab(tr('Emojis'), _Tab.emojis),
-                    if (gifs) tab('GIFs', _Tab.gifs),
-                    if (stickers) tab(tr('Stickers'), _Tab.stickers),
-                  ],
+                child: Center(
+                  // With large letters they don't fit.
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        if (gifs || stickers) tab(tr('Emojis'), _Tab.emojis),
+                        if (gifs) tab('GIFs', _Tab.gifs),
+                        if (stickers) tab(tr('Stickers'), _Tab.stickers),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 56),

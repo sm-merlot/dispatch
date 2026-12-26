@@ -17,7 +17,7 @@ const _pubsub = 'http://jabber.org/protocol/pubsub';
 const _bundles = '$omemoNs.bundles:';
 
 /// What is in the text of an encrypted message, for apps that can't read it.
-final omemoFallback = tr('This message is encrypted with OMEMO, which your app doesn\'t support.');
+const omemoFallback = 'This message is encrypted with OMEMO, which your app doesn\'t support.';
 
 /// Why a message can't be encrypted.
 class SealError implements Exception {

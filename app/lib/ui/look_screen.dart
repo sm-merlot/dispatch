@@ -348,7 +348,7 @@ class ThemeEditor extends StatefulWidget {
 
 class _ThemeEditorState extends State<ThemeEditor> {
   late Style _style = _whole(widget.style);
-  String _part = tr('Bubbles');
+  String _part = 'Bubbles';
   late final _name = TextEditingController(text: widget.name);
 
   /// Every part said, so that none changes along with another.
@@ -448,7 +448,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
                     spacing: 8,
                     children: [
                       for (final part in parts.keys)
-                        ChoiceChip(label: Text(part), showCheckmark: false, selected: part == _part, onSelected: (_) => setState(() => _part = part)),
+                        ChoiceChip(label: Text(tr(part)), showCheckmark: false, selected: part == _part, onSelected: (_) => setState(() => _part = part)),
                     ],
                   ),
                 ),
@@ -461,7 +461,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
                       if (_part == 'Motif')
                         _Grid(title: tr('Any emojis, up to {0}', [Emojis.most]), [
                           for (final e in _emojis)
-                            _Tile(tr('Remove'), label: tr('Remove {0}', [emojiNames[e] ?? e]), chosen: true, onTap: () => _removeEmoji(e), child: Center(child: Text(e, style: const TextStyle(fontSize: 30), textScaler: TextScaler.noScaling))),
+                            _Tile(tr('Remove'), label: tr('Remove {0}', [emojiName(e)]), chosen: true, onTap: () => _removeEmoji(e), child: Center(child: Text(e, style: const TextStyle(fontSize: 30), textScaler: TextScaler.noScaling))),
                           if (_emojis.length < Emojis.most)
                             _Tile(_emojis.isEmpty ? tr('Choose') : tr('Add'), label: tr('Add an emoji'), chosen: false, onTap: () => unawaited(_addEmoji()), child: const Center(child: Icon(Icons.add_reaction_outlined))),
                         ]),

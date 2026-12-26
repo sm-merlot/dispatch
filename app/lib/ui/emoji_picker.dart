@@ -130,7 +130,7 @@ class _EmojiListState extends ConsumerState<EmojiList> {
     final recent = (_recent?.isEmpty ?? true) ? _recent = kept : _recent!;
     final kinds = [
       if (recent.isNotEmpty) (tr('Recent'), Icons.schedule, recent),
-      for (final (i, name) in emojiCategories.indexed) (name, _icons[i], _byCategory[i]),
+      for (final (i, name) in emojiCategories.indexed) (tr(name), _icons[i], _byCategory[i]),
     ];
     return LayoutBuilder(builder: (context, box) {
       final width = box.maxWidth - 2 * EmojiList._side;
@@ -233,7 +233,7 @@ class EmojiButton extends StatelessWidget {
       child: Center(child: Text(emoji, style: const TextStyle(fontSize: 26), textScaler: TextScaler.noScaling)),
     );
     return Semantics(
-      label: emojiNames[emoji] ?? emoji,
+      label: emojiName(emoji),
       button: true,
       excludeSemantics: true,
       onTap: () => onPick(emoji),

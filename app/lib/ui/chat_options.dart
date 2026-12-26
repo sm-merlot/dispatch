@@ -54,8 +54,8 @@ Future<DateTime?> _askHowLong(BuildContext context, Contact person) => showDialo
             child: Text(tr('No notifications from this chat on this device.')),
           ),
           for (final (label, until) in [
-            ('8 hours', () => DateTime.now().add(const Duration(hours: 8))),
-            ('1 week', () => DateTime.now().add(const Duration(days: 7))),
+            (tr('8 hours'), () => DateTime.now().add(const Duration(hours: 8))),
+            (tr('1 week'), () => DateTime.now().add(const Duration(days: 7))),
             (tr('Always'), () => DateTime.utc(9999)),
           ])
             SimpleDialogOption(

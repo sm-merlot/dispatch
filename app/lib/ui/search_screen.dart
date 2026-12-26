@@ -43,7 +43,7 @@ class FoundTile extends ConsumerWidget {
           spacing: 8,
           children: [
             Expanded(
-              child: Text(found.message.mine ? tr('You{0}', [!alone && !person.isMe ? tr(' to {0}', [person.title]) : '']) : person.title,
+              child: Text(found.message.mine ? !alone && !person.isMe ? tr('You to {0}', [person.title]) : tr('You') : person.title,
                   maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
             Text(MaterialLocalizations.of(context).formatCompactDate(found.message.at.toLocal()), style: Theme.of(context).textTheme.bodySmall),

@@ -59,7 +59,7 @@ class StepsLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final quiet = theme.colorScheme.onSurfaceVariant;
-    final helpers = switch (session.helpers) { 0 => null, 1 => '1 subagent', final n => tr('{0} subagents', [n]) };
+    final helpers = switch (session.helpers) { 0 => null, 1 => tr('1 subagent'), final n => tr('{0} subagents', [n]) };
     final now = session.doing.isNotEmpty
         ? session.doing
         : session.state == SessionState.busy

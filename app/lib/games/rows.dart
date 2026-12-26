@@ -1,6 +1,4 @@
 import 'position.dart';
-import '../words/tr.dart';
-
 /// Games in which so many of one's own in a row win.
 abstract class Rows extends Position {
   Rows(this.cells, this.turn);
@@ -37,7 +35,7 @@ abstract class Rows extends Position {
       ? (winner: cells[won.first], how: '')
       : cells.contains(null)
           ? null
-          : (winner: null, how: tr('the board is full'));
+          : (winner: null, how: 'the board is full');
 }
 
 /// The cells go from 1 to 9, as they are read.

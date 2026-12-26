@@ -39,7 +39,7 @@ class PictureLora {
       };
 
   /// How the bot's own collection names them (imagebot, mac/loras.txt).
-  static final groups = [tr('Photo'), tr('Film'), tr('Light'), tr('Style'), tr('Detail'), tr('Edit')];
+  static const groups = ['Photo', 'Film', 'Light', 'Style', 'Detail', 'Edit'];
   (String, String)? get _parts {
     final at = name.indexOf('-');
     final group = at < 1 ? null : groups.where((g) => g.toLowerCase() == name.substring(0, at).toLowerCase()).firstOrNull;
@@ -87,9 +87,9 @@ enum Repeat {
   seed('again same seed', 'Same seed'),
   settings('again same settings', 'Same settings');
 
-  const Repeat(this.order, this.label);
-  final String order;
-  final String label;
+  const Repeat(this.order, this._label);
+  final String order, _label;
+  String get label => tr(_label);
 }
 
 /// The models and LoRAs there are. The names can be private: not for logs.
@@ -208,12 +208,12 @@ class PictureOptions {
     bool open(String name) => !said.names.contains(name);
     return [
       text,
-      if (model != null && open('model')) tr('--model {0}', [model]),
-      if (loras.isNotEmpty && open('lora')) tr('--lora {0}', [[for (final l in loras.entries) '${l.key}:${strengthWords(l.value)}'].join(', ')]),
-      if (steps != null && open('steps')) tr('--steps {0}', [steps]),
-      if (size case (final w, final h) when open('size')) tr('--size {0}x{1}', [w, h]),
-      if (seed != null && open('seed') && takesSeed(text)) tr('--seed {0}', [seed]),
-      if (preview != null && open('preview')) tr('--preview {0}', [preview]),
+      if (model != null && open('model')) '--model $model',
+      if (loras.isNotEmpty && open('lora')) '--lora ${[for (final l in loras.entries) '${l.key}:${strengthWords(l.value)}'].join(', ')}',
+      if (steps != null && open('steps')) '--steps $steps',
+      if (size case (final w, final h) when open('size')) '--size ${w}x$h',
+      if (seed != null && open('seed') && takesSeed(text)) '--seed $seed',
+      if (preview != null && open('preview')) '--preview $preview',
     ].join(' ');
   }
 
@@ -257,7 +257,7 @@ class PictureOptions {
 }
 
 /// 'preview every 2 steps'.
-String previewWords(int? steps) => steps == 0 ? tr('no preview') : tr('preview every {0}', [steps == null || steps == 1 ? 'step' : tr('{0} steps', [steps])]);
+String previewWords(int? steps) => steps == 0 ? tr('no preview') : steps == null || steps == 1 ? tr('preview every step') : tr('preview every {0} steps', [steps]);
 
 /// '0.8', '1'.
 String strengthWords(double strength) =>

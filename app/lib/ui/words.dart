@@ -9,7 +9,7 @@ String span(Duration d) {
     final m = d.inMinutes % 60;
     return m == 0 ? '${d.inHours} h' : tr('{0} h {1} min', [d.inHours, m]);
   }
-  return '${d.inDays} d';
+  return tr('{0} d', [d.inDays]);
 }
 
 /// "5m", "2h", "3d", for where there is little room.
@@ -17,7 +17,7 @@ String shortSpan(Duration d) => d.inHours < 1
     ? '${d.inMinutes.clamp(0, 59)}m'
     : d.inDays < 1
         ? '${d.inHours}h'
-        : '${d.inDays}d';
+        : tr('{0}d', [d.inDays]);
 
 String _word(Session s) => switch (s.state) {
       SessionState.busy => s.background ? tr('Background work') : tr('Busy'),
@@ -48,7 +48,7 @@ String wrapUpWords(List<(Session, String?)> asked) {
           ? tr('{0} finishes what it does, then it wraps up.', [fine.single.title])
           : tr('{0} is asked to wrap up.', [fine.single.title]),
     if (fine.length > 1)
-      tr('{0} agents are asked to wrap up.{1}', [fine.length, fine.any(working) ? tr(' Busy ones first finish what they do.') : '']),
+      '${tr('{0} agents are asked to wrap up.', [fine.length])}${fine.any(working) ? ' ${tr('Busy ones first finish what they do.')}' : ''}',
     for (final (s, why) in asked) if (why != null) tr('Can\'t wrap up {0}: {1}.', [s.title, why]),
   ].join('\n');
 }

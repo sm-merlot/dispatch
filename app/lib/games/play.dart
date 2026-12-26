@@ -1,3 +1,4 @@
+import 'questions_french.dart';
 import '../chat/client.dart';
 import '../chat/store.dart';
 import 'battleships.dart';
@@ -44,11 +45,12 @@ extension Games on ChatClient {
   void guess(String chat, Game game, String what) => playGame(chat, game, hideWord(what.trim()));
 
   /// As the one says it who made the last move.
+  /// In English, as all that is sent: see [GameMessage.saidIn].
   String _ended(Game game, String play) {
-    if (game.word case final word?) return play != GameMessage.resign && game.ending!.winner == account ? tr('I got it, it\'s {0}! 🎉', [word]) : tr('it was {0}', [word]);
-    if (play == GameMessage.resign) return tr('I give up');
-    if (game.know != null) return tr('the answers are in! 🎉');
-    return game.ending!.winner == null ? tr('it\'s a draw') : tr('I won! 🎉');
+    if (game.word case final word?) return play != GameMessage.resign && game.ending!.winner == account ? 'I got it, it\'s $word! 🎉' : 'it was $word';
+    if (play == GameMessage.resign) return 'I give up';
+    if (game.know != null) return 'the answers are in! 🎉';
+    return game.ending!.winner == null ? 'it\'s a draw' : 'I won! 🎉';
   }
 }
 
@@ -58,16 +60,17 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
   final position = game.position;
   if (game.ending case (:final winner, :final how)) {
     if (game.word case final word?) {
-      return winner == null || winner == game.by ? tr('Nobody got it: it was {0}', [word]) : tr('{0} got it: {1}', [name(winner), word]);
+      return winner == null || winner == game.by ? tr('Nobody got it: it was {0}', [word]) : winner == me ? tr('You got it: {0}', [word]) : tr('{0} got it: {1}', [name(winner), word]);
     }
     if (how.isEmpty && game.know != null) return tr('The answers are in');
-    if (winner == null) return how == 'agreed' || how == 'gave up' ? tr('A draw') : tr('A draw: {0}', [how]);
+    if (winner == null) return how == 'agreed' || how == 'gave up' ? tr('A draw') : tr('A draw: {0}', [tr(how)]);
     if (how == 'gave up') return winner == me ? tr('{0} gave up, so you won', [name(winner == game.by ? game.other : game.by)]) : tr('You gave up');
-    return tr('{0} won{1}', [name(winner), how.isEmpty ? '' : tr(' by {0}', [how])]);
+    final won = winner == me ? tr('You won') : tr('{0} won', [name(winner)]);
+    return how.isEmpty ? won : '$won ${tr('by {0}', [tr(how)])}';
   }
   if (game.kind.guessing) return game.by == me ? tr('The others are guessing') : game.kind == GameKind.hangman ? tr('Guess the word') : tr('What is it?');
   if (game.know case final know?) {
-    if (game.turnOf(me)) return tr('{0}: your turn', [know.set.title]);
+    if (game.turnOf(me)) return tr('{0}: your turn', [trQuestion(know.set.title)]);
     return game.other == null || game.sideOf(me) == null ? tr('Waiting for the answers') : tr('Waiting for {0}', [nameOf(game.by == me ? game.other! : game.by)]);
   }
   if (game.offers case final who? when who != me) return tr('{0} would like a draw', [name(who)]);
@@ -78,20 +81,19 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
     final did = switch (position.last) { null => '', (sunk: final kind?, hit: _) => tr('The {0} sank! ', [kind.title]), (hit: true, sunk: _) => tr('Hit! '), _ => tr('Missed. ') };
     return '$did${mine ? tr('Your turn') : tr('{0}\'s turn', [name(who)])}';
   }
-  if (game.other == game.by) return tr('Player {0}{1}', [position!.turn + 1, check]);
-  if (game.turnOf(me)) return tr('Your turn{0}', [check]);
+  if (game.other == game.by) return '${tr('Player {0}', [position!.turn + 1])}$check';
+  if (game.turnOf(me)) return '${tr('Your turn')}$check';
   final who = game.playerOf(position!.turn);
-  return who == null ? tr('Waiting for someone to play') : who == me ? tr('Your turn{0}', [check]) : tr('{0}\'s turn{1}', [nameOf(who), check]);
+  return who == null ? tr('Waiting for someone to play') : who == me ? '${tr('Your turn')}$check' : '${tr('{0}\'s turn', [nameOf(who)])}$check';
 }
 
 /// One line for a message about a game: in the list of chats, or a
 /// notification.
 String gameLine(GameMessage game, ChatMessage m) {
-  final first = m.body.split('\n').first;
-  if (game.move == null || game.over) return first;
-  if (game.play == GameMessage.draw) return tr('🕹 {0}: a draw?', [game.kind.title]);
-  if (game.kind.guessing) return tr('🕹 {0}: a guess', [game.kind.title]);
-  if (game.kind == GameKind.know) return tr('🕹 {0} {1} answered', [game.kind.title, m.mine ? tr('You have') : m.sender == null ? tr('They have') : tr('Somebody has')]);
-  if (m.sender != null) return tr('🕹 {0}: a move', [game.kind.title]);
-  return tr('🕹 {0}: {1} turn', [game.kind.title, m.mine ? 'their' : 'your']);
+  if (game.move == null || game.over) return GameMessage.saidIn(m.body.split('\n').first)!;
+  if (game.play == GameMessage.draw) return '🕹 ${game.kind.title}: ${tr('a draw?')}';
+  if (game.kind.guessing) return '🕹 ${game.kind.title}: ${tr('a guess')}';
+  if (game.kind == GameKind.know) return '🕹 ${game.kind.title} ${m.mine ? tr('You have answered') : m.sender == null ? tr('They have answered') : tr('Somebody has answered')}';
+  if (m.sender != null) return '🕹 ${game.kind.title}: ${tr('a move')}';
+  return '🕹 ${game.kind.title}: ${m.mine ? tr('their turn') : tr('your turn')}';
 }

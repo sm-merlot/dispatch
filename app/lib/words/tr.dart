@@ -2,6 +2,8 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'french.dart';
 
+export 'french.dart' show spaced;
+
 enum Language {
   english('en', 'English'),
   french('fr', 'Français');
@@ -35,5 +37,9 @@ String tr(String english, [List<Object?> parts = const []]) {
   }
   return parts.isEmpty ? text : text.replaceAllMapped(_place, (m) => '${parts[int.parse(m[1]!)]}');
 }
+
+/// For what can be the user's own words too, or somebody's: only what the app
+/// itself said is translated.
+String trKnown(String text) => language == Language.french ? inFrench[text] ?? text : text;
 
 final _place = RegExp(r'\{(\d)\}');

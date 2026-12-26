@@ -29,6 +29,7 @@ import 'gif_key_dialog.dart';
 import 'look_screen.dart';
 import 'looks.dart';
 import 'setup_screen.dart';
+import '../words/language.dart';
 import '../words/tr.dart';
 
 final appVersionProvider = FutureProvider<String>((_) async {
@@ -104,6 +105,12 @@ class SettingsScreen extends ConsumerWidget {
                   title: Text(tr('Theme')),
                   subtitle: Text(switch (ref.watch(lookProvider).value) { null => '', final look => themeName(look, look.style) }),
                   onTap: () => go(const LookScreen()),
+                ),
+                ListTile(
+                  // Found by those who can't read the rest.
+                  title: Text(language == Language.english ? 'Language' : '${tr('Language')} (Language)'),
+                  subtitle: Text(ref.watch(languageProvider)?.name ?? tr('As on this device: {0}', [Language.ofDevice.name])),
+                  onTap: () => unawaited(_chooseLanguage(context, ref)),
                 ),
                 if (account != null)
                   ListTile(
@@ -237,6 +244,25 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+Future<void> _chooseLanguage(BuildContext context, WidgetRef ref) async {
+  final chosen = await showDialog<(Language?,)>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: Text(tr('Language')),
+      children: [
+        for (final l in [null, ...Language.values])
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+            title: Text(l?.name ?? tr('As on this device: {0}', [Language.ofDevice.name])),
+            trailing: l == ref.read(languageProvider) ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.of(context).pop((l,)),
+          ),
+      ],
+    ),
+  );
+  if (chosen != null) await ref.read(languageProvider.notifier).choose(chosen.$1);
 }
 
 class _Header extends StatelessWidget {

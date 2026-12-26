@@ -31,7 +31,7 @@ class MediaScreen extends StatelessWidget {
           if (!f.message.urls.contains(m[0])) m[0]!: f.message.at,
     };
     final ink = Theme.of(context).colorScheme.onSurface;
-    Widget none(String what) => Center(child: Text(tr('No {0} on this device.', [what])));
+    Widget none(String what) => Center(child: Text(what));
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -43,7 +43,7 @@ class MediaScreen extends StatelessWidget {
           child: TabBarView(
             children: [
               seen.isEmpty
-                  ? none(tr('pictures or videos'))
+                  ? none(tr('No pictures or videos on this device.'))
                   : GridView.builder(
                       padding: const EdgeInsets.all(4),
                       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -68,7 +68,7 @@ class MediaScreen extends StatelessWidget {
                             ),
                     ),
               files.isEmpty
-                  ? none(tr('files or voice messages'))
+                  ? none(tr('No files or voice messages on this device.'))
                   : ListView(
                       padding: const EdgeInsets.all(16),
                       children: [
@@ -77,7 +77,7 @@ class MediaScreen extends StatelessWidget {
                       ],
                     ),
               links.isEmpty
-                  ? none('links')
+                  ? none(tr('No links on this device.'))
                   : ListView(
                       children: [
                         for (final MapEntry(key: url, value: at) in links.entries)

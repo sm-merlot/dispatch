@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../games/questions_french.dart';
 import '../../chat/client.dart';
 import '../../games/game.dart';
 import '../../games/know.dart';
@@ -51,7 +52,7 @@ class QuestionSetsPage extends ConsumerWidget {
     void edit(QuestionSet? set) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _EditPage(set)));
     Widget tile(QuestionSet set, IconData icon, {bool mine = false}) => ListTile(
           leading: Icon(icon),
-          title: Text(set.title),
+          title: Text(trQuestion(set.title)),
           subtitle: Text(tr('{0} questions', [set.questions.length])),
           trailing: mine ? IconButton(onPressed: () => edit(set), tooltip: tr('Edit'), icon: const Icon(Icons.edit_outlined)) : null,
           onTap: () => Navigator.of(context).pop(set),

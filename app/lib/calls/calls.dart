@@ -215,7 +215,7 @@ class Calls extends ChangeNotifier {
     return sound;
   }
 
-  static final _noWay = tr('Couldn\'t connect. One of the two networks may not let calls through.');
+  static String get _noWay => tr('Couldn\'t connect. One of the two networks may not let calls through.');
 
   bool _is(Call call) => !_disposed && identical(_call, call) && !call.isOver;
 
@@ -417,7 +417,7 @@ class Calls extends ChangeNotifier {
     _finish(call, tr('The call didn\'t get through'));
   }
 
-  static final _noMicrophone = tr('Dispatch may not use the microphone. You can allow it in the device\'s settings.');
+  static String get _noMicrophone => tr('Dispatch may not use the microphone. You can allow it in the device\'s settings.');
 
   /// The app was opened for a call to this account, which has to come in front:
   /// other_accounts.dart.

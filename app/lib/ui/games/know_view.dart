@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../games/questions_french.dart';
 import '../../games/know.dart';
 import '../celebration.dart';
 import '../../words/tr.dart';
@@ -45,7 +46,7 @@ class _KnowViewState extends State<KnowView> {
   int _shown = 0;
   DateTime? _ended;
 
-  String _word(String option) => switch (option) { Question.other => widget.names[0], Question.by => widget.names[1], _ => option };
+  String _word(String option) => switch (option) { Question.other => widget.names[0], Question.by => widget.names[1], _ => trQuestion(option) };
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -68,7 +69,7 @@ class _KnowViewState extends State<KnowView> {
       return Column(
         spacing: 12,
         children: [
-          Text(tr('That was all. {0}', [widget.game.said.isEmpty ? tr('You see the answers once {0} is done too.', [them]) : tr('Ready for the answers?')]), textAlign: TextAlign.center),
+          Text('${tr('That was all.')} ${widget.game.said.isEmpty ? tr('You see the answers once {0} is done too.', [them]) : tr('Ready for the answers?')}', textAlign: TextAlign.center),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             spacing: 8,
@@ -102,7 +103,7 @@ class _KnowViewState extends State<KnowView> {
           ],
         ),
         const SizedBox(height: 8),
-        Text(question.ask, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+        Text(trQuestion(question.ask), textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         // The two look different: it is easily mixed up.
         Text(
@@ -145,7 +146,7 @@ class _KnowViewState extends State<KnowView> {
   /// Whose guess comes first: the user's.
   List<int> get _sides => widget.side == 1 ? const [1, 0] : const [0, 1];
 
-  String _guessed(int side) => tr('{0} guessed', [widget.names[side]]);
+  String _guessed(int side) => side == widget.side ? tr('You guessed') : tr('{0} guessed', [widget.names[side]]);
   String _says(int side) => side == widget.side ? tr('You say') : tr('{0} says', [widget.names[side]]);
 
   Widget _turn(BuildContext context) {
@@ -174,7 +175,7 @@ class _KnowViewState extends State<KnowView> {
                 for (final side in _sides) Text('${widget.names[side]}: ${score(side)}', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
               ],
             ),
-            Text(question.ask, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+            Text(trQuestion(question.ask), textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
             for (final (n, side) in _sides.indexed)
               Transform(
                 alignment: Alignment.center,
@@ -222,7 +223,7 @@ class _KnowViewState extends State<KnowView> {
                   Text(
                     side == widget.side
                         ? tr('You know {0} {1}%', [widget.names[1 - side], game.percent(side)])
-                        : tr('{0} knows {1} {2}%', [widget.names[side], widget.names[1 - side] == 'You' ? 'you' : widget.names[1 - side], game.percent(side)]),
+                        : tr('{0} knows {1} {2}%', [widget.names[side], 1 - side == widget.side ? tr('you') : widget.names[1 - side], game.percent(side)]),
                     style: theme.textTheme.titleMedium,
                   ),
                   TweenAnimationBuilder(
@@ -244,7 +245,7 @@ class _KnowViewState extends State<KnowView> {
             _again,
             for (final (i, question) in _questions.indexed) ...[
               const Divider(height: 8),
-              Text(question.ask, style: theme.textTheme.titleSmall),
+              Text(trQuestion(question.ask), style: theme.textTheme.titleSmall),
               for (final side in _sides)
                 _Answer(
                   guess: '${_guessed(side)}: ${_word(question.options[game.said[side]!.guess[i]])}',

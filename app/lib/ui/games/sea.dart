@@ -293,7 +293,7 @@ class Sea extends StatelessWidget {
     );
   }
 
-  String get _words => tr('{0} sea: {1} hits, {2} misses', [mine ? tr('Your') : tr('Their'), hits.values.where((h) => h).length, hits.values.where((h) => !h).length]);
+  String get _words => tr(mine ? 'Your sea: {0} hits, {1} misses' : 'Their sea: {0} hits, {1} misses', [hits.values.where((h) => h).length, hits.values.where((h) => !h).length]);
 
   Widget _cell(int cell, void Function(int) onShoot) => Semantics(
         button: !hits.containsKey(cell),
@@ -512,7 +512,7 @@ class _PlaceFleetState extends State<PlaceFleet> {
                   _held = null;
                 }),
                 child: Semantics(
-                  label: tr('Your ships: {0}', [fleet.ships.map((s) => tr('{0}, {1} cells from {2} {3}', [s.kind.title, s.size, Fleet.nameOf(s.at), s.down ? 'down' : tr('to the right')])).join(', ')]),
+                  label: tr('Your ships: {0}', [fleet.ships.map((s) => tr('{0}, {1} cells from {2} {3}', [s.kind.title, s.size, Fleet.nameOf(s.at), s.down ? tr('down') : tr('to the right')])).join(', ')]),
                   child: Sea(ships: _ships, mine: true, wrong: _wrong),
                 ),
               ),

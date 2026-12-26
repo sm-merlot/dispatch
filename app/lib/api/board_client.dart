@@ -57,7 +57,7 @@ Stream<Board> boardStream(
   try {
     final req = http.Request('GET', config.endpoint('/v1/stream'))
       ..followRedirects = false // a redirect would take the token elsewhere
-      ..headers['Authorization'] = tr('Bearer {0}', [config.token])
+      ..headers['Authorization'] = 'Bearer ${config.token}'
       ..headers['Accept'] = 'text/event-stream';
     final res = await client.send(req).timeout(const Duration(seconds: 15));
     if (res.statusCode == 401) throw const WrongToken();
@@ -93,7 +93,7 @@ Future<String> _ask(ServerConfig config, String method, String path, {String? su
     if (sub != null) uri = uri.replace(queryParameters: {'sub': sub});
     final req = http.Request(method, uri)
       ..followRedirects = false // a redirect would take the token elsewhere
-      ..headers['Authorization'] = tr('Bearer {0}', [config.token]);
+      ..headers['Authorization'] = 'Bearer ${config.token}';
     if (body != null) req.body = jsonEncode(body);
     final res = await http.Response.fromStream(await client.send(req)).timeout(const Duration(seconds: 20));
     if (res.statusCode == 200 || res.statusCode == 202) return utf8.decode(res.bodyBytes);
