@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.66.0
+
+### Minor Changes
+
+- d3bfad5: Games are livelier: ships explode and sink, chess pieces glide and jump, discs bounce and smile when they win, and drawings draw themselves.
+
+### Patch Changes
+
+- 832c02d: An assistant on a model of your own can play games, and is not asked to vote in a poll.
+
 ## 0.65.0
 
 ### Minor Changes
