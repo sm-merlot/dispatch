@@ -209,25 +209,25 @@ class FighterChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     (String, String, String) about(Fighter f) => switch (f) {
-          Fighter.dot => (tr('A tennis ball that boxes'), tr('Quick fists, rolls into you, bounces on you'), tr('Best at nothing')),
+          Fighter.dot => (tr('A tennis ball that boxes'), tr('Quick fists, rolls into you, serves balls that bounce'), tr('Best at nothing')),
           Fighter.spike => (tr('A slice of pizza with a rapier'), tr('Reaches far with the blade, lunges, dives point first'), tr('Light, so it flies far')),
-          Fighter.brick => (tr('A brick, and a grumpy builder'), tr('Slow fists that hurt, charges like a bull, turns to stone'), tr('Slow, and jumps badly')),
+          Fighter.brick => (tr('A brick, and a grumpy builder'), tr('Slow fists that hurt, makes the ground shake, turns to stone'), tr('Slow, and jumps badly')),
           Fighter.plank => (tr('A plank, and a sleepy lumberjack'), tr('Throws the axe, falls on you like a tree, vaults back up'), tr('Easy to hit, and helpless after toppling')),
           Fighter.whirl => (tr('A spinning top that has to dance'), tr('Kicks while it turns, sends shots back, flies home like a helicopter'), tr('Slides about on its tip, and gets dizzy for longer')),
           Fighter.hoop => (tr('A donut, and the ringmaster'), tr('Pulls you near with the lasso, turns your hits against you, jumps through its own hole'), tr('Short arms')),
-          Fighter.twinkle => (tr('A tree-top star that sings pop'), tr('High notes that hit, four jumps, falls like a shooting star'), tr('The lightest of all')),
-          Fighter.blob => (tr('Jelly out of a laboratory'), tr('Throws flasks, hides as a puddle, floats home like a balloon'), tr('Hits softly')),
-          Fighter.roo => (tr('A kangaroo with a boomerang'), tr('Jumps higher than anybody, kicks with both feet, throws what comes back'), tr('Has to wait for the boomerang')),
+          Fighter.twinkle => (tr('A tree-top star that sings pop'), tr('High notes that hit, four jumps, calls a star down from the sky'), tr('The lightest of all')),
+          Fighter.blob => (tr('Jelly out of a laboratory'), tr('Throws flasks, hides as a puddle, leaves slime behind where it jumps'), tr('Hits softly')),
+          Fighter.roo => (tr('A kangaroo with a boomerang'), tr('Jumps higher than anybody, throws what comes back, and somebody hops out of the pouch'), tr('Has to wait for the boomerang')),
           Fighter.kip => (tr('A koala who would rather sleep'), tr('Drops on you from above, clings to you, naps until it feels better'), tr('Slow, and sleeps when it matters')),
-          Fighter.gruyere => (tr('A cheese that thinks it is an emperor'), tr('Smells so bad that all near it can hardly run, leaves a cloud of it, rises like a soufflé'), tr('Heavy in the air')),
-          Fighter.baton => (tr('A baguette, and very proud of it'), tr('Hits with its crusty tip, that others love to eat first. Throws croissants'), tr('Light, and breaks easily')),
+          Fighter.gruyere => (tr('A cheese that thinks it is an emperor'), tr('Smells so bad that all near it can hardly run, and rolls a whole wheel of cheese at you'), tr('Heavy in the air')),
+          Fighter.baton => (tr('A baguette, and very proud of it'), tr('Hits with its crusty tip, throws croissants, and goes up on the Eiffel Tower'), tr('Light, and breaks easily')),
           Fighter.digger => (tr('A wombat, and what it leaves behind is square'), tr('Turns its back on you and fires cubes. They lie around, because cubes don’t roll. Digs itself in'), tr('Short arms, and hardly jumps')),
-          Fighter.shiraz => (tr('A glass of red: Shiraz in Australia, Syrah in France'), tr('Whoever gets a splash mixes up left and right'), tr('Made of glass')),
-          Fighter.pretzel => (tr('A pretzel, from Germany and from Alsace'), tr('Throws three grains of salt, ties you in a knot, rolls into you'), tr('Twists itself up now and then')),
-          Fighter.zwerg => (tr('A garden gnome who lost its garden'), tr('Pulls you near with its fishing rod, and stands so still that it hardly feels a hit'), tr('Short legs')),
-          Fighter.cigo => (tr('A stork from Alsace'), tr('Jumps three times, clatters its beak at you, drops babies in bundles'), tr('Light as a feather')),
-          Fighter.graoully => (tr('The dragon of Metz'), tr('Breathes fire, and comes down hard on you'), tr('Big, and slow to turn')),
-          Fighter.faience => (tr('A plate, painted by hand'), tr('Hits harder than all the others, throws shards, and bursts into pieces when it gets too much'), tr('Fragile. Flies very far')),
+          Fighter.shiraz => (tr('A glass of red: Shiraz in Australia, Syrah in France'), tr('Makes it rain wine: whoever gets a drop mixes up left and right'), tr('Made of glass')),
+          Fighter.pretzel => (tr('A pretzel, from Germany and from Alsace'), tr('Throws salt, rolls into you, and ties you up in dough'), tr('Twists itself up now and then')),
+          Fighter.zwerg => (tr('A garden gnome who lost its garden'), tr('Pulls you near with its fishing rod, and has a friend who explodes'), tr('Short legs')),
+          Fighter.cigo => (tr('A stork from Alsace'), tr('Jumps three times, drops babies in bundles, and calls the whole family'), tr('Light as a feather')),
+          Fighter.graoully => (tr('The dragon of Metz'), tr('Breathes fire, and leaves the ground burning where it lands'), tr('Big, and slow to turn')),
+          Fighter.faience => (tr('A plate, painted by hand'), tr('Hits harder than all the others, and bursts into pieces that lie around'), tr('Fragile. Flies very far')),
         };
     // In rows of the same length, on a phone that is held sideways two.
     final all = Fighter.values.length, room = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 40;

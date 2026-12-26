@@ -110,7 +110,6 @@ void main() {
 
     const below = Press.down | Press.special;
     test('all of them do what they say', () {
-      expect(after(Fighter.dot, below, 60).bodies[1].harm, harm(Fighter.dot.below, Fighter.dot));
       expect(after(Fighter.spike, below, 60, far: 40).bodies[1].harm, harm(Fighter.spike.below, Fighter.spike));
       expect(after(Fighter.plank, Press.special, 30, far: 150).bodies[1].harm, harm(Fighter.plank.special, Fighter.plank));
       expect(after(Fighter.plank, Press.hit, 12, far: 110).bodies[1].harm, harm(Fighter.plank.jab, Fighter.plank));
@@ -119,7 +118,7 @@ void main() {
       // Sucked in from far.
       expect(after(Fighter.whirl, below, 45, far: 140).bodies[1].harm, harm(Fighter.whirl.below, Fighter.whirl));
       expect(after(Fighter.twinkle, Press.special, 60, far: 110).bodies[1].harm, harm(Fighter.twinkle.special, Fighter.twinkle));
-      expect(after(Fighter.twinkle, below, 25, far: 95).bodies[1].harm, harm(Fighter.twinkle.below, Fighter.twinkle));
+      expect(after(Fighter.twinkle, below, 45, far: 95).bodies[1].harm, harm(Fighter.twinkle.below, Fighter.twinkle));
       expect(after(Fighter.blob, Press.special, 45, far: 50).bodies[1].harm, harm(Fighter.blob.special, Fighter.blob));
       expect(after(Fighter.blob, below, 20).bodies[0].y, lessThan(-150 * one));
     });
@@ -150,9 +149,93 @@ void main() {
       final c = after(Fighter.baton, Press.special, 12, far: 600), y = c.shots.single.y;
       run(c, 14);
       expect(c.shots.single.y, greaterThan(y));
-      expect(after(Fighter.baton, below, 30).bodies[1].harm, harm(Attack.crumbs, Fighter.baton));
-      expect(after(Fighter.gruyere, below, 30).bodies[1].harm, harm(Attack.fondue, Fighter.gruyere));
-      expect(after(Fighter.roo, below, 60).bodies[1].harm, harm(Attack.thump, Fighter.roo));
+    });
+
+    test('what is called does the rest by itself', () {
+      // Three balls, that still jump after a while.
+      final balls = after(Fighter.dot, below, 60, far: 900);
+      expect(balls.shots, isNotEmpty);
+      expect(after(Fighter.dot, below, 60, far: 200).bodies[1].harm, greaterThan(0));
+      // The star comes from the top, right above who calls it.
+      final star = after(Fighter.twinkle, below, 12, far: 300);
+      expect((star.shots.single.x - star.bodies[0].x, star.shots.single.y < -500 * one), (0, true));
+      run(star, 40);
+      expect((star.shots.length, star.bodies[1].harm, star.bodies[0].harm), (0, 0, 0));
+      // Somebody from the pouch, and never two of them.
+      final joey = after(Fighter.roo, below, 70, far: 250);
+      expect(joey.bodies[1].harm, harm(Attack.joey, Fighter.roo));
+      final again = after(Fighter.roo, below, 40, far: 480);
+      run(again, 1, below);
+      run(again, 14);
+      expect(again.shots, hasLength(1));
+      // The wheel goes on after it hit, over the edge and down.
+      final wheel = after(Fighter.gruyere, below, 60, far: 200);
+      expect((wheel.bodies[1].harm, wheel.bodies[1].stinks > 0, wheel.shots.length), (harm(Attack.roller, Fighter.gruyere), true, 1));
+      run(wheel, 80);
+      expect(wheel.shots.single.y, greaterThan(0));
+      // Up with the tower. In the air there is none, so it saves nobody.
+      final tower = after(Fighter.baton, below, 24, far: 50);
+      expect((tower.bodies[1].harm, tower.bodies[0].y < -150 * one), (harm(Attack.tower, Fighter.baton), true));
+      final falling = close(Fighter.baton)..bodies[0].x = 700 * one..bodies[0].y = -100 * one..bodies[0].ground = false;
+      run(falling, 1, below);
+      run(falling, 14);
+      expect((falling.shots.length, falling.bodies[0].vy > 0), (0, true));
+      // Rain, on those below only.
+      final rain = after(Fighter.shiraz, below, 50, far: 150);
+      expect((rain.bodies[1].harm > 0, rain.bodies[1].tipsy > 0, rain.bodies[0].harm), (true, true, 0));
+      expect(after(Fighter.shiraz, below, 50, far: 420).bodies[1].harm, 0);
+      // The other gnome waits until somebody comes, or it has waited enough.
+      final gnome = after(Fighter.zwerg, below, 100, far: 400);
+      expect((gnome.shots.single.vx, gnome.bodies[1].harm), (0, 0));
+      gnome.bodies[1].x = gnome.shots.single.x + 20 * one;
+      run(gnome, 2);
+      expect((gnome.shots.length, gnome.bodies[1].harm, gnome.bodies[0].harm), (0, harm(Attack.gnome, Fighter.zwerg), 0));
+      final bored = after(Fighter.zwerg, below, 260, far: 400);
+      expect((bored.shots.length, bored.bodies[1].harm), (0, 0));
+      // The family comes from behind, and one of them is enough.
+      expect(after(Fighter.cigo, below, 90, far: 200).bodies[1].harm, harm(Attack.flock, Fighter.cigo));
+    });
+
+    test('tied up: no way to move, but not twice in a row, and a hit sets free', () {
+      final g = after(Fighter.pretzel, below, 14, far: 120), o = g.bodies[1], x = o.x;
+      expect(o.bound, true);
+      run(g, 30, 0, Press.right);
+      expect(o.x, x);
+      run(g, 40, 0, Press.right);
+      expect((o.bound, o.x > x), (false, true));
+      o.x = g.bodies[0].x + 100 * one;
+      run(g, 1, below);
+      run(g, 16);
+      expect(o.bound, false);
+      final h = after(Fighter.pretzel, below, 14, far: 70);
+      run(h, 28);
+      run(h, 1, Press.hit);
+      run(h, 10);
+      expect((h.bodies[1].harm, h.bodies[1].bound), (harm(Attack.pinch, Fighter.pretzel), false));
+    });
+
+    test('what is left on the ground: waves, fire, pieces and slime', () {
+      // To both sides, and one can jump over them.
+      final waves = after(Fighter.brick, Press.special, 40, far: 200);
+      expect(waves.bodies[1].harm, harm(Attack.wave, Fighter.brick));
+      final fire = after(Fighter.graoully, below, 50, far: 700);
+      expect(fire.shots.map((s) => s.what), [Attack.embers, Attack.embers, Attack.embers]);
+      fire.bodies[1]
+        ..x = fire.shots.first.x
+        ..y = -34 * one
+        ..vx = 0;
+      run(fire, 2);
+      expect(fire.bodies[1].harm, harm(Attack.embers, Fighter.graoully));
+      run(fire, 130);
+      expect(fire.shots, isEmpty);
+      final pieces = after(Fighter.faience, below, 90, far: 700);
+      expect(pieces.shots.where((s) => s.what == Attack.bits && s.vx == 0), hasLength(4));
+      final slime = after(Fighter.blob, below, 80, far: 480);
+      slime.bodies[1]
+        ..x = slime.shots.single.x
+        ..y = -34 * one;
+      run(slime, 1);
+      expect((slime.bodies[1].stinks > 0, slime.bodies[1].harm), (true, 0));
     });
 
     test('a hit on the mirror comes back, stone hardly feels it, a puddle not at all', () {
