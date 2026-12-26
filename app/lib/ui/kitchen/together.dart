@@ -46,6 +46,8 @@ class KitchenMeeting extends Meeting {
         Fighter.kip => tr('So cute that the guests wait longer'),
         Fighter.gruyere => tr('Cheese thickens the soup: one vegetable less'),
         Fighter.baton => tr('Talks to the guests: who waits in vain costs nothing'),
+        Fighter.digger => tr('Digs itself out quickly after an accident'),
+        Fighter.shiraz => tr('A drop of wine in every soup: guests pay more for it'),
       };
 
   static String _kitchen(int level) => switch (level) {

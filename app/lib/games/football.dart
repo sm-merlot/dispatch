@@ -22,7 +22,10 @@ enum Gift {
   magnet('🧲'),
 
   /// Never in a crate: what the blob leaves behind.
-  slime('');
+  slime(''),
+
+  /// Never in a crate either: what a wombat leaves behind.
+  cube('🟫');
 
   const Gift(this.sign);
   final String sign;
@@ -67,7 +70,7 @@ class Player {
   bool get stands => down == 0 && ice == 0 && ring == 0;
 
   /// Can't be tackled, and nothing on the pitch bothers it.
-  bool get safe => trick > 0 && (fighter == Fighter.dot || fighter == Fighter.twinkle || fighter == Fighter.roo);
+  bool get safe => trick > 0 && (fighter == Fighter.dot || fighter == Fighter.twinkle || fighter == Fighter.roo || fighter == Fighter.shiraz);
 }
 
 class Ball {
@@ -319,7 +322,7 @@ class Football implements Fast {
     _roll();
   }
 
-  int _speed(Player p) => p.role == 0 ? 980 : (560 + p.fighter!.run ~/ 5) * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.roo ? 20 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.slow > 0 ? 4 : 10) ~/ 10;
+  int _speed(Player p) => p.role == 0 ? 980 : (560 + p.fighter!.run ~/ 5) * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.roo ? 20 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.trick > 0 && p.fighter == Fighter.shiraz ? 15 : p.slow > 0 ? 4 : 10) ~/ 10;
 
   /// Whether one person has this team to themselves.
   bool alone(int team) => [for (var s = 0; s < seats; s++) if (at[s] >= 0 && players[s].team == team) s].length == 1;
@@ -493,6 +496,10 @@ class Football implements Fast {
         p.trick = 65;
       case Fighter.roo:
         p.trick = 26;
+      case Fighter.shiraz:
+        p.trick = 45;
+      case Fighter.digger:
+        traps.add(Trap(Gift.cube, p.x - p.fx * 50 * one, p.y - p.fy * 50 * one, 0, 0, 20 * Fast.perSecond, i));
       case Fighter.kip || Fighter.baton:
         (int, Player)? near;
         for (final (j, o) in _foes(p)) {
@@ -736,7 +743,7 @@ class Football implements Fast {
         p.quick = 5 * Fast.perSecond;
       case Gift.magnet:
         p.magnet = 3 * Fast.perSecond;
-      case Gift.slime:
+      case Gift.slime || Gift.cube:
     }
     _bang(p.x, p.y, 600, i);
   }

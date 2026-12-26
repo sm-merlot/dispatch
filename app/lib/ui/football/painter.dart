@@ -110,7 +110,7 @@ class PitchPainter extends CustomPainter {
       for (final far in const [_long, -_long]) (far, () => _goal(canvas, far)),
       for (final (x, y) in game.crates) (x * _way * 1.0, () => _crate(canvas, x, y)),
       for (final t in game.traps)
-        if (t.gift == Gift.slime) (9999, () => _slime(canvas, t)) else (_far(t.x), () => _sign(canvas, t.gift.sign, _far(t.x), _right(t.y), 40, t.gift == Gift.bomb ? sin(pi * t.left / 40) * 70 : 0)),
+        if (t.gift == Gift.slime) (9999, () => _slime(canvas, t)) else if (t.gift == Gift.cube) (_far(t.x), () => _there(canvas, _far(t.x), _right(t.y), () => paintCube(canvas, const Offset(0, -20), 22, 0))) else (_far(t.x), () => _sign(canvas, t.gift.sign, _far(t.x), _right(t.y), 40, t.gift == Gift.bomb ? sin(pi * t.left / 40) * 70 : 0)),
       for (var i = 0; i < game.players.length; i++) (_far(game.players[i].x), () => _player(canvas, i)),
       (_far(game.ball.x), () => _ball(canvas)),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
@@ -307,6 +307,8 @@ class PitchPainter extends CustomPainter {
         } else if (p.lunge > 0) {
           canvas.rotate(side == 0 ? 0.3 * up : side * 0.75);
         }
+        // Nobody knows where to, not even itself.
+        if (p.trick > 0 && p.fighter == Fighter.shiraz) canvas.rotate(sin(p.trick * 0.45) * 0.5);
         canvas.scale(0.85);
         final t = game.time.toDouble(), cheers = game.cheer > 0 && p.team == game.players[game.scorer].team;
         final pose = p.down > 0 || p.ice > 0 || p.ring > 0

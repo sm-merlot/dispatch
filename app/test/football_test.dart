@@ -178,7 +178,7 @@ void main() {
   });
 
   test('every gift does something', () {
-    for (final g in Gift.values.where((g) => g != Gift.slime)) {
+    for (final g in Gift.values.where((g) => g.index < Gift.slime.index)) {
       final f = alone(), me = f.players[0];
       f.ball.by = -1;
       f.ball.x = 600 * Football.one;
@@ -285,7 +285,8 @@ void main() {
         Fighter.spike => me.x > 150 * Football.one,
         Fighter.whirl => got,
         Fighter.hoop => o.ring > 0,
-        Fighter.twinkle || Fighter.roo => me.safe,
+        Fighter.twinkle || Fighter.roo || Fighter.shiraz => me.safe,
+        Fighter.digger => f.traps.single.gift == Gift.cube,
         Fighter.kip => o.slow > 0,
         Fighter.gruyere => o.slow > 0 && f.ball.by != f.players.indexOf(o),
         Fighter.baton => got,

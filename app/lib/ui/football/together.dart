@@ -43,6 +43,8 @@ class FootballMeeting extends Meeting {
         Fighter.kip => tr('Its balls doze off, and then wake up'),
         Fighter.gruyere => tr('Full of holes: its balls are hard to see'),
         Fighter.baton => tr('Always one ball more'),
+        Fighter.digger => tr('Cubes, that tumble from side to side'),
+        Fighter.shiraz => tr('One sees them double'),
       };
 
   static String _trick(Fighter f) => switch (f) {
@@ -58,6 +60,8 @@ class FootballMeeting extends Meeting {
         Fighter.kip => tr('Clings to the nearest one, who can hardly walk then'),
         Fighter.gruyere => tr('Smells so bad that all around drop the ball'),
         Fighter.baton => tr('Fences the ball away from their feet'),
+        Fighter.digger => tr('Leaves a cube behind that others trip over'),
+        Fighter.shiraz => tr('Staggers past everybody: nobody knows where to'),
       };
 
   @override

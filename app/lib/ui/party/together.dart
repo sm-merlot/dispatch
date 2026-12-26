@@ -44,6 +44,8 @@ class PartyMeeting extends Meeting {
         Fighter.kip => tr('whoever it hits needs a long rest'),
         Fighter.gruyere => tr('whoever it hits is too disgusted to dash'),
         Fighter.baton => tr('the fastest of all'),
+        Fighter.digger => tr('and stops where it wants to'),
+        Fighter.shiraz => tr('whoever it hits mixes up left and right'),
       };
 
   @override

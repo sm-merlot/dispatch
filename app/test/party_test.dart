@@ -142,6 +142,8 @@ void main() {
     expect(dash(Fighter.plank, far: 155).dizzy, greaterThan(0));
     expect(dash(Fighter.kip).dizzy, greaterThan(dash(Fighter.spike).dizzy));
     expect(dash(Fighter.gruyere).rest, greaterThan(100));
+    expect(dash(Fighter.shiraz).tipsy, greaterThan(100));
+    expect(dash(Fighter.digger, far: 400, then: 16).vx, 0);
     expect(dash(Fighter.baton, far: 400, then: 1).x, greaterThan(dash(Fighter.hoop, far: 400, then: 1).x));
     expect(dash(Fighter.twinkle, far: 400, then: 8).y, greaterThan(dash(Fighter.hoop, far: 400, then: 8).y));
   });

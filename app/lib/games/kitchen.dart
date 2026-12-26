@@ -446,7 +446,7 @@ class Kitchen implements Fast {
         ..holds = Thing.none
         ..chops = false
         ..dash = 0
-        ..away = 100;
+        ..away = c.fighter == Fighter.digger ? 25 : 100;
     }
   }
 
@@ -569,7 +569,7 @@ class Kitchen implements Fast {
         final dish = Thing.dish(c.holds), i = orders.indexWhere((o) => o.dish == dish);
         if (dish == null || i < 0) break;
         // The sooner the more.
-        points += 20 + orders[i].left * 10 ~/ (75 * Fast.perSecond) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0);
+        points += 20 + orders[i].left * 10 ~/ (75 * Fast.perSecond) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0) + (dish.soup != null && cooks.any((c) => c.fighter == Fighter.shiraz) ? 4 : 0);
         served++;
         orders.removeAt(i);
         c.holds = Thing.none;

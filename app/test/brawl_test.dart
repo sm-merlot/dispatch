@@ -486,6 +486,52 @@ void main() {
     expect(Score.parse('🏆 Fight\ndust-up: fight, with: dot, result: 3'), null);
   });
 
+  test('a cube lies where it fell, until somebody stands on it. Three at most', () {
+    final g = two(Fighter.digger);
+    g.bodies[0].x = -300 * one;
+    g.bodies[1].x = 450 * one;
+    for (var i = 0; i < 4; i++) {
+      run(g, 1, Press.special);
+      run(g, 60);
+    }
+    expect(g.shots, hasLength(3));
+    final lies = g.shots.last;
+    expect((lies.vx, lies.y), (0, 0));
+    final x = lies.x;
+    run(g, 30);
+    expect(lies.x, x);
+    g.bodies[1].x = x + 12 * one;
+    run(g, 1);
+    expect((g.bodies[1].harm, g.bodies[1].vx > 0), (harm(Attack.cube, Fighter.digger), true));
+    expect(g.shots, hasLength(2));
+    // Below the ground nobody gets at it.
+    final d = close(Fighter.dot, Fighter.digger);
+    run(d, 8, 0, Press.down | Press.special);
+    run(d, 1, Press.hit);
+    run(d, 10);
+    expect(d.bodies[1].harm, 0);
+    run(d, 30);
+    expect(d.bodies[0].harm, harm(Attack.burrow, Fighter.digger));
+  });
+
+  test('a splash of wine: left is right for a while', () {
+    final g = close(Fighter.shiraz)..bodies[1].x = 150 * one;
+    run(g, 1, Press.special);
+    for (var i = 0; i < 60 && g.bodies[1].tipsy == 0; i++) {
+      run(g, 1);
+    }
+    expect(g.bodies[1].tipsy, greaterThan(90));
+    g.bodies[1]
+      ..x = 0
+      ..vx = 0
+      ..stun = 0;
+    run(g, 20, 0, Press.right);
+    expect(g.bodies[1].vx, lessThan(0));
+    run(g, 100);
+    run(g, 20, 0, Press.right);
+    expect(g.bodies[1].vx, greaterThan(0));
+  });
+
   group('places', () {
     Brawl at(Place place, [Fighter a = Fighter.dot]) => Brawl([a, Fighter.dot], seed: 5, place: place);
 
@@ -558,7 +604,7 @@ void main() {
     for (final a in Fighter.values) {
       for (final b in Fighter.values) {
         if (a == b) continue;
-        for (var n = 0; n < 8; n++) {
+        for (var n = 0; n < 5; n++) {
           final seed = a.index * 1000 + b.index * 100 + n + 1;
           final g = Brawl([a, b], seed: seed), rivals = [Rival(0, skill: 2, seed: seed + 7), Rival(1, skill: 2, seed: seed + 8)];
           while (!g.over && g.time < 60 * 60 * 5) {

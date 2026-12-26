@@ -9,7 +9,7 @@ import 'ui_test.dart' as ui;
 void main() {
   testWidgets('the eight: standing, running, drawing back and hitting', (t) async {
     t.view
-      ..physicalSize = const Size(1480, 1500)
+      ..physicalSize = const Size(1850, 1500)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await ui.fonts(t);
@@ -26,12 +26,14 @@ void main() {
       Fighter.kip: 'koala who would rather sleep',
       Fighter.gruyere: 'cheese that thinks it is an emperor',
       Fighter.baton: 'very proud baguette',
+      Fighter.digger: 'wombat, and what it leaves is square',
+      Fighter.shiraz: 'red wine, French and Australian',
     };
     TextStyle style(double size, FontWeight weight) => TextStyle(fontFamily: 'Roboto', fontSize: size, fontWeight: weight, color: const Color(0xff2a2430));
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Scaffold(
       backgroundColor: const Color(0xfff3ecdc),
       body: Column(children: [
-        for (final row in [Fighter.values.take(4), Fighter.values.skip(4).take(4), Fighter.values.skip(8)])
+        for (final row in [for (var i = 0; i < Fighter.values.length; i += 5) Fighter.values.skip(i).take(5)])
           Expanded(child: Row(children: [
             for (final f in row)
               Expanded(child: Column(children: [

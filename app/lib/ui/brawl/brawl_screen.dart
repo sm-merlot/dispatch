@@ -220,7 +220,12 @@ class FighterChoice extends StatelessWidget {
           Fighter.kip => (tr('A koala who would rather sleep'), tr('Drops on you from above, clings to you, naps until it feels better'), tr('Slow, and sleeps when it matters')),
           Fighter.gruyere => (tr('A cheese that thinks it is an emperor'), tr('Smells so bad that all near it can hardly run, leaves a cloud of it, rises like a soufflé'), tr('Heavy in the air')),
           Fighter.baton => (tr('A baguette, and very proud of it'), tr('Hits with its crusty tip, that others love to eat first. Throws croissants'), tr('Light, and breaks easily')),
+          Fighter.digger => (tr('A wombat, and what it leaves behind is square'), tr('Turns its back on you and fires cubes. They lie around, because cubes don’t roll. Digs itself in'), tr('Short arms, and hardly jumps')),
+          Fighter.shiraz => (tr('A glass of red: Shiraz in Australia, Syrah in France'), tr('Whoever gets a splash mixes up left and right'), tr('Made of glass')),
         };
+    // All in one row where that is possible.
+    final all = Fighter.values.length, room = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 40;
+    final wide = ((room - 5 * (all - 1)) / all).clamp(44.0, 84.0);
     return Column(
       spacing: 8,
       children: [
@@ -239,10 +244,10 @@ class FighterChoice extends StatelessWidget {
                           child: InkWell(
                             onTap: () => onChange(f),
                             child: SizedBox(
-                              width: 62,
+                              width: wide,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 6),
-                                child: Column(children: [FighterView(f, f.index, size: 52), Text(f.title, style: theme.textTheme.labelMedium)]),
+                                child: Column(children: [FighterView(f, f.index, size: wide - 8), Text(f.title, softWrap: false, overflow: TextOverflow.visible, style: wide < 60 ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)]),
                               ),
                             ),
                           ),
