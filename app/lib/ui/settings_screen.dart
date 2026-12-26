@@ -13,7 +13,9 @@ import '../push/push.dart';
 import '../push/reader.dart';
 import '../state.dart';
 import '../update/update.dart';
+import '../chat/accounts.dart';
 import 'account_screen.dart';
+import 'accounts_screen.dart';
 import 'accounts.dart';
 import 'app_lock.dart';
 import 'board_view.dart';
@@ -59,6 +61,14 @@ class SettingsScreen extends ConsumerWidget {
                     title: const Text('Chat account'),
                     subtitle: const Text('Not signed in'),
                     onTap: () => go(const AccountScreen()),
+                  ),
+                // Only the server's admins get an answer.
+                if (account != null && chats && ref.watch(serverAccountsProvider).hasValue)
+                  ListTile(
+                    leading: const Icon(Icons.group_add_outlined),
+                    title: const Text('Accounts'),
+                    subtitle: const Text('Invite people, and manage who is on the server'),
+                    onTap: () => go(const AccountsScreen()),
                   ),
                 if (account != null && chats)
                   ListTile(

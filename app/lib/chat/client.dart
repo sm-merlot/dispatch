@@ -1395,6 +1395,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     return sealedAddress(url, sealed.key);
   }
 
+  /// A request to the server. Throws [LinkError].
+  Future<XMLNode> ask(Stanza iq) => _link.request(iq);
+
   /// Asks the chat server to send this account's notifications to a device, or
   /// with null to stop. False when it didn't.
   Future<bool> notify(String device, Map<String, Object>? wants) async {

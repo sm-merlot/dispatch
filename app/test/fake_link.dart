@@ -48,6 +48,11 @@ class FakeLink implements ChatLink {
   /// The chats that were cleared. Null: this server can't.
   List<XMLNode>? clears;
 
+  /// How the server's mod_accounts answers its admin, and what it was asked.
+  /// Null: the user isn't one.
+  String Function(XMLNode asked)? accounts;
+  final asked = <String>[];
+
   /// The contact list, as attributes of its items.
   final roster = <String, Map<String, String>>{};
 
@@ -150,6 +155,12 @@ class FakeLink implements ChatLink {
       receive("<message from='me@example.org' to='me@example.org' type='chat'><cleared xmlns='$clearNs' "
           "with='${clear.attributes['with']}' stamp='${DateTime.now().toUtc().toIso8601String()}'/></message>");
       return XMLNode(tag: 'iq');
+    }
+    if (iq.children.firstOrNull case final asked? when asked.attributes['xmlns'] == 'urn:merlot:accounts:0') {
+      final accounts = this.accounts;
+      if (accounts == null) throw const LinkError('forbidden');
+      this.asked.add([asked.tag, ...asked.attributes.values.skip(1)].join(' '));
+      return XMLNode.fromString("<iq type='result'>${accounts(asked)}</iq>");
     }
     if (iq.firstTag('services', xmlns: 'urn:xmpp:extdisco:2') != null && hasMap) {
       return XMLNode.fromString("<iq type='result'><services xmlns='urn:xmpp:extdisco:2'>"
