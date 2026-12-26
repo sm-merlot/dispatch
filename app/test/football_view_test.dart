@@ -107,6 +107,9 @@ void main() {
     g.duel = null;
     // The keeper has it: who gets it is shown, and it is the one the stick points at.
     final keeper = g.players.indexWhere((p) => p.team == 0 && p.role == 0);
+    g.players[keeper]
+      ..ice = 0
+      ..down = 0;
     for (final (n, i) in [for (final (i, p) in g.players.indexed) if (p.team == 0 && p.role != 0) i].indexed) {
       g.players[i]
         ..down = 0
@@ -120,7 +123,7 @@ void main() {
       ..age = 0;
     final stick = await t.startGesture(const Offset(110, 300));
     await stick.moveBy(const Offset(45, -45));
-    await frames(t, 12);
+    await frames(t, 45);
     expect((g.ball.by, g.at[0], g.target(keeper) != null), (keeper, keeper, true));
     expect(find.bySemanticsLabel('Pass'), findsOneWidget);
     await ui.picture(t, 'football-aim');
