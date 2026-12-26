@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../../games/questions_french.dart';
+import '../../games/questions_told.dart';
 import '../../games/know.dart';
 import '../celebration.dart';
 import '../../words/tr.dart';
