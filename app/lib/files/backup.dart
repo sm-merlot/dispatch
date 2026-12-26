@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../chat/store.dart';
 import 'kept.dart';
+import '../words/tr.dart';
 
 /// A backup is one file:
 ///
@@ -80,7 +81,7 @@ Future<void> writeBackup(File to, {required ChatStore store, required String acc
 /// Adds what is in a backup to what is here. Returns how many messages were
 /// new. Throws [BackupError].
 Future<int> readBackup(File from, {required ChatStore store, required String account, required String password, required KeptFiles files}) async {
-  const broken = BackupError('This file is not a backup, or it is damaged.');
+  final broken = BackupError(tr('This file is not a backup, or it is damaged.'));
   final file = await from.open();
   try {
     final total = await file.length();
@@ -98,9 +99,9 @@ Future<int> readBackup(File from, {required ChatStore store, required String acc
     try {
       what = await _unseal(sealed, password, salt, nonce);
     } on SecretBoxAuthenticationError {
-      throw const BackupError('The password is wrong, or the file is damaged.');
+      throw BackupError(tr('The password is wrong, or the file is damaged.'));
     }
-    if (what['account'] != account) throw BackupError('This backup is of another account: ${what['account']}.');
+    if (what['account'] != account) throw BackupError(tr('This backup is of another account: {0}.', [what['account']]));
     final added = store.import(what);
     final folder = await files.folder();
     while (folder != null && await file.position() < total) {

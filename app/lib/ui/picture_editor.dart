@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
+import '../words/tr.dart';
 
 /// Something drawn on a picture. All places are in the picture's own pixels.
 sealed class Mark {
@@ -191,8 +192,8 @@ class _SquareScreenState extends State<_SquareScreen> {
   Widget build(BuildContext context) => _Dark(
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Move and zoom'),
-            actions: [TextButton(onPressed: () => Navigator.pop(context, _part), child: const Text('Done')), const SizedBox(width: 8)],
+            title: Text(tr('Move and zoom')),
+            actions: [TextButton(onPressed: () => Navigator.pop(context, _part), child: Text(tr('Done'))), const SizedBox(width: 8)],
           ),
           body: SafeArea(
             child: Column(
@@ -224,7 +225,7 @@ class _SquareScreenState extends State<_SquareScreen> {
                           value: _zoom,
                           min: 1,
                           max: _closest,
-                          semanticFormatterCallback: (v) => 'Zoom ${v.toStringAsFixed(1)}',
+                          semanticFormatterCallback: (v) => tr('Zoom {0}', [v.toStringAsFixed(1)]),
                           onChanged: (v) => _to(zoom: v),
                         ),
                       ),
@@ -314,13 +315,13 @@ enum _Tool {
   final IconData icon;
 }
 
-const _inks = {
-  'Red': Color(0xFFFF3B30),
-  'Yellow': Color(0xFFFFCC00),
-  'Green': Color(0xFF34C759),
-  'Blue': Color(0xFF0A84FF),
-  'White': Colors.white,
-  'Black': Colors.black,
+final _inks = {
+  tr('Red'): Color(0xFFFF3B30),
+  tr('Yellow'): Color(0xFFFFCC00),
+  tr('Green'): Color(0xFF34C759),
+  tr('Blue'): Color(0xFF0A84FF),
+  tr('White'): Colors.white,
+  tr('Black'): Colors.black,
 };
 
 class _EditScreen extends StatefulWidget {
@@ -434,7 +435,7 @@ class _EditScreenState extends State<_EditScreen> {
     final text = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Text'),
+        title: Text(tr('Text')),
         content: TextField(
           controller: field,
           autofocus: true,
@@ -443,8 +444,8 @@ class _EditScreenState extends State<_EditScreen> {
           textCapitalization: TextCapitalization.sentences,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, field.text.trim()), child: const Text('Add')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(context, field.text.trim()), child: Text(tr('Add'))),
         ],
       ),
     );
@@ -460,12 +461,12 @@ class _EditScreenState extends State<_EditScreen> {
             actions: [
               IconButton(
                 onPressed: _before.isEmpty ? null : () => setState(() => _edit = _before.removeLast()),
-                tooltip: 'Undo',
+                tooltip: tr('Undo'),
                 icon: const Icon(Icons.undo),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context, _before.isEmpty ? null : _edit),
-                child: const Text('Done'),
+                child: Text(tr('Done')),
               ),
               const SizedBox(width: 8),
             ],
@@ -500,7 +501,7 @@ class _EditScreenState extends State<_EditScreen> {
                 SizedBox(
                   height: 48,
                   child: _tool == _Tool.crop
-                      ? const Center(child: Text('Drag the edges'))
+                      ? Center(child: Text(tr('Drag the edges')))
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [

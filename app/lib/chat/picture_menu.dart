@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../words/tr.dart';
 
 /// What the picture bot can do, and what was chosen of it. The bot itself only
 /// knows text: the choice goes at the end of a prompt, as "--model krea".
@@ -38,7 +39,7 @@ class PictureLora {
       };
 
   /// How the bot's own collection names them (imagebot, mac/loras.txt).
-  static const groups = ['Photo', 'Film', 'Light', 'Style', 'Detail', 'Edit'];
+  static final groups = [tr('Photo'), tr('Film'), tr('Light'), tr('Style'), tr('Detail'), tr('Edit')];
   (String, String)? get _parts {
     final at = name.indexOf('-');
     final group = at < 1 ? null : groups.where((g) => g.toLowerCase() == name.substring(0, at).toLowerCase()).firstOrNull;
@@ -207,12 +208,12 @@ class PictureOptions {
     bool open(String name) => !said.names.contains(name);
     return [
       text,
-      if (model != null && open('model')) '--model $model',
-      if (loras.isNotEmpty && open('lora')) '--lora ${[for (final l in loras.entries) '${l.key}:${strengthWords(l.value)}'].join(', ')}',
-      if (steps != null && open('steps')) '--steps $steps',
-      if (size case (final w, final h) when open('size')) '--size ${w}x$h',
-      if (seed != null && open('seed') && takesSeed(text)) '--seed $seed',
-      if (preview != null && open('preview')) '--preview $preview',
+      if (model != null && open('model')) tr('--model {0}', [model]),
+      if (loras.isNotEmpty && open('lora')) tr('--lora {0}', [[for (final l in loras.entries) '${l.key}:${strengthWords(l.value)}'].join(', ')]),
+      if (steps != null && open('steps')) tr('--steps {0}', [steps]),
+      if (size case (final w, final h) when open('size')) tr('--size {0}x{1}', [w, h]),
+      if (seed != null && open('seed') && takesSeed(text)) tr('--seed {0}', [seed]),
+      if (preview != null && open('preview')) tr('--preview {0}', [preview]),
     ].join(' ');
   }
 
@@ -256,7 +257,7 @@ class PictureOptions {
 }
 
 /// 'preview every 2 steps'.
-String previewWords(int? steps) => steps == 0 ? 'no preview' : 'preview every ${steps == null || steps == 1 ? 'step' : '$steps steps'}';
+String previewWords(int? steps) => steps == 0 ? tr('no preview') : tr('preview every {0}', [steps == null || steps == 1 ? 'step' : tr('{0} steps', [steps])]);
 
 /// '0.8', '1'.
 String strengthWords(double strength) =>
@@ -276,10 +277,10 @@ class PicturePrompt {
         for (final (name, value) in options)
           ...switch (name) {
             'lora' => [for (final l in value.split(RegExp(r'\s*[,;]\s*'))) if (l.isNotEmpty) l.replaceFirst(':', ' ')],
-            'steps' => ['$value steps'],
-            'seed' => ['seed $value'],
+            'steps' => [tr('{0} steps', [value])],
+            'seed' => [tr('seed {0}', [value])],
             'preview' => [previewWords(int.tryParse(value))],
-            'model' when value.toLowerCase() == PictureOptions.all => ['all models'],
+            'model' when value.toLowerCase() == PictureOptions.all => [tr('all models')],
             _ => [value],
           },
       ];

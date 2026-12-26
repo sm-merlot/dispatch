@@ -13,6 +13,7 @@ import '../xmpp/map_server.dart';
 import 'group_screen.dart' show nameOf;
 import 'location_view.dart';
 import 'session_icon.dart';
+import '../words/tr.dart';
 
 /// Loads the pieces of the map, and keeps them on this device.
 final tilesProvider = Provider<TileProvider Function(MapServer)>((_) => (server) => NetworkTileProvider(
@@ -143,7 +144,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final chosen = _of(_chosen) == null ? _spots.first : (who: _chosen, place: _of(_chosen)!);
     return Scaffold(
-      appBar: AppBar(title: const Text('Map')),
+      appBar: AppBar(title: Text(tr('Map'))),
       body: Column(
         children: [
           Expanded(
@@ -184,7 +185,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       width: 20,
                       height: 20,
                       child: Semantics(
-                        label: 'You are here',
+                        label: tr('You are here'),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: Colors.blue,
@@ -216,7 +217,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       children: [
                         FloatingActionButton.small(
                           heroTag: null,
-                          tooltip: 'Where I am',
+                          tooltip: tr('Where I am'),
                           onPressed: _finding ? null : _here,
                           child: _finding
                               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
@@ -225,7 +226,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                         if (_follow == null)
                           FloatingActionButton.small(
                             heroTag: null,
-                            tooltip: 'Follow ${_name(chosen.who)}',
+                            tooltip: tr('Follow {0}', [_name(chosen.who)]),
                             onPressed: () => _choose(chosen.who),
                             child: const Icon(Icons.filter_center_focus),
                           ),
@@ -240,9 +241,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     color: scheme.surface.withValues(alpha: 0.8),
                     child: InkWell(
                       onTap: () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'), mode: LaunchMode.externalApplication),
-                      child: const Padding(
+                      child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                        child: Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 11)),
+                        child: Text(tr('© OpenStreetMap contributors'), style: TextStyle(fontSize: 11)),
                       ),
                     ),
                   ),
@@ -283,11 +284,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       leading: Icon(live ? Icons.share_location : Icons.location_on, color: Theme.of(context).colorScheme.primary),
       title: Text(_name(spot.who)),
       subtitle: Text([
-        if (live) 'Live until ${TimeOfDay.fromDateTime(spot.place.until!).format(context)}' else if (spot.place.until != null) 'Live location ended',
-        if (spot.place.seen case final seen?) 'Updated ${ago(seen)}',
-        if (here != null && spot.who != widget.client.account) '${distance(here.metresTo(spot.place))} from you',
+        if (live) tr('Live until {0}', [TimeOfDay.fromDateTime(spot.place.until!).format(context)]) else if (spot.place.until != null) tr('Live location ended'),
+        if (spot.place.seen case final seen?) tr('Updated {0}', [ago(seen)]),
+        if (here != null && spot.who != widget.client.account) tr('{0} from you', [distance(here.metresTo(spot.place))]),
       ].join(' · ')),
-      trailing: TextButton(onPressed: spot.place.open, child: const Text('Open in maps')),
+      trailing: TextButton(onPressed: spot.place.open, child: Text(tr('Open in maps'))),
     );
   }
 }

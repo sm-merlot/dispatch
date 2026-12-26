@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
+import '../words/tr.dart';
 
 /// The device's own way to find who is in a picture: Cutout.kt and Cutout.swift.
 const _channel = MethodChannel('dispatch/cutout');
@@ -51,7 +52,7 @@ Future<Found> findIn(Uint8List picture) async {
     small = (await codec.getNextFrame()).image;
     codec.dispose();
   } on Exception {
-    throw const CutError('This picture can\'t be opened.');
+    throw CutError(tr('This picture can\'t be opened.'));
   }
   final (width, height) = (small.width, small.height);
   final png = (await small.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
@@ -62,10 +63,10 @@ Future<Found> findIn(Uint8List picture) async {
     // The largest first. Crumbs are no one.
     final sizes = {for (final m in masks) if (m.length == width * height) m: m.where((a) => a > 127).length};
     final all = [for (final e in sizes.entries) if (e.value > width * height * 0.004) e.key]..sort((a, b) => sizes[b]!.compareTo(sizes[a]!));
-    if (all.isEmpty) throw const CutError('Nobody stands out in this picture. Try another one.');
+    if (all.isEmpty) throw CutError(tr('Nobody stands out in this picture. Try another one.'));
     return Found(width, height, pixels, all);
   } on PlatformException catch (e) {
-    throw CutError(e.code == 'later' ? 'Your phone is still fetching what it needs for this. Try again in a minute.' : 'This picture can\'t be cut out.');
+    throw CutError(e.code == 'later' ? tr('Your phone is still fetching what it needs for this. Try again in a minute.') : tr('This picture can\'t be cut out.'));
   }
 }
 

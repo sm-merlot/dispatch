@@ -1,4 +1,5 @@
 import 'position.dart';
+import '../words/tr.dart';
 
 /// Chess. The board has a8 first and h1 last, with pieces as in FEN: white's
 /// in capitals, '' for an empty square. White is player 0. A move is where from
@@ -171,11 +172,11 @@ class Chess extends Position {
           ? (winner: 1 - turn, how: 'checkmate')
           : (winner: null, how: 'stalemate')
       : _quiet >= 100
-          ? (winner: null, how: 'fifty moves without a capture')
+          ? (winner: null, how: tr('fifty moves without a capture'))
           : _seen.where((s) => s == _seen.last).length >= 3
-              ? (winner: null, how: 'the same position three times')
+              ? (winner: null, how: tr('the same position three times'))
               : _tooFew
-                  ? (winner: null, how: 'too few pieces are left')
+                  ? (winner: null, how: tr('too few pieces are left'))
                   : null;
 
   /// Nobody can win any more: kings, with one bishop or knight, or with bishops

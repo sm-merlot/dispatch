@@ -4,6 +4,7 @@ import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import '../xmpp/link.dart';
 import 'client.dart';
 import 'state.dart';
+import '../words/tr.dart';
 
 const accountsNs = 'urn:merlot:accounts:0';
 
@@ -52,7 +53,7 @@ class AccountsAdmin {
 
   Future<String> _link(String what, [Map<String, String> about = const {}]) async {
     final link = (await _ask('set', what, about)).firstTag('link', xmlns: accountsNs);
-    return link?.attributes['url'] as String? ?? (throw const LinkError('The server made no link.'));
+    return link?.attributes['url'] as String? ?? (throw LinkError(tr('The server made no link.')));
   }
 
   /// The address of a page where one person makes an account.
@@ -76,5 +77,5 @@ final accountsAdminProvider = Provider<AccountsAdmin?>((ref) => switch (ref.watc
 
 /// Everyone on the chat server. An error for who doesn't manage it.
 final serverAccountsProvider = FutureProvider.autoDispose<ServerAccounts>(
-    (ref) => ref.watch(accountsAdminProvider)?.list() ?? (throw const LinkError('Not signed in.')),
+    (ref) => ref.watch(accountsAdminProvider)?.list() ?? (throw LinkError(tr('Not signed in.'))),
     retry: (_, _) => null);

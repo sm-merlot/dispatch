@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../voice/voice.dart';
+import '../words/tr.dart';
 
 /// A voice message, or another sound, in a chat.
 class VoiceView extends ConsumerWidget {
@@ -25,7 +26,7 @@ class VoiceView extends ConsumerWidget {
       children: [
         IconButton(
           onPressed: now?.busy ?? false ? null : () => player.toggle(url),
-          tooltip: now?.on ?? false ? 'Pause' : 'Play',
+          tooltip: now?.on ?? false ? tr('Pause') : tr('Play'),
           icon: now?.busy ?? false
               ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))
               : Icon(now?.on ?? false ? Icons.pause : Icons.play_arrow, color: color),
@@ -34,7 +35,7 @@ class VoiceView extends ConsumerWidget {
           child: now?.error != null
               ? Text(now!.error!, style: small)
               : length == null
-                  ? Text('Voice message', style: TextStyle(color: color, fontSize: 15))
+                  ? Text(tr('Voice message'), style: TextStyle(color: color, fontSize: 15))
                   : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -56,7 +57,7 @@ class VoiceView extends ConsumerWidget {
                               foregroundColor: color, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
                           child: Text(
                             switch (ref.watch(speedProvider)) { 1.5 => '1.5×', final s => '${s.round()}×' },
-                            semanticsLabel: 'Speed ${ref.watch(speedProvider)}',
+                            semanticsLabel: tr('Speed {0}', [ref.watch(speedProvider)]),
                           ),
                         ),
                       ],
@@ -97,12 +98,12 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
     try {
       final allowed = await _recorder.start();
       if (!mounted) return unawaited(allowed ? _recorder.cancel() : null);
-      if (!allowed) return _finish(null, 'Dispatch may not use the microphone. You can allow it in this device\'s settings.');
+      if (!allowed) return _finish(null, tr('Dispatch may not use the microphone. You can allow it in this device\'s settings.'));
       _time.start();
       _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}));
       setState(() => _started = true);
     } on Exception {
-      if (mounted) _finish(null, 'Can\'t record on this device.');
+      if (mounted) _finish(null, tr('Can\'t record on this device.'));
     }
   }
 
@@ -123,9 +124,9 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
     _stopClock();
     try {
       final bytes = await _recorder.stop();
-      _finish(bytes, bytes == null || bytes.isEmpty ? 'Nothing was recorded.' : null);
+      _finish(bytes, bytes == null || bytes.isEmpty ? tr('Nothing was recorded.') : null);
     } on Exception {
-      _finish(null, 'The recording failed.');
+      _finish(null, tr('The recording failed.'));
     }
   }
 
@@ -153,17 +154,17 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
     final on = _time.isRunning;
     return Row(
       children: [
-        IconButton(onPressed: _started ? _drop : null, tooltip: 'Throw away', icon: const Icon(Icons.delete_outline)),
+        IconButton(onPressed: _started ? _drop : null, tooltip: tr('Throw away'), icon: const Icon(Icons.delete_outline)),
         Icon(Icons.circle, size: 12, color: on ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.outline),
         const SizedBox(width: 8),
-        Expanded(child: Text(on || !_started ? 'Recording  ${clock(_time.elapsed)}' : 'Paused  ${clock(_time.elapsed)}')),
+        Expanded(child: Text(on || !_started ? tr('Recording  {0}', [clock(_time.elapsed)]) : tr('Paused  {0}', [clock(_time.elapsed)]))),
         IconButton(
           onPressed: _started ? _pause : null,
-          tooltip: on ? 'Pause' : 'Go on',
+          tooltip: on ? tr('Pause') : tr('Go on'),
           icon: Icon(on ? Icons.pause : Icons.mic_none),
         ),
         const SizedBox(width: 4),
-        IconButton.filled(onPressed: _started ? _send : null, tooltip: 'Send', icon: const Icon(Icons.arrow_upward)),
+        IconButton.filled(onPressed: _started ? _send : null, tooltip: tr('Send'), icon: const Icon(Icons.arrow_upward)),
       ],
     );
   }

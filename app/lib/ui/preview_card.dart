@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../chat/previews.dart';
 import 'chat_screen.dart' show openLink;
+import '../words/tr.dart';
 
 /// What the page behind a link says of itself.
 class PreviewCard extends StatelessWidget {
@@ -38,7 +39,7 @@ class PreviewCard extends StatelessWidget {
     );
     final remove = IconButton(
       onPressed: onRemove,
-      tooltip: 'Remove the preview',
+      tooltip: tr('Remove the preview'),
       icon: Icon(Icons.close, size: 18, color: color.withValues(alpha: 0.7)),
     );
     Widget image({double? width, double? height}) => Image.memory(picture!, width: width, height: height, fit: BoxFit.cover,

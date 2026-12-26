@@ -10,6 +10,7 @@ import '../xmpp/forms.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
 import 'store.dart';
+import '../words/tr.dart';
 
 const _muc = 'http://jabber.org/protocol/muc';
 const _pubsub = 'http://jabber.org/protocol/pubsub';
@@ -345,7 +346,7 @@ class Groups {
   /// Returns the new group's address. Throws [LinkError].
   Future<String> create(String name, Iterable<String> people) async {
     final host = this.host;
-    if (host == null) throw const LinkError('The server has no groups.');
+    if (host == null) throw LinkError(tr('The server has no groups.'));
     final room = '${const Uuid().v4()}@$host';
     _adding.add(room);
     try {

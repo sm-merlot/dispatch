@@ -7,6 +7,7 @@ import '../emoji/big.dart';
 import '../emoji/data.dart';
 import '../emoji/emoji.dart';
 import 'big_emoji.dart';
+import '../words/tr.dart';
 
 /// Lets the user choose one. Null when they don't.
 Future<String?> pickEmoji(BuildContext context) => showModalBottomSheet<String>(
@@ -50,7 +51,7 @@ class _PickerState extends ConsumerState<_Picker> {
                 autocorrect: false,
                 textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
-                  hintText: 'Search emojis',
+                  hintText: tr('Search emojis'),
                   isDense: true,
                   prefixIcon: const Icon(Icons.search),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -63,7 +64,7 @@ class _PickerState extends ConsumerState<_Picker> {
                   : found.isEmpty
                       ? Padding(
                           padding: const EdgeInsets.all(24),
-                          child: Text('No emojis match “${_search.trim()}”.', textAlign: TextAlign.center),
+                          child: Text(tr('No emojis match “{0}”.', [_search.trim()]), textAlign: TextAlign.center),
                         )
                       : GridView.builder(
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
@@ -128,7 +129,7 @@ class _EmojiListState extends ConsumerState<EmojiList> {
     final kept = ref.watch(recentEmojisProvider);
     final recent = (_recent?.isEmpty ?? true) ? _recent = kept : _recent!;
     final kinds = [
-      if (recent.isNotEmpty) ('Recent', Icons.schedule, recent),
+      if (recent.isNotEmpty) (tr('Recent'), Icons.schedule, recent),
       for (final (i, name) in emojiCategories.indexed) (name, _icons[i], _byCategory[i]),
     ];
     return LayoutBuilder(builder: (context, box) {

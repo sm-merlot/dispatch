@@ -19,6 +19,7 @@ import '../chat/state.dart';
 import '../state.dart';
 import '../xmpp/link.dart' show LinkState;
 import 'reader.dart';
+import '../words/tr.dart';
 
 /// A notification that was tapped. [session] is an agent's name or a person's
 /// address; an alert has none. [account]: whose it is, empty when the server
@@ -108,7 +109,7 @@ typedef PushRegistrar = Future<int> Function(ServerConfig server, String device,
 final pushRegistrarProvider = Provider<PushRegistrar>((_) => (server, device, wants) async {
       final request = http.Request(wants == null ? 'DELETE' : 'PUT', server.endpoint('/v1/devices/$device'))
         ..followRedirects = false
-        ..headers['Authorization'] = 'Bearer ${server.token}';
+        ..headers['Authorization'] = tr('Bearer {0}', [server.token]);
       if (wants != null) {
         request
           ..headers['Content-Type'] = 'application/json'

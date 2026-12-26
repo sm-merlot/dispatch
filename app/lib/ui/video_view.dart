@@ -10,6 +10,7 @@ import '../files/plain.dart';
 import '../omemo/files.dart';
 import '../voice/voice.dart';
 import 'sealed_file.dart';
+import '../words/tr.dart';
 
 /// Puts a decrypted video where the player can read it.
 final plainFileProvider = Provider<Future<File> Function(Uint8List bytes, String name)>((_) => plainFile);
@@ -24,7 +25,7 @@ class VideoTile extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Semantics(
           button: true,
-          label: 'Play the video',
+          label: tr('Play the video'),
           excludeSemantics: true,
           child: Material(
             color: Colors.black87,
@@ -35,7 +36,7 @@ class VideoTile extends ConsumerWidget {
                 unawaited(ref.read(playingProvider.notifier).stop());
                 Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => VideoScreen(url)));
               },
-              child: const SizedBox(
+              child: SizedBox(
                 width: 220,
                 height: 130,
                 child: Column(
@@ -43,7 +44,7 @@ class VideoTile extends ConsumerWidget {
                   children: [
                     Icon(Icons.play_circle_outline, size: 48, color: Colors.white),
                     SizedBox(height: 4),
-                    Text('Video', style: TextStyle(color: Colors.white)),
+                    Text(tr('Video'), style: TextStyle(color: Colors.white)),
                   ],
                 ),
               ),
@@ -91,7 +92,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     } on SealedFileError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on Exception {
-      if (mounted) setState(() => _error = 'This device can\'t play it. You can open it in another app.');
+      if (mounted) setState(() => _error = tr('This device can\'t play it. You can open it in another app.'));
     }
   }
 
@@ -128,7 +129,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
           Builder(
             builder: (context) => IconButton(
               onPressed: bytes == null ? null : () => shareFile(context, Uri.parse(widget.url).pathSegments.last, bytes),
-              tooltip: 'Save or share',
+              tooltip: tr('Save or share'),
               icon: const Icon(Icons.ios_share),
             ),
           ),
@@ -145,12 +146,12 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 32),
                       child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
                     ),
-                    if (bytes == null) FilledButton(onPressed: _load, child: const Text('Try again')),
+                    if (bytes == null) FilledButton(onPressed: _load, child: Text(tr('Try again'))),
                   ],
                 ),
               )
             : value == null
-                ? const Center(child: CircularProgressIndicator(semanticsLabel: 'Fetching the video'))
+                ? Center(child: CircularProgressIndicator(semanticsLabel: tr('Fetching the video')))
                 : Column(
                     children: [
                       Expanded(
@@ -164,7 +165,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
                           IconButton(
                             onPressed: _toggle,
                             color: Colors.white,
-                            tooltip: value.isPlaying ? 'Pause' : 'Play',
+                            tooltip: value.isPlaying ? tr('Pause') : tr('Play'),
                             icon: Icon(value.isPlaying ? Icons.pause : Icons.play_arrow),
                           ),
                           Expanded(

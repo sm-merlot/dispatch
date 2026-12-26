@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/state.dart';
+import '../words/tr.dart';
 
 /// One from GIPHY. Its rules (developers.giphy.com/docs/api): asked by the app
 /// itself, not through a server of ours; addresses used as they come; nothing
@@ -131,21 +132,21 @@ class GifList extends AsyncNotifier<List<Gif>> {
             'rating': 'pg-13',
           }))
           .timeout(const Duration(seconds: 15));
-      if (answer.statusCode == 429) throw const GifError('That was all GIPHY gives us for this hour. Try again later.');
-      if (answer.statusCode != 200) throw const GifError('GIPHY doesn\'t answer as it should.');
+      if (answer.statusCode == 429) throw GifError(tr('That was all GIPHY gives us for this hour. Try again later.'));
+      if (answer.statusCode != 200) throw GifError(tr('GIPHY doesn\'t answer as it should.'));
       if (jsonDecode(utf8.decode(answer.bodyBytes)) case {'data': final List data}) {
         _next += data.length;
         _all = data.length < _page;
         return [for (final d in data) ?Gif.fromJson(d)];
       }
-      throw const GifError('GIPHY doesn\'t answer as it should.');
+      throw GifError(tr('GIPHY doesn\'t answer as it should.'));
     } on GifError {
       rethrow;
     } on FormatException {
-      throw const GifError('GIPHY doesn\'t answer as it should.');
+      throw GifError(tr('GIPHY doesn\'t answer as it should.'));
     } on Exception catch (e) {
       if (e is! IOException && e is! http.ClientException && e is! TimeoutException) rethrow;
-      throw const GifError('Can\'t reach GIPHY.');
+      throw GifError(tr('Can\'t reach GIPHY.'));
     } finally {
       web.close();
     }

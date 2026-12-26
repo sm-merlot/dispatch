@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../files/shrink.dart';
+import '../words/tr.dart';
 
 /// Lets the user cut the video in [file] and take its sound away. The new one,
 /// or null when they changed nothing.
@@ -51,7 +52,7 @@ class _VideoEditorState extends State<_VideoEditor> {
         _ready = true;
       });
     } on Exception {
-      if (mounted) setState(() => _error = 'This device can\'t play it, so it can\'t be cut here.');
+      if (mounted) setState(() => _error = tr('This device can\'t play it, so it can\'t be cut here.'));
     }
   }
 
@@ -90,7 +91,7 @@ class _VideoEditorState extends State<_VideoEditor> {
     if (!mounted) return;
     if (made != null) return Navigator.pop(context, made);
     setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That didn\'t work. The video stays as it was.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That didn\'t work. The video stays as it was.'))));
   }
 
   @override
@@ -117,7 +118,7 @@ class _VideoEditorState extends State<_VideoEditor> {
             appBar: AppBar(
               leading: const CloseButton(),
               actions: [
-                TextButton(onPressed: _ready && !_busy ? _done : null, child: Text(_busy ? 'One moment…' : 'Done')),
+                TextButton(onPressed: _ready && !_busy ? _done : null, child: Text(_busy ? tr('One moment…') : tr('Done'))),
                 const SizedBox(width: 8),
               ],
             ),
@@ -142,7 +143,7 @@ class _VideoEditorState extends State<_VideoEditor> {
                                   children: [
                                     IconButton(
                                       onPressed: _toggle,
-                                      tooltip: _player.value.isPlaying ? 'Pause' : 'Play',
+                                      tooltip: _player.value.isPlaying ? tr('Pause') : tr('Play'),
                                       icon: Icon(_player.value.isPlaying ? Icons.pause : Icons.play_arrow),
                                     ),
                                     Expanded(
@@ -156,9 +157,9 @@ class _VideoEditorState extends State<_VideoEditor> {
                                   ],
                                 ),
                               ),
-                              Text('${_time(_part.start)} to ${_time(_part.end)}, ${_time(_part.end - _part.start)} long'),
+                              Text(tr('{0} to {1}, {2} long', [_time(_part.start), _time(_part.end), _time(_part.end - _part.start)])),
                               SwitchListTile(
-                                title: const Text('Sound'),
+                                title: Text(tr('Sound')),
                                 value: !_mute,
                                 onChanged: (on) {
                                   setState(() => _mute = !on);

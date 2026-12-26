@@ -11,6 +11,7 @@ import '../chat/state.dart';
 import '../emoji/emoji.dart';
 import 'code.dart' show codeStyle;
 import 'motifs.dart';
+import '../words/tr.dart';
 
 /// Whose colours bubbles can have: a theme's, or some of their own.
 sealed class BubbleColours implements Enum {
@@ -612,7 +613,7 @@ typedef Chosen = ({Style style, ThemeMode mode, Map<String, Style> chats, List<O
 
 /// 'Aurora', or what the user called it.
 String themeName(Chosen chosen, Style style) =>
-    chosen.own.where((o) => o.style == style).firstOrNull?.name ?? (style.ready ? style.look.title : 'Not in your themes');
+    chosen.own.where((o) => o.style == style).firstOrNull?.name ?? (style.ready ? style.look.title : tr('Not in your themes'));
 
 class ChosenLook extends AsyncNotifier<Chosen> {
   // The first is from when there were only whole themes.

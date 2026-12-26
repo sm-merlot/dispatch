@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/board_client.dart';
 import '../api/models.dart';
 import '../state.dart';
+import '../words/tr.dart';
 
 /// What of an agent is shown beside its chat: its own steps, or those of one of
 /// its subagents. Null when nothing is.
@@ -58,12 +59,12 @@ class StepsLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final quiet = theme.colorScheme.onSurfaceVariant;
-    final helpers = switch (session.helpers) { 0 => null, 1 => '1 subagent', final n => '$n subagents' };
+    final helpers = switch (session.helpers) { 0 => null, 1 => '1 subagent', final n => tr('{0} subagents', [n]) };
     final now = session.doing.isNotEmpty
         ? session.doing
         : session.state == SessionState.busy
-            ? 'Working…'
-            : 'Something still runs in the background';
+            ? tr('Working…')
+            : tr('Something still runs in the background');
     return Semantics(
       button: true,
       child: InkWell(
@@ -188,11 +189,11 @@ class _StepsViewState extends ConsumerState<StepsView> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Stop ${widget.title}?'),
-        content: const Text('It leaves what it is doing now and waits for you. What runs in the background goes on.'),
+        title: Text(tr('Stop {0}?', [widget.title])),
+        content: Text(tr('It leaves what it is doing now and waits for you. What runs in the background goes on.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Stop')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Stop'))),
         ],
       ),
     );
@@ -201,7 +202,7 @@ class _StepsViewState extends ConsumerState<StepsView> {
     setState(() => _stopping = true);
     final why = await watch.stop(widget.agent);
     if (messenger.mounted) {
-      messenger.showSnackBar(SnackBar(content: Text(why == null ? '${widget.title} was stopped.' : 'Not stopped: $why.')));
+      messenger.showSnackBar(SnackBar(content: Text(why == null ? tr('{0} was stopped.', [widget.title]) : tr('Not stopped: {0}.', [why]))));
     }
     if (!mounted) return;
     setState(() => _stopping = false);
@@ -230,9 +231,9 @@ class _StepsViewState extends ConsumerState<StepsView> {
     final rows = <Widget>[
       if (_wrong case final wrong?)
         ListTile(leading: const Icon(Icons.cloud_off_outlined), title: Text(wrong), dense: true),
-      if (behind.isNotEmpty) ...[const _Head('In the background'), for (final s in behind) row(s)],
+      if (behind.isNotEmpty) ...[_Head(tr('In the background')), for (final s in behind) row(s)],
       if (subs.isNotEmpty) ...[
-        const _Head('Subagents'),
+        _Head(tr('Subagents')),
         for (final s in subs)
           ListTile(
             dense: true,
@@ -245,7 +246,7 @@ class _StepsViewState extends ConsumerState<StepsView> {
           ),
       ],
       if (rest.isNotEmpty) ...[
-        if (behind.isNotEmpty || subs.isNotEmpty) const _Head('Steps'),
+        if (behind.isNotEmpty || subs.isNotEmpty) _Head(tr('Steps')),
         for (final s in rest) row(s),
       ],
     ];
@@ -255,17 +256,17 @@ class _StepsViewState extends ConsumerState<StepsView> {
         backgroundColor: widget.beside ? theme.colorScheme.surfaceContainerLow : null,
         leading: IconButton(
           onPressed: widget.onBack,
-          tooltip: widget.beside && sub == null ? 'Close' : 'Back',
+          tooltip: widget.beside && sub == null ? tr('Close') : tr('Back'),
           icon: Icon(widget.beside && sub == null ? Icons.close : Icons.arrow_back),
         ),
         titleSpacing: 0,
-        title: Text(sub == null ? 'Details' : sub.title.isEmpty ? sub.kind : sub.title,
+        title: Text(sub == null ? tr('Details') : sub.title.isEmpty ? sub.kind : sub.title,
             maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
         actions: [
           if (busy && sub == null)
             IconButton(
               onPressed: _stopping ? null : _stop,
-              tooltip: 'Stop',
+              tooltip: tr('Stop'),
               icon: const Icon(Icons.stop_circle_outlined),
             ),
         ],
@@ -275,7 +276,7 @@ class _StepsViewState extends ConsumerState<StepsView> {
         child: steps == null && _wrong == null
             ? const Center(child: CircularProgressIndicator())
             : rows.isEmpty
-                ? const Center(child: Text('Nothing yet.'))
+                ? Center(child: Text(tr('Nothing yet.')))
                 : ListView.builder(
                     padding: const EdgeInsets.only(bottom: 16),
                     itemCount: rows.length,
@@ -306,7 +307,7 @@ class _Busy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const SizedBox(width: 18, height: 18, child: Padding(padding: EdgeInsets.all(2), child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: 'Running')));
+      SizedBox(width: 18, height: 18, child: Padding(padding: EdgeInsets.all(2), child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: tr('Running'))));
 }
 
 String _sentence(String s) => '${s[0].toUpperCase()}${s.substring(1)}.';
@@ -315,8 +316,8 @@ String _sentence(String s) => '${s[0].toUpperCase()}${s.substring(1)}.';
 String took(Duration d) => d.inSeconds < 60
     ? '${d.inSeconds} s'
     : d.inMinutes < 60
-        ? '${d.inMinutes} min'
-        : '${d.inHours} h ${d.inMinutes % 60} min';
+        ? tr('{0} min', [d.inMinutes])
+        : tr('{0} h {1} min', [d.inHours, d.inMinutes % 60]);
 
 class _StepRow extends StatelessWidget {
   const _StepRow({super.key, required this.step, required this.now, required this.open, required this.onTap, required this.agent, required this.sub});
@@ -351,7 +352,7 @@ class _StepRow extends StatelessWidget {
                   },
                   size: 18,
                   color: step.failed ? theme.colorScheme.error : quiet,
-                  semanticLabel: step.failed ? 'Failed' : null,
+                  semanticLabel: step.failed ? tr('Failed') : null,
                 ),
           title: Text(
             step.title,
@@ -438,7 +439,7 @@ class _AllState extends ConsumerState<_All> {
                 if (detail.output.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Text(widget.step.running ? 'No output yet.' : 'No output.', style: theme.textTheme.bodySmall),
+                    child: Text(widget.step.running ? tr('No output yet.') : tr('No output.'), style: theme.textTheme.bodySmall),
                   ),
               ],
             ),

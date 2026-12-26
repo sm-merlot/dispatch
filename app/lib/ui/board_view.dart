@@ -18,6 +18,7 @@ import 'session_icon.dart';
 import 'status_sheet.dart' show StateIcon, StatusSummary;
 import 'unread.dart';
 import 'words.dart';
+import '../words/tr.dart';
 
 const _gap = 12.0;
 
@@ -160,7 +161,7 @@ class SessionsView extends ConsumerWidget {
                             children: [
                               Expanded(child: status),
                               // Here it leaves the two columns in line with those below.
-                              Row(spacing: 4, children: [Expanded(child: SearchField(searchProvider, 'Search agents')), ?settings]),
+                              Row(spacing: 4, children: [Expanded(child: SearchField(searchProvider, tr('Search agents'))), ?settings]),
                             ],
                           ),
                         ),
@@ -181,13 +182,13 @@ class SessionsView extends ConsumerWidget {
               if (!two && board.sessions.isNotEmpty)
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, _gap),
-                  sliver: SliverToBoxAdapter(child: SearchField(searchProvider, 'Search agents')),
+                  sliver: SliverToBoxAdapter(child: SearchField(searchProvider, tr('Search agents'))),
                 ),
               if (search.isNotEmpty && others.isEmpty && !generalFound)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text('No agents match “$search”.', textAlign: TextAlign.center),
+                    child: Text(tr('No agents match “{0}”.', [search]), textAlign: TextAlign.center),
                   ),
                 ),
               if (client != null)
@@ -198,18 +199,18 @@ class SessionsView extends ConsumerWidget {
                 sliver: two
                     ? SliverCrossAxisGroup(
                         slivers: [
-                          SliverCrossAxisExpanded(flex: 1, sliver: _column('Active', busy, card)),
+                          SliverCrossAxisExpanded(flex: 1, sliver: _column(tr('Active'), busy, card)),
                           const SliverConstrainedCrossAxis(
                               maxExtent: _gap, sliver: SliverToBoxAdapter(child: SizedBox(width: _gap))),
-                          SliverCrossAxisExpanded(flex: 1, sliver: _column('Idle', idle, card)),
+                          SliverCrossAxisExpanded(flex: 1, sliver: _column(tr('Idle'), idle, card)),
                         ],
                       )
                     : _cards([if (generalFound) general, ...busy, ...idle], card),
               ),
               if (offline.isNotEmpty) ...[
-                const SliverPadding(
+                SliverPadding(
                   padding: EdgeInsets.fromLTRB(16, 24, 16, 4),
-                  sliver: SliverToBoxAdapter(child: _Header('Offline')),
+                  sliver: SliverToBoxAdapter(child: _Header(tr('Offline'))),
                 ),
                 SliverList.builder(
                   itemCount: two ? (offline.length / 2).ceil() : offline.length,
@@ -248,7 +249,7 @@ class SessionsView extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
             sliver: SliverToBoxAdapter(child: _Header(title)),
           ),
-          if (sessions.isEmpty) const SliverToBoxAdapter(child: Text('None')) else _cards(sessions, card),
+          if (sessions.isEmpty) SliverToBoxAdapter(child: Text(tr('None'))) else _cards(sessions, card),
         ],
       );
 }
@@ -273,17 +274,17 @@ class _PickedBar extends ConsumerWidget {
         children: [
           IconButton(
             onPressed: ref.read(pickedProvider.notifier).clear,
-            tooltip: 'Stop selecting',
+            tooltip: tr('Stop selecting'),
             icon: const Icon(Icons.close),
           ),
           Expanded(
             child: Semantics(
               liveRegion: true,
-              child: Text('${agents.length} selected',
+              child: Text(tr('{0} selected', [agents.length]),
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
             ),
           ),
-          FilledButton(onPressed: () => unawaited(_wrapUp(context, ref)), child: const Text('Wrap up')),
+          FilledButton(onPressed: () => unawaited(_wrapUp(context, ref)), child: Text(tr('Wrap up'))),
         ],
       );
 }
@@ -459,7 +460,7 @@ class SourceNote extends StatelessWidget {
     final at = source.at;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Notice(at == null ? '$error.' : '$error. This is from ${span(now.difference(at))} ago.'),
+      child: Notice(at == null ? '$error.' : tr('{0}. This is from {1} ago.', [error, span(now.difference(at))])),
     );
   }
 }

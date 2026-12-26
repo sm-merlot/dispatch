@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 
 import '../files/plain.dart';
 import '../omemo/files.dart';
+import '../words/tr.dart';
 
 final _sound = RegExp(r'\.(m4a|aac|mp3|ogg|oga|opus|wav|amr)$', caseSensitive: false);
 
@@ -176,11 +177,11 @@ final soundFetcherProvider = Provider<SoundFetcher>((_) => (url) async {
       try {
         final reply = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 60));
         if (reply.statusCode == 200) return reply.bodyBytes;
-        throw SealedFileError(reply.statusCode == 404 ? 'The server no longer has this file.' : 'The file can\'t be fetched (${reply.statusCode}).');
+        throw SealedFileError(reply.statusCode == 404 ? tr('The server no longer has this file.') : tr('The file can\'t be fetched ({0}).', [reply.statusCode]));
       } on SealedFileError {
         rethrow;
       } on Exception {
-        throw const SealedFileError('The file can\'t be fetched.');
+        throw SealedFileError(tr('The file can\'t be fetched.'));
       }
     });
 
@@ -266,7 +267,7 @@ class PlayingNotifier extends Notifier<Playing?> {
     } on SealedFileError catch (e) {
       _failed(url, e.message);
     } on Exception {
-      _failed(url, 'This device can\'t play it.');
+      _failed(url, tr('This device can\'t play it.'));
     }
   }
 

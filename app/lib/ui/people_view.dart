@@ -32,6 +32,7 @@ import 'search_screen.dart';
 import 'session_icon.dart';
 import 'unread.dart';
 import '../voice/voice.dart';
+import '../words/tr.dart';
 
 /// What is typed above the chats. Stays while they are not on the screen.
 final peopleSearchProvider = NotifierProvider<SearchNotifier, String>(SearchNotifier.new);
@@ -46,13 +47,13 @@ class PeopleView extends ConsumerWidget {
     final account = ref.watch(accountProvider);
     if (account.hasValue && account.value == null) {
       return _Empty(
-        text: 'Sign in to chat with people.',
-        label: 'Sign in',
+        text: tr('Sign in to chat with people.'),
+        label: tr('Sign in'),
         onPressed: () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
       );
     }
     final client = ref.watch(chatProvider);
-    if (client == null) return const Center(child: CircularProgressIndicator(semanticsLabel: 'Connecting'));
+    if (client == null) return Center(child: CircularProgressIndicator(semanticsLabel: tr('Connecting')));
     return ListenableBuilder(listenable: client, builder: (context, _) => _list(context, ref, client));
   }
 
@@ -102,8 +103,8 @@ class PeopleView extends ConsumerWidget {
         const LiveNotice(),
         Expanded(
           child: _Empty(
-            text: 'No chats with people yet. Add someone by their address, or give them yours: ${client.account}',
-            label: 'Add a person',
+            text: tr('No chats with people yet. Add someone by their address, or give them yours: {0}', [client.account]),
+            label: tr('Add a person'),
             onPressed: () => addPerson(context, ref),
           ),
         ),
@@ -123,10 +124,10 @@ class PeopleView extends ConsumerWidget {
                   child: Row(
                     spacing: 4,
                     children: [
-                      Expanded(child: SearchField(peopleSearchProvider, 'Search people and messages')),
+                      Expanded(child: SearchField(peopleSearchProvider, tr('Search people and messages'))),
                       IconButton(
                         onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StarredScreen(client: client))),
-                        tooltip: 'Starred messages',
+                        tooltip: tr('Starred messages'),
                         icon: const Icon(Icons.star_border),
                       ),
                     ],
@@ -137,13 +138,13 @@ class PeopleView extends ConsumerWidget {
                 if (found.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                    child: Semantics(header: true, child: Text('Messages', style: Theme.of(context).textTheme.titleSmall)),
+                    child: Semantics(header: true, child: Text(tr('Messages'), style: Theme.of(context).textTheme.titleSmall)),
                   ),
                 for (final f in found) FoundTile(f, person: by[f.chat]!, words: words),
                 if (named.isEmpty && found.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(32),
-                    child: Text('Nothing matches “$typed” on this device.', textAlign: TextAlign.center),
+                    child: Text(tr('Nothing matches “{0}” on this device.', [typed]), textAlign: TextAlign.center),
                   ),
               ] else ...[
               for (final address in asking)
@@ -153,11 +154,11 @@ class PeopleView extends ConsumerWidget {
               if (archived.isNotEmpty)
                 ExpansionTile(
                   leading: const Icon(Icons.archive_outlined),
-                  title: Text('Archived (${archived.length})'),
+                  title: Text(tr('Archived ({0})', [archived.length])),
                   subtitle: switch (archived.where((p) => (unread[p.address] ?? 0) > 0).length) {
                     0 => null,
-                    1 => const Text('1 chat with new messages'),
-                    final n => Text('$n chats with new messages'),
+                    1 => Text(tr('1 chat with new messages')),
+                    final n => Text(tr('{0} chats with new messages', [n])),
                   },
                   shape: const Border(),
                   children: [for (final p in archived) row(p)],
@@ -185,7 +186,7 @@ class ContactRequest extends ConsumerWidget {
         ref.read(openChatProvider.notifier).open(PersonPeer(person));
       }
     } on LinkError {
-      messenger.showSnackBar(const SnackBar(content: Text('Can\'t reach the chat server. Try again in a moment.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Can\'t reach the chat server. Try again in a moment.'))));
     }
   }
 
@@ -201,7 +202,7 @@ class ContactRequest extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(address, style: theme.textTheme.titleMedium),
-            const Text('Wants to chat with you'),
+            Text(tr('Wants to chat with you')),
             const SizedBox(height: 4),
             Align(
               alignment: AlignmentDirectional.centerEnd,
@@ -211,11 +212,11 @@ class ContactRequest extends ConsumerWidget {
                   if (!client.isBot(address))
                     TextButton(
                       onPressed: client.state == LinkState.online ? () => blockPerson(context, client, address, address) : null,
-                      child: const Text('Block'),
+                      child: Text(tr('Block')),
                     ),
                   TextButton(
                     onPressed: client.state == LinkState.online ? () => client.refuse(address) : null,
-                    child: const Text('Refuse'),
+                    child: Text(tr('Refuse')),
                   ),
                   FilledButton(onPressed: () => _accept(context, ref), child: const Text('Accept')),
                 ],
@@ -269,8 +270,8 @@ class _PersonRow extends StatelessWidget {
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final last = this.last;
     final marks = [
-      if (settings.muted) Icon(Icons.notifications_off_outlined, size: 16, color: muted?.color, semanticLabel: 'Muted'),
-      if (settings.pinned) Icon(Icons.push_pin, size: 16, color: muted?.color, semanticLabel: 'Pinned'),
+      if (settings.muted) Icon(Icons.notifications_off_outlined, size: 16, color: muted?.color, semanticLabel: tr('Muted')),
+      if (settings.pinned) Icon(Icons.push_pin, size: 16, color: muted?.color, semanticLabel: tr('Pinned')),
       if (unread > 0) Unread(unread),
     ];
     void options() => showChatOptions(context, client, person);
@@ -284,7 +285,7 @@ class _PersonRow extends StatelessWidget {
       leading: PersonIcon(person, client: client),
       title: Text(person.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        client.isTyping(person.address) ? 'Typing…' : last == null ? personWords(person) : '${person.isMe ? '' : last.mine && CallNote.parse(last.body) == null ? 'You: ' : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
+        client.isTyping(person.address) ? tr('Typing…') : last == null ? personWords(person) : '${person.isMe ? '' : last.mine && CallNote.parse(last.body) == null ? tr('You: ') : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -308,31 +309,31 @@ class _PersonRow extends StatelessWidget {
 /// Under someone's name: their address, unless they are a bot or have yet to
 /// accept.
 String personWords(Contact person) => switch (person) {
-      Group(accepted: false) => 'You are no longer in this group',
-      Group(:final members) => members.length == 1 ? 'Only you' : '${members.length} people',
-      Me() => 'Only you, on all your devices',
-      _ when ChatClient.bots.contains(person.address) => 'Bot',
-      _ => person.accepted ? person.address : 'Hasn\'t accepted yet',
+      Group(accepted: false) => tr('You are no longer in this group'),
+      Group(:final members) => members.length == 1 ? tr('Only you') : tr('{0} people', [members.length]),
+      Me() => tr('Only you, on all your devices'),
+      _ when ChatClient.bots.contains(person.address) => tr('Bot'),
+      _ => person.accepted ? person.address : tr('Hasn\'t accepted yet'),
     };
 
 /// One line of a message.
 String preview(ChatMessage m) {
-  if (m.retracted) return 'Message deleted';
+  if (m.retracted) return tr('Message deleted');
   if (CallNote.parse(m.body) case final call?) return '📞 ${call.words(mine: m.mine)}';
   if (Poll.parse(m.body) case final poll?) return '📊 ${poll.question}';
   if (SharedTheme.parse(m.body) case final theme?) return theme.line;
   if (GameMessage.parse(m.body) case final game?) return gameLine(game, m);
   final body = textWithoutFiles(m);
   final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
-  if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
+  if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : tr('📍 Live location');
   if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
-  if (m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
+  if (m.urls.length == 1 && isSound(m.urls.single)) return tr('🎤 Voice message');
   if (m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
-  if (m.urls.length == 1 && isSticker(m.urls.single)) return 'Sticker';
+  if (m.urls.length == 1 && isSticker(m.urls.single)) return tr('Sticker');
   if (m.urls.length == 1 && isPicture(m.urls.single)) return '📷 Photo';
-  return m.urls.length == 1 ? 'A file' : '${m.urls.length} files';
+  return m.urls.length == 1 ? tr('A file') : tr('{0} files', [m.urls.length]);
 }
 
 /// The time, for older ones the day.
@@ -343,7 +344,7 @@ String _when(BuildContext context, DateTime at) {
     return words.formatTimeOfDay(TimeOfDay.fromDateTime(day),
         alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
   }
-  if (DateUtils.isSameDay(day, DateUtils.addDaysToDate(now, -1))) return 'Yesterday';
+  if (DateUtils.isSameDay(day, DateUtils.addDaysToDate(now, -1))) return tr('Yesterday');
   return day.year == now.year ? words.formatShortMonthDay(day) : words.formatCompactDate(day);
 }
 
@@ -381,8 +382,8 @@ class _AddDialogState extends State<_AddDialog> {
     if (_busy) return;
     final client = widget.client;
     final address = ChatAccount.parseAddress(_address.text)?.toLowerCase();
-    if (address == null) return setState(() => _error = 'Enter the address as name@example.org.');
-    if (client.isAgent(address)) return setState(() => _error = 'That is an agent. They are on the Agents tab.');
+    if (address == null) return setState(() => _error = tr('Enter the address as name@example.org.'));
+    if (client.isAgent(address)) return setState(() => _error = tr('That is an agent. They are on the Agents tab.'));
     if (client.person(address) == null) {
       setState(() {
         _busy = true;
@@ -394,7 +395,7 @@ class _AddDialogState extends State<_AddDialog> {
         if (mounted) {
           setState(() {
             _busy = false;
-            _error = 'Can\'t reach the chat server. Try again in a moment.';
+            _error = tr('Can\'t reach the chat server. Try again in a moment.');
           });
         }
         return;
@@ -405,7 +406,7 @@ class _AddDialogState extends State<_AddDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Add a person'),
+        title: Text(tr('Add a person')),
         content: SizedBox(
           width: 400,
           child: SingleChildScrollView(
@@ -421,7 +422,7 @@ class _AddDialogState extends State<_AddDialog> {
                   autocorrect: false,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
-                    labelText: 'Address',
+                    labelText: tr('Address'),
                     hintText: 'name@example.org',
                     errorText: _error,
                     errorMaxLines: 3,
@@ -432,14 +433,14 @@ class _AddDialogState extends State<_AddDialog> {
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
                   onSubmitted: (_) => _add(),
-                  decoration: const InputDecoration(labelText: 'Name (optional)', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Name (optional)'), border: OutlineInputBorder()),
                 ),
                 Row(
                   children: [
-                    Expanded(child: Text('Your address: ${widget.client.account}')),
+                    Expanded(child: Text(tr('Your address: {0}', [widget.client.account]))),
                     IconButton(
                       onPressed: () => Clipboard.setData(ClipboardData(text: widget.client.account)),
-                      tooltip: 'Copy your address',
+                      tooltip: tr('Copy your address'),
                       icon: const Icon(Icons.copy_outlined, size: 20),
                     ),
                   ],
@@ -449,7 +450,7 @@ class _AddDialogState extends State<_AddDialog> {
                   child: TextButton.icon(
                     onPressed: () => Navigator.of(context).pop(widget.client.account),
                     icon: const Icon(Icons.edit_note),
-                    label: const Text('Write a note to yourself'),
+                    label: Text(tr('Write a note to yourself')),
                   ),
                 ),
               ],
@@ -457,8 +458,8 @@ class _AddDialogState extends State<_AddDialog> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: _busy ? null : _add, child: Text(_busy ? 'Adding…' : 'Add')),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: _busy ? null : _add, child: Text(_busy ? tr('Adding…') : tr('Add'))),
         ],
       );
 }
@@ -472,63 +473,63 @@ class PersonMenu extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => PopupMenuButton<Future<void> Function()>(
-        tooltip: 'More',
+        tooltip: tr('More'),
         onSelected: (act) async {
           final messenger = ScaffoldMessenger.of(context);
           try {
             await act();
           } on LinkError {
             messenger.showSnackBar(
-                const SnackBar(content: Text('Can\'t reach the chat server. Try again in a moment.')));
+                SnackBar(content: Text(tr('Can\'t reach the chat server. Try again in a moment.'))));
           }
         },
         itemBuilder: (_) => [
           PopupMenuItem(
             value: () async => onSearch(),
-            child: const Text('Search'),
+            child: Text(tr('Search')),
           ),
           PopupMenuItem(
             value: () => Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => StarredScreen(client: client, person: person))),
-            child: const Text('Starred messages'),
+            child: Text(tr('Starred messages')),
           ),
           PopupMenuItem(
             value: () => Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => MediaScreen(client: client, person: person))),
-            child: const Text('Media, files and links'),
+            child: Text(tr('Media, files and links')),
           ),
           if (person.isGroup)
             PopupMenuItem(
               value: () => Navigator.of(context)
                   .push(MaterialPageRoute<void>(builder: (_) => GroupScreen(client, person.address))),
-              child: const Text('People in the group'),
+              child: Text(tr('People in the group')),
             )
           else
           PopupMenuItem(
             value: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => person.isMe ? const EncryptionScreen.mine() : EncryptionScreen.of(person.address, name: person.title))),
-            child: const Text('Encryption'),
+            child: Text(tr('Encryption')),
           ),
           PopupMenuItem(
             value: () => Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => LookScreen(chat: (key: person.address, title: person.title)))),
-            child: const Text('Theme'),
+            child: Text(tr('Theme')),
           ),
           for (final o in chatOptions(context, client, person)) PopupMenuItem(value: o.act, child: Text(o.label)),
           if (client.isBot(person.address))
-            PopupMenuItem(value: () => clearChat(context, client, person.address, person.title), child: const Text('Clear chat')),
+            PopupMenuItem(value: () => clearChat(context, client, person.address, person.title), child: Text(tr('Clear chat'))),
           if (!person.isGroup && !person.isMe) ...[
-            PopupMenuItem(value: () => _rename(context), child: const Text('Rename')),
+            PopupMenuItem(value: () => _rename(context), child: Text(tr('Rename'))),
             // A bot could only be added again by its address, which is shown nowhere.
             if (!client.isBot(person.address))
               ...[
-                PopupMenuItem(value: () => _remove(context, ref), child: const Text('Remove')),
+                PopupMenuItem(value: () => _remove(context, ref), child: Text(tr('Remove'))),
                 PopupMenuItem(
                   value: () async {
                     final open = ref.read(openChatProvider.notifier);
                     if (await blockPerson(context, client, person.address, person.title)) open.close();
                   },
-                  child: const Text('Block'),
+                  child: Text(tr('Block')),
                 ),
               ],
           ],
@@ -544,12 +545,11 @@ class PersonMenu extends ConsumerWidget {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Remove ${person.title}?'),
-        content: Text('${person.address} can no longer write to you, and you can no longer write to them. '
-            'The messages come back if you add them again.'),
+        title: Text(tr('Remove {0}?', [person.title])),
+        content: Text(tr('{0} can no longer write to you, and you can no longer write to them. ' 'The messages come back if you add them again.', [person.address])),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Remove'))),
         ],
       ),
     );
@@ -579,7 +579,7 @@ class _NameDialogState extends State<_NameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Name'),
+        title: Text(tr('Name')),
         content: TextField(
           controller: _name,
           autofocus: true,
@@ -588,8 +588,8 @@ class _NameDialogState extends State<_NameDialog> {
           decoration: InputDecoration(helperText: widget.person.address, border: const OutlineInputBorder()),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(_name.text), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(_name.text), child: Text(tr('Save'))),
         ],
       );
 }

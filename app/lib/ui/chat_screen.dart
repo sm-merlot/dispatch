@@ -82,6 +82,7 @@ import 'search_screen.dart' show jumpProvider;
 import 'theme_card.dart';
 import 'theme.dart';
 import 'words.dart';
+import '../words/tr.dart';
 
 /// Opens a chat, after the account's sign-in where there is none.
 Future<void> openChat(BuildContext context, WidgetRef ref, Peer peer) async {
@@ -132,7 +133,7 @@ class ChatScreen extends ConsumerWidget {
 }
 
 Widget? _close(VoidCallback? onClose) =>
-    onClose == null ? null : IconButton(onPressed: onClose, tooltip: 'Close chat', icon: const Icon(Icons.close));
+    onClose == null ? null : IconButton(onPressed: onClose, tooltip: tr('Close chat'), icon: const Icon(Icons.close));
 
 /// The chat in which something is looked for: going back ends that first.
 final findingProvider = NotifierProvider<Finding, String?>(Finding.new);
@@ -285,7 +286,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     }
     final at = place();
     if (at == null) {
-      ScaffoldMessenger.of(context).showSnackBar(_notice(const Text('Can\'t find that message.')));
+      ScaffoldMessenger.of(context).showSnackBar(_notice(Text(tr('Can\'t find that message.'))));
       return;
     }
     _dim?.cancel();
@@ -417,12 +418,12 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                   Text(peer.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
                   Text(
                     switch (peer) {
-                      _ when state != null && client.isTyping(chat) => 'Working on your message…',
+                      _ when state != null && client.isTyping(chat) => tr('Working on your message…'),
                       _ when state != null => stateWords(state, ref.watch(serverNowProvider)),
                       AgentPeer(:final session) => session.title,
-                      PersonPeer() when client.isTyping(chat) => 'Typing…',
+                      PersonPeer() when client.isTyping(chat) => tr('Typing…'),
                       PersonPeer(contact: final Group group) => groupWords(client, group),
-                      PersonPeer() when client.isOnline(chat) => 'Online',
+                      PersonPeer() when client.isOnline(chat) => tr('Online'),
                       PersonPeer(:final contact) => personWords(contact),
                     },
                     maxLines: 1,
@@ -438,35 +439,35 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
           if (client.canCall(chat))
             IconButton(
               onPressed: client.state == LinkState.online ? () => unawaited(ref.read(callsProvider)?.start(chat, video: true)) : null,
-              tooltip: 'Video call',
+              tooltip: tr('Video call'),
               icon: const Icon(Icons.videocam_outlined),
             ),
           if (client.canCall(chat))
             IconButton(
               onPressed: client.state == LinkState.online ? () => unawaited(ref.read(callsProvider)?.start(chat)) : null,
-              tooltip: 'Call',
+              tooltip: tr('Call'),
               icon: const Icon(Icons.call_outlined),
             ),
           if (peer case PersonPeer(:final contact) when client.person(contact.address) != null)
             PersonMenu(contact, client: client, onSearch: _startFind)
           else
-            IconButton(onPressed: _startFind, tooltip: 'Search', icon: const Icon(Icons.search)),
+            IconButton(onPressed: _startFind, tooltip: tr('Search'), icon: const Icon(Icons.search)),
           if (agent)
             PopupMenuButton<void>(
-              tooltip: 'More',
+              tooltip: tr('More'),
               itemBuilder: (_) => [
                 if (watch)
-                  PopupMenuItem(onTap: () => _watch(context, state!), child: const Text('Details')),
+                  PopupMenuItem(onTap: () => _watch(context, state!), child: Text(tr('Details'))),
                 PopupMenuItem(
                   onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LookScreen(chat: (key: peer.key, title: peer.title))))),
-                  child: const Text('Theme'),
+                  child: Text(tr('Theme')),
                 ),
-                PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: const Text('Clear chat')),
+                PopupMenuItem(onTap: () => unawaited(clearChat(context, client, chat, peer.title)), child: Text(tr('Clear chat'))),
                 if (ref.read(boardProvider).board?.canWrapUp ?? false)
                   PopupMenuItem(
                     enabled: state!.canBeWrappedUp,
                     onTap: () => unawaited(_wrapUp(state)),
-                    child: const Text('Wrap up'),
+                    child: Text(tr('Wrap up')),
                   ),
               ],
             ),
@@ -493,7 +494,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                     fit: StackFit.expand,
                     children: [
                       messages.isEmpty
-                      ? Center(child: Text(complete ? 'No messages yet.' : ''))
+                      ? Center(child: Text(complete ? tr('No messages yet.') : ''))
                       : ListView.builder(
                           controller: _scroll,
                           reverse: true,
@@ -514,7 +515,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                             final canReact = !(m.mine || m.retracted || !agent && Poll.parse(m.body) != null || asks && promptText(m.body) != null);
                             void react(String? emoji) {
                               if (client.react(chat, m.id, emoji) || !context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(_notice(const Text('Not connected, so the reaction was not sent.')));
+                              ScaffoldMessenger.of(context).showSnackBar(_notice(Text(tr('Not connected, so the reaction was not sent.'))));
                             }
 
                             return Column(
@@ -573,7 +574,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onVote: (emoji) {
                                     if (client.react(chat, m.id, emoji) || !context.mounted) return;
                                     ScaffoldMessenger.of(context)
-                                        .showSnackBar(_notice(const Text('Not connected, so the vote was not sent.')));
+                                        .showSnackBar(_notice(Text(tr('Not connected, so the vote was not sent.'))));
                                   },
                                   // A prompt is answered with its buttons, a
                                   // poll with its answers.
@@ -642,13 +643,13 @@ class _FromBefore extends StatelessWidget {
           children: [
             Icon(Icons.lock_clock_outlined, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(height: 4),
-            const Text(
-              'Messages from before this device was added can\'t be read here. A backup from another device brings them over.',
+            Text(
+              tr('Messages from before this device was added can\'t be read here. A backup from another device brings them over.'),
               textAlign: TextAlign.center,
             ),
             TextButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BackupScreen(client))),
-              child: const Text('Add a backup'),
+              child: Text(tr('Add a backup')),
             ),
           ],
         ),
@@ -667,11 +668,11 @@ class _LeftOut extends StatelessWidget {
           children: [
             const Icon(Icons.gpp_maybe_outlined, size: 18),
             const SizedBox(width: 8),
-            Expanded(child: Text('Not all of ${person.title}\'s devices can read what you write: you switched some off.')),
+            Expanded(child: Text(tr('Not all of {0}\'s devices can read what you write: you switched some off.', [person.title]))),
             TextButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => EncryptionScreen.of(person.address, name: person.title, compare: true))),
-              child: const Text('Devices'),
+              child: Text(tr('Devices')),
             ),
           ],
         ),
@@ -687,7 +688,7 @@ Future<void> addFiles(ScaffoldMessengerState messenger, ChatClient client, Strin
     final name = f.name.isEmpty ? 'image.${extensionFromMime(f.mimeType ?? '') ?? 'png'}' : f.name;
     try {
       if ((f.mimeType ?? lookupMimeType(name) ?? '').startsWith('video/') && await f.length() > shrinkFrom && !client.isAgent(chat)) {
-        if (messenger.mounted) messenger.showSnackBar(_notice(const Text('Making the video smaller…'), seconds: 600));
+        if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Making the video smaller…')), seconds: 600));
         final small = await shrinkVideo(f.path);
         if (messenger.mounted) messenger.hideCurrentSnackBar();
         if (small != null) {
@@ -697,7 +698,7 @@ Future<void> addFiles(ScaffoldMessengerState messenger, ChatClient client, Strin
       }
       final size = await f.length();
       if (max != null && size > max) {
-        refused.add('$name is too big (${_mb(size)}). The server takes files up to ${_mb(max)}.');
+        refused.add(tr('{0} is too big ({1}). The server takes files up to {2}.', [name, _mb(size), _mb(max)]));
         continue;
       }
       final bytes = await f.readAsBytes();
@@ -708,7 +709,7 @@ Future<void> addFiles(ScaffoldMessengerState messenger, ChatClient client, Strin
       ));
     } on Exception {
       // A folder, for one.
-      refused.add('Can\'t read $name.');
+      refused.add(tr('Can\'t read {0}.', [name]));
     }
   }
   if (refused.isNotEmpty && messenger.mounted) {
@@ -780,7 +781,7 @@ class _DropZoneState extends State<_DropZone> {
                   border: Border.all(color: scheme.primary, width: 2),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Text('Drop to add to your message',
+                child: Text(tr('Drop to add to your message'),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(color: scheme.onPrimaryContainer)),
               ),
             ),
@@ -791,7 +792,7 @@ class _DropZoneState extends State<_DropZone> {
 }
 
 /// The files' addresses are lines of the text, for other apps.
-const unreadableText = 'This message can\'t be read on this device.';
+final unreadableText = tr('This message can\'t be read on this device.');
 
 String textWithoutFiles(ChatMessage m) =>
     m.urls.isEmpty ? m.body : m.body.split('\n').where((l) => !m.urls.contains(l.trim())).join('\n').trim();
@@ -877,7 +878,7 @@ class _WrappedLine extends StatelessWidget {
             Flexible(
               child: Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: '${wrapped.stays ? 'Stays open' : 'Wrapped up'} $time', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  TextSpan(text: '${wrapped.stays ? tr('Stays open') : tr('Wrapped up')} $time', style: const TextStyle(fontWeight: FontWeight.w600)),
                   TextSpan(text: ' · ${wrapped.note}'),
                 ]),
                 style: theme.textTheme.bodySmall?.copyWith(color: color),
@@ -902,7 +903,7 @@ class _Added extends StatelessWidget {
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
               builder: (_) => EncryptionScreen.of(person.address, name: person.title, compare: true))),
           icon: const Icon(Icons.devices_outlined, size: 16),
-          label: Text('${person.title} has added ${count == 1 ? 'another device' : '$count devices'}'),
+          label: Text(tr('{0} has added {1}', [person.title, count == 1 ? tr('another device') : tr('{0} devices', [count])])),
         ),
       );
 }
@@ -921,9 +922,9 @@ class _Day extends StatelessWidget {
     final now = DateTime.now();
     final day = at.toLocal();
     final text = DateUtils.isSameDay(day, now)
-        ? 'Today'
+        ? tr('Today')
         : DateUtils.isSameDay(day, DateUtils.addDaysToDate(now, -1))
-            ? 'Yesterday'
+            ? tr('Yesterday')
             : words.formatMediumDate(day);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -940,10 +941,10 @@ class LinkNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final (String text, String label, VoidCallback act)? note = switch (client.state) {
       LinkState.online || LinkState.connecting => null,
-      LinkState.lost => ('Not connected. What you write is sent later.', 'Try now', client.wake),
+      LinkState.lost => (tr('Not connected. What you write is sent later.'), tr('Try now'), client.wake),
       LinkState.refused => (
-          'The chat server refused your account.',
-          'Account',
+          tr('The chat server refused your account.'),
+          tr('Account'),
           () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
         ),
     };
@@ -1169,7 +1170,7 @@ class _BubbleState extends State<_Bubble> {
         ? null
         : IconButton(
             onPressed: reply,
-            tooltip: 'Reply',
+            tooltip: tr('Reply'),
             icon: Icon(Icons.reply, size: 17, color: scheme.outline),
           );
     return Align(
@@ -1210,7 +1211,7 @@ class _BubbleState extends State<_Bubble> {
                       ),
                     ),
                   if (m.retracted)
-                    Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
+                    Text(tr('Message deleted'), style: TextStyle(color: ink, fontStyle: FontStyle.italic))
                   else ...[
                     if (pictures.length > 1) PictureGrid(pictures),
                     if (sticker) StickerView(m.urls.single),
@@ -1249,22 +1250,22 @@ class _BubbleState extends State<_Bubble> {
                     spacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (widget.starred) Icon(Icons.star, size: 11, color: small?.color, semanticLabel: 'Starred'),
-                      Text(m.edited && !m.retracted && !live ? '$time, edited' : time, style: small),
+                      if (widget.starred) Icon(Icons.star, size: 11, color: small?.color, semanticLabel: tr('Starred')),
+                      Text(m.edited && !m.retracted && !live ? tr('{0}, edited', [time]) : time, style: small),
                       if (!widget.agent && (m.secrecy == Secrecy.plain || m.secrecy == Secrecy.unverified))
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           spacing: 3,
                           children: [
                             Icon(m.secrecy == Secrecy.plain ? Icons.lock_open : Icons.gpp_maybe_outlined, size: 11, color: small?.color),
-                            Text(m.secrecy == Secrecy.plain ? 'Not encrypted' : 'From a device you switched off', style: small),
+                            Text(m.secrecy == Secrecy.plain ? tr('Not encrypted') : tr('From a device you switched off'), style: small),
                           ],
                         ),
                       if (m.mine && (!m.retracted || m.delivery == Delivery.waiting)) _Tick(live && m.edited && m.delivery == Delivery.waiting ? Delivery.sent : m.delivery, small?.color),
                     ],
                   ),
                   if (m.delivery == Delivery.failed && !m.retracted)
-                    TextButton(onPressed: onRetry, child: Text('${m.error ?? 'Not sent'}. Send again')),
+                    TextButton(onPressed: onRetry, child: Text(tr('{0}. Send again', [m.error ?? tr('Not sent')]))),
                 ],
               ),
             ),
@@ -1294,16 +1295,15 @@ Future<void> _delete(BuildContext context, ChatClient client, String chat, Strin
   final all = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(row.length == 1 ? 'Delete this message?' : 'Delete ${row.length} messages?'),
+      title: Text(row.length == 1 ? tr('Delete this message?') : tr('Delete {0} messages?', [row.length])),
       content: Text(gone.isEmpty
-          ? 'It goes from this device only.'
-          : 'For everyone deletes it for $name too. They may have seen it already, and some other apps keep it. '
-              'For me removes it from this device only.'),
+          ? tr('It goes from this device only.')
+          : tr('For everyone deletes it for {0} too. They may have seen it already, and some other apps keep it. ' 'For me removes it from this device only.', [name])),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Delete for me')),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Delete for me'))),
         if (gone.isNotEmpty)
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Delete for everyone')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Delete for everyone'))),
       ],
     ),
   );
@@ -1328,8 +1328,8 @@ void _whoReacted(BuildContext context, ChatClient client, String chat, String ot
           children: [
             for (final r in client.store.whoReacted(chat, ids))
               ListTile(
-                title: Text(r.mine ? 'You' : r.sender == null ? other : nameOf(client, r.sender!)),
-                subtitle: r.mine && onTake != null ? const Text('Tap to take it away') : null,
+                title: Text(r.mine ? tr('You') : r.sender == null ? other : nameOf(client, r.sender!)),
+                subtitle: r.mine && onTake != null ? Text(tr('Tap to take it away')) : null,
                 trailing: Text(r.emoji, style: const TextStyle(fontSize: 24)),
                 onTap: !r.mine || onTake == null
                     ? null
@@ -1381,7 +1381,7 @@ class _Reactions extends StatelessWidget {
                 count: n,
                 child: Semantics(
                 button: true,
-                hint: 'Who reacted',
+                hint: tr('Who reacted'),
                 child: Material(
                   color: emoji == mine ? scheme.secondaryContainer : scheme.surfaceContainerHighest,
                   // In the colour behind it, which cuts it out of the message.
@@ -1426,20 +1426,20 @@ class _MoreButton extends StatelessWidget {
   Widget build(BuildContext context) => MenuAnchor(
         menuChildren: [
           if (onForward != null)
-            MenuItemButton(leadingIcon: const Icon(Icons.forward), onPressed: onForward, child: const Text('Forward')),
+            MenuItemButton(leadingIcon: const Icon(Icons.forward), onPressed: onForward, child: Text(tr('Forward'))),
           if (onStar != null)
             MenuItemButton(
                 leadingIcon: Icon(starred ? Icons.star : Icons.star_border),
                 onPressed: onStar,
-                child: Text(starred ? 'Unstar' : 'Star')),
+                child: Text(starred ? tr('Unstar') : tr('Star'))),
           if (onEdit != null)
-            MenuItemButton(leadingIcon: const Icon(Icons.edit_outlined), onPressed: onEdit, child: const Text('Edit')),
+            MenuItemButton(leadingIcon: const Icon(Icons.edit_outlined), onPressed: onEdit, child: Text(tr('Edit'))),
           if (onDelete != null)
-            MenuItemButton(leadingIcon: const Icon(Icons.delete_outline), onPressed: onDelete, child: const Text('Delete')),
+            MenuItemButton(leadingIcon: const Icon(Icons.delete_outline), onPressed: onDelete, child: Text(tr('Delete'))),
         ],
         builder: (_, menu, _) => IconButton(
           onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-          tooltip: 'Message options',
+          tooltip: tr('Message options'),
           icon: Icon(Icons.more_horiz, size: 17, color: color),
         ),
       );
@@ -1460,10 +1460,10 @@ class _QuoteView extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(quote.mine ? 'You' : session,
+            Text(quote.mine ? tr('You') : session,
                 style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
             Text(
-              quote.text.isEmpty ? 'An earlier message' : shownText(quote.text, agent: agent).replaceAll(RegExp(r'\s+'), ' '),
+              quote.text.isEmpty ? tr('An earlier message') : shownText(quote.text, agent: agent).replaceAll(RegExp(r'\s+'), ' '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: color.withValues(alpha: 0.8), fontSize: 13),
@@ -1512,7 +1512,7 @@ class _ReactButton extends ConsumerWidget {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         backgroundColor: e == current ? Theme.of(context).colorScheme.secondaryContainer : null,
                       ),
-                      tooltip: e == current ? 'Take $e away' : 'React with $e',
+                      tooltip: e == current ? tr('Take {0} away', [e]) : tr('React with {0}', [e]),
                       onPressed: () {
                         MenuController.maybeOf(context)?.close();
                         onReact(e == current ? null : e);
@@ -1527,7 +1527,7 @@ class _ReactButton extends ConsumerWidget {
                       padding: EdgeInsets.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    tooltip: 'Another emoji',
+                    tooltip: tr('Another emoji'),
                     onPressed: () {
                       MenuController.maybeOf(inMenu)?.close();
                       _pick(context, ref);
@@ -1541,7 +1541,7 @@ class _ReactButton extends ConsumerWidget {
         ],
         builder: (_, menu, _) => IconButton(
           onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-          tooltip: 'React',
+          tooltip: tr('React'),
           icon: Icon(Icons.add_reaction_outlined, size: 17, color: color),
         ),
       );
@@ -1555,11 +1555,11 @@ class _Tick extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, label) = switch (delivery) {
-      Delivery.waiting => (Icons.schedule, 'Waiting to be sent'),
-      Delivery.sent => (Icons.done, 'Sent'),
-      Delivery.delivered => (Icons.done_all, 'Delivered'),
-      Delivery.read => (Icons.done_all, 'Read'),
-      Delivery.failed => (Icons.error_outline, 'Not sent'),
+      Delivery.waiting => (Icons.schedule, tr('Waiting to be sent')),
+      Delivery.sent => (Icons.done, tr('Sent')),
+      Delivery.delivered => (Icons.done_all, tr('Delivered')),
+      Delivery.read => (Icons.done_all, tr('Read')),
+      Delivery.failed => (Icons.error_outline, tr('Not sent')),
     };
     return Icon(
       icon,
@@ -1598,7 +1598,7 @@ class _LinkedState extends State<_Linked> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(_notice(Text('Copied: $code', maxLines: 1, overflow: TextOverflow.ellipsis), seconds: 2));
+      ..showSnackBar(_notice(Text(tr('Copied: {0}', [code]), maxLines: 1, overflow: TextOverflow.ellipsis), seconds: 2));
   }
 
   List<InlineSpan> _parse() {
@@ -1671,7 +1671,7 @@ class FileView extends StatelessWidget {
     );
     return Semantics(
       button: true,
-      label: picture ? 'Picture $name' : null,
+      label: picture ? tr('Picture {0}', [name]) : null,
       child: InkWell(
         onTap: () => picture ? showPictures(context, [url], 0) : openLink(url),
         child: Padding(
@@ -1731,7 +1731,7 @@ class _Answers extends StatelessWidget {
   void _answer(BuildContext context, Answer a) {
     if (client.answer(chat, prompt, a)) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(_notice(const Text('Not connected, so the answer was not sent.')));
+        .showSnackBar(_notice(Text(tr('Not connected, so the answer was not sent.'))));
   }
 
   @override
@@ -1757,7 +1757,7 @@ class _Answers extends StatelessWidget {
           if (given != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('Sent "${given.label}". Waiting for the agent to take it.',
+              child: Text(tr('Sent "{0}". Waiting for the agent to take it.', [given.label]),
                   style: Theme.of(context).textTheme.bodySmall),
             ),
         ],
@@ -1926,7 +1926,7 @@ class _ComposerState extends ConsumerState<_Composer> {
     try {
       await widget.client.sendSticker(widget.chat, bytes);
     } on LinkError {
-      messenger.showSnackBar(_notice(const Text('The sticker could not be sent. Try again in a moment.')));
+      messenger.showSnackBar(_notice(Text(tr('The sticker could not be sent. Try again in a moment.'))));
     }
   }
 
@@ -1964,7 +1964,7 @@ class _ComposerState extends ConsumerState<_Composer> {
         file.delete().ignore();
       }
     } on Exception {
-      if (messenger.mounted) messenger.showSnackBar(_notice(Text('Can\'t open ${f.name}.')));
+      if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Can\'t open {0}.', [f.name]))));
     }
   }
 
@@ -1992,7 +1992,7 @@ class _ComposerState extends ConsumerState<_Composer> {
     final messenger = ScaffoldMessenger.of(context);
     // Files go up at once, so they need the connection.
     if (client.state != LinkState.online) {
-      messenger.showSnackBar(_notice(const Text('Not connected. The files stay here until you send them.')));
+      messenger.showSnackBar(_notice(Text(tr('Not connected. The files stay here until you send them.'))));
       return;
     }
     try {
@@ -2104,7 +2104,7 @@ class _ComposerState extends ConsumerState<_Composer> {
     try {
       await addFiles(messenger, widget.client, widget.chat, await pick());
     } on Exception {
-      if (messenger.mounted) messenger.showSnackBar(_notice(const Text('Can\'t open the files.')));
+      if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Can\'t open the files.'))));
     }
   }
 
@@ -2128,10 +2128,10 @@ class _ComposerState extends ConsumerState<_Composer> {
                 spacing: 8,
                 children: [
                   const Icon(Icons.edit_outlined, size: 18),
-                  const Expanded(child: Text('Edit message')),
+                  Expanded(child: Text(tr('Edit message'))),
                   IconButton(
                     onPressed: () => widget.client.endEdit(widget.chat),
-                    tooltip: 'Don\'t edit',
+                    tooltip: tr('Don\'t edit'),
                     icon: const Icon(Icons.close, size: 20),
                   ),
                 ],
@@ -2150,7 +2150,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                   ),
                   IconButton(
                     onPressed: sending ? null : () => widget.client.answerTo(widget.chat, null),
-                    tooltip: 'Don\'t reply to this',
+                    tooltip: tr('Don\'t reply to this'),
                     icon: const Icon(Icons.close, size: 20),
                   ),
                 ],
@@ -2165,10 +2165,10 @@ class _ComposerState extends ConsumerState<_Composer> {
                     borderRadius: BorderRadius.circular(4),
                     child: Image.memory(photo.thumbnail, width: 24, height: 24, fit: BoxFit.cover, excludeFromSemantics: true),
                   ),
-                  label: const Text('Send photo?'),
+                  label: Text(tr('Send photo?')),
                   onPressed: () => _offered(ref.read(photoOfferProvider.notifier)),
                   onDeleted: ref.read(photoOfferProvider.notifier).dismiss,
-                  deleteButtonTooltipMessage: 'Not this photo',
+                  deleteButtonTooltipMessage: tr('Not this photo'),
                 ),
               ),
             ),
@@ -2224,7 +2224,7 @@ class _ComposerState extends ConsumerState<_Composer> {
           if (widget.client.takesOptions(widget.chat) && widget.client.editing(widget.chat) == null)
             ChosenOptions(client: widget.client, chat: widget.chat),
           if (sending)
-            const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(semanticsLabel: 'Sending')),
+            Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(semanticsLabel: tr('Sending'))),
           if (_recording)
             RecordingBar(onDone: _recorded)
           else
@@ -2236,54 +2236,54 @@ class _ComposerState extends ConsumerState<_Composer> {
                   MenuItemButton(
                     leadingIcon: const Icon(Icons.photo_outlined),
                     onPressed: () => _attach(() => ImagePicker().pickMultipleMedia()),
-                    child: const Text('Photos and videos'),
+                    child: Text(tr('Photos and videos')),
                   ),
                   if (defaultTargetPlatform != TargetPlatform.macOS) ...[
                     MenuItemButton(
                       leadingIcon: const Icon(Icons.photo_camera_outlined),
                       onPressed: () => _shoot(() => ImagePicker().pickImage(source: ImageSource.camera)),
-                      child: const Text('Take a photo'),
+                      child: Text(tr('Take a photo')),
                     ),
                     MenuItemButton(
                       leadingIcon: const Icon(Icons.videocam_outlined),
                       onPressed: () => _shoot(() => ImagePicker().pickVideo(source: ImageSource.camera)),
-                      child: const Text('Record a video'),
+                      child: Text(tr('Record a video')),
                     ),
                   ],
                   MenuItemButton(
                     leadingIcon: const Icon(Icons.insert_drive_file_outlined),
                     onPressed: () => _attach(openFiles),
-                    child: const Text('Files'),
+                    child: Text(tr('Files')),
                   ),
                   MenuItemButton(
                     leadingIcon: const Icon(Icons.location_on_outlined),
                     onPressed: _locate,
-                    child: const Text('Location'),
+                    child: Text(tr('Location')),
                   ),
                   if (!widget.agent && !widget.client.isBot(widget.chat))
                     MenuItemButton(
                       leadingIcon: const Icon(Icons.poll_outlined),
                       onPressed: _poll,
-                      child: const Text('Poll'),
+                      child: Text(tr('Poll')),
                     ),
                   // Each move would cost an agent more than it is worth.
                   if (!widget.client.takesOptions(widget.chat) && !widget.client.isAgent(widget.chat))
                     MenuItemButton(
                       leadingIcon: const Icon(Icons.sports_esports_outlined),
                       onPressed: _game,
-                      child: const Text('Game'),
+                      child: Text(tr('Game')),
                     ),
                 ],
                 builder: (_, menu, _) => IconButton(
                   onPressed: !sending ? () => menu.isOpen ? menu.close() : menu.open() : null,
-                  tooltip: 'Attach',
+                  tooltip: tr('Attach'),
                   icon: const Icon(Icons.add),
                 ),
               ),
               if (widget.client.takesOptions(widget.chat))
                 IconButton(
                   onPressed: sending ? null : () => pickPictureOptions(context, widget.client, widget.chat),
-                  tooltip: 'Picture options',
+                  tooltip: tr('Picture options'),
                   icon: const Icon(Icons.tune),
                 ),
               Expanded(
@@ -2305,13 +2305,13 @@ class _ComposerState extends ConsumerState<_Composer> {
                       onContentInserted: _inserted,
                     ),
                     decoration: InputDecoration(
-                      hintText: widget.agent ? 'Message' : widget.client.encryptsTo(widget.chat) ? 'Message, encrypted' : 'Message, not encrypted',
+                      hintText: widget.agent ? tr('Message') : widget.client.encryptsTo(widget.chat) ? tr('Message, encrypted') : tr('Message, not encrypted'),
                       isDense: true,
                       filled: ChatLook.of(context).background.isNotEmpty,
                       fillColor: Theme.of(context).colorScheme.surface,
                       suffixIcon: IconButton(
                         onPressed: sending ? null : _switch,
-                        tooltip: emojis ? 'Keyboard' : 'Emoji',
+                        tooltip: emojis ? tr('Keyboard') : tr('Emoji'),
                         icon: Icon(emojis ? Icons.keyboard_outlined : Icons.emoji_emotions_outlined),
                       ),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
@@ -2327,10 +2327,10 @@ class _ComposerState extends ConsumerState<_Composer> {
                     !widget.agent && !sending && files.isEmpty && text.text.trim().isEmpty && widget.client.editing(widget.chat) == null
                         ? IconButton.filled(
                             onPressed: _record,
-                            tooltip: 'Record a voice message',
+                            tooltip: tr('Record a voice message'),
                             icon: const Icon(Icons.mic_none),
                           )
-                        : IconButton.filled(onPressed: sending ? null : _send, tooltip: 'Send', icon: const Icon(Icons.arrow_upward)),
+                        : IconButton.filled(onPressed: sending ? null : _send, tooltip: tr('Send'), icon: const Icon(Icons.arrow_upward)),
               ),
             ],
           ),
@@ -2391,16 +2391,16 @@ class _Attached extends StatelessWidget {
                       margin: const EdgeInsets.all(4),
                       padding: const EdgeInsets.all(3),
                       decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                      child: Icon(Icons.edit, size: 13, color: Colors.white, semanticLabel: 'Edit ${file.name}'),
+                      child: Icon(Icons.edit, size: 13, color: Colors.white, semanticLabel: tr('Edit {0}', [file.name])),
                     ),
                 ],
               ),
             )
           else ...[
             name,
-            if (onEdit != null) IconButton(onPressed: onEdit, tooltip: 'Cut ${file.name}', icon: const Icon(Icons.content_cut, size: 18)),
+            if (onEdit != null) IconButton(onPressed: onEdit, tooltip: tr('Cut {0}', [file.name]), icon: const Icon(Icons.content_cut, size: 18)),
           ],
-          IconButton(onPressed: onRemove, tooltip: 'Remove ${file.name}', icon: const Icon(Icons.close, size: 18)),
+          IconButton(onPressed: onRemove, tooltip: tr('Remove {0}', [file.name]), icon: const Icon(Icons.close, size: 18)),
         ],
       ),
     );

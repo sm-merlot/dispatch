@@ -8,6 +8,7 @@ import '../chat/state.dart';
 import '../location/live.dart';
 import '../location/location.dart';
 import 'board_view.dart' show Notice;
+import '../words/tr.dart';
 
 /// Where this device is, once the user asked how far away someone is.
 final herePlaceProvider = NotifierProvider<HerePlace, Place?>(HerePlace.new);
@@ -103,22 +104,22 @@ class _PlaceCardState extends ConsumerState<PlaceCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(live ? 'Live location' : place.until != null ? 'Live location ended' : 'Location',
+                    Text(live ? tr('Live location') : place.until != null ? tr('Live location ended') : tr('Location'),
                         style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600)),
                     if (live && !mine && here != null)
-                      Text('${distance(here.metresTo(place))} from you', style: TextStyle(color: color, fontSize: 15)),
+                      Text(tr('{0} from you', [distance(here.metresTo(place))]), style: TextStyle(color: color, fontSize: 15)),
                     Text([
                       if (place.until == null) place.words,
                       ?place.exactness,
-                      if (place.seen case final seen?) 'Updated ${ago(seen)}',
-                      if (live) 'Until ${TimeOfDay.fromDateTime(place.until!).format(context)}',
+                      if (place.seen case final seen?) tr('Updated {0}', [ago(seen)]),
+                      if (live) tr('Until {0}', [TimeOfDay.fromDateTime(place.until!).format(context)]),
                     ].join('\n'), style: small),
-                    Text('Show on a map', style: small?.copyWith(decoration: TextDecoration.underline)),
+                    Text(tr('Show on a map'), style: small?.copyWith(decoration: TextDecoration.underline)),
                     if (live && !mine)
                       TextButton(
                         onPressed: _finding ? null : _measure,
                         style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                        child: Text(_finding ? 'Finding you…' : here == null ? 'How far away?' : 'Measure again'),
+                        child: Text(_finding ? tr('Finding you…') : here == null ? tr('How far away?') : tr('Measure again')),
                       ),
                   ],
                 ),
@@ -133,13 +134,13 @@ class _PlaceCardState extends ConsumerState<PlaceCard> {
 
 String ago(DateTime seen) {
   final d = DateTime.now().difference(seen);
-  return d.inSeconds < 45 ? 'just now' : d.inMinutes < 60 ? '${max(1, d.inMinutes)} min ago' : '${d.inHours} h ago';
+  return d.inSeconds < 45 ? tr('just now') : d.inMinutes < 60 ? tr('{0} min ago', [max(1, d.inMinutes)]) : tr('{0} h ago', [d.inHours]);
 }
 
 /// As the crow flies.
 String distance(double metres) => metres < 1000
     ? '${(metres / 10).round() * 10} m'
-    : '${(metres / 1000).toStringAsFixed(metres < 10000 ? 1 : 0)} km';
+    : tr('{0} km', [(metres / 1000).toStringAsFixed(metres < 10000 ? 1 : 0)]);
 
 /// As long as this device shares its live location, with a way to stop. For
 /// one [chat], or for all.
@@ -157,8 +158,8 @@ class LiveNotice extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       child: Notice(
-        'You share your live location until ${TimeOfDay.fromDateTime(until).format(context)}.',
-        action: TextButton(onPressed: () => chats.forEach(ref.read(liveProvider.notifier).stop), child: const Text('Stop')),
+        tr('You share your live location until {0}.', [TimeOfDay.fromDateTime(until).format(context)]),
+        action: TextButton(onPressed: () => chats.forEach(ref.read(liveProvider.notifier).stop), child: Text(tr('Stop'))),
       ),
     );
   }
@@ -213,7 +214,7 @@ class _FinderState extends ConsumerState<_Finder> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Send your location to ${widget.to}?', style: theme.textTheme.titleLarge),
+            Text(tr('Send your location to {0}?', [widget.to]), style: theme.textTheme.titleLarge),
             const SizedBox(height: 16),
             Semantics(
               liveRegion: true,
@@ -228,9 +229,9 @@ class _FinderState extends ConsumerState<_Finder> {
                     const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2)),
                   Expanded(
                     child: Text(error?.message ??
-                        (place == null ? 'Finding where you are…' : [?place.exactness, place.words].join('\n'))),
+                        (place == null ? tr('Finding where you are…') : [?place.exactness, place.words].join('\n'))),
                   ),
-                  if (place != null) TextButton(onPressed: place.open, child: const Text('Look on the map')),
+                  if (place != null) TextButton(onPressed: place.open, child: Text(tr('Look on the map'))),
                 ],
               ),
             ),
@@ -241,15 +242,15 @@ class _FinderState extends ConsumerState<_Finder> {
               spacing: 8,
               overflowSpacing: 8,
               children: [
-                TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
                 if (error == null) ...[
                   if (widget.live)
                     MenuAnchor(
                       menuChildren: [
-                        for (final (words, time) in const [
-                          ('For 15 minutes', Duration(minutes: 15)),
-                          ('For 1 hour', Duration(hours: 1)),
-                          ('For 8 hours', Duration(hours: 8)),
+                        for (final (words, time) in [
+                          (tr('For 15 minutes'), Duration(minutes: 15)),
+                          (tr('For 1 hour'), Duration(hours: 1)),
+                          (tr('For 8 hours'), Duration(hours: 8)),
                         ])
                           MenuItemButton(
                             onPressed: () => Navigator.of(context).pop((place: place!, time: time)),
@@ -259,18 +260,18 @@ class _FinderState extends ConsumerState<_Finder> {
                       builder: (_, menu, _) => OutlinedButton.icon(
                         onPressed: place == null ? null : () => menu.isOpen ? menu.close() : menu.open(),
                         icon: const Icon(Icons.share_location, size: 18),
-                        label: const Text('Share live'),
+                        label: Text(tr('Share live')),
                       ),
                     ),
                   FilledButton(
                     onPressed: place == null ? null : () => Navigator.of(context).pop((place: place, time: null)),
-                    child: const Text('Send'),
+                    child: Text(tr('Send')),
                   ),
                 ]
                 else ...[
                   if (error.settings)
-                    TextButton(onPressed: () => ref.read(locationSettingsProvider)(), child: const Text('Settings')),
-                  FilledButton(onPressed: _find, child: const Text('Try again')),
+                    TextButton(onPressed: () => ref.read(locationSettingsProvider)(), child: Text(tr('Settings'))),
+                  FilledButton(onPressed: _find, child: Text(tr('Try again'))),
                 ],
               ],
             ),

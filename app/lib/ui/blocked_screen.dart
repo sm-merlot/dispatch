@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../chat/client.dart';
 import '../xmpp/link.dart' show LinkError;
+import '../words/tr.dart';
 
 /// What to say when the server didn't do it.
 String _why(LinkError e) => switch (e.message) {
-      'service-unavailable' || 'feature-not-implemented' => 'Your chat server can\'t block people.',
-      _ => 'Can\'t reach the chat server. Try again in a moment.',
+      'service-unavailable' || 'feature-not-implemented' => tr('Your chat server can\'t block people.'),
+      _ => tr('Can\'t reach the chat server. Try again in a moment.'),
     };
 
 /// Asks, and then blocks. Whether it was done.
@@ -15,12 +16,11 @@ Future<bool> blockPerson(BuildContext context, ChatClient client, String address
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('Block $title?'),
-      content: Text('$address can no longer write to you, call you or ask to be a contact. They aren\'t told.\n\n'
-          'In groups you are both in, you still see each other. You can unblock them in Settings.'),
+      title: Text(tr('Block {0}?', [title])),
+      content: Text(tr('{0} can no longer write to you, call you or ask to be a contact. They aren\'t told.\n\n' 'In groups you are both in, you still see each other. You can unblock them in Settings.', [address])),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Block')),
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Block'))),
       ],
     ),
   );
@@ -78,12 +78,12 @@ class _BlockedScreenState extends State<BlockedScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Blocked people')),
+        appBar: AppBar(title: Text(tr('Blocked people'))),
         body: switch ((_blocked, _error)) {
           (final blocked?, _) when blocked.isNotEmpty => ListView(
               children: [
                 for (final b in blocked)
-                  ListTile(title: Text(b), trailing: TextButton(onPressed: () => _unblock(b), child: const Text('Unblock'))),
+                  ListTile(title: Text(b), trailing: TextButton(onPressed: () => _unblock(b), child: Text(tr('Unblock')))),
               ],
             ),
           (null, null) => const Center(child: CircularProgressIndicator()),
@@ -93,8 +93,8 @@ class _BlockedScreenState extends State<BlockedScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(error ?? 'Nobody is blocked.', textAlign: TextAlign.center),
-                    if (error != null) TextButton(onPressed: _load, child: const Text('Try again')),
+                    Text(error ?? tr('Nobody is blocked.'), textAlign: TextAlign.center),
+                    if (error != null) TextButton(onPressed: _load, child: Text(tr('Try again'))),
                   ],
                 ),
               ),

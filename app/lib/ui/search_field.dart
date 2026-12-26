@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../words/tr.dart';
 
 class SearchNotifier extends Notifier<String> {
   @override
@@ -47,7 +48,7 @@ class _SearchFieldState extends ConsumerState<SearchField> {
         fillColor: Theme.of(context).colorScheme.surfaceContainer,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
         prefixIcon: const Icon(Icons.search),
-        suffixIcon: empty ? null : IconButton(onPressed: _clear, tooltip: 'Clear', icon: const Icon(Icons.close)),
+        suffixIcon: empty ? null : IconButton(onPressed: _clear, tooltip: tr('Clear'), icon: const Icon(Icons.close)),
       ),
     );
   }

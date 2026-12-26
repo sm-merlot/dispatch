@@ -10,6 +10,7 @@ import '../../games/rows.dart';
 import '../looks.dart';
 import 'pieces.dart';
 import 'sea.dart';
+import '../../words/tr.dart';
 
 /// The board of a game for two. [side]: from whose place it is seen, 0 or 1.
 /// Those pieces have the colour of one's own bubbles. [looksOn]: it isn't the
@@ -105,7 +106,7 @@ class _TicTacToeBoard extends StatelessWidget {
           for (final (i, who) in position.cells.indexed)
             Semantics(
               button: onPlay != null && who == null,
-              label: 'Row ${i ~/ 3 + 1}, column ${i % 3 + 1}: ${const {0: 'cross', 1: 'nought'}[who] ?? 'empty'}',
+              label: tr('Row {0}, column {1}: {2}', [i ~/ 3 + 1, i % 3 + 1, const {0: 'cross', 1: 'nought'}[who] ?? 'empty']),
               child: Material(
                 color: position.won.contains(i) ? (who == side ? colors.mine : colors.theirs).first.withValues(alpha: 0.3) : colors.cell,
                 borderRadius: BorderRadius.circular(gap * 3),
@@ -224,7 +225,7 @@ class _FourBoard extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     button: onPlay != null,
-                    label: 'Column ${x + 1}: ${[for (var y = 5; y >= 0; y--) if (position.at(x, y) case final who?) who == side ? 'own' : 'other'].join(', ').ifEmpty('empty')}',
+                    label: tr('Column {0}: {1}', [x + 1, [for (var y = 5; y >= 0; y--) if (position.at(x, y) case final who?) who == side ? 'own' : 'other'].join(', ').ifEmpty('empty')]),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(8),
                       onTap: onPlay == null || position.at(x, 0) != null ? null : () => onPlay!(String.fromCharCode(97 + x)),
@@ -355,7 +356,7 @@ class _ChessBoardState extends State<_ChessBoard> with SingleTickerProviderState
       final piece = await showDialog<String>(
         context: context,
         builder: (context) => SimpleDialog(
-          title: const Text('The pawn becomes'),
+          title: Text(tr('The pawn becomes')),
           children: [
             for (final kind in const ['q', 'r', 'b', 'n'])
               SimpleDialogOption(
@@ -446,7 +447,7 @@ class _ChessBoardState extends State<_ChessBoard> with SingleTickerProviderState
     return Semantics(
       button: widget.onPlay != null,
       selected: i == _from,
-      label: '${Chess.nameOf(i)}${piece.isEmpty ? '' : ', ${piece == piece.toUpperCase() ? 'white' : 'black'} ${_names[piece.toLowerCase()]}'}${target ? ', can go here' : ''}',
+      label: '${Chess.nameOf(i)}${piece.isEmpty ? '' : ', ${piece == piece.toUpperCase() ? 'white' : 'black'} ${_names[piece.toLowerCase()]}'}${target ? tr(', can go here') : ''}',
       excludeSemantics: true,
       onTap: widget.onPlay == null ? null : () => _tap(i),
       child: GestureDetector(

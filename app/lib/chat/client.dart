@@ -30,6 +30,7 @@ import 'picture_menu.dart';
 import 'previews.dart';
 import 'poll.dart';
 import 'store.dart';
+import '../words/tr.dart';
 
 /// A file to go with a message.
 class Attachment {
@@ -259,7 +260,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         final clear = m.sealed == null ? m : await _open(m, (opened) => parse(raw, opened: opened), old: old);
         if (clear != null && _isChat(clear.chat)) read.add(clear);
       }
-      if (_closed) throw const SealError('Signed out');
+      if (_closed) throw SealError(tr('Signed out'));
       save(read, store.keys.commit);
       return read;
     });
@@ -632,7 +633,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!groups.has(chat)) return null;
     await groups.refresh(chat);
     final group = groups[chat];
-    if (group == null || !group.accepted) throw const SealError('You are no longer in this group');
+    if (group == null || !group.accepted) throw SealError(tr('You are no longer in this group'));
     return [for (final m in group.members.keys) if (m != account) m];
   }
 
@@ -651,7 +652,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       final quote = _withPicture(m.chat, m.quote);
       final sealed = await omemo.seal(m.chat, quotedText(m.body, quote), members: others, strangers: others?.where((o) => !_contacts.containsKey(o)) ?? const []);
       if (!current()) return;
-      if (sealed == null && m.urls.any(isSealedFile)) throw const SealError('They can\'t open encrypted files');
+      if (sealed == null && m.urls.any(isSealedFile)) throw SealError(tr('They can\'t open encrypted files'));
       store.setEncrypted(m.chat, m.id, encrypted: sealed != null);
       _changed();
       XMLNode? about;
@@ -672,7 +673,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     } on SealError catch (e) {
       _notSent(m, current(), e.message);
     } on LinkError {
-      _notSent(m, current() && _state == LinkState.online, 'Their keys can\'t be fetched');
+      _notSent(m, current() && _state == LinkState.online, tr('Their keys can\'t be fetched'));
     }
   }
 
@@ -1748,15 +1749,15 @@ String quotable(ChatMessage m) {
     for (final l in m.body.split('\n'))
       if (!m.urls.contains(l.trim()) && !l.trimLeft().startsWith('```')) l,
   ].join('\n').trim();
-  if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
+  if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : tr('📍 Live location');
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
   if (SharedTheme.parse(text) case final theme?) return theme.line;
   if (GameMessage.parse(text) != null) return text.split('\n').first;
   if (Gif.parse(m.body) != null) return 'GIF';
-  if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
+  if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return tr('🎤 Voice message');
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
   if (text.isEmpty && m.urls.length == 1 && isPicture(m.urls.single)) return '📷 Photo';
-  if (text.isEmpty) return m.urls.length > 1 ? '${m.urls.length} files' : 'A file';
+  if (text.isEmpty) return m.urls.length > 1 ? tr('{0} files', [m.urls.length]) : tr('A file');
   final letters = text.runes;
   return letters.length <= 300 ? text : '${String.fromCharCodes(letters.take(300)).trimRight()}…';
 }

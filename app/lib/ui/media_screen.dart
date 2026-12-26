@@ -7,6 +7,7 @@ import 'chat_screen.dart' show FileView, openLink;
 import 'pictures.dart';
 import 'video_view.dart';
 import 'voice_view.dart';
+import '../words/tr.dart';
 
 /// All that a chat holds besides words: pictures and videos, files, links.
 class MediaScreen extends StatelessWidget {
@@ -30,19 +31,19 @@ class MediaScreen extends StatelessWidget {
           if (!f.message.urls.contains(m[0])) m[0]!: f.message.at,
     };
     final ink = Theme.of(context).colorScheme.onSurface;
-    Widget none(String what) => Center(child: Text('No $what on this device.'));
+    Widget none(String what) => Center(child: Text(tr('No {0} on this device.', [what])));
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: Text(person.title),
-          bottom: const TabBar(tabs: [Tab(text: 'Media'), Tab(text: 'Files'), Tab(text: 'Links')]),
+          bottom: TabBar(tabs: [Tab(text: tr('Media')), Tab(text: tr('Files')), Tab(text: tr('Links'))]),
         ),
         body: SafeArea(
           child: TabBarView(
             children: [
               seen.isEmpty
-                  ? none('pictures or videos')
+                  ? none(tr('pictures or videos'))
                   : GridView.builder(
                       padding: const EdgeInsets.all(4),
                       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -52,7 +53,7 @@ class MediaScreen extends StatelessWidget {
                           ? FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge, child: VideoTile(seen[i]))
                           : Semantics(
                               button: true,
-                              label: 'Picture',
+                              label: tr('Picture'),
                               excludeSemantics: true,
                               child: Stack(
                                 fit: StackFit.expand,
@@ -67,7 +68,7 @@ class MediaScreen extends StatelessWidget {
                             ),
                     ),
               files.isEmpty
-                  ? none('files or voice messages')
+                  ? none(tr('files or voice messages'))
                   : ListView(
                       padding: const EdgeInsets.all(16),
                       children: [

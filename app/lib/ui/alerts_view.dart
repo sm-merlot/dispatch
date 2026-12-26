@@ -7,6 +7,7 @@ import '../state.dart';
 import 'board_view.dart';
 import 'theme.dart';
 import 'words.dart';
+import '../words/tr.dart';
 
 /// What is firing now, worst first.
 class AlertsView extends ConsumerWidget {
@@ -28,7 +29,7 @@ class AlertsView extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 48),
             child: Text(
-              source.pending ? 'Reading the alerts…' : 'Nothing is firing.',
+              source.pending ? tr('Reading the alerts…') : tr('Nothing is firing.'),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge,
             ),
@@ -56,7 +57,7 @@ class _AlertCardState extends State<_AlertCard> {
     await Clipboard.setData(ClipboardData(text: widget.alert.name));
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Copied ${widget.alert.name}')));
+      ..showSnackBar(SnackBar(content: Text(tr('Copied {0}', [widget.alert.name]))));
   }
 
   @override
@@ -66,9 +67,9 @@ class _AlertCardState extends State<_AlertCard> {
     final muted = theme.colorScheme.onSurfaceVariant;
     final details = a.description.isNotEmpty && a.description != a.summary;
     final facts = [
-      a.severity == 'none' ? 'No severity' : a.severity[0].toUpperCase() + a.severity.substring(1),
-      if (a.since != null) 'for ${span(widget.now.difference(a.since!))}',
-      if (a.namespace.isNotEmpty) 'in ${a.namespace}',
+      a.severity == 'none' ? tr('No severity') : a.severity[0].toUpperCase() + a.severity.substring(1),
+      if (a.since != null) tr('for {0}', [span(widget.now.difference(a.since!))]),
+      if (a.namespace.isNotEmpty) tr('in {0}', [a.namespace]),
     ];
     return Card(
       color: theme.colorScheme.surfaceContainer,
@@ -102,7 +103,7 @@ class _AlertCardState extends State<_AlertCard> {
               if (details)
                 IconButton(
                   onPressed: () => setState(() => _open = !_open),
-                  tooltip: _open ? 'Hide details' : 'Show details',
+                  tooltip: _open ? tr('Hide details') : tr('Show details'),
                   icon: Icon(_open ? Icons.expand_less : Icons.expand_more, color: muted),
                 ),
             ],

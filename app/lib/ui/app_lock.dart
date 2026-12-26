@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_name.dart';
 import '../calls/system.dart';
+import '../words/tr.dart';
 
 const _channel = MethodChannel('dispatch/lock');
 
@@ -139,8 +140,8 @@ class _LockGateState extends ConsumerState<LockGate> {
                         spacing: 16,
                         children: [
                           Icon(Icons.lock_outline, size: 40, color: theme.colorScheme.primary),
-                          Text('$appName is locked', style: theme.textTheme.titleMedium),
-                          FilledButton(onPressed: ref.read(appLockProvider.notifier).unlock, child: const Text('Unlock')),
+                          Text(tr('{0} is locked', [appName]), style: theme.textTheme.titleMedium),
+                          FilledButton(onPressed: ref.read(appLockProvider.notifier).unlock, child: Text(tr('Unlock'))),
                         ],
                       ),
                     ),

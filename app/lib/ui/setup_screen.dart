@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/board_client.dart';
 import '../chat/state.dart';
 import '../state.dart';
+import '../words/tr.dart';
 
 /// Asks for the server's address and token, and checks them before saving.
 class SetupScreen extends ConsumerStatefulWidget {
@@ -30,8 +31,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Future<void> _connect() async {
     final url = ServerConfig.parseUrl(_url.text);
     final token = _token.text.trim();
-    if (url == null) return setState(() => _error = 'Enter the server\'s https address.');
-    if (token.isEmpty) return setState(() => _error = 'Enter the token.');
+    if (url == null) return setState(() => _error = tr('Enter the server\'s https address.'));
+    if (token.isEmpty) return setState(() => _error = tr('Enter the token.'));
     setState(() {
       _checking = true;
       _error = null;
@@ -42,11 +43,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       await ref.read(boardConnectorProvider)(config).first;
       await ref.read(configOfProvider(ref.read(addressProvider)).notifier).save(config);
     } on WrongToken {
-      error = 'The server refused this token.';
+      error = tr('The server refused this token.');
     } on ServerFailure catch (e) {
       error = e.message;
     } on Exception catch (e) {
-      error = 'Couldn\'t connect: $e';
+      error = tr('Couldn\'t connect: {0}', [e]);
     }
     if (!mounted) return;
     setState(() {
@@ -58,7 +59,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Board server')),
+        appBar: AppBar(title: Text(tr('Board server'))),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
@@ -66,21 +67,21 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               shrinkWrap: true,
               padding: const EdgeInsets.all(24),
               children: [
-                const Text('Shows Claude agents and alerts. Whoever runs the server has its address and token.'),
+                Text(tr('Shows Claude agents and alerts. Whoever runs the server has its address and token.')),
                 const SizedBox(height: 16),
                 TextField(
                   controller: _url,
                   keyboardType: TextInputType.url,
                   autocorrect: false,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Server address', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Server address'), border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: _token,
                   obscureText: true,
                   onSubmitted: (_) => _checking ? null : _connect(),
-                  decoration: const InputDecoration(labelText: 'Token', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Token'), border: OutlineInputBorder()),
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 16),
@@ -92,7 +93,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: _checking ? null : _connect,
-                  child: Text(_checking ? 'Connecting…' : 'Connect'),
+                  child: Text(_checking ? tr('Connecting…') : tr('Connect')),
                 ),
               ],
             ),

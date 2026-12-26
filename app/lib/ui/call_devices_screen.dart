@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../calls/media.dart';
 import '../calls/preview.dart';
+import '../words/tr.dart';
 
 /// What to hear, speak and film with in the next call. For computers: a phone
 /// uses what is connected to it when the call comes.
@@ -49,7 +50,7 @@ class _CallDevicesScreenState extends ConsumerState<CallDevicesScreen> {
   Future<void> _ring(CallDevice output) async {
     final messenger = ScaffoldMessenger.of(context);
     if (await _devices.ring(output) || !messenger.mounted) return;
-    messenger.showSnackBar(SnackBar(content: Text('${output.label} can\'t be used.')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('{0} can\'t be used.', [output.label]))));
   }
 
   @override
@@ -80,7 +81,7 @@ class _CallDevicesScreenState extends ConsumerState<CallDevicesScreen> {
                 child: Text(name, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
               ),
             ),
-            if (some.isEmpty) const ListTile(title: Text('None found')),
+            if (some.isEmpty) ListTile(title: Text(tr('None found'))),
             for (final d in some) RadioListTile<String>(value: d.id, title: Text(d.label), secondary: Icon(icon)),
           ],
         ),
@@ -88,7 +89,7 @@ class _CallDevicesScreenState extends ConsumerState<CallDevicesScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Calls')),
+      appBar: AppBar(title: Text(tr('Calls'))),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -97,18 +98,18 @@ class _CallDevicesScreenState extends ConsumerState<CallDevicesScreen> {
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(
                     children: [
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Text('For the next call. One that isn\'t connected then is left out, and used again when it is back.'),
+                        child: Text(tr('For the next call. One that isn\'t connected then is left out, and used again when it is back.')),
                       ),
-                      part(DeviceKind.output, 'Sound', Icons.volume_up_outlined),
-                      if (used(DeviceKind.output) case final output?) _Try('Play a sound', Icons.play_arrow, () => _ring(output)),
-                      part(DeviceKind.microphone, 'Microphone', Icons.mic_none),
+                      part(DeviceKind.output, tr('Sound'), Icons.volume_up_outlined),
+                      if (used(DeviceKind.output) case final output?) _Try(tr('Play a sound'), Icons.play_arrow, () => _ring(output)),
+                      part(DeviceKind.microphone, tr('Microphone'), Icons.mic_none),
                       if (used(DeviceKind.microphone) case final microphone?)
                         _listening
                             ? _Level(key: ValueKey(microphone.id), _devices, microphone)
-                            : _Try('Try the microphone', Icons.mic_none, () => setState(() => _listening = true)),
-                      part(DeviceKind.camera, 'Camera', Icons.videocam_outlined),
+                            : _Try(tr('Try the microphone'), Icons.mic_none, () => setState(() => _listening = true)),
+                      part(DeviceKind.camera, tr('Camera'), Icons.videocam_outlined),
                       if (all.any((d) => d.kind == DeviceKind.camera))
                         _filming
                             ? Padding(
@@ -121,7 +122,7 @@ class _CallDevicesScreenState extends ConsumerState<CallDevicesScreen> {
                                   ),
                                 ),
                               )
-                            : _Try('Try the camera', Icons.videocam_outlined, () => setState(() => _filming = true)),
+                            : _Try(tr('Try the camera'), Icons.videocam_outlined, () => setState(() => _filming = true)),
                     ],
                   ),
           ),
@@ -166,18 +167,18 @@ class _LevelState extends State<_Level> {
         child: StreamBuilder<double>(
           stream: _level,
           builder: (_, now) => now.hasError
-              ? const Text('The microphone can\'t be used. Dispatch may need to be allowed to in the device\'s settings.')
+              ? Text(tr('The microphone can\'t be used. Dispatch may need to be allowed to in the device\'s settings.'))
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 8,
                   children: [
-                    const Text('Say something:'),
+                    Text(tr('Say something:')),
                     // Speech is far from the loudest there is.
                     LinearProgressIndicator(
                       value: sqrt((now.data ?? 0) * 4).clamp(0, 1).toDouble(),
                       minHeight: 8,
                       borderRadius: BorderRadius.circular(4),
-                      semanticsLabel: 'How loud it is',
+                      semanticsLabel: tr('How loud it is'),
                     ),
                   ],
                 ),

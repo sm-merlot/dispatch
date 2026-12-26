@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/models.dart';
 import '../state.dart';
 import 'looks.dart';
+import '../words/tr.dart';
 
 /// The questions that an agent waits with, above where a message is typed: one
 /// at a time, and out of the way when that is wanted.
@@ -97,16 +98,16 @@ class _FormCardState extends ConsumerState<FormCard> {
             Expanded(
               child: Text(
                 _sent
-                    ? 'Sent. ${widget.title} goes on.'
+                    ? tr('Sent. {0} goes on.', [widget.title])
                     : many
-                        ? '${widget.title} asks: ${_at + 1} of ${_all.length}'
-                        : '${widget.title} asks',
+                        ? tr('{0} asks: {1} of {2}', [widget.title, _at + 1, _all.length])
+                        : tr('{0} asks', [widget.title]),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelLarge?.copyWith(color: look.onMine),
               ),
             ),
-            if (!_sent) Icon(_folded ? Icons.expand_less : Icons.expand_more, color: look.onMine, semanticLabel: _folded ? 'Show the questions' : 'Hide the questions'),
+            if (!_sent) Icon(_folded ? Icons.expand_less : Icons.expand_more, color: look.onMine, semanticLabel: _folded ? tr('Show the questions') : tr('Hide the questions')),
           ],
         ),
       ),
@@ -140,7 +141,7 @@ class _FormCardState extends ConsumerState<FormCard> {
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                         child: Text(q.text, style: look.text(look.onTheirs).copyWith(fontSize: look.lettering.size + 1, fontWeight: FontWeight.w600)),
                       ),
-                      if (q.many) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('Choose as many as you like.', style: quiet)),
+                      if (q.many) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(tr('Choose as many as you like.'), style: quiet)),
                       for (final o in q.options) _option(o, look, chosen: _chosen[_at].contains(o.label), many: q.many, radius: radius),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
@@ -151,7 +152,7 @@ class _FormCardState extends ConsumerState<FormCard> {
                           minLines: 1,
                           maxLines: 4,
                           textCapitalization: TextCapitalization.sentences,
-                          decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), labelText: q.many ? 'Something else as well' : 'Something else'),
+                          decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), labelText: q.many ? tr('Something else as well') : tr('Something else')),
                           onChanged: (text) => setState(() {
                             if (!q.many && text.trim().isNotEmpty) _chosen[_at].clear();
                           }),
@@ -164,18 +165,18 @@ class _FormCardState extends ConsumerState<FormCard> {
               if (_wrong case final wrong?)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text('Not sent: $wrong.', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
+                  child: Text(tr('Not sent: {0}.', [wrong]), style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 12, 8),
                 child: Row(
                   children: [
-                    if (_at > 0) TextButton(onPressed: _busy ? null : () => _go(_at - 1), child: const Text('Back')),
+                    if (_at > 0) TextButton(onPressed: _busy ? null : () => _go(_at - 1), child: Text(tr('Back'))),
                     const Spacer(),
                     FilledButton(
                       style: FilledButton.styleFrom(backgroundColor: look.mine.first, foregroundColor: look.onMine),
                       onPressed: _busy || _answer(_at).isEmpty ? null : () => last ? unawaited(_send()) : _go(_at + 1),
-                      child: Text(last ? 'Send' : 'Next'),
+                      child: Text(last ? tr('Send') : tr('Next')),
                     ),
                   ],
                 ),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/board_client.dart';
 import '../state.dart';
 import 'settings_screen.dart' show isNewer;
+import '../words/tr.dart';
 
 /// What changed in one version.
 typedef Release = ({String version, List<String> changes});
@@ -72,7 +73,7 @@ class ChangesScreen extends ConsumerWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: releases.hasError
-                ? const Text('The server doesn\'t say. It may be too old, or away.')
+                ? Text(tr('The server doesn\'t say. It may be too old, or away.'))
                 : all == null
                 ? const CircularProgressIndicator()
                 : ListView.builder(
@@ -88,7 +89,7 @@ class ChangesScreen extends ConsumerWidget {
                             child: Text(
                                 [
                                   all[i].version,
-                                  if (i < newer.length) 'not installed yet' else if (all[i].version == version) 'this one',
+                                  if (i < newer.length) tr('not installed yet') else if (all[i].version == version) tr('this one'),
                                 ].join(' · '),
                                 style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)),
                           ),

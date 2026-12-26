@@ -11,12 +11,13 @@ import '../xmpp/link.dart';
 import '../xmpp/message.dart';
 import 'keys.dart';
 import 'reading.dart';
+import '../words/tr.dart';
 
 const _pubsub = 'http://jabber.org/protocol/pubsub';
 const _bundles = '$omemoNs.bundles:';
 
 /// What is in the text of an encrypted message, for apps that can't read it.
-const omemoFallback = 'This message is encrypted with OMEMO, which your app doesn\'t support.';
+final omemoFallback = tr('This message is encrypted with OMEMO, which your app doesn\'t support.');
 
 /// Why a message can't be encrypted.
 class SealError implements Exception {
@@ -38,7 +39,7 @@ class Omemo {
 
   /// Throws [SealError] after [close]: the database is gone then, and what was
   /// under way ends there.
-  KeyStore get keys => _closed ? throw const SealError('Signed out') : _keys;
+  KeyStore get keys => _closed ? throw SealError(tr('Signed out')) : _keys;
   final ChatLink _link;
   final void Function() _changed;
 
@@ -61,7 +62,7 @@ class Omemo {
     final done = Completer<T>();
     _last = _last.then((_) async {
       try {
-        if (_closed) throw const SealError('Signed out');
+        if (_closed) throw SealError(tr('Signed out'));
         done.complete(await work());
       } catch (e, trace) {
         if (!_closed) keys.discard();
@@ -186,7 +187,7 @@ class Omemo {
         if (!_none.contains(e.message)) rethrow;
         ids = const [];
       }
-      if (_closed || stream != _stream) throw const LinkError('No connection');
+      if (_closed || stream != _stream) throw LinkError(tr('No connection'));
       // It may have been heard in the meantime.
       if (_known.add(address)) keys.setListed(address, ids);
       _changed();
@@ -363,9 +364,9 @@ class Omemo {
         for (final id in ids) (address, id),
     ];
     if (theirs.isEmpty && !toSelf) {
-      if (members != null) throw const SealError('Nobody else here can get encrypted messages yet');
+      if (members != null) throw SealError(tr('Nobody else here can get encrypted messages yet'));
       if (!encryptsTo(chat)) return null;
-      throw const SealError('None of their devices can get encrypted messages any more');
+      throw SealError(tr('None of their devices can get encrypted messages any more'));
     }
     await _haveKeys();
     final mine = [for (final id in await _ids(account)) if (id != keys.id) id];
@@ -386,8 +387,8 @@ class Omemo {
       }
       if (reached == 0 && !toSelf) {
         throw SealError(untrusted > 0
-            ? 'All of their devices are switched off'
-            : 'The keys of their devices can\'t be fetched');
+            ? tr('All of their devices are switched off')
+            : tr('The keys of their devices can\'t be fetched'));
       }
       keys.commit();
       return _encrypted(sealed, box.nonce, box.cipherText);

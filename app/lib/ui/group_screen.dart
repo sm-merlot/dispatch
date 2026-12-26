@@ -9,14 +9,15 @@ import '../xmpp/link.dart' show LinkError;
 import 'encryption_screen.dart';
 import 'own_picture.dart';
 import 'session_icon.dart';
+import '../words/tr.dart';
 
 /// What to call someone in a group, who may not be a contact.
 String nameOf(ChatClient client, String address) =>
-    address == client.account ? 'You' : client.person(address)?.title ?? address.split('@').first;
+    address == client.account ? tr('You') : client.person(address)?.title ?? address.split('@').first;
 
 /// Who is in it, for under its name.
 String groupWords(ChatClient client, Group group) => !group.accepted
-    ? 'You are no longer in this group'
+    ? tr('You are no longer in this group')
     : ([for (final m in group.members.keys) if (m != client.account) nameOf(client, m)]..sort()).followedBy(['you']).join(', ');
 
 /// Contacts to choose from. Null when it was closed.
@@ -76,7 +77,7 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
       }
       navigator.pop();
     } on LinkError {
-      messenger.showSnackBar(const SnackBar(content: Text('That didn\'t work. Check the connection and try again.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('That didn\'t work. Check the connection and try again.'))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -92,11 +93,11 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
     final ready = !_busy && _chosen.isNotEmpty && (group != null || _name.text.trim().isNotEmpty);
     return Scaffold(
       appBar: AppBar(
-        title: Text(group == null ? 'New group' : 'Add to ${group.title}'),
+        title: Text(group == null ? tr('New group') : tr('Add to {0}', [group.title])),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: FilledButton(onPressed: ready ? _done : null, child: Text(_busy ? 'One moment…' : group == null ? 'Create' : 'Add')),
+            child: FilledButton(onPressed: ready ? _done : null, child: Text(_busy ? tr('One moment…') : group == null ? tr('Create') : tr('Add'))),
           ),
         ],
       ),
@@ -113,12 +114,12 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
                   maxLength: 60,
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(labelText: 'Name of the group', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Name of the group'), border: OutlineInputBorder()),
                 ),
               ),
             Expanded(
               child: people.isEmpty
-                  ? const Center(child: Padding(padding: EdgeInsets.all(32), child: Text('Everyone you chat with is in it.')))
+                  ? Center(child: Padding(padding: EdgeInsets.all(32), child: Text(tr('Everyone you chat with is in it.'))))
                   : _Choose(
                       people: people,
                       chosen: _chosen,
@@ -157,25 +158,25 @@ class GroupScreen extends ConsumerWidget {
                   constraints: const BoxConstraints(maxWidth: 640),
                   child: ListView(
                     children: [
-                      if (!group.accepted) const ListTile(title: Text('You are no longer in this group.')),
+                      if (!group.accepted) ListTile(title: Text(tr('You are no longer in this group.'))),
                       if (client.groups.canPicture(address))
                         Padding(
                           padding: const EdgeInsets.all(16),
                           child: ChangePicture(group,
                               client: client,
-                              words: 'The group\'s picture. Everyone in it sees it.',
+                              words: tr('The group\'s picture. Everyone in it sees it.'),
                               onSet: (png) => client.setGroupPicture(address, png)),
                         ),
                       if (manages) ...[
                         ListTile(
                           leading: const Icon(Icons.edit_outlined),
-                          title: const Text('Rename'),
+                          title: Text(tr('Rename')),
                           onTap: () => _rename(context, group),
                         ),
                         ListTile(
                           leading: const Icon(Icons.person_add_outlined),
-                          title: const Text('Add people'),
-                          subtitle: const Text('They can read what is written from then on'),
+                          title: Text(tr('Add people')),
+                          subtitle: Text(tr('They can read what is written from then on')),
                           onTap: () => go(NewGroupScreen(client, group: group)),
                         ),
                       ],
@@ -184,28 +185,28 @@ class GroupScreen extends ConsumerWidget {
                           leading: PersonIcon(client.person(m) ?? Contact(address: m), client: client),
                           title: Text(nameOf(client, m)),
                           subtitle: Text([
-                            if (group.members[m] == 'owner') 'Admin',
+                            if (group.members[m] == 'owner') tr('Admin'),
                             if (m != client.account) m,
                           ].join(' · ')),
                           onTap: m == client.account ? null : () => go(EncryptionScreen.of(m, name: nameOf(client, m))),
                           trailing: !manages || m == client.account
                               ? null
                               : IconButton(
-                                  onPressed: () => _sure(context, 'Remove ${nameOf(client, m)}?',
-                                      'They get nothing more from this group. What they have stays with them.', 'Remove',
+                                  onPressed: () => _sure(context, tr('Remove {0}?', [nameOf(client, m)]),
+                                      tr('They get nothing more from this group. What they have stays with them.'), tr('Remove'),
                                       () => client.groups.remove(address, m)),
-                                  tooltip: 'Remove ${nameOf(client, m)}',
+                                  tooltip: tr('Remove {0}', [nameOf(client, m)]),
                                   icon: const Icon(Icons.person_remove_outlined),
                                 ),
                         ),
                       ListTile(
                         leading: const Icon(Icons.logout),
-                        title: Text(group.accepted ? 'Leave the group' : 'Remove from the list'),
+                        title: Text(group.accepted ? tr('Leave the group') : tr('Remove from the list')),
                         onTap: () => _sure(
                             context,
-                            group.accepted ? 'Leave ${group.title}?' : 'Remove ${group.title}?',
-                            group.accepted ? 'The others see that you left.' : 'It goes from all your devices.',
-                            group.accepted ? 'Leave' : 'Remove', () async {
+                            group.accepted ? tr('Leave {0}?', [group.title]) : tr('Remove {0}?', [group.title]),
+                            group.accepted ? tr('The others see that you left.') : tr('It goes from all your devices.'),
+                            group.accepted ? tr('Leave') : tr('Remove'), () async {
                           await client.groups.leave(address);
                           ref.read(openChatProvider.notifier).close();
                           if (context.mounted) Navigator.of(context).pop();
@@ -225,11 +226,11 @@ class GroupScreen extends ConsumerWidget {
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Name of the group'),
+        title: Text(tr('Name of the group')),
         content: TextField(controller: field, autofocus: true, maxLength: 60, onSubmitted: (name) => Navigator.of(context).pop(name)),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(field.text), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(field.text), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -244,7 +245,7 @@ class GroupScreen extends ConsumerWidget {
         title: Text(title),
         content: Text(what),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
           FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(yes)),
         ],
       ),
@@ -257,7 +258,7 @@ class GroupScreen extends ConsumerWidget {
     try {
       await act();
     } on LinkError {
-      messenger.showSnackBar(const SnackBar(content: Text('That didn\'t work. Check the connection and try again.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('That didn\'t work. Check the connection and try again.'))));
     }
   }
 }

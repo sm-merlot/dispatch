@@ -5,6 +5,7 @@ import '../chat/client.dart';
 import '../chat/store.dart';
 import '../push/muted.dart';
 import '../xmpp/link.dart' show LinkError;
+import '../words/tr.dart';
 
 /// Android's notifications are shown by the app, which can leave them out. On
 /// Apple's devices only the server could.
@@ -21,13 +22,13 @@ List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact pe
   return [
     if (arranged) (
       icon: now.pinned ? Icons.push_pin : Icons.push_pin_outlined,
-      label: now.pinned ? 'Unpin' : 'Pin',
+      label: now.pinned ? tr('Unpin') : tr('Pin'),
       act: () async => client.arrange(chat, pinned: !now.pinned),
     ),
     if (canMute && !person.isMe)
       (
         icon: now.muted ? Icons.notifications_outlined : Icons.notifications_off_outlined,
-        label: now.muted ? 'Unmute' : 'Mute',
+        label: now.muted ? tr('Unmute') : tr('Mute'),
         act: () async {
           final until = now.muted ? DateTime.fromMillisecondsSinceEpoch(0) : await _askHowLong(context, person);
           if (until == null) return;
@@ -37,7 +38,7 @@ List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact pe
       ),
     if (arranged) (
       icon: now.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
-      label: now.archived ? 'Unarchive' : 'Archive',
+      label: now.archived ? tr('Unarchive') : tr('Archive'),
       act: () async => client.arrange(chat, archived: !now.archived),
     ),
   ];
@@ -46,16 +47,16 @@ List<ChatOption> chatOptions(BuildContext context, ChatClient client, Contact pe
 Future<DateTime?> _askHowLong(BuildContext context, Contact person) => showDialog<DateTime>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: Text('Mute ${person.title}'),
+        title: Text(tr('Mute {0}', [person.title])),
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text('No notifications from this chat on this device.'),
+            child: Text(tr('No notifications from this chat on this device.')),
           ),
           for (final (label, until) in [
             ('8 hours', () => DateTime.now().add(const Duration(hours: 8))),
             ('1 week', () => DateTime.now().add(const Duration(days: 7))),
-            ('Always', () => DateTime.utc(9999)),
+            (tr('Always'), () => DateTime.utc(9999)),
           ])
             SimpleDialogOption(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
@@ -72,12 +73,11 @@ Future<void> clearChat(BuildContext context, ChatClient client, String chat, Str
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('Clear the chat with $title?'),
-      content: Text('All messages and files in it are deleted from the server and from all your devices, starred ones too. '
-          'This can\'t be undone.\n\n$title may still know what was said.'),
+      title: Text(tr('Clear the chat with {0}?', [title])),
+      content: Text(tr('All messages and files in it are deleted from the server and from all your devices, starred ones too. ' 'This can\'t be undone.\n\n{0} may still know what was said.', [title])),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Clear')),
+        TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Clear'))),
       ],
     ),
   );
@@ -87,8 +87,8 @@ Future<void> clearChat(BuildContext context, ChatClient client, String chat, Str
   } on LinkError catch (e) {
     messenger.showSnackBar(SnackBar(
       content: Text(switch (e.message) {
-        'service-unavailable' || 'feature-not-implemented' => 'Not cleared: the chat server can\'t do this yet.',
-        _ => 'Can\'t tell whether the chat was cleared. Try again in a moment.',
+        'service-unavailable' || 'feature-not-implemented' => tr('Not cleared: the chat server can\'t do this yet.'),
+        _ => tr('Can\'t tell whether the chat was cleared. Try again in a moment.'),
       }),
     ));
   }

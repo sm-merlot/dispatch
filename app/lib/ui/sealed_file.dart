@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../omemo/files.dart';
 import 'pictures.dart';
+import '../words/tr.dart';
 
 /// Decrypted pictures, for as long as they are on a screen.
 final sealedFileProvider = FutureProvider.autoDispose.family<Uint8List, String>((_, url) => fetchSealed(url),
@@ -43,7 +44,7 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
       _shown = bytes;
       return Semantics(
         button: true,
-        label: 'Picture',
+        label: tr('Picture'),
         child: InkWell(
           onTap: () => showPictures(context, [widget.url], 0),
           child: Padding(
@@ -66,7 +67,7 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
           : (_fetching ? null : _save),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: _row(error is SealedFileError ? '${error.message} Tap to try again.' : null,
+        child: _row(error is SealedFileError ? tr('{0} Tap to try again.', [error.message]) : null,
             busy: _fetching || picture != null && error == null),
       ),
     );
@@ -79,7 +80,7 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
           busy
               ? const SizedBox.square(dimension: 24, child: Padding(padding: EdgeInsets.all(3), child: CircularProgressIndicator(strokeWidth: 2)))
               : const Icon(Icons.insert_drive_file_outlined),
-          Flexible(child: Text(error ?? (widget.picture ? 'Picture' : widget.name))),
+          Flexible(child: Text(error ?? (widget.picture ? tr('Picture') : widget.name))),
         ],
       );
 
@@ -94,7 +95,7 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
       final where = await getSaveLocation(suggestedName: _safe(widget.name));
       if (where != null) await File(where.path).writeAsBytes(bytes);
     } on FileSystemException {
-      messenger.showSnackBar(const SnackBar(content: Text('The file can\'t be saved there.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('The file can\'t be saved there.'))));
     } on SealedFileError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } finally {

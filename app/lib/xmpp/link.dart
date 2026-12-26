@@ -8,6 +8,7 @@ import 'package:moxxmpp/moxxmpp.dart';
 import 'archive.dart';
 import 'message.dart' show devicesNode, themesNode;
 import 'socket.dart';
+import '../words/tr.dart';
 
 /// Someone's XMPP account.
 class ChatAccount {
@@ -270,7 +271,7 @@ class XmppLink implements ChatLink {
   Future<XMLNode> request(Stanza iq) async {
     final reply = await _soon(_connection.sendStanza(StanzaDetails(iq)));
     if (reply?.attributes['type'] != 'result') {
-      throw LinkError(reply?.firstTag('error')?.children.firstOrNull?.tag ?? 'No answer from the server.');
+      throw LinkError(reply?.firstTag('error')?.children.firstOrNull?.tag ?? tr('No answer from the server.'));
     }
     return reply!;
   }
@@ -280,7 +281,7 @@ class XmppLink implements ChatLink {
       _soon(_archive.page(jid: jid, room: room, after: after, before: before, start: start, max: max));
 
   static Future<T> _soon<T>(Future<T> f) =>
-      f.timeout(const Duration(seconds: 20), onTimeout: () => throw const LinkError('No answer from the server.'));
+      f.timeout(const Duration(seconds: 20), onTimeout: () => throw LinkError(tr('No answer from the server.')));
 
   @override
   Future<int?> maxFileSize() => _soon(_uploads.maxUploadSize());
@@ -290,9 +291,9 @@ class XmppLink implements ChatLink {
     final result = await _soon(_uploads.requestUploadSlot(name, bytes.length, contentType: mime));
     if (result.isType<HttpFileUploadError>()) {
       throw LinkError(switch (result.get<HttpFileUploadError>()) {
-        FileTooBigError() => 'The file is too big for the server.',
-        NoEntityKnownError() => 'The server takes no files.',
-        _ => 'The server refused the file.',
+        FileTooBigError() => tr('The file is too big for the server.'),
+        NoEntityKnownError() => tr('The server takes no files.'),
+        _ => tr('The server refused the file.'),
       });
     }
     final slot = result.get<HttpFileUploadSlot>();
@@ -300,11 +301,11 @@ class XmppLink implements ChatLink {
       final reply = await http
           .put(Uri.parse(slot.putUrl), headers: {...slot.headers, 'Content-Type': mime}, body: bytes)
           .timeout(const Duration(minutes: 5));
-      if (reply.statusCode >= 300) throw LinkError('The server refused the file (${reply.statusCode}).');
+      if (reply.statusCode >= 300) throw LinkError(tr('The server refused the file ({0}).', [reply.statusCode]));
     } on LinkError {
       rethrow;
     } on Exception {
-      throw const LinkError('The file didn\'t get through.');
+      throw LinkError(tr('The file didn\'t get through.'));
     }
     return slot.getUrl;
   }
@@ -321,9 +322,9 @@ class XmppLink implements ChatLink {
         case LinkState.online:
           result.complete(null);
         case LinkState.refused:
-          result.complete('The server refused this address or password.');
+          result.complete(tr('The server refused this address or password.'));
         case LinkState.lost:
-          result.complete('Can\'t reach ${account.domain}, or its certificate isn\'t valid.');
+          result.complete(tr('Can\'t reach {0}, or its certificate isn\'t valid.', [account.domain]));
       }
     }));
     final said = await result.future;

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../gifs/gifs.dart';
 import 'pictures.dart';
+import '../words/tr.dart';
 
 /// The GIFs found for some words, or those trending, in rows as wide as this.
 class GifPicker extends ConsumerWidget {
@@ -41,7 +42,7 @@ class GifPicker extends ConsumerWidget {
       children: [
         Expanded(
           child: switch (found) {
-            AsyncData(value: []) => Center(child: Text(words.isEmpty ? 'No GIFs.' : 'No GIFs for “$words”.')),
+            AsyncData(value: []) => Center(child: Text(words.isEmpty ? tr('No GIFs.') : tr('No GIFs for “{0}”.', [words]))),
             AsyncData(:final value) => LayoutBuilder(builder: (context, box) {
                 final width = box.maxWidth - 2 * _side;
                 final rows = _rows(value, width);
@@ -82,8 +83,8 @@ class GifPicker extends ConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(error is GifError ? error.message : 'Can\'t show GIFs.', textAlign: TextAlign.center),
-                    TextButton(onPressed: () => ref.invalidate(gifsProvider(words)), child: const Text('Try again')),
+                    Text(error is GifError ? error.message : tr('Can\'t show GIFs.'), textAlign: TextAlign.center),
+                    TextButton(onPressed: () => ref.invalidate(gifsProvider(words)), child: Text(tr('Try again'))),
                   ],
                 ),
               ),
@@ -92,18 +93,18 @@ class GifPicker extends ConsumerWidget {
         ),
         Row(
           children: [
-            if (words.isNotEmpty) IconButton(onPressed: onAll, tooltip: 'Trending', icon: const Icon(Icons.arrow_back)),
+            if (words.isNotEmpty) IconButton(onPressed: onAll, tooltip: tr('Trending'), icon: const Icon(Icons.arrow_back)),
             Expanded(
               child: TextButton.icon(
                 onPressed: onSearch,
                 style: TextButton.styleFrom(alignment: Alignment.centerLeft, foregroundColor: muted),
                 icon: const Icon(Icons.search),
-                label: Text(words.isEmpty ? 'Search GIPHY' : words, maxLines: 1, overflow: TextOverflow.ellipsis),
+                label: Text(words.isEmpty ? tr('Search GIPHY') : words, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('Powered by GIPHY', style: theme.textTheme.labelMedium?.copyWith(color: muted, fontWeight: FontWeight.w700)),
+              child: Text(tr('Powered by GIPHY'), style: theme.textTheme.labelMedium?.copyWith(color: muted, fontWeight: FontWeight.w700)),
             ),
           ],
         ),
