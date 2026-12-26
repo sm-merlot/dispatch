@@ -164,7 +164,7 @@ void main() {
   });
 
   test('water and lava take a cook away for a moment, but not the sticky one', () {
-    for (final (who, gone) in [(Fighter.dot, true), (Fighter.blob, false)]) {
+    for (final (who, gone) in [(Fighter.dot, true), (Fighter.blob, false), (Fighter.cigo, false)]) {
       final k = Kitchen(7, [who], seed: 1), c = k.cooks[0]
         ..x = 4 * 64 * 256 + 8192
         ..y = 2 * 64 * 256 + 8192
@@ -233,6 +233,7 @@ void main() {
     }
 
     expect(chops(Fighter.spike) * 2, chops(Fighter.dot));
+    expect(chops(Fighter.zwerg), inExclusiveRange(chops(Fighter.spike), chops(Fighter.dot)));
     final k = Kitchen(1, [Fighter.brick], seed: 1), c = k.cooks[0]
       ..x = (5 * 64 + 32) * 256
       ..y = (64 + 32) * 256;

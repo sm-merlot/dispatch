@@ -144,6 +144,14 @@ void main() {
     expect(dash(Fighter.gruyere).rest, greaterThan(100));
     expect(dash(Fighter.shiraz).tipsy, greaterThan(100));
     expect(dash(Fighter.digger, far: 400, then: 16).vx, 0);
+    // On the hook to the other side, and a plate hits and flies harder.
+    expect(dash(Fighter.zwerg).x, lessThan(300 * Party.one));
+    expect(dash(Fighter.faience).x, greaterThan(usual));
+    expect(dash(Fighter.spike, hit: Fighter.faience).x, greaterThan(usual));
+    expect(dash(Fighter.graoully, far: 155).dizzy, greaterThan(0));
+    // A long way, and there and back.
+    expect(dash(Fighter.cigo, far: 400, then: 1).x, greaterThan(dash(Fighter.hoop, far: 400, then: 1).x));
+    expect(dash(Fighter.pretzel, far: 400, then: 1).x, lessThan(dash(Fighter.hoop, far: 400, then: 1).x));
     expect(dash(Fighter.baton, far: 400, then: 1).x, greaterThan(dash(Fighter.hoop, far: 400, then: 1).x));
     expect(dash(Fighter.twinkle, far: 400, then: 8).y, greaterThan(dash(Fighter.hoop, far: 400, then: 8).y));
   });

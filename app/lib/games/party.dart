@@ -299,6 +299,12 @@ class Party implements Fast {
           ..vx = 0
           ..vy = 0;
       }
+      // Twisted: it comes back.
+      if (g.lunge == 5 && g.fighter == Fighter.pretzel) {
+        g
+          ..vx = -g.vx
+          ..vy = -g.vy;
+      }
       if (g.fighter == Fighter.twinkle && (wx != 0 || wy != 0) && (wx != g.fx || wy != g.fy)) {
         final v = _root(g.vx * g.vx + g.vy * g.vy), d = wx != 0 && wy != 0 ? 181 : 256;
         g
@@ -319,9 +325,9 @@ class Party implements Fast {
         ..vx = (g.vx * k + wx * v * d ~/ 256 * 2) ~/ (k + 2)
         ..vy = (g.vy * k + wy * v * d ~/ 256 * 2) ~/ (k + 2);
       if (fresh & 32 != 0 && g.rest == 0) {
-        final d = g.fx != 0 && g.fy != 0 ? 181 : 256, v = switch (game) { Mini.shove => 1500, Mini.light => 1300, Mini.ice => 3000, _ => 2000 } * (g.fighter == Fighter.baton ? 5 : 4) ~/ 4;
+        final d = g.fx != 0 && g.fy != 0 ? 181 : 256, v = switch (game) { Mini.shove => 1500, Mini.light => 1300, Mini.ice => 3000, _ => 2000 } * switch (g.fighter) { Fighter.baton => 5, Fighter.cigo => 3, _ => 4 } ~/ 4;
         g
-          ..lunge = g.fighter == Fighter.dot ? 14 : 11
+          ..lunge = switch (g.fighter) { Fighter.dot => 14, Fighter.cigo => 20, _ => 11 }
           ..rest = g.fighter == Fighter.spike ? 44 : 60
           ..vx = g.fx * v * d ~/ 256
           ..vy = g.fy * v * d ~/ 256;
@@ -344,7 +350,7 @@ class Party implements Fast {
         if (a.out > 0 || b.out > 0) continue;
         final far = _far(a.x, a.y, b.x, b.y);
         // Long arms, and a dash that goes right through.
-        bool long(Guy g) => g.fighter == Fighter.plank && g.lunge > 0;
+        bool long(Guy g) => (g.fighter == Fighter.plank || g.fighter == Fighter.graoully) && g.lunge > 0;
         if (far >= body * 2 + (long(a) || long(b) ? 16 : 0)) continue;
         if (far >= body * 2) {
           final dx = (b.x - a.x) ~/ far, dy = (b.y - a.y) ~/ far;
@@ -381,9 +387,16 @@ class Party implements Fast {
     if (g.dizzy > 0 || g.fighter == Fighter.roo && g.lunge > 0) return;
     // Further on the slippery platform.
     final v = (game == Mini.shove ? 7 : 4) * (by.fighter == Fighter.whirl ? 4 : 3) ~/ (g.fighter == Fighter.brick ? 6 : 3);
+    // On the hook it comes along, to the other side.
+    if (by.fighter == Fighter.zwerg) {
+      g
+        ..x = by.x * 2 - g.x
+        ..y = by.y * 2 - g.y;
+    }
+    final way = by.fighter == Fighter.zwerg ? -1 : 1, hard = by.fighter == Fighter.faience || g.fighter == Fighter.faience ? 3 : 2;
     g
-      ..vx = dx * v
-      ..vy = dy * v
+      ..vx = dx * v * way * hard ~/ 2
+      ..vy = dy * v * way * hard ~/ 2
       ..lunge = 0
       ..dizzy = (game == Mini.shove ? 26 : 32) * (by.fighter == Fighter.kip ? 3 : 2) ~/ (g.fighter == Fighter.brick ? 4 : 2);
     // Too disgusted to dash.

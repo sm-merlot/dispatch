@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:client/games/brawl.dart';
@@ -514,6 +515,38 @@ void main() {
     expect(d.bodies[0].harm, harm(Attack.burrow, Fighter.digger));
   });
 
+  test('the five from the east: a rod that pulls, fire, three jumps, a bundle and pieces', () {
+    Brawl after(Fighter f, int press, int frames, {int far = 90}) {
+      final g = close(f)..bodies[1].x = far * one;
+      run(g, 1, press);
+      run(g, frames);
+      return g;
+    }
+
+    // The gnome's rod reaches far, and brings them back.
+    final rod = after(Fighter.zwerg, Press.special, Attack.angling.before + 5, far: 130);
+    expect((rod.bodies[1].harm, rod.bodies[1].vx < 0), (harm(Attack.angling, Fighter.zwerg), true));
+    // Fire hurts for as long as one stands in it.
+    expect(after(Fighter.graoully, Press.special, 40, far: 100).bodies[1].harm, greaterThan(harm(Attack.flame, Fighter.graoully)));
+    // Three grains of salt, three pieces of a plate.
+    expect(after(Fighter.pretzel, Press.special, Attack.salt.before + 1, far: 500).shots, hasLength(3));
+    expect(after(Fighter.faience, Press.special, Attack.shards.before + 1, far: 500).shots, hasLength(3));
+    // Somebody's baby comes down in an arc.
+    final baby = after(Fighter.cigo, Press.special, Attack.bundle.before + 1, far: 500), y = baby.shots.single.y;
+    run(baby, 8);
+    expect(baby.shots.single.y, lessThan(y));
+    // To burst costs something, and what is near a lot more.
+    final burst = after(Fighter.faience, Press.special | Press.down, Attack.shatter.before + 3);
+    expect(burst.bodies[0].harm, 9);
+    expect(burst.bodies[1].harm, harm(Attack.shatter, Fighter.faience));
+    // Nobody hits harder, and nobody weighs less.
+    int hardest(Fighter f) => [f.smashSide, f.smashUp].map((a) => a.harm * f.might).reduce(max);
+    for (final f in Fighter.values) {
+      if (f == Fighter.faience) continue;
+      expect((hardest(f) < hardest(Fighter.faience), f.weight > Fighter.faience.weight), (true, true), reason: f.title);
+    }
+  });
+
   test('a splash of wine: left is right for a while', () {
     final g = close(Fighter.shiraz)..bodies[1].x = 150 * one;
     run(g, 1, Press.special);
@@ -599,25 +632,16 @@ void main() {
     expect(g.bodies[1].stinks, 0);
   });
 
-  test('nobody is far too strong', () {
-    final won = {for (final f in Fighter.values) f: 0}, played = {for (final f in Fighter.values) f: 0};
-    for (final a in Fighter.values) {
-      for (final b in Fighter.values) {
-        if (a == b) continue;
-        for (var n = 0; n < 5; n++) {
-          final seed = a.index * 1000 + b.index * 100 + n + 1;
-          final g = Brawl([a, b], seed: seed), rivals = [Rival(0, skill: 2, seed: seed + 7), Rival(1, skill: 2, seed: seed + 8)];
-          while (!g.over && g.time < 60 * 60 * 5) {
-            g.step([for (final r in rivals) r.press(g)]);
-          }
-          if (g.winner == null) continue;
-          played[a] = played[a]! + 1;
-          played[b] = played[b]! + 1;
-          won[[a, b][g.winner!]] = won[[a, b][g.winner!]]! + 1;
-        }
-      }
-    }
-    final part = {for (final f in Fighter.values) f.title: won[f]! * 100 ~/ played[f]!};
+  test('nobody is far too strong', () async {
+    // Side by side, since these are many.
+    final rounds = await Future.wait([for (final a in Fighter.values) Isolate.run(() => _against(a))]);
+    final part = {
+      for (final f in Fighter.values)
+        f.title: () {
+          final fights = [for (final round in rounds) for (final fight in round) if (fight.a == f || fight.b == f) fight];
+          return fights.where((x) => x.won == f).length * 100 ~/ fights.length;
+        }(),
+    };
     // ignore: avoid_print
     if (Platform.environment['SHOTS'] != null) print('rror: $part');
     for (final MapEntry(:key, :value) in part.entries) {
@@ -720,4 +744,21 @@ void main() {
     // To go back ten frames has to fit in one of 16 ms.
     expect(watch.elapsedMicroseconds / frames, lessThan(500));
   });
+}
+
+/// How [a] does against each of the others, a few times over.
+List<({Fighter a, Fighter b, Fighter won})> _against(Fighter a) => [
+      for (final b in Fighter.values)
+        if (a != b)
+          for (var n = 0; n < 5; n++)
+            if (_fight(a, b, a.index * 1000 + b.index * 100 + n + 1) case final won?) (a: a, b: b, won: won),
+    ];
+
+/// Who wins, if they get that far within five minutes.
+Fighter? _fight(Fighter a, Fighter b, int seed) {
+  final g = Brawl([a, b], seed: seed), rivals = [Rival(0, skill: 2, seed: seed + 7), Rival(1, skill: 2, seed: seed + 8)];
+  while (!g.over && g.time < 60 * 60 * 5) {
+    g.step([for (final r in rivals) r.press(g)]);
+  }
+  return g.winner == null ? null : [a, b][g.winner!];
 }

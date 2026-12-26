@@ -410,7 +410,7 @@ class Kitchen implements Fast {
     // Chopping needs both hands, and feet on the ground.
     c.chops = press & 64 != 0 && c.holds == 0 && at != null && kindAt(at % wide, at ~/ wide) == 'C' && Thing.rawFood(things[at] ?? 0) != null;
     if (c.chops) {
-      final n = cut[at!] = (cut[at] ?? 0) + (c.fighter == Fighter.spike ? 2 : 1);
+      final n = cut[at!] = (cut[at] ?? 0) + (c.fighter == Fighter.spike || c.fighter == Fighter.zwerg && time.isEven ? 2 : 1);
       if (n % 14 < 2 && n % 2 == 0) _bang((at % wide * 2 + 1) * tile ~/ 2, (at ~/ wide * 2 + 1) * tile ~/ 2, 300, seat);
       if (n >= chopping) {
         things[at] = Thing.chopped(Thing.rawFood(things[at]!)!);
@@ -440,7 +440,8 @@ class Kitchen implements Fast {
     final (bx, by) = switch (on) { '>' => (430, 0), '<' => (-430, 0), '^' => (0, -430), 'v' => (0, 430), _ => (level == ship && !sticks ? lean : 0, 0) };
     _go(c, c.vx + bx, 0);
     _go(c, 0, c.vy + by);
-    if (kindAt(tx, ty) == 'w' && c.dash <= 34 && !sticks || erupts(tx, ty)) {
+    // Who can fly doesn't mind.
+    if (c.fighter != Fighter.cigo && (kindAt(tx, ty) == 'w' && c.dash <= 34 && !sticks || erupts(tx, ty))) {
       _bang(c.x ~/ one, c.y ~/ one, 5000, seat, out: true);
       c
         ..holds = Thing.none
@@ -558,6 +559,8 @@ class Kitchen implements Fast {
             ..calm = pot.calm || c.fighter == Fighter.hoop
             // Cheese makes it thick.
             ..count += c.fighter == Fighter.gruyere && pot.count == 1 ? 2 : 1;
+          // Some fire from above.
+          if (pot.full && c.fighter == Fighter.graoully) pot.time = cooking ~/ 2;
           c.holds = Thing.none;
         } else if (c.holds == Thing.plate && pot.done) {
           c.holds = Thing.served(Dish.values.firstWhere((d) => d.soup == pot.food));
@@ -569,7 +572,7 @@ class Kitchen implements Fast {
         final dish = Thing.dish(c.holds), i = orders.indexWhere((o) => o.dish == dish);
         if (dish == null || i < 0) break;
         // The sooner the more.
-        points += 20 + orders[i].left * 10 ~/ (75 * Fast.perSecond) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0) + (dish.soup != null && cooks.any((c) => c.fighter == Fighter.shiraz) ? 4 : 0);
+        points += 20 + (c.fighter == Fighter.faience ? 10 : orders[i].left * 10 ~/ (75 * Fast.perSecond)) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0) + (dish.soup != null && cooks.any((c) => c.fighter == Fighter.shiraz) ? 4 : 0) + (dish.soup == null && c.fighter == Fighter.pretzel ? 8 : 0);
         served++;
         orders.removeAt(i);
         c.holds = Thing.none;

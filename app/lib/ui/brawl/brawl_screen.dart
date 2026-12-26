@@ -222,14 +222,22 @@ class FighterChoice extends StatelessWidget {
           Fighter.baton => (tr('A baguette, and very proud of it'), tr('Hits with its crusty tip, that others love to eat first. Throws croissants'), tr('Light, and breaks easily')),
           Fighter.digger => (tr('A wombat, and what it leaves behind is square'), tr('Turns its back on you and fires cubes. They lie around, because cubes don’t roll. Digs itself in'), tr('Short arms, and hardly jumps')),
           Fighter.shiraz => (tr('A glass of red: Shiraz in Australia, Syrah in France'), tr('Whoever gets a splash mixes up left and right'), tr('Made of glass')),
+          Fighter.pretzel => (tr('A pretzel, from Germany and from Alsace'), tr('Throws three grains of salt, ties you in a knot, rolls into you'), tr('Twists itself up now and then')),
+          Fighter.zwerg => (tr('A garden gnome who lost its garden'), tr('Pulls you near with its fishing rod, and stands so still that it hardly feels a hit'), tr('Short legs')),
+          Fighter.cigo => (tr('A stork from Alsace'), tr('Jumps three times, clatters its beak at you, drops babies in bundles'), tr('Light as a feather')),
+          Fighter.graoully => (tr('The dragon of Metz'), tr('Breathes fire, and comes down hard on you'), tr('Big, and slow to turn')),
+          Fighter.faience => (tr('A plate, painted by hand'), tr('Hits harder than all the others, throws shards, and bursts into pieces when it gets too much'), tr('Fragile. Flies very far')),
         };
-    // All in one row where that is possible.
+    // In rows of the same length, on a phone that is held sideways two.
     final all = Fighter.values.length, room = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 40;
-    final wide = ((room - 5 * (all - 1)) / all).clamp(44.0, 84.0);
+    final rows = [for (var n = 2; n < 6; n++) n].firstWhere((n) => room / (all / n).ceil() >= 57, orElse: () => 6), across = (all / rows).ceil();
+    final wide = ((room - 5 * (across - 1)) / across - 0.01).clamp(44.0, 64.0);
     return Column(
       spacing: 8,
       children: [
-        Wrap(
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: (wide + 5) * across),
+          child: Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 5,
                   runSpacing: 5,
@@ -255,6 +263,7 @@ class FighterChoice extends StatelessWidget {
                       ),
                   ],
                 ),
+        ),
                 Text(about(now).$1, textAlign: TextAlign.center, style: theme.textTheme.titleSmall),
                 if (moves)
                   // As high for all where there is room, so that nothing jumps.

@@ -45,6 +45,11 @@ class FootballMeeting extends Meeting {
         Fighter.baton => tr('Always one ball more'),
         Fighter.digger => tr('Cubes, that tumble from side to side'),
         Fighter.shiraz => tr('One sees them double'),
+        Fighter.pretzel => tr('Its balls fly in loops, like a pretzel'),
+        Fighter.zwerg => tr('Its balls are tiny'),
+        Fighter.cigo => tr('Its balls come down from high above'),
+        Fighter.graoully => tr('Its balls are on fire'),
+        Fighter.faience => tr('Plates instead of balls'),
       };
 
   static String _trick(Fighter f) => switch (f) {
@@ -62,6 +67,11 @@ class FootballMeeting extends Meeting {
         Fighter.baton => tr('Fences the ball away from their feet'),
         Fighter.digger => tr('Leaves a cube behind that others trip over'),
         Fighter.shiraz => tr('Staggers past everybody: nobody knows where to'),
+        Fighter.pretzel => tr('Throws salt: all around can hardly walk'),
+        Fighter.zwerg => tr('Fishes for the ball, from far away'),
+        Fighter.cigo => tr('Flies away over everybody'),
+        Fighter.graoully => tr('Breathes fire at everybody ahead'),
+        Fighter.faience => tr('Shatters: all around fall over, and so does it'),
       };
 
   @override

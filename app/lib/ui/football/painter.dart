@@ -286,7 +286,7 @@ class PitchPainter extends CustomPainter {
             canvas.drawLine(Offset(n * 18.0 - side * 22, up * 12.0), Offset(n * 18.0 - side * 46, up * 34.0), Paint()..color = const Color(0xffffe066)..strokeWidth = 5..strokeCap = StrokeCap.round);
           }
         }
-        final floats = p.trick > 0 && p.fighter == Fighter.twinkle ? sin(pi * p.trick / 65) * 75 : p.trick > 0 && p.fighter == Fighter.roo ? sin(pi * p.trick / 26) * 95 : 0.0;
+        final floats = p.trick > 0 && p.fighter == Fighter.twinkle ? sin(pi * p.trick / 65) * 75 : p.trick > 0 && p.fighter == Fighter.cigo ? sin(pi * p.trick / 55) * 85 : p.trick > 0 && p.fighter == Fighter.roo ? sin(pi * p.trick / 26) * 95 : 0.0;
         if (p.trick > 0 && p.fighter == Fighter.whirl) {
           for (var n = 0; n < 4; n++) {
             canvas.drawOval(Rect.fromCenter(center: Offset(sin(game.time * 0.5 + n) * 8, -n * 22.0), width: 70 + n * 34, height: 24 + n * 9), Paint()..color = Colors.white60..style = PaintingStyle.stroke..strokeWidth = 4);
