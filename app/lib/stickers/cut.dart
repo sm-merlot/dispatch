@@ -123,7 +123,7 @@ Uint8List makeSticker(int width, int height, Uint8List pixels, List<Uint8List> m
 Float32List _distances(Uint8List alpha, int w, int h) {
   final far = Float32List(w * h);
   for (var i = 0; i < far.length; i++) {
-    far[i] = alpha[i] > 127 ? 0 : 1e9;
+    far[i] = alpha[i] > 0 ? 1 - alpha[i] / 255 : 1e9;
   }
   void look(int i, int x, int y, double by) {
     if (x < 0 || x >= w || y < 0 || y >= h) return;
