@@ -1,5 +1,75 @@
 # dispatch-app
 
+## 0.93.0
+
+### Minor Changes
+
+- 4519ed6: Special to the side and special up look like something in Dust-up too. Kip climbs a tree that wasn't there a second ago, Twinkle rides a rainbow, Faïence flies off on a saucer, Dot is served from below, Brick swings a wrecking ball and has a crane, Zwerg pushes a wheelbarrow full of flowers, and Graoully leaves a trail of fire.
+
+## 0.92.0
+
+### Minor Changes
+
+- 0499601: Special with down is something of its own for every character in Dust-up now. Twinkle calls a star down from the sky, Gruyère rolls a whole wheel of cheese across the stage, Baton goes up on the Eiffel Tower, Shiraz makes it rain wine, a little one hops out of Roo's pouch, Zwerg has a friend who explodes, Cigo calls the family, Pretzel ties you up, and Dot serves balls that bounce. Brick makes the ground shake, Graoully leaves it burning, Faïence leaves pieces lying around and Blob slime. And Platt knows the games too.
+
+## 0.91.0
+
+### Minor Changes
+
+- 5c5f021: Characters can have nicknames. Give them one where you choose who you are: it floats above them in all four games, and everybody who plays sees it.
+- 5c5f021: The app speaks Platt, the one of the Moselle: choose it in the settings, under Language. Everything but the games is translated so far, and what is missing is shown in French. It's a first draft that somebody who grew up with it still has to read.
+
+## 0.90.0
+
+### Minor Changes
+
+- 981869d: Five more characters, from both sides of the Rhine. Pretzel throws salt and ties you in a knot. Zwerg, a garden gnome, reels you in with its fishing rod and then stands so still that it hardly feels a hit. Cigo, a stork from Alsace, jumps three times and drops babies in bundles. Graoully, the dragon of Metz, breathes fire. And Faïence, a plate painted by hand, hits harder than all the others and flies farther than all of them: one sees how often it was hit by its cracks. All are in the four games, with skills of their own, and the choice of characters is in even rows.
+
+## 0.89.0
+
+### Minor Changes
+
+- 00b76c4: Four new characters in all four games, two from Australia and two from France. Roo, a kangaroo with a boomerang that comes back; Kip, a koala who drops on you from above and naps until it feels better; Gruyère, a cheese that thinks it is an emperor and leaves its smell hanging in the air; and Baton, a very proud baguette that is its own sword and throws croissants. Each has its own moves in Dust-up, its own skill and super goal in Football, and something it is good at in the kitchen and the party.
+- 27c842b: Studs up: the keepers are nobody of the eight any more. In both goals stands a fridge, because it keeps things. Where you choose who you are, it says who that is.
+- f3f20d1: Places from Australia and France. In Dust-up one can fight in the outback, where a whirlwind comes by and throws everybody up, or over the roofs of Paris, with a balloon to stand in. Two new kitchens: a barbecue where a bird steals what lies around, unless somebody chases it away, and a boulangerie where the whole street comes for bread at the same time. The baguette hits with its crusty tip, and others eat that first. Who comes near the cheese smells of it for a while, and can hardly run. And two backgrounds for chats, Outback and Paris.
+- bc0b7b6: Two more characters. Digger, a wombat: turns its back on you and fires cubes, which lie around until somebody stands on them, because cubes don't roll. It also digs itself in, and comes up below you. And Shiraz, a glass of red wine that is French and Australian at the same time, with corks on its hat: whoever gets a splash mixes up left and right for a while. Both are in all four games, with skills of their own.
+
+### Patch Changes
+
+- b282012: Games on a computer show which keys to press, in place of the stick for the thumb.
+
+## 0.88.0
+
+### Minor Changes
+
+- ec99e8c: The eight are somebody now, in all the games: a boxing tennis ball, a slice of pizza with a rapier, a grumpy brick, a plank that is a lumberjack, a spinning top that can't stop dancing, a donut with a lasso, a tree-top pop star, and a jelly out of a laboratory. They have arms and legs, and wear the colour of who plays them.
+  
+  Dust-up: smash attacks. Flick the stick and hit at the same time, and hold it to charge: slow, but that's what sends them flying. With the direction held it stays a quick hit. And everyone has another special to the side, like Plank's flying axe and Hoop's lasso.
+
+## 0.87.0
+
+### Minor Changes
+
+- ea8f770: Studs up: super goals. With a full star, hold the shot: time stands still while you wind up. Let go when the needle is in the middle and up to six balls fly at the keeper, one after another. The other side taps each one as its ring closes. The better the wind-up, the more balls and the less time to save them, and each one that gets through counts. Every shape has its own twist.
+
+## 0.86.0
+
+### Minor Changes
+
+- 7b7d897: Dust-up: every fighter fights in its own way now. Each has its own four hits: Spike fences, Brick swings slowly and hard, Whirl hits again and again, Hoop pulls you near, Blob stretches. Hold the special to charge it, up to nearly twice as strong.
+  
+  Dust-up: everyone has their own way back to the stage, from a rocket to a balloon, and gets hold of the edge when they fall past it. Jump, climb up or hit from there.
+  
+  Party games: each shape dashes differently. Dot the furthest, Brick can't be knocked about, Hoop goes right through everybody.
+
+## 0.85.0
+
+### Minor Changes
+
+- 083d0f2: Studs up: only the keeper may be in the box, and you decide where they play the ball. Alone in a team you play all of it: you are always the one with the ball. Each shape has a skill of its own, and a full shot with a full star is the super shot.
+  
+  Too many cooks: five new kitchens, from a rocking ship to a madhouse, or a surprise. Every cook is good at something else. A door that shuts on you pushes you out instead of holding you.
+
 ## 0.84.0
 
 ### Minor Changes
