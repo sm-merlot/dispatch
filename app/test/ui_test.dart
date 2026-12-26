@@ -2457,6 +2457,60 @@ void main() {
     await t.pumpAndSettle(const Duration(seconds: 5));
   });
 
+  testWidgets('pictures: the games in motion', (t) async {
+    await _fonts(t);
+    t.view
+      ..physicalSize = const Size(1840, 940)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    Position after(Position p, String moves) => moves.split(' ').fold(p, (p, m) => p.play(m)!);
+    final ships = Fleet.read('b2h.b4h.b6h.f6h.i1v')!.ships;
+    Widget sea(int? last, Set<int> hits, {Set<int> sunk = const {}}) =>
+        Sea(ships: ships, hits: {for (final c in hits) c: true, ?last: ships.any((s) => s.cells.contains(last))}, sunk: sunk, last: last, mine: true, still: false);
+    const sketch = Sketch([
+      Stroke(3, 2, [Point(200, 50), Point(202, 52)]),
+      Stroke(4, 2, [Point(10, 230), Point(130, 215), Point(245, 230)]),
+      Stroke(0, 1, [Point(70, 215), Point(70, 130), Point(150, 130), Point(150, 215)]),
+      Stroke(1, 1, [Point(60, 132), Point(110, 85), Point(160, 132), Point(60, 132)]),
+    ]);
+    Widget hangman(String tried) => FittedBox(child: SizedBox(width: 340, child: HangmanView(Hangman('Tea', tried.split('')), mine: false)));
+    final scenes = <(Widget, Widget)>[
+      (games.Board(after(TicTacToe(), '5 1 3 9'), still: true), games.Board(after(TicTacToe(), '5 1 3 9 7'))),
+      (games.Board(after(FourInARow(), 'd c d c d c')), games.Board(after(FourInARow(), 'd c d c d c d'))),
+      (games.Board(after(Chess(), 'e2e4 d7d5 b1c3 a7a6')), games.Board(after(Chess(), 'e2e4 d7d5 b1c3 a7a6 c3d5'))),
+      (games.Board(after(Chess(), 'f2f3 e7e5 g2g4')), games.Board(after(Chess(), 'f2f3 e7e5 g2g4 d8h4'))),
+      (sea(null, {}), sea(33, {})),
+      (sea(52, {51}), sea(53, {51, 52}, sunk: {51, 52, 53})),
+      (hangman('TEBCDF'), hangman('TEBCDFA')),
+      (const SizedBox(), const SketchView(sketch, draws: true)),
+    ];
+    Widget show(bool then) => ProviderScope(
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: appTheme(const Style(), Brightness.light),
+            home: RepaintBoundary(
+              child: Material(
+                child: GridView.count(
+                  crossAxisCount: 4,
+                  padding: const EdgeInsets.all(8),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  children: [for (final (a, b) in scenes) Center(child: then ? b : a)],
+                ),
+              ),
+            ),
+          ),
+        );
+    await t.pumpWidget(show(false));
+    await t.pumpAndSettle();
+    for (var i = 0; i < 50; i++) {
+      if (i == 5) await t.pumpWidget(show(true));
+      await _shoot(t, 'move-${'$i'.padLeft(2, '0')}');
+      await t.pump(const Duration(milliseconds: 40));
+    }
+    await t.pumpAndSettle();
+  }, skip: shots == null);
+
   testWidgets('hangman and a drawing, guessed by the other and by this side', (t) async {
     final link = await withAna(t);
     await begin(t, 'Hangman');
