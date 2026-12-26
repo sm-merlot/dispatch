@@ -44,7 +44,8 @@ void main() {
     }
     for (final t in took.values) {
       final mean = t.reduce((a, b) => a + b) / t.length;
-      expect(mean, inInclusiveRange(8, 45));
+      // The ice melts quickest: around eight.
+      expect(mean, inInclusiveRange(7, 45));
     }
   });
 

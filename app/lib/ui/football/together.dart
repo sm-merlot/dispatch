@@ -26,10 +26,22 @@ class FootballMeeting extends Meeting {
   int get most => Football.most;
 
   @override
-  String get about => tr('Four against four, and no referee. Alone in a team you play all of it. With a full star hold the shot for a super goal, and let go when the needle is in the middle');
+  String get about => tr('Four against four, and no referee. Alone in a team you play all of it. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds');
 
   @override
   Guest get mine => {'as': Fighter.dot.name, 'team': 0};
+
+  static String _knack(Fighter f) => switch (Knack.of(f)) {
+        Knack.fast => tr('Faster than the others without the ball'),
+        Knack.hard => tr('The hardest shot'),
+        Knack.sticky => tr('The ball sticks to its foot, and often survives a tackle'),
+        Knack.long => tr('Tackles from further away'),
+        Knack.curve => tr('Shots and long passes with a curve'),
+        Knack.tough => tr('Back on its feet in no time'),
+        Knack.clever => tr('Its skill comes back sooner'),
+        Knack.star => tr('Its star fills up faster'),
+        Knack.steady => tr('Nothing slows it down, and it never slips'),
+      };
 
   static String _shot(Fighter f) => switch (f) {
         Fighter.dot => tr('The needle is easier to stop in the middle'),
@@ -51,6 +63,29 @@ class FootballMeeting extends Meeting {
         Fighter.cigo => tr('Its balls come down from high above'),
         Fighter.graoully => tr('Its balls are on fire'),
         Fighter.faience => tr('Plates instead of balls'),
+        Fighter.tripel => tr('Its balls hide in foam'),
+        Fighter.klomp => tr('Clogs instead of balls'),
+        Fighter.fiets => tr('Its balls ride a slalom'),
+        Fighter.bath => tr('Rubber ducks instead of balls'),
+        Fighter.pie => tr('Its balls splash pea soup everywhere'),
+        Fighter.melusine => tr('Its balls drift along in bubbles'),
+        Fighter.freya => tr('Its balls have wings'),
+        Fighter.moka => tr('Its balls come steaming'),
+        Fighter.toro => tr('Straight on, and no time to think'),
+        Fighter.nata => tr('A cloud of cinnamon around each ball'),
+        Fighter.nessie => tr('Its balls dive, and come up again'),
+        Fighter.medusa => tr('Balls of stone: less time to save them'),
+        Fighter.yaga => tr('Its balls hop like a hen'),
+        Fighter.daruma => tr('Its balls sway from side to side'),
+        Fighter.pinata => tr('Its balls come in a shower of sweets'),
+        Fighter.poutine => tr('Its balls drip with gravy'),
+        Fighter.kiwi => tr('Its balls are oval: nobody knows where they go'),
+        Fighter.shizi => tr('Firecrackers go off around its balls'),
+        Fighter.dokkaebi => tr('Blue flames dance around its balls'),
+        Fighter.bagh => tr('Cricket balls: hard, and less time to save them'),
+        Fighter.tuktuk => tr('Its balls trail black smoke'),
+        Fighter.pho => tr('Its balls have noodles hanging off them'),
+        Fighter.durian => tr('Small durians instead of balls. Wear gloves'),
       };
 
   static String _trick(Fighter f) => switch (f) {
@@ -73,12 +108,35 @@ class FootballMeeting extends Meeting {
         Fighter.cigo => tr('Flies away over everybody'),
         Fighter.graoully => tr('Breathes fire at everybody ahead'),
         Fighter.faience => tr('Shatters: all around fall over, and so does it'),
+        Fighter.tripel => tr('Foams over: all around slide away'),
+        Fighter.klomp => tr('Kicks the nearest one right across the pitch'),
+        Fighter.fiets => tr('Rides off, without any brakes'),
+        Fighter.bath => tr('Pours itself out: a wave washes away everybody ahead'),
+        Fighter.pie => tr('Flings pea soup: everybody ahead gets stuck in it'),
+        Fighter.melusine => tr('Shuts the nearest one up in a bubble'),
+        Fighter.freya => tr('Whoever has the ball falls in love, and gives it away'),
+        Fighter.moka => tr('Espresso for the whole team: all are quicker'),
+        Fighter.toro => tr('Runs over everybody in its way'),
+        Fighter.nata => tr('So small that nobody gets the ball off it'),
+        Fighter.nessie => tr('Dives, and comes up where the ball is'),
+        Fighter.medusa => tr('One look, and the nearest one is stone'),
+        Fighter.yaga => tr('Kicks the nearest one over the hills'),
+        Fighter.daruma => tr('Nobody can knock it over for a while'),
+        Fighter.pinata => tr('Throws sweets: all around stop to pick them up'),
+        Fighter.poutine => tr('Leaves gravy behind that they get stuck in'),
+        Fighter.kiwi => tr('Tackles the nearest one. Wrong football, it says'),
+        Fighter.shizi => tr('Stamps and drums: all around fall over'),
+        Fighter.dokkaebi => tr('Puts on its hat, and is somewhere else'),
+        Fighter.bagh => tr('Hits the nearest one for six'),
+        Fighter.tuktuk => tr('Full throttle, right through the traffic'),
+        Fighter.pho => tr('Ties up the nearest one with noodles'),
+        Fighter.durian => tr('Opens up a little: all around run from the smell'),
       };
 
   @override
   Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
         FighterChoice(_of(mine), (f) => onChange({...mine, 'as': f.name}), moves: false),
-        Text('${tr('Skill: {0}', [_trick(_of(mine))])}\n${tr('Super goal: {0}', [_shot(_of(mine))])}', textAlign: TextAlign.center),
+        Text('${tr('Better at: {0}', [_knack(_of(mine))])}\n${tr('Skill: {0}', [_trick(_of(mine))])}\n${tr('Super goal: {0}', [_shot(_of(mine))])}', textAlign: TextAlign.center),
         Choice(tr('Which team'), [(0, tr('Reds')), (1, tr('Blues'))], _team(mine), (t) => onChange({...mine, 'team': t})),
       ]);
 
@@ -158,7 +216,7 @@ class FootballMeeting extends Meeting {
         child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
           SizedBox.square(dimension: 22, child: power >= 1 ? const Icon(Icons.star, color: Colors.white, size: 24) : CircularProgressIndicator(value: power, strokeWidth: 4, color: const Color(0xffffb300), backgroundColor: Colors.white24)),
           // Its skill comes back.
-          Icon(Icons.auto_awesome, size: 20, color: p.cool == 0 ? Colors.white : Colors.white24),
+          Icon(Icons.auto_awesome, size: 20, color: p.gold > 0 ? const Color(0xffffd23f) : p.cool == 0 ? Colors.white : Colors.white24),
           Text(p.gift?.sign ?? '–', style: const TextStyle(fontSize: 19, color: Colors.white)),
         ]),
       ),

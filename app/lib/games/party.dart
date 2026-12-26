@@ -327,8 +327,8 @@ class Party implements Fast {
       if (fresh & 32 != 0 && g.rest == 0) {
         final d = g.fx != 0 && g.fy != 0 ? 181 : 256, v = switch (game) { Mini.shove => 1500, Mini.light => 1300, Mini.ice => 3000, _ => 2000 } * switch (g.fighter) { Fighter.baton => 5, Fighter.cigo => 3, _ => 4 } ~/ 4;
         g
-          ..lunge = switch (g.fighter) { Fighter.dot => 14, Fighter.cigo => 20, _ => 11 }
-          ..rest = g.fighter == Fighter.spike ? 44 : 60
+          ..lunge = switch (g.fighter) { Fighter.dot => 14, Fighter.cigo || Fighter.shizi => 20, Fighter.fiets || Fighter.tuktuk => 26, Fighter.melusine => 16, _ => 11 }
+          ..rest = switch (g.fighter) { Fighter.spike => 44, Fighter.moka => 60 - min(30, time ~/ 60), _ => 60 }
           ..vx = g.fx * v * d ~/ 256
           ..vy = g.fy * v * d ~/ 256;
       }
@@ -384,24 +384,31 @@ class Party implements Fast {
 
   void _hit(Guy by, Guy g, int dx, int dy) {
     // In the air nobody gets at it.
-    if (g.dizzy > 0 || g.fighter == Fighter.roo && g.lunge > 0) return;
+    if (g.dizzy > 0 || (g.fighter == Fighter.roo || g.fighter == Fighter.nessie || g.fighter == Fighter.dokkaebi) && g.lunge > 0) return;
     // Further on the slippery platform.
     final v = (game == Mini.shove ? 7 : 4) * (by.fighter == Fighter.whirl ? 4 : 3) ~/ (g.fighter == Fighter.brick ? 6 : 3);
     // On the hook it comes along, to the other side.
-    if (by.fighter == Fighter.zwerg) {
+    if (by.fighter == Fighter.zwerg || by.fighter == Fighter.pho) {
       g
         ..x = by.x * 2 - g.x
         ..y = by.y * 2 - g.y;
     }
-    final way = by.fighter == Fighter.zwerg ? -1 : 1, hard = by.fighter == Fighter.faience || g.fighter == Fighter.faience ? 3 : 2;
+    final way = by.fighter == Fighter.zwerg || by.fighter == Fighter.pho ? -1 : 1, hard = switch (by.fighter) { Fighter.klomp || Fighter.toro || Fighter.kiwi || Fighter.bagh => 4, Fighter.pie || Fighter.medusa => 0, Fighter.yaga => 3, _ => by.fighter == Fighter.faience || g.fighter == Fighter.faience ? 3 : 2 };
+    // Splashed away to the side.
+    if (by.fighter == Fighter.bath) (dx, dy) = (-dy, dx);
     g
       ..vx = dx * v * way * hard ~/ 2
       ..vy = dy * v * way * hard ~/ 2
       ..lunge = 0
-      ..dizzy = (game == Mini.shove ? 26 : 32) * (by.fighter == Fighter.kip ? 3 : 2) ~/ (g.fighter == Fighter.brick ? 4 : 2);
+      ..dizzy = (game == Mini.shove ? 26 : 32) * (by.fighter == Fighter.kip || by.fighter == Fighter.pie || by.fighter == Fighter.medusa ? 3 : 2) ~/ (g.fighter == Fighter.brick || g.fighter == Fighter.nata || g.fighter == Fighter.daruma ? 4 : 2);
     // Too disgusted to dash.
-    if (by.fighter == Fighter.gruyere) g.rest = 150;
-    if (by.fighter == Fighter.shiraz) g.tipsy = 150;
+    if (by.fighter == Fighter.gruyere || by.fighter == Fighter.poutine || by.fighter == Fighter.durian) g.rest = 150;
+    // A face full of sweets.
+    if (g.fighter == Fighter.pinata) by.tipsy = 90;
+    // Straight on to the next one, or a headache.
+    if (by.fighter == Fighter.freya) by.rest = 8;
+    if (by.fighter == Fighter.toro) by.dizzy = 14;
+    if (by.fighter == Fighter.shiraz || by.fighter == Fighter.tripel) g.tipsy = 150;
     if (game == Mini.coins && g.score > 0) g.score--;
     _bang(g, 1600);
   }

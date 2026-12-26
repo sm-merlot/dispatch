@@ -40,7 +40,7 @@ var Games = []string{"ttt", "four", "chess", "ships", "hangman", "draw", "know",
 
 var (
 	systems   = []string{"android", "ios", "macos"}
-	languages = []string{"en", "fr"}
+	languages = []string{"en", "fr", "de"}
 
 	aVersion = regexp.MustCompile(`^\d{1,3}\.\d{1,3}\.\d{1,3}$`)
 )

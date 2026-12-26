@@ -1,4 +1,4 @@
-import 'questions_french.dart';
+import 'questions_told.dart';
 import '../chat/client.dart';
 import '../chat/store.dart';
 import 'battleships.dart';

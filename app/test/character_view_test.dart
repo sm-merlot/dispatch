@@ -9,7 +9,7 @@ import 'ui_test.dart' as ui;
 void main() {
   testWidgets('the eight: standing, running, drawing back and hitting', (t) async {
     t.view
-      ..physicalSize = const Size(1850, 2000)
+      ..physicalSize = Size(1850, 500.0 * (Fighter.values.length / 5).ceil())
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await ui.fonts(t);
@@ -33,6 +33,29 @@ void main() {
       Fighter.cigo: 'stork who delivers',
       Fighter.graoully: 'dragon from under the cathedral of Metz',
       Fighter.faience: 'painted by hand, and fragile',
+      Fighter.tripel: 'Belgian beer from an abbey',
+      Fighter.klomp: 'Dutch clog with a garden in it',
+      Fighter.fiets: 'Dutch bicycle, without brakes',
+      Fighter.bath: 'Roman bathtub from Bath',
+      Fighter.pie: 'meat pie with pea soup',
+      Fighter.melusine: 'mermaid of Luxembourg',
+      Fighter.freya: 'goddess from the north',
+      Fighter.moka: 'Italian coffee pot',
+      Fighter.toro: 'Spanish bull',
+      Fighter.nata: 'custard tart from Lisbon',
+      Fighter.nessie: 'monster of a Scottish lake',
+      Fighter.medusa: 'Greek, and not to be looked at',
+      Fighter.yaga: 'hut of a witch, on hen legs',
+      Fighter.daruma: 'lucky doll from Japan',
+      Fighter.pinata: 'full of Mexican sweets',
+      Fighter.poutine: 'chips and gravy from Québec',
+      Fighter.kiwi: 'rugby bird from New Zealand',
+      Fighter.shizi: 'dancing lion, two in it',
+      Fighter.dokkaebi: 'Korean goblin',
+      Fighter.bagh: 'tiger who loves cricket',
+      Fighter.tuktuk: 'three wheels from Bangkok',
+      Fighter.pho: 'Vietnamese noodle soup',
+      Fighter.durian: 'spiky, smelly, Malaysian',
     };
     TextStyle style(double size, FontWeight weight) => TextStyle(fontFamily: 'Roboto', fontSize: size, fontWeight: weight, color: const Color(0xff2a2430));
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Scaffold(

@@ -109,6 +109,7 @@ class PitchPainter extends CustomPainter {
     final things = <(double, VoidCallback)>[
       for (final far in const [_long, -_long]) (far, () => _goal(canvas, far)),
       for (final (x, y) in game.crates) (x * _way * 1.0, () => _crate(canvas, x, y)),
+      if (game.gold case (final x, final y)?) (x * _way * 1.0, () => _crate(canvas, x, y, gold: true)),
       for (final t in game.traps)
         if (t.gift == Gift.slime) (9999, () => _slime(canvas, t)) else if (t.gift == Gift.cube) (_far(t.x), () => _there(canvas, _far(t.x), _right(t.y), () => paintCube(canvas, const Offset(0, -20), 22, 0))) else (_far(t.x), () => _sign(canvas, t.gift.sign, _far(t.x), _right(t.y), 40, t.gift == Gift.bomb ? sin(pi * t.left / 40) * 70 : 0)),
       for (var i = 0; i < game.players.length; i++) (_far(game.players[i].x), () => _player(canvas, i)),
@@ -238,6 +239,7 @@ class PitchPainter extends CustomPainter {
 
   void _slime(Canvas canvas, Trap t) => _there(canvas, _far(t.x), _right(t.y), () {
         final color = brawlColors[teamSeats[game.players[t.by].team]].withValues(alpha: min(0.6, t.left / 60));
+        canvas.scale(t.size / 85);
         for (final (x, y, r) in const [(0.0, 0.0, 85.0), (-52.0, 14.0, 44.0), (56.0, -10.0, 40.0)]) {
           canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: r * 2, height: r * 0.9), Paint()..color = color);
         }
@@ -246,13 +248,20 @@ class PitchPainter extends CustomPainter {
         }
       });
 
-  void _crate(Canvas canvas, int x, int y) => _there(canvas, x * _way * 1.0, y * _way * 1.0, () {
+  void _crate(Canvas canvas, int x, int y, {bool gold = false}) => _there(canvas, x * _way * 1.0, y * _way * 1.0, () {
         final box = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, -30 + sin(game.time * 0.07 + x) * 5), width: 50, height: 50), const Radius.circular(10));
+        if (gold) {
+          canvas.scale(1.35);
+          for (var i = 0; i < 8; i++) {
+            final way = Offset.fromDirection(i * pi / 4 + game.time * 0.03);
+            canvas.drawLine(box.center + way * 36, box.center + way * (52 + sin(game.time * 0.15 + i) * 6), Paint()..color = const Color(0xffffe066)..strokeWidth = 6..strokeCap = StrokeCap.round);
+          }
+        }
         canvas
           ..drawOval(Rect.fromCenter(center: Offset.zero, width: 50, height: 18), Paint()..color = Colors.black26)
           ..drawRRect(box, Paint()..color = const Color(0xffffc94d))
           ..drawRRect(box, Paint()..color = const Color(0xffa86f13)..style = PaintingStyle.stroke..strokeWidth = 4);
-        emoji(canvas, '🎁', box.center, 30);
+        emoji(canvas, gold ? '⭐' : '🎁', box.center, 30);
       });
 
   void _ball(Canvas canvas) {
@@ -281,6 +290,15 @@ class PitchPainter extends CustomPainter {
           ..drawOval(Rect.fromCenter(center: Offset.zero, width: 68, height: 26), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 6);
         final by = game.at.indexOf(i);
         if (by == me) canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 84, height: 34), Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 4);
+        if (p.gold > 0) {
+          // Blinks when it's nearly over.
+          final light = p.gold < 120 && p.gold ~/ 8 % 2 == 0 ? 0.25 : 0.85;
+          for (var n = 0; n < 7; n++) {
+            final up = (game.time * 0.02 + n / 7) % 1;
+            canvas.drawCircle(Offset(cos(n * 2.4) * 40, -up * 110), 7 * (1 - up) + 2, Paint()..color = const Color(0xffffd23f).withValues(alpha: light * (1 - up * 0.6)));
+          }
+          canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 100, height: 42), Paint()..color = const Color(0xffffd23f).withValues(alpha: light)..style = PaintingStyle.stroke..strokeWidth = 7);
+        }
         if (p.quick > 20) {
           for (var n = -1; n < 2; n++) {
             canvas.drawLine(Offset(n * 18.0 - side * 22, up * 12.0), Offset(n * 18.0 - side * 46, up * 34.0), Paint()..color = const Color(0xffffe066)..strokeWidth = 5..strokeCap = StrokeCap.round);

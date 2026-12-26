@@ -7,6 +7,7 @@ import '../games/guessing.dart' show plainLetters;
 import '../words/tr.dart';
 import 'data.dart';
 import 'data_french.dart';
+import 'data_german.dart';
 
 class Emoji {
   Emoji._(this.text, this.category, this.names, this._description, this._tags);
@@ -20,9 +21,9 @@ class Emoji {
   final String _description, _tags;
 
   /// What it is called, in the user's language.
-  String get description => _inFrench?.$1 ?? _description;
+  String get description => _own?.$1 ?? _description;
 
-  (String, List<String>)? get _inFrench => language.frenchToo ? _french[text] : null;
+  (String, List<String>)? get _own => (language == Language.german ? _german : language.frenchToo ? _french : null)?[text];
 
   late final _words = [for (final n in names) ...n.split('_'), ...'$_description $_tags'.toLowerCase().split(' ')];
 
@@ -35,18 +36,20 @@ class Emoji {
     final name = words.join('_');
     if (names.contains(name)) return 0;
     if (names.any((n) => n.startsWith(name))) return 1;
-    final french = _inFrench?.$2 ?? const [];
-    return words.every((s) => _words.any((w) => w.startsWith(s)) || french.any((w) => w.startsWith(plainLetters(s)))) ? 2 : null;
+    final own = _own?.$2 ?? const [];
+    return words.every((s) => _words.any((w) => w.startsWith(s)) || own.any((w) => w.startsWith(plainLetters(s)))) ? 2 : null;
   }
 }
 
-/// Their names in French, and what else they are found by: in capitals and
-/// without accents.
-final _french = {
-  for (final row in emojiRowsFrench.split('\n'))
-    if (row.split('|') case [final text, final name, final words])
-      text: (name, plainLetters('$name $words').split(RegExp(r"[ ’']"))),
-};
+final _french = _told(emojiRowsFrench), _german = _told(emojiRowsGerman);
+
+/// Their names in another language, and what else they are found by: in
+/// capitals and without accents.
+Map<String, (String, List<String>)> _told(String rows) => {
+      for (final row in rows.split('\n'))
+        if (row.split('|') case [final text, final name, final words])
+          text: (name, plainLetters('$name $words').split(RegExp(r"[ ’'-]"))),
+    };
 
 final List<Emoji> allEmojis = [
   for (final row in emojiRows.trimRight().split('\n'))

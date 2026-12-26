@@ -145,7 +145,7 @@ void _saving(Canvas canvas, Size size, Football game, Duel d, int me) {
   for (final s in flying.reversed) {
     final t = ((d.age - s.from) / (s.at - s.from)).clamp(0.0, 1.0), to = spot(s), near = s.at - d.age <= d.window;
     final seen = d.fighter == Fighter.twinkle ? (1 - (t - 0.35) * 5).clamp(0.0, 1.0) : d.fighter == Fighter.gruyere ? 0.3 : 1.0;
-    final sway = d.fighter == Fighter.whirl ? Offset(sin(t * 13), cos(t * 9) * 0.5) * (h * 0.17 * (1 - t)) : d.fighter == Fighter.roo ? Offset(0, -sin(t * pi * 3).abs() * h * 0.24 * (1 - t)) : d.fighter == Fighter.digger ? Offset(((t * 7).floor().isEven ? 1 : -1) * h * 0.07 * (1 - t), 0) : d.fighter == Fighter.pretzel ? Offset(sin(t * pi * 4), sin(t * pi * 8) * 0.6) * (h * 0.2 * (1 - t)) : d.fighter == Fighter.cigo ? Offset(0, -sin(t * pi) * h * 0.4) : Offset.zero;
+    final sway = d.fighter == Fighter.whirl ? Offset(sin(t * 13), cos(t * 9) * 0.5) * (h * 0.17 * (1 - t)) : d.fighter == Fighter.roo || d.fighter == Fighter.yaga || d.fighter == Fighter.kiwi ? Offset(0, -sin(t * pi * 3).abs() * h * 0.24 * (1 - t)) : d.fighter == Fighter.digger ? Offset(((t * 7).floor().isEven ? 1 : -1) * h * 0.07 * (1 - t), 0) : d.fighter == Fighter.nessie ? Offset(0, sin(t * pi * 3) * h * 0.2 * (1 - t)) : d.fighter == Fighter.daruma ? Offset(sin(t * pi * 5) * h * 0.24 * (1 - t), 0) : d.fighter == Fighter.melusine ? Offset(sin(t * 6) * h * 0.1, -sin(t * pi) * h * 0.16) : d.fighter == Fighter.freya ? Offset(0, sin(t * 14) * h * 0.13 * (1 - t)) : d.fighter == Fighter.fiets ? Offset((((t * 5) % 2 - 1).abs() - 0.5) * h * 0.6 * (1 - t), 0) : d.fighter == Fighter.bath ? Offset(sin(t * 9) * h * 0.08 * (1 - t), sin(t * pi * 2) * h * 0.12 * (1 - t)) : d.fighter == Fighter.pretzel ? Offset(sin(t * pi * 4), sin(t * pi * 8) * 0.6) * (h * 0.2 * (1 - t)) : d.fighter == Fighter.cigo ? Offset(0, -sin(t * pi) * h * 0.4) : Offset.zero;
     // Some doze off on the way.
     Offset on(double t) => Offset.lerp(far, to, d.fighter == Fighter.kip ? t * t * t * t * t : t * t)! + sway;
     for (var i = 5; i > 0; i--) {
@@ -174,6 +174,97 @@ void _saving(Canvas canvas, Size size, Football game, Duel d, int me) {
           paintCube(canvas, on(t), r * 1.15, d.age * 0.4);
         case Fighter.faience:
           paintPlate(canvas, on(t), r * 1.1, d.age * 0.4);
+        case Fighter.melusine:
+          _ball(canvas, on(t), r, d.age * 0.4);
+          canvas
+            ..drawCircle(on(t), r * 1.5, Paint()..color = const Color(0x5599ddff))
+            ..drawCircle(on(t), r * 1.5, Paint()..color = const Color(0xffbfe6fa)..style = PaintingStyle.stroke..strokeWidth = 4);
+        case Fighter.freya:
+          final flap = sin(d.age * 0.6) * r * 0.7;
+          for (final side in const [-1.0, 1.0]) {
+            final wing = Path()..moveTo(on(t).dx + side * r * 0.6, on(t).dy)..quadraticBezierTo(on(t).dx + side * r * 1.8, on(t).dy - r * 1.3 - flap, on(t).dx + side * r * 2.6, on(t).dy - r * 0.4 - flap)..quadraticBezierTo(on(t).dx + side * r * 1.6, on(t).dy + r * 0.2, on(t).dx + side * r * 0.6, on(t).dy + r * 0.5)..close();
+            canvas
+              ..drawPath(wing, Paint()..color = Colors.white)
+              ..drawPath(wing, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 3);
+          }
+          _ball(canvas, on(t), r, d.age * 0.4);
+        case Fighter.moka || Fighter.nata:
+          _ball(canvas, on(t), r, d.age * 0.4);
+          for (var i = 0; i < 9; i++) {
+            canvas.drawCircle(on(t) + Offset(sin(i * 2.4 + d.age * 0.08) * r * 1.2, -((d.age * 0.03 + i / 9) % 1) * r * 2.2 + r * 0.6), r * (0.6 - i % 3 * 0.12), Paint()..color = (d.fighter == Fighter.moka ? Colors.white : const Color(0xffc98a52)).withValues(alpha: 0.8));
+          }
+        case Fighter.bath:
+          paintDuck(canvas, on(t), r);
+        case Fighter.klomp:
+          paintClog(canvas, on(t), r * 0.95, d.age * 0.4, color);
+        case Fighter.tripel:
+          // Somewhere in all that foam.
+          _ball(canvas, on(t), r, d.age * 0.4);
+          for (var i = 0; i < 9; i++) {
+            canvas.drawCircle(on(t) + Offset.fromDirection(i * 0.7 + d.age * 0.05, r * (0.5 + i % 3 * 0.45)), r * (0.62 - i % 3 * 0.12), Paint()..color = Colors.white.withValues(alpha: 0.88));
+          }
+        case Fighter.medusa:
+          // It was a ball, until she looked at it.
+          canvas
+            ..drawCircle(on(t), r, Paint()..color = const Color(0xff9aa0a6))
+            ..drawCircle(on(t), r, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = max(2, r * 0.1));
+          for (final (x, y, k) in const [(-0.3, -0.3, 0.2), (0.35, 0.1, 0.15), (-0.1, 0.45, 0.12)]) {
+            canvas.drawCircle(on(t) + Offset(x, y) * r, r * k, Paint()..color = const Color(0xff7c8288));
+          }
+        case Fighter.pinata:
+          _ball(canvas, on(t), r, d.age * 0.4);
+          for (var i = 0; i < 10; i++) {
+            canvas.drawCircle(on(t) + Offset.fromDirection(i * 0.63 + d.age * 0.04, r * (1.2 + i % 3 * 0.5)), r * 0.24, Paint()..color = const [Color(0xffff6fae), Color(0xffffcf33), Color(0xff35b8ae), Color(0xff8b5cf6)][i % 4]);
+          }
+        case Fighter.shizi || Fighter.dokkaebi || Fighter.tuktuk:
+          final (a, b, back) = switch (d.fighter) { Fighter.shizi => (const Color(0xffffcf33), const Color(0xffe0352f), 0.0), Fighter.dokkaebi => (const Color(0xff9cc6ff), const Color(0xff3f7bff), 1.0), _ => (const Color(0xff6d6d7a), const Color(0xff33333f), 1.6) };
+          for (var i = 0; i < 10; i++) {
+            final way = (d.age * 0.06 + i / 10) % 1;
+            canvas.drawCircle(on(t) + Offset(cos(i * 2.4) * r * (0.6 + way), sin(i * 2.4) * r * (0.6 + way) * (back == 0 ? 1 : 0.5) - way * back * r), r * (0.5 - way * 0.3), Paint()..color = (i.isEven ? a : b).withValues(alpha: 1 - way));
+          }
+          _ball(canvas, on(t), r, d.age * 0.4);
+        case Fighter.bagh:
+          canvas
+            ..drawCircle(on(t), r, Paint()..color = const Color(0xffb8262a))
+            ..drawArc(Rect.fromCircle(center: on(t) + Offset(sin(d.age * 0.5) * r * 0.3, 0), radius: r * 0.7), -1.2, 2.4, false, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = max(2, r * 0.12))
+            ..drawCircle(on(t), r, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = max(2, r * 0.1));
+        case Fighter.pho:
+          _ball(canvas, on(t), r, d.age * 0.4);
+          for (var i = 0; i < 5; i++) {
+            final from = on(t) + Offset((i - 2) * r * 0.36, r * 0.5);
+            canvas.drawPath(Path()..moveTo(from.dx, from.dy)..relativeQuadraticBezierTo(sin(d.age * 0.3 + i) * r * 0.6, r * 0.7, 0, r * 1.3), Paint()..color = const Color(0xfff6e2a6)..style = PaintingStyle.stroke..strokeWidth = r * 0.17..strokeCap = StrokeCap.round);
+          }
+        case Fighter.durian:
+          final spiky = Path()..addPolygon([for (var i = 0; i < 28; i++) on(t) + Offset.fromDirection(i * pi / 14 + d.age * 0.2, r * (i.isEven ? 1.3 : 0.95))], true);
+          canvas
+            ..drawPath(spiky, Paint()..color = const Color(0xffb5b043))
+            ..drawPath(spiky, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = max(2, r * 0.1)..strokeJoin = StrokeJoin.round);
+        case Fighter.kiwi:
+          final c = on(t);
+          canvas
+            ..save()
+            ..translate(c.dx, c.dy)
+            ..rotate(d.age * 0.3);
+          final oval = Path()..moveTo(-r * 1.45, 0)..quadraticBezierTo(0, -r * 1.7, r * 1.45, 0)..quadraticBezierTo(0, r * 1.7, -r * 1.45, 0)..close();
+          canvas
+            ..drawPath(oval, Paint()..color = Colors.white)
+            ..drawPath(oval, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = max(2, r * 0.12));
+          for (final x in const [-0.7, 0.7]) {
+            canvas.drawLine(Offset(r * x, -r * 0.5), Offset(r * x, r * 0.5), Paint()..color = _ink..strokeWidth = r * 0.2);
+          }
+          canvas.restore();
+        case Fighter.poutine:
+          _ball(canvas, on(t), r, d.age * 0.4);
+          for (var i = 0; i < 6; i++) {
+            final down = (d.age * 0.03 + i / 6) % 1;
+            canvas.drawCircle(on(t) + Offset((i - 2.5) * r * 0.36, r * (0.5 + down * 1.6)), r * (0.32 - down * 0.18), Paint()..color = const Color(0xff7a4520));
+          }
+        case Fighter.pie:
+          _ball(canvas, on(t), r, d.age * 0.4);
+          // Mushy, and on the glasses, too.
+          for (var i = 0; i < 7; i++) {
+            canvas.drawCircle(on(t) + Offset.fromDirection(i * 0.9, r * (0.8 + (d.age * 0.03 + i * 0.3) % 1 * 1.4)), r * 0.3, Paint()..color = const Color(0xff8fc447));
+          }
         default:
           _ball(canvas, on(t), r, d.age * 0.4);
       }

@@ -410,7 +410,7 @@ class Kitchen implements Fast {
     // Chopping needs both hands, and feet on the ground.
     c.chops = press & 64 != 0 && c.holds == 0 && at != null && kindAt(at % wide, at ~/ wide) == 'C' && Thing.rawFood(things[at] ?? 0) != null;
     if (c.chops) {
-      final n = cut[at!] = (cut[at] ?? 0) + (c.fighter == Fighter.spike || c.fighter == Fighter.zwerg && time.isEven ? 2 : 1);
+      final n = cut[at!] = (cut[at] ?? 0) + (c.fighter == Fighter.spike || (c.fighter == Fighter.zwerg || c.fighter == Fighter.poutine || c.fighter == Fighter.bagh) && time.isEven ? 2 : 1);
       if (n % 14 < 2 && n % 2 == 0) _bang((at % wide * 2 + 1) * tile ~/ 2, (at ~/ wide * 2 + 1) * tile ~/ 2, 300, seat);
       if (n >= chopping) {
         things[at] = Thing.chopped(Thing.rawFood(things[at]!)!);
@@ -421,7 +421,9 @@ class Kitchen implements Fast {
 
     final tx = c.x ~/ (tile * one), ty = c.y ~/ (tile * one), sticks = c.fighter == Fighter.blob, on = sticks ? '.' : kindAt(tx, ty);
     // A third less each when it goes to both sides.
-    var v = c.chops ? 0 : c.fighter == Fighter.roo ? 980 : 830;
+    var v = c.chops ? 0 : switch (c.fighter) { Fighter.roo => 980, Fighter.fiets || Fighter.tuktuk when c.holds != Thing.none => 1040, _ => 830 };
+    // Espresso, for all of them.
+    if (v > 0 && cooks.any((c) => c.fighter == Fighter.moka)) v += 50;
     if (wx != 0 && wy != 0) v = v * 181 ~/ 256;
     if (c.dash > 34) {
       v = 2300;
@@ -435,19 +437,19 @@ class Kitchen implements Fast {
         ..vx = (c.vx * k + wx * v) ~/ (k + 1)
         ..vy = (c.vy * k + wy * v) ~/ (k + 1);
     }
-    final strong = c.fighter == Fighter.brick;
+    final strong = c.fighter == Fighter.brick || c.fighter == Fighter.dokkaebi;
     if (_walls(tx, ty) && !strong) return _out(c, tx);
     final (bx, by) = switch (on) { '>' => (430, 0), '<' => (-430, 0), '^' => (0, -430), 'v' => (0, 430), _ => (level == ship && !sticks ? lean : 0, 0) };
     _go(c, c.vx + bx, 0);
     _go(c, 0, c.vy + by);
     // Who can fly doesn't mind.
-    if (c.fighter != Fighter.cigo && (kindAt(tx, ty) == 'w' && c.dash <= 34 && !sticks || erupts(tx, ty))) {
+    if (c.fighter != Fighter.cigo && (kindAt(tx, ty) == 'w' && c.dash <= 34 && !sticks && c.fighter != Fighter.klomp && c.fighter != Fighter.nessie || erupts(tx, ty))) {
       _bang(c.x ~/ one, c.y ~/ one, 5000, seat, out: true);
       c
         ..holds = Thing.none
         ..chops = false
         ..dash = 0
-        ..away = c.fighter == Fighter.digger ? 25 : 100;
+        ..away = c.fighter == Fighter.digger || c.fighter == Fighter.daruma ? 25 : 100;
     }
   }
 
@@ -467,7 +469,7 @@ class Kitchen implements Fast {
   }
 
   void _go(Cook c, int dx, int dy) {
-    final x = c.x + dx, y = c.y + dy, strong = c.fighter == Fighter.brick;
+    final x = c.x + dx, y = c.y + dy, strong = c.fighter == Fighter.brick || c.fighter == Fighter.dokkaebi;
     // Who stands in a door that shuts can still leave.
     if (_free(x, y, strong: strong) || !_free(c.x, c.y, strong: strong) && !_walls(x ~/ (tile * one), y ~/ (tile * one))) {
       c
@@ -500,7 +502,7 @@ class Kitchen implements Fast {
 
   /// Two can't stand in the same place, and who dashes shoves.
   void _shove() {
-    bool strong(Cook c) => c.fighter == Fighter.brick;
+    bool strong(Cook c) => c.fighter == Fighter.brick || c.fighter == Fighter.toro;
     for (var i = 0; i < cooks.length; i++) {
       for (var j = i + 1; j < cooks.length; j++) {
         final a = cooks[i], b = cooks[j];
@@ -555,8 +557,8 @@ class Kitchen implements Fast {
         if (food != null && food.soup && !pot.full && (pot.food ?? food) == food) {
           pot
             ..food = food
-            ..quick = pot.quick || c.fighter == Fighter.whirl
-            ..calm = pot.calm || c.fighter == Fighter.hoop
+            ..quick = pot.quick || c.fighter == Fighter.whirl || c.fighter == Fighter.yaga
+            ..calm = pot.calm || c.fighter == Fighter.hoop || c.fighter == Fighter.medusa
             // Cheese makes it thick.
             ..count += c.fighter == Fighter.gruyere && pot.count == 1 ? 2 : 1;
           // Some fire from above.
@@ -572,9 +574,15 @@ class Kitchen implements Fast {
         final dish = Thing.dish(c.holds), i = orders.indexWhere((o) => o.dish == dish);
         if (dish == null || i < 0) break;
         // The sooner the more.
-        points += 20 + (c.fighter == Fighter.faience ? 10 : orders[i].left * 10 ~/ (75 * Fast.perSecond)) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0) + (dish.soup != null && cooks.any((c) => c.fighter == Fighter.shiraz) ? 4 : 0) + (dish.soup == null && c.fighter == Fighter.pretzel ? 8 : 0);
+        points += 20 + (c.fighter == Fighter.faience ? 10 : c.fighter == Fighter.bath ? min<int>(10, orders[i].left * 20 ~/ (75 * Fast.perSecond)) : orders[i].left * 10 ~/ (75 * Fast.perSecond)) + (c.fighter == Fighter.pie || c.fighter == Fighter.pinata || c.fighter == Fighter.kiwi || c.fighter == Fighter.durian ? 5 : 0) + (c.fighter == Fighter.nata && served % 3 == 2 ? 15 : 0) + (dish.soup != null && (c.fighter == Fighter.melusine || c.fighter == Fighter.pho) ? 7 : 0) + (c.fighter == Fighter.freya && orders[i].left < 25 * Fast.perSecond ? 10 : 0) + (c.fighter == Fighter.twinkle || c.fighter == Fighter.shizi ? 6 : 0) + (rushes ? 8 : 0) + (dish.soup != null && cooks.any((c) => c.fighter == Fighter.shiraz) ? 4 : 0) + (dish.soup == null && c.fighter == Fighter.pretzel ? 8 : 0);
         served++;
         orders.removeAt(i);
+        // One on the house: the others wait a little longer.
+        if (c.fighter == Fighter.tripel) {
+          for (final o in orders) {
+            o.left += 6 * Fast.perSecond;
+          }
+        }
         c.holds = Thing.none;
         _bang((at % wide * 2 + 1) * tile ~/ 2, (at ~/ wide * 2 + 1) * tile ~/ 2, 5000, seat, out: true);
         if (orders.isEmpty) _ask();

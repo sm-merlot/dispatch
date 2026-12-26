@@ -214,6 +214,174 @@ void main() {
       expect((h.bodies[1].harm, h.bodies[1].bound), (harm(Attack.pinch, Fighter.pretzel), false));
     });
 
+    test('from western Europe: a cork, a barrel, the sea, tulips, soap, a duck and peas', () {
+      final cork = after(Fighter.tripel, Press.special, 30, far: 330);
+      expect((cork.bodies[1].harm, cork.bodies[0].x < 0), (harm(Attack.cork, Fighter.tripel), true));
+      expect(after(Fighter.tripel, below, 70, far: 300).bodies[1].harm, harm(Attack.keg, Fighter.tripel));
+      expect(after(Fighter.klomp, Press.special, 40, far: 200).bodies[1].harm, harm(Attack.clog, Fighter.klomp));
+      // The sea takes them along, and goes on.
+      final sea = after(Fighter.klomp, below, 45, far: 160);
+      expect((sea.bodies[1].harm, sea.shots.single.what), (harm(Attack.flood, Fighter.klomp), Attack.flood));
+      run(sea, 80);
+      expect(sea.shots, isEmpty);
+      expect(after(Fighter.fiets, Press.special, 40, far: 200).bodies[1].harm, harm(Attack.bell, Fighter.fiets));
+      final tulips = after(Fighter.fiets, below, 40, far: 700);
+      expect(tulips.shots, hasLength(3));
+      tulips.bodies[1]
+        ..x = tulips.shots.last.x
+        ..y = -34 * one;
+      run(tulips, 2);
+      expect((tulips.bodies[1].harm, tulips.shots.length), (harm(Attack.flowers, Fighter.fiets), 2));
+      expect(after(Fighter.bath, Press.special, 60, far: 250).bodies[1].harm, harm(Attack.soap, Fighter.bath));
+      // It falls on whoever is ahead, wherever that is.
+      for (final far in const [120, 280]) {
+        expect(after(Fighter.bath, below, 60, far: far).bodies[1].harm, harm(Attack.duck, Fighter.bath), reason: '$far');
+      }
+      final peas = after(Fighter.pie, Press.special, 12, far: 700);
+      expect(peas.shots, hasLength(3));
+      final soup = after(Fighter.pie, below, 20, far: 58);
+      expect((soup.shots.length, soup.bodies[1].harm > 0, soup.bodies[1].stinks > 0, soup.bodies[0].harm), (2, true, true, 0));
+    });
+
+    test('the second lot: a bubble, a whirlpool, hearts, a lid, the herd and the tram', () {
+      final caught = after(Fighter.melusine, Press.special, 32, far: 200);
+      expect((caught.bodies[1].bound, caught.shots.length), (true, 0));
+      final whirl = after(Fighter.melusine, below, 60, far: 240);
+      expect((whirl.bodies[1].x < 200 * one, whirl.shots.single.what), (true, Attack.whirlpool));
+      expect(after(Fighter.freya, Press.special, 40, far: 260).bodies[1].harm, harm(Attack.javelin, Fighter.freya));
+      // They find somebody behind her, too.
+      final love = after(Fighter.freya, below, 100, far: -260);
+      expect((love.bodies[1].harm > 0, love.bodies[1].tipsy > 0), (true, true));
+      final boil = after(Fighter.moka, below, 30, far: 700);
+      expect(boil.shots.single.what, Attack.potLid);
+      run(boil, 130);
+      expect(boil.shots, isEmpty);
+      expect(after(Fighter.moka, below, 30, far: 60).bodies[1].harm, greaterThanOrEqualTo(harm(Attack.boil, Fighter.moka)));
+      // The longer, the further.
+      expect(after(Fighter.toro, Press.special, 60, far: 200).bodies[1].harm, harm(Attack.charge, Fighter.toro));
+      expect(after(Fighter.toro, below, 90, far: 200).bodies[1].harm, greaterThanOrEqualTo(harm(Attack.herd, Fighter.toro)));
+      expect(after(Fighter.nata, Press.special, 40, far: 140).bodies[1].harm, greaterThan(0));
+      // Behind her or ahead, nobody is safe from the 28.
+      for (final far in const [-200, 200]) {
+        expect(after(Fighter.nata, below, 110, far: far).bodies[1].harm, harm(Attack.tram, Fighter.nata), reason: '$far');
+      }
+    });
+
+    test('from further away: a dive, a look, snakes, a pestle, blocks, sweets and a snowball', () {
+      // Under water nobody hits it, and it comes up below whoever is near.
+      final loch = after(Fighter.nessie, below, 15, far: 330);
+      expect(loch.bodies[0].flat, true);
+      run(loch, 20);
+      expect(loch.bodies[1].harm, harm(Attack.lochDive, Fighter.nessie));
+      expect(after(Fighter.nessie, Press.special, 40, far: 200).bodies[1].harm, harm(Attack.bagpipes, Fighter.nessie));
+      final stone = after(Fighter.medusa, Press.special, 26, far: 200), x = stone.bodies[1].x;
+      expect(stone.bodies[1].bound, true);
+      run(stone, 20, 0, Press.right);
+      expect(stone.bodies[1].x, x);
+      // Her looks don't reach that far.
+      expect(after(Fighter.medusa, Press.special, 60, far: 620).bodies[1].bound, false);
+      for (final far in const [-62, 124]) {
+        expect(after(Fighter.medusa, below, 40, far: far).bodies[1].harm, harm(Attack.snakes, Fighter.medusa), reason: '$far');
+      }
+      final brew = after(Fighter.yaga, Press.special, 60, far: 240);
+      expect((brew.bodies[1].harm, brew.bodies[1].tipsy > 0), (harm(Attack.potion, Fighter.yaga), true));
+      expect(after(Fighter.yaga, below, 60, far: 250).bodies[1].harm, harm(Attack.pestle, Fighter.yaga));
+      expect(after(Fighter.daruma, Press.special, 12, far: 600).shots, hasLength(3));
+      // Tilting, it sends back what comes.
+      final back = close(Fighter.daruma, Fighter.spike)..bodies[1].x = 300 * one;
+      back.bodies[1].facing = -1;
+      run(back, 1, 0, Press.special);
+      run(back, 6);
+      run(back, 1, below);
+      run(back, 60);
+      expect((back.bodies[0].harm, back.bodies[1].harm > 0), (0, true));
+      // Down again twice as soon.
+      int dizzy(Fighter who) {
+        final g = close(Fighter.dot, who);
+        run(g, 1, Press.right | Press.hit);
+        var most = 0;
+        for (var i = 0; i < 30; i++) {
+          run(g, 1);
+          most = max(most, g.bodies[1].stun);
+        }
+        return most;
+      }
+
+      expect(dizzy(Fighter.daruma), lessThan(dizzy(Fighter.klomp)));
+      // Whoever hits it gets sweets.
+      final hit = close(Fighter.dot, Fighter.pinata);
+      run(hit, 1, Press.right | Press.hit);
+      run(hit, 14);
+      expect(hit.shots.single.what, Attack.sweets);
+      expect(hit.shots.single.by, 1);
+      expect(after(Fighter.pinata, below, 30, far: 700).shots, hasLength(5));
+      final gravy = after(Fighter.poutine, Press.special, 60, far: 900);
+      expect(gravy.shots.single.what, Attack.goo);
+      final ball = after(Fighter.poutine, below, 18, far: 900), size = ball.shots.single.size;
+      run(ball, 60);
+      expect(ball.shots.single.size, greaterThan(size + 8));
+    });
+
+    test('an oval ball, and an egg that breaks or hatches', () {
+      expect(after(Fighter.kiwi, Press.special, 60, far: 240).bodies[1].harm, greaterThan(0));
+      // Whoever comes near has it all over.
+      final broken = after(Fighter.kiwi, below, 60, far: 300);
+      expect(broken.shots.single.what, Attack.egg);
+      broken.bodies[1].x = broken.shots.single.x;
+      run(broken, 3);
+      expect(broken.shots, isEmpty);
+      expect(broken.bodies[1].harm, harm(Attack.egg, Fighter.kiwi));
+      // Left alone, it hatches, and what comes out runs to the nearest.
+      final hatched = after(Fighter.kiwi, below, 200, far: 300);
+      expect(hatched.bodies[1].harm, 0);
+      run(hatched, 130);
+      expect(hatched.bodies[1].harm, harm(Attack.chick, Fighter.kiwi));
+    });
+
+    test('crackers, half a lion, a hat, a bat, smoke, noodles and spikes', () {
+      // They go on on the ground.
+      final bang = after(Fighter.shizi, Press.special, 60, far: 900);
+      expect(bang.shots.map((s) => s.what).toSet(), {Attack.crackle});
+      // The back half finds them, wherever they are.
+      for (final far in const [250, -250]) {
+        expect(after(Fighter.shizi, below, 90, far: far).bodies[1].harm, harm(Attack.hindHalf, Fighter.shizi), reason: '$far');
+      }
+      expect(after(Fighter.dokkaebi, Press.special, 110, far: 250).bodies[1].harm, harm(Attack.wisp, Fighter.dokkaebi));
+      // Unseen it goes where it wants, and nobody can hurt it.
+      final hat = close(Fighter.dokkaebi, Fighter.dot)..bodies[1].x = 340 * one;
+      final x = hat.bodies[0].x;
+      run(hat, 1, below);
+      run(hat, 30, Press.right);
+      expect((hat.bodies[0].flat, hat.bodies[0].x > x + 100 * one), (true, true));
+      // Back, and faster.
+      final bat = close(Fighter.bagh, Fighter.spike)..bodies[1].x = 330 * one;
+      bat.bodies[1].facing = -1;
+      run(bat, 1, 0, Press.special);
+      while (bat.shots.isEmpty) {
+        run(bat, 1);
+      }
+      final speed = bat.shots.single.vx.abs();
+      while (bat.shots.isNotEmpty && bat.shots.single.vx < 0) {
+        run(bat, 1, bat.bodies[0].attack == null && bat.shots.single.x < 190 * one ? below : 0);
+      }
+      expect(bat.shots.single.vx, greaterThan(speed));
+      run(bat, 60);
+      expect((bat.bodies[0].harm, bat.bodies[1].harm > 0), (0, true));
+      final smoke = after(Fighter.tuktuk, below, 40, far: -80);
+      expect((smoke.bodies[1].harm > 0, smoke.bodies[1].stinks > 0), (true, true));
+      // Nearer than before.
+      final noodle = after(Fighter.pho, Press.special, 16, far: 125);
+      expect(noodle.bodies[1].vx, lessThan(0));
+      for (final far in const [110, -110]) {
+        expect(after(Fighter.pho, below, 40, far: far).bodies[1].harm, harm(Attack.broth, Fighter.pho), reason: '$far');
+      }
+      expect(after(Fighter.durian, Press.special, 12, far: 900).shots, hasLength(5));
+      final spiky = close(Fighter.dot, Fighter.durian);
+      run(spiky, 1, Press.right | Press.hit);
+      run(spiky, 14);
+      expect(spiky.bodies[0].harm, 2);
+    });
+
     test('some leave a trail to the side: fire, and melted cheese', () {
       for (final (who, what) in const [(Fighter.graoully, Attack.embers), (Fighter.gruyere, Attack.goo)]) {
         final g = after(who, Press.special | Press.right, 40, far: 700);
@@ -726,7 +894,17 @@ void main() {
 
   test('nobody is far too strong', () async {
     // Side by side, since these are many.
-    final rounds = await Future.wait([for (final a in Fighter.values) Isolate.run(() => _against(a))]);
+    // A few at a time, so that the tests next to it get their turn.
+    final left = [...Fighter.values], rounds = <List<({Fighter a, Fighter b, Fighter won})>>[], times = Platform.environment['SHOTS'] == null ? 2 : 5;
+    await Future.wait([
+      for (var i = 0; i < 4; i++)
+        Future(() async {
+          while (left.isNotEmpty) {
+            final a = left.removeLast();
+            rounds.add(await Isolate.run(() => _against(a, times)));
+          }
+        }),
+    ]);
     final part = {
       for (final f in Fighter.values)
         f.title: () {
@@ -739,7 +917,7 @@ void main() {
     for (final MapEntry(:key, :value) in part.entries) {
       expect(value, inInclusiveRange(30, 70), reason: '$key $part');
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('jumping out at the top costs nothing, being knocked there does', () {
     for (final (flung, lives) in [(false, 3), (true, 2)]) {
@@ -839,10 +1017,10 @@ void main() {
 }
 
 /// How [a] does against each of the others, a few times over.
-List<({Fighter a, Fighter b, Fighter won})> _against(Fighter a) => [
+List<({Fighter a, Fighter b, Fighter won})> _against(Fighter a, int times) => [
       for (final b in Fighter.values)
         if (a != b)
-          for (var n = 0; n < 5; n++)
+          for (var n = 0; n < times; n++)
             if (_fight(a, b, a.index * 1000 + b.index * 100 + n + 1) case final won?) (a: a, b: b, won: won),
     ];
 

@@ -1,22 +1,5 @@
-import '../words/tr.dart';
-import 'questions.dart';
-
-/// A question of a set that comes with the app, an answer or a set's name in
-/// the user's language. Messages have them in English, so each of the two reads
-/// their own. What people wrote themselves stays as it is.
-String trQuestion(String text) => language.frenchToo ? _french[text] ?? text : text;
-
-/// Line by line as [questionTexts], and each answer in its place.
-final Map<String, String> _french = {
-  for (final (i, set) in questionTexts.indexed)
-    for (final (english, french) in _pairs(set.trim().split('\n'), _sets[i].trim().split('\n')))
-      for (final (n, part) in english.split('|').indexed)
-        if (part != '*') part: spaced(french.split('|')[n]),
-};
-
-Iterable<(String, String)> _pairs(List<String> a, List<String> b) => [for (var i = 0; i < a.length; i++) (a[i], b[i])];
-
-const _sets = [_us, _rather, _favourites, _likely, _dreams, _date];
+/// Line by line as the English ones, and each answer in its place.
+const questionTextsFrench = [_us, _rather, _favourites, _likely, _dreams, _date];
 
 const _us = '''
 Notre quotidien
