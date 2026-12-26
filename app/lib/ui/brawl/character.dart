@@ -130,7 +130,7 @@ class _Character {
   _Character(this.canvas, this.f, this.color, this.pose, this.time, {required this.armed, required this.hat, required this.bites});
   final bool armed, hat;
 
-  /// How often somebody had a bite of it.
+  /// How often somebody had a bite of it, or how many cracks it has.
   final int bites;
   final Canvas canvas;
   final Fighter? f;
@@ -139,7 +139,7 @@ class _Character {
   final double time;
 
   late final double w = (f?.radius ?? keeperRadius) * (f == Fighter.plank || f == Fighter.baton ? 0.98 : 0.86), tall = (f?.foot ?? keeperFoot).toDouble();
-  late final double legs = switch (f) { Fighter.plank || Fighter.baton => 30, Fighter.shiraz => 22, Fighter.digger => 15, Fighter.whirl || Fighter.roo => 24, _ => 19 };
+  late final double legs = switch (f) { Fighter.plank || Fighter.baton => 30, Fighter.shiraz => 22, Fighter.digger => 15, Fighter.whirl || Fighter.roo => 24, Fighter.cigo => 40, Fighter.zwerg => 14, _ => 19 };
 
   /// Of the body alone: from its middle to its top.
   late final double h = tall - legs / 2, middle = -legs / 2;
@@ -162,9 +162,18 @@ class _Character {
     Fighter.baton => const Color(0xffdf9c48),
     Fighter.digger => const Color(0xff94785f),
     Fighter.shiraz => const Color(0xffe3edf4),
+    Fighter.pretzel => const Color(0xffc9762f),
+    Fighter.faience => const Color(0xfffbf6e9),
+    Fighter.zwerg => const Color(0xfff3bd94),
+    Fighter.cigo => const Color(0xfffaf7ee),
+    Fighter.graoully => const Color(0xff4f9a5b),
     null => const Color(0xffdff3f0),
   };
-  late final Color limb = f == Fighter.spike ? const Color(0xffc9803a) : skin;
+  late final Color limb = switch (f) { Fighter.spike => const Color(0xffc9803a), Fighter.zwerg => color, _ => skin };
+
+  /// Of the legs, where they are of another colour.
+  late final Color shank = switch (f) { Fighter.cigo => _beak, Fighter.zwerg => const Color(0xff4a6fa5), _ => limb };
+  static const Color _beak = Color(0xffef5b2f);
 
   void _shape(Path path, Color fill, {double edge = 3.5}) => canvas
     ..drawPath(path, Paint()..color = fill)
@@ -185,7 +194,7 @@ class _Character {
   }
 
   void paint() {
-    final thick = switch (f) { Fighter.brick || Fighter.digger || null => 13.0, Fighter.plank || Fighter.spike || Fighter.baton || Fighter.shiraz => 7.0, _ => 9.0 };
+    final thick = switch (f) { Fighter.brick || Fighter.digger || null => 13.0, Fighter.plank || Fighter.spike || Fighter.baton || Fighter.shiraz => 7.0, _ => 9.0 }, leg = f == Fighter.cigo ? 4.5 : thick;
     final hip = Offset(0, tall - legs - 4), stand = tall - 5;
     // The body turns around the hips, and the arms go with it.
     Offset turned(Offset p) {
@@ -196,15 +205,15 @@ class _Character {
     final wide = f == Fighter.whirl ? 0.28 : 0.42;
     final front = pose.kick ?? Offset(w * wide, stand) + pose.front * w, back = Offset(-w * wide, stand) + pose.back * w;
     // At the sides, so that the arms don't hide what it is.
-    final (out, down) = switch (f) { Fighter.spike => (0.76, 0.42), Fighter.whirl => (0.72, 0.05), Fighter.plank => (0.9, 0.16), Fighter.shiraz => (0.88, -0.05), _ => (0.9, 0.14) };
+    final (out, down) = switch (f) { Fighter.spike => (0.76, 0.42), Fighter.whirl => (0.72, 0.05), Fighter.plank => (0.9, 0.16), Fighter.shiraz => (0.88, -0.05), Fighter.cigo => (0.8, 0.34), Fighter.zwerg => (0.88, 0.3), Fighter.pretzel => (1.08, 0.2), _ => (0.9, 0.14) };
     final near = turned(Offset(-w * out, middle + h * down)), far = turned(Offset(w * out, middle + h * down));
     final arm = f == Fighter.brick ? 0.62 : 0.5;
     final lead = pose.reach ?? far + Offset(w * 0.36, h * arm * (f == Fighter.spike ? 0.1 : 0.55)) + pose.lead * w, other = near + Offset(-w * 0.26, h * arm * (f == Fighter.spike ? 0.6 : 1)) + pose.other * w;
 
     _behind(turned);
-    _hose(Offset(-w * 0.26, hip.dy), back, 5, thick, Color.lerp(limb, _ink, 0.3)!);
+    _hose(Offset(-w * 0.26, hip.dy), back, 5, leg, Color.lerp(shank, _ink, 0.3)!);
     _foot(back, dark: true);
-    _hose(Offset(w * 0.26, hip.dy), front, -5, thick, limb);
+    _hose(Offset(w * 0.26, hip.dy), front, -5, leg, shank);
     _foot(front);
     canvas
       ..save()
@@ -241,7 +250,7 @@ class _Character {
   Path _body() {
     final top = middle - h, low = middle + h;
     return switch (f) {
-      Fighter.dot || Fighter.kip => Path()..addOval(Rect.fromCenter(center: Offset(0, middle), width: w * 2, height: h * 2)),
+      Fighter.dot || Fighter.kip || Fighter.faience => Path()..addOval(Rect.fromCenter(center: Offset(0, middle), width: w * 2, height: h * 2)),
       Fighter.brick || null => Path()..addRRect(RRect.fromLTRBR(-w, top, w, low, Radius.circular(w * 0.2))),
       Fighter.plank => Path()..addRRect(RRect.fromLTRBR(-w, top, w, low, Radius.circular(w * 0.38))),
       Fighter.digger => Path()..addRRect(RRect.fromLTRBAndCorners(-w * 1.08, top + 2, w * 1.02, low, topLeft: Radius.circular(w * 0.75), topRight: Radius.circular(w * 0.6), bottomLeft: Radius.circular(w * 0.6), bottomRight: Radius.circular(w * 0.5))),
@@ -269,6 +278,31 @@ class _Character {
         ..cubicTo(w * 1.15, low, w * 0.5, low, 0, low)
         ..cubicTo(-w * 0.6, low, -w * 1.2, low, -w * 0.88, middle + h * 0.3)
         ..cubicTo(-w * 0.62, middle - h * 0.1, -w * 0.8, top, 0, top),
+      Fighter.pretzel => Path()
+        ..fillType = PathFillType.evenOdd
+        ..moveTo(0, top + h * 0.34)
+        ..cubicTo(w * 0.35, top - h * 0.22, w * 1.55, top - h * 0.14, w * 1.34, middle - h * 0.02)
+        ..cubicTo(w * 1.2, middle + h * 0.6, w * 0.6, low, 0, low)
+        ..cubicTo(-w * 0.6, low, -w * 1.2, middle + h * 0.6, -w * 1.34, middle - h * 0.02)
+        ..cubicTo(-w * 1.55, top - h * 0.14, -w * 0.35, top - h * 0.22, 0, top + h * 0.34)
+        ..addOval(Rect.fromCenter(center: Offset(-w * 0.64, middle - h * 0.2), width: w * 0.88, height: h * 0.84))
+        ..addOval(Rect.fromCenter(center: Offset(w * 0.64, middle - h * 0.2), width: w * 0.88, height: h * 0.84))
+        ..addOval(Rect.fromCenter(center: Offset(0, middle + h * 0.52), width: w * 0.8, height: h * 0.42)),
+      Fighter.zwerg => Path()..addRRect(RRect.fromLTRBAndCorners(-w, top, w, low, topLeft: Radius.circular(w * 0.8), topRight: Radius.circular(w * 0.8), bottomLeft: Radius.circular(w * 0.4), bottomRight: Radius.circular(w * 0.4))),
+      // The head, the neck, and an egg of a body.
+      Fighter.cigo => Path()
+        ..moveTo(w * 0.24, top - 6)
+        ..cubicTo(w * 0.95, top - 6, w * 0.92, top + h * 0.62, w * 0.6, top + h * 0.78)
+        ..cubicTo(w * 0.62, middle - h * 0.05, w * 1.05, middle + h * 0.1, w * 0.98, middle + h * 0.5)
+        ..cubicTo(w * 0.9, low + 2, -w * 0.5, low + 4, -w * 1.15, middle + h * 0.62)
+        ..cubicTo(-w * 1.1, middle, -w * 0.42, middle + h * 0.05, -w * 0.18, top + h * 0.8)
+        ..cubicTo(-w * 0.55, top + h * 0.5, -w * 0.42, top - 6, w * 0.24, top - 6),
+      Fighter.graoully => Path()
+        ..moveTo(0, top)
+        ..cubicTo(w * 0.85, top, w * 0.85, middle - h * 0.2, w * 0.92, middle + h * 0.2)
+        ..cubicTo(w * 1.1, low, w * 0.6, low, 0, low)
+        ..cubicTo(-w * 0.7, low, -w * 1.15, low, -w * 0.95, middle + h * 0.2)
+        ..cubicTo(-w * 0.8, middle - h * 0.2, -w * 0.85, top, 0, top),
       Fighter.gruyere => Path()..addPolygon([Offset(-w * 1.2, middle - h * 0.02), Offset(w * 0.86, top), Offset(w * 1.02, top + h * 0.1), Offset(w * 1.02, low), Offset(-w * 1.2, low)], true),
       Fighter.spike => Path()
         ..moveTo(0, top - h * 0.12)
@@ -326,6 +360,39 @@ class _Character {
         Color.lerp(skin, _ink, 0.12)!,
       );
     }
+    if (f == Fighter.cigo) {
+      // Black at the end, as if dipped into ink.
+      for (final d in const [0.0, 9.0, 18.0]) {
+        final from = turned(Offset(-w * 0.6, middle + h * 0.35));
+        _shape(Path()..moveTo(from.dx, from.dy - 8)..quadraticBezierTo(-w * 1.5, middle + h * 0.2 + d, -w * 1.95 - blow * 0.4, middle + h * 0.62 + d)..quadraticBezierTo(-w * 1.2, middle + h * 0.8 + d, from.dx, from.dy + 12)..close(), const Color(0xff33303c), edge: 3);
+      }
+    }
+    if (f == Fighter.graoully) {
+      final from = turned(Offset(-w * 0.5, middle + h * 0.5)), wag = sin(time * 0.1) * 6 - blow;
+      _shape(
+        Path()
+          ..moveTo(from.dx, from.dy - 12)
+          ..quadraticBezierTo(-w * 1.5, tall - 14, -w * 2.0, tall - 34 + wag)
+          ..quadraticBezierTo(-w * 1.9, tall + 6, from.dx + 6, from.dy + 14)
+          ..close(),
+        skin,
+      );
+      _shape(Path()..addPolygon([Offset(-w * 2.25, tall - 27 + wag), Offset(-w * 2.08, tall - 53 + wag), Offset(-w * 1.72, tall - 32 + wag)], true), color, edge: 3);
+      // Wings of leather, that flap a little.
+      final up = sin(time * 0.12) * 5 + pose.lean * 14, root = turned(Offset(-w * 0.45, middle - h * 0.05));
+      _shape(
+        Path()
+          ..moveTo(root.dx, root.dy)
+          ..lineTo(-w * 1.25, middle - h * 1.0 - up)
+          ..lineTo(-w * 2.15, middle - h * 0.75 - up)
+          ..quadraticBezierTo(-w * 1.8, middle - h * 0.45, -w * 1.95, middle - h * 0.05 - up * 0.5)
+          ..quadraticBezierTo(-w * 1.5, middle - h * 0.2, -w * 1.4, middle + h * 0.22)
+          ..quadraticBezierTo(-w * 1.0, middle + h * 0.02, root.dx, root.dy + 14)
+          ..close(),
+        color,
+      );
+      canvas.drawLine(root, Offset(-w * 1.25, middle - h * 1.0 - up), Paint()..color = _ink..strokeWidth = 3);
+    }
     if (f == Fighter.hoop) cape(shade, 0.0, 1.25, 1.15);
     if (f == Fighter.twinkle) cape(shade, -0.1, 1.15, 1.35);
   }
@@ -355,6 +422,15 @@ class _Character {
           canvas
             ..drawCircle(at, 14, Paint()..color = skin)
             ..drawCircle(at, 8.5, Paint()..color = const Color(0xfff6e3e6));
+        }
+      case Fighter.graoully:
+        for (final (x, tip) in const [(-0.5, -1.0), (0.32, 0.3)]) {
+          _shape(Path()..moveTo(w * x - 7, top + 9)..quadraticBezierTo(w * x - 8, top - 14, w * tip, top - 25)..quadraticBezierTo(w * x + 8, top - 10, w * x + 9, top + 7)..close(), const Color(0xfff2e3c0));
+        }
+        // And down the back.
+        for (var i = 0; i < 4; i++) {
+          final y = middle - h * (0.62 - i * 0.34), x = -w * (0.72 + i * 0.07);
+          _shape(Path()..addPolygon([Offset(x + 4, y - 9), Offset(x - 11, y - 3), Offset(x + 2, y + 9)], true), color, edge: 3);
         }
       case Fighter.digger:
         for (final side in const [-1, 1]) {
@@ -425,6 +501,73 @@ class _Character {
         _shape(pouch, const Color(0xffe8c391), edge: 2.6);
       case Fighter.kip:
         canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.1, middle + h * 0.66), width: w * 1.25, height: h * 0.95), Paint()..color = const Color(0xffe9edf2));
+      case Fighter.pretzel:
+        // How it is tied, and salt.
+        for (final side in const [-1, 1]) {
+          canvas.drawPath(Path()..moveTo(side * w * 0.12, top + h * 0.6)..quadraticBezierTo(side * w * 0.1, middle + h * 0.12, side * -w * 0.62, middle + h * 0.62), pen..color = dark..strokeWidth = 3);
+        }
+        for (final (x, y, a) in const [(-0.95, -0.62, 0.4), (-0.5, -0.86, 1.2), (0.42, -0.84, 0.2), (0.92, -0.66, 1.9), (1.04, -0.06, 0.7), (-1.04, 0.0, 2.3), (-0.62, 0.46, 0.9), (0.64, 0.42, 0.1), (-0.34, 0.84, 1.6), (0.3, 0.87, 0.5), (0.0, 0.06, 1.0)]) {
+          canvas
+            ..save()
+            ..translate(w * x, middle + h * y)
+            ..rotate(a)
+            ..drawRect(const Rect.fromLTRB(-3, -2.2, 3, 2.2), Paint()..color = Colors.white)
+            ..restore();
+        }
+      case Fighter.faience:
+        // Blue flowers all around, and every one of them a little different.
+        const blue = Color(0xff2f5fb3);
+        for (final k in const [0.96, 0.66]) {
+          canvas.drawOval(Rect.fromCenter(center: Offset(0, middle), width: w * 2 * k, height: h * 2 * k), pen..color = blue..strokeWidth = k > 0.9 ? 4 : 2.4);
+        }
+        for (var i = 0; i < 9; i++) {
+          final a = i * pi * 2 / 9 - pi / 2, at = Offset(cos(a) * w * 0.8, middle + sin(a) * h * 0.8);
+          if (i.isEven) {
+            for (var p = 0; p < 5; p++) {
+              canvas.drawCircle(at + Offset.fromDirection(p * pi * 2 / 5 + a, 3.4), 2.3, Paint()..color = i % 4 == 0 ? const Color(0xffc8423b) : blue);
+            }
+            canvas.drawCircle(at, 1.9, Paint()..color = _gold);
+          } else {
+            canvas
+              ..drawOval(Rect.fromCenter(center: at + const Offset(-3, 1), width: 7, height: 4), Paint()..color = const Color(0xff4d8f5a))
+              ..drawOval(Rect.fromCenter(center: at + const Offset(3, -1), width: 7, height: 4), Paint()..color = const Color(0xff4d8f5a));
+          }
+        }
+        // It keeps count of what it went through.
+        const cracks = [
+          [(-1.0, -0.5), (-0.62, -0.42), (-0.5, -0.12), (-0.2, 0.02)],
+          [(0.9, 0.6), (0.6, 0.38), (0.62, 0.12), (0.34, -0.02)],
+          [(0.2, -1.0), (0.1, -0.7), (0.32, -0.5), (0.2, -0.26)],
+          [(-0.5, 0.95), (-0.3, 0.62), (-0.42, 0.4), (-0.12, 0.2)],
+        ];
+        for (final crack in cracks.take(bites)) {
+          final path = Path()..moveTo(w * crack[0].$1, middle + h * crack[0].$2);
+          for (final (x, y) in crack.skip(1)) {
+            path.lineTo(w * x, middle + h * y);
+          }
+          _line(path, _ink, 2.8);
+        }
+      case Fighter.zwerg:
+        canvas.drawCircle(Offset(w * 0.75, middle - h * 0.1), 6, Paint()..color = const Color(0x66e0604a));
+      case Fighter.cigo:
+        // The wing, black at its end.
+        canvas
+          ..drawOval(Rect.fromCenter(center: Offset(-w * 0.85, middle + h * 0.62), width: w * 0.95, height: h * 0.5), Paint()..color = const Color(0xff33303c))
+          ..drawArc(Rect.fromCenter(center: Offset(-w * 0.12, middle + h * 0.42), width: w * 1.3, height: h * 0.62), 0.1, pi * 0.8, false, pen..color = const Color(0xffcfc8b8)..strokeWidth = 3);
+      case Fighter.graoully:
+        // Plates on its belly.
+        final belly = Path()..addOval(Rect.fromCenter(center: Offset(w * 0.2, middle + h * 0.6), width: w * 1.2, height: h * 1.25));
+        canvas
+          ..drawPath(belly, Paint()..color = const Color(0xfff2e3a8))
+          ..save()
+          ..clipPath(belly);
+        for (var i = 0; i < 4; i++) {
+          canvas.drawLine(Offset(-w, middle + h * (0.18 + i * 0.22)), Offset(w, middle + h * (0.18 + i * 0.22)), pen..color = const Color(0xffcdb972)..strokeWidth = 3);
+        }
+        canvas.restore();
+        for (final (x, y) in const [(-0.6, -0.3), (-0.7, 0.2), (-0.62, 0.62), (0.05, -0.82)]) {
+          canvas.drawCircle(Offset(w * x, middle + h * y), 3.4, Paint()..color = dark.withValues(alpha: 0.5));
+        }
       case Fighter.digger:
         canvas.drawOval(Rect.fromCenter(center: Offset(w * 0.1, low - 2), width: w * 1.4, height: h * 1.0), Paint()..color = light);
       case Fighter.shiraz:
@@ -594,6 +737,11 @@ class _Character {
         for (var i = -3; i < 4; i++) {
           canvas.drawLine(Offset(i * w * 0.32, middle + h * 0.6), Offset(i * w * 0.32, low), Paint()..color = Colors.white60..strokeWidth = 3);
         }
+      case Fighter.zwerg:
+        // A coat with a belt.
+        band(0.1, 1.3, color);
+        band(0.62, 0.82, const Color(0xff4a2f1f));
+        _shape(Path()..addRect(Rect.fromCenter(center: Offset(w * 0.1, middle + h * 0.72), width: 13, height: 11)), _gold, edge: 2.5);
       case Fighter.digger:
         // Dungarees.
         band(0.36, 1.3, color);
@@ -642,8 +790,10 @@ class _Character {
     final fill = switch (f) {
       Fighter.dot => _white,
       Fighter.roo || Fighter.kip => Color.lerp(skin, _ink, 0.18)!,
-      Fighter.gruyere || Fighter.baton || Fighter.shiraz => const Color(0xff2b2b38),
-      Fighter.digger => const Color(0xff7a5233),
+      Fighter.gruyere || Fighter.baton || Fighter.shiraz || Fighter.pretzel || Fighter.faience => const Color(0xff2b2b38),
+      Fighter.cigo => _beak,
+      Fighter.graoully => Color.lerp(skin, _ink, 0.3)!,
+      Fighter.digger || Fighter.zwerg => const Color(0xff7a5233),
       Fighter.spike || Fighter.hoop => const Color(0xff5a3420),
       Fighter.brick => const Color(0xffc98b3a),
       Fighter.plank => const Color(0xff6b4423),
@@ -689,6 +839,19 @@ class _Character {
           canvas.drawLine(at, at + claw * 1.15, Paint()..color = _ink..strokeWidth = 4.4..strokeCap = StrokeCap.round);
         }
         _round(at, 9.5, skin);
+      case Fighter.cigo:
+        // Feathers for fingers.
+        for (final finger in const [Offset(-5, 7), Offset(3, 9), Offset(10, 5)]) {
+          _line(Path()..moveTo(at.dx, at.dy)..lineTo(at.dx + finger.dx, at.dy + finger.dy), _ink, 9);
+          _line(Path()..moveTo(at.dx, at.dy)..lineTo(at.dx + finger.dx, at.dy + finger.dy), const Color(0xff4a4656), 4);
+        }
+        _round(at, 7.5, skin, edge: 3);
+      case Fighter.graoully:
+        for (final claw in const [Offset(9, -8), Offset(14, 0), Offset(9, 8)]) {
+          _line(Path()..moveTo(at.dx, at.dy)..lineTo(at.dx + claw.dx, at.dy + claw.dy), _ink, 7);
+          _line(Path()..moveTo(at.dx, at.dy)..lineTo(at.dx + claw.dx, at.dy + claw.dy), const Color(0xfff2e3c0), 3);
+        }
+        _round(at, 10, skin);
       case Fighter.blob:
         _round(at, 9.5, skin);
         canvas.drawCircle(at + const Offset(-3, -3), 2.6, Paint()..color = light);
@@ -703,6 +866,20 @@ class _Character {
     switch (f) {
       case Fighter.roo:
         paintBoomerang(canvas, const Offset(9, -4), 24, -1.85, color);
+      case Fighter.zwerg:
+        // Whatever bites.
+        canvas
+          ..save()
+          ..rotate(0.5);
+        _line(Path()..moveTo(0, 14)..quadraticBezierTo(-1, -20, 7, -52), _ink, 6.5);
+        _line(Path()..moveTo(0, 14)..quadraticBezierTo(-1, -20, 7, -52), const Color(0xffb07a43), 3);
+        canvas.restore();
+        final tip = Offset(7 * cos(0.5) + 52 * sin(0.5), 7 * sin(0.5) - 52 * cos(0.5)), fish = tip + Offset(sin(time * 0.1) * 3, 26);
+        canvas.drawLine(tip, fish, Paint()..color = _ink..strokeWidth = 1.8);
+        _shape(Path()..moveTo(fish.dx, fish.dy)..quadraticBezierTo(fish.dx + 9, fish.dy + 9, fish.dx, fish.dy + 18)..lineTo(fish.dx + 6, fish.dy + 25)..lineTo(fish.dx - 6, fish.dy + 25)..lineTo(fish.dx, fish.dy + 18)..quadraticBezierTo(fish.dx - 9, fish.dy + 9, fish.dx, fish.dy), const Color(0xff7cc4e8), edge: 2.4);
+        canvas.drawCircle(fish + const Offset(1.5, 6), 1.5, Paint()..color = _ink);
+      case Fighter.cigo:
+        paintBundle(canvas, const Offset(2, 17), 13, color);
       case Fighter.digger:
         canvas
           ..save()
@@ -809,6 +986,12 @@ class _Character {
       Fighter.roo => (w * 0.14, middle - h * 0.62, w * 0.28, w * 0.2),
       Fighter.digger => (w * 0.22, middle - h * 0.36, w * 0.4, w * 0.17),
       Fighter.shiraz => (w * 0.16, middle - h * 0.18, w * 0.34, w * 0.22),
+      // One in each hole.
+      Fighter.pretzel => (0.0, middle - h * 0.2, w * 0.64, w * 0.23),
+      Fighter.faience => (w * 0.1, middle - h * 0.14, w * 0.27, w * 0.2),
+      Fighter.zwerg => (w * 0.18, middle - h * 0.38, w * 0.34, w * 0.2),
+      Fighter.cigo => (w * 0.36, middle - h * 0.76, w * 0.22, w * 0.17),
+      Fighter.graoully => (w * 0.16, middle - h * 0.6, w * 0.3, w * 0.21),
       Fighter.kip => (w * 0.18, middle - h * 0.28, w * 0.42, w * 0.19),
       Fighter.gruyere => (w * 0.34, middle - h * 0.12, w * 0.28, w * 0.19),
       Fighter.baton => (w * 0.18, middle - h * 0.5, w * 0.4, w * 0.29),
@@ -858,6 +1041,35 @@ class _Character {
         _shape(Path()..addOval(Rect.fromCenter(center: nose, width: w * 0.95, height: size * 2.5)), const Color(0xfff3d9b1), edge: 3);
         _shape(Path()..addOval(Rect.fromCenter(center: nose + Offset(w * 0.36, -size * 0.55), width: 9, height: 7)), _ink, edge: 1);
         canvas.drawArc(Rect.fromCenter(center: nose + Offset(w * 0.08, size * 0.1), width: w * 0.55, height: size * 1.4), 0.2, pi - 0.7, wild, wild ? (Paint()..color = const Color(0xff7a1f2b)) : ink);
+      case Fighter.pretzel:
+        // The third hole is the mouth, and says so.
+        if (wild) canvas.drawOval(Rect.fromCenter(center: Offset(0, middle + h * 0.52), width: w * 0.7, height: h * 0.36), Paint()..color = const Color(0xff7a1f2b));
+      case Fighter.zwerg:
+        // Older than the garden.
+        final beard = Path()
+          ..moveTo(-w * 0.86, y + size * 0.9)
+          ..quadraticBezierTo(x, y + size * 1.9, w * 1.02, y + size * 0.9)
+          ..quadraticBezierTo(w * 1.0, middle + h * 0.42, x, middle + h * 0.74)
+          ..quadraticBezierTo(-w * 0.84, middle + h * 0.42, -w * 0.86, y + size * 0.9);
+        _shape(beard, _white, edge: 3);
+        canvas.drawOval(Rect.fromCenter(center: Offset(x, y + size * 3.1), width: size * 1.7, height: wild ? size * 1.5 : size * 0.6), Paint()..color = wild ? const Color(0xff7a1f2b) : _ink);
+        _round(Offset(x + 3, y + size * 1.4), size * 0.95, const Color(0xffef9a78), edge: 3);
+      case Fighter.cigo:
+        // Long, red, and never quiet.
+        final open = wild ? 7.0 + sin(time * 1.4) * 4 : 0.0, root = Offset(w * 0.74, y + size * 1.1);
+        if (open > 0) _shape(Path()..moveTo(root.dx, root.dy + 1)..lineTo(root.dx + w * 1.35, root.dy + 9 + open)..lineTo(root.dx - 3, root.dy + 10)..close(), Color.lerp(_beak, _ink, 0.2)!, edge: 3);
+        _shape(Path()..moveTo(root.dx - 2, root.dy - 7)..lineTo(root.dx + w * 1.5, root.dy + 7 - open)..lineTo(root.dx - 4, root.dy + 7)..close(), _beak, edge: 3);
+      case Fighter.graoully:
+        final nose = Offset(w * 0.72, y + size * 1.9);
+        if (wild) _shape(Path()..addOval(Rect.fromCenter(center: nose + Offset(-w * 0.04, size * 1.2), width: w * 0.95, height: size * 2.0)), const Color(0xff7a1f2b), edge: 3);
+        _shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: nose, width: w * 1.2, height: size * 2.1), Radius.circular(size))), skin, edge: 3);
+        for (final dx in const [0.24, 0.42]) {
+          canvas.drawCircle(nose + Offset(w * dx, -size * 0.35), 2.4, Paint()..color = _ink);
+        }
+        for (final dx in const [-0.3, 0.0, 0.3]) {
+          final tooth = nose + Offset(w * dx, size * 0.95);
+          _shape(Path()..addPolygon([tooth + const Offset(-4, 0), tooth + const Offset(4, 0), tooth + const Offset(0, 8)], true), Colors.white, edge: 2);
+        }
       case Fighter.digger:
         final nose = Offset(x + 2, y + size * 1.7);
         _shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: nose, width: w * 0.62, height: w * 0.4), Radius.circular(w * 0.17))), const Color(0xff3b3036), edge: 2);
@@ -999,6 +1211,47 @@ class _Character {
         _shape(Path()..moveTo(-w * 0.5, y)..cubicTo(-w * 0.5, y - 25, -w * 0.1, y - 17, 0, y - 17)..cubicTo(w * 0.1, y - 17, w * 0.6, y - 26, w * 0.56, y)..close(), const Color(0xff8a5a34));
         canvas.drawRect(Rect.fromLTRB(-w * 0.48, y - 8, w * 0.54, y - 1), Paint()..color = color);
         _shape(Path()..moveTo(-w * 1.15, y - 6)..quadraticBezierTo(0, y + 6, w * 1.2, y - 5)..quadraticBezierTo(0, y + 17, -w * 1.15, y - 6)..close(), const Color(0xff8a5a34));
+      case Fighter.pretzel:
+        // The big bow that women in Alsace used to wear.
+        final knot = Offset(0, top + h * 0.06);
+        for (final side in const [-1.0, 1.0]) {
+          _shape(Path()..moveTo(knot.dx, knot.dy)..cubicTo(side * w * 0.5, knot.dy - 34, side * w * 1.35, knot.dy - 34, side * w * 1.3, knot.dy - 8)..cubicTo(side * w * 1.3, knot.dy + 8, side * w * 0.5, knot.dy + 9, knot.dx, knot.dy)..close(), color);
+          canvas.drawLine(knot + Offset(side * 8, -3), knot + Offset(side * w * 0.72, -13), Paint()..color = shade..strokeWidth = 3.5..strokeCap = StrokeCap.round);
+        }
+        _shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: knot, width: 14, height: 15), const Radius.circular(5))), shade, edge: 3);
+      case Fighter.faience:
+        // The cup that belongs to it.
+        canvas
+          ..save()
+          ..translate(w * 0.1, top + 5)
+          ..rotate(0.12);
+        _line(Path()..addArc(const Rect.fromLTRB(9, -21, 27, -5), -pi / 2, pi), _ink, 9);
+        _line(Path()..addArc(const Rect.fromLTRB(9, -21, 27, -5), -pi / 2, pi), skin, 3.5);
+        _shape(Path()..moveTo(-19, -24)..lineTo(19, -24)..quadraticBezierTo(18, 0, 8, 1)..lineTo(-8, 1)..quadraticBezierTo(-18, 0, -19, -24)..close(), skin);
+        _line(Path()..moveTo(-15, -14)..quadraticBezierTo(0, -10, 15, -14), color, 5);
+        canvas.restore();
+      case Fighter.zwerg:
+        // High, red, and bent by the rain.
+        final red = Color.lerp(color, const Color(0xffd8262c), 0.75)!;
+        _shape(Path()..moveTo(-w * 0.94, top + h * 0.3)..cubicTo(-w * 0.7, top - h * 0.6, -w * 0.3, top - h * 1.0, -w * 0.75 - pose.lean * 14, top - h * 1.35)..cubicTo(w * 0.4, top - h * 1.2, w * 0.85, top - h * 0.4, w * 0.98, top + h * 0.3)..quadraticBezierTo(0, top + h * 0.02, -w * 0.94, top + h * 0.3)..close(), red);
+      case Fighter.graoully:
+        // The stole that a bishop led it out of the town with.
+        final y = middle - h * 0.06;
+        _shape(Path()..moveTo(-w * 0.86, y - 5)..quadraticBezierTo(0, y + 9, w * 0.9, y - 5)..lineTo(w * 0.94, y + 6)..quadraticBezierTo(0, y + 20, -w * 0.9, y + 6)..close(), const Color(0xfff6f1e4), edge: 3);
+        _shape(Path()..addPolygon([Offset(-w * 0.4, y + 11), Offset(-w * 0.02, y + 13), Offset(-w * 0.04, y + 38), Offset(-w * 0.42, y + 36)], true), const Color(0xfff6f1e4), edge: 3);
+        canvas
+          ..drawLine(Offset(-w * 0.22, y + 17), Offset(-w * 0.23, y + 31), Paint()..color = color..strokeWidth = 3.5)
+          ..drawLine(Offset(-w * 0.34, y + 22), Offset(-w * 0.11, y + 23), Paint()..color = color..strokeWidth = 3.5);
+      case Fighter.cigo:
+        // Its nest, just in case.
+        final y = top - 5;
+        for (var i = 0; i < 7; i++) {
+          final x = w * (0.24 + (i - 3) * 0.17);
+          _line(Path()..moveTo(x - 9, y - 2 - i % 3 * 3)..lineTo(x + 9, y - 9 + i % 2 * 9), _ink, 6);
+          _line(Path()..moveTo(x - 9, y - 2 - i % 3 * 3)..lineTo(x + 9, y - 9 + i % 2 * 9), i.isEven ? const Color(0xffa97c4a) : const Color(0xff7d5832), 2.8);
+        }
+        _line(Path()..moveTo(-w * 0.2, y + 3)..quadraticBezierTo(w * 0.24, y + 9, w * 0.7, y + 3), _ink, 8);
+        _line(Path()..moveTo(-w * 0.2, y + 3)..quadraticBezierTo(w * 0.24, y + 9, w * 0.7, y + 3), color, 4);
       case Fighter.digger:
         // There is no light down there.
         final y = top + h * 0.2;
@@ -1092,4 +1345,38 @@ class _Character {
         }
     }
   }
+}
+
+/// A cloth with somebody in it, on its way to its parents.
+void paintBundle(Canvas canvas, Offset at, double r, Color color) {
+  final ink = Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 3..strokeJoin = StrokeJoin.round;
+  final cloth = Path()..moveTo(at.dx, at.dy - r * 1.2)..cubicTo(at.dx + r * 1.5, at.dy - r * 0.6, at.dx + r * 1.3, at.dy + r, at.dx, at.dy + r)..cubicTo(at.dx - r * 1.3, at.dy + r, at.dx - r * 1.5, at.dy - r * 0.6, at.dx, at.dy - r * 1.2);
+  canvas
+    ..drawPath(cloth, Paint()..color = Color.lerp(color, Colors.white, 0.55)!)
+    ..drawPath(cloth, ink)
+    ..drawCircle(at, r * 0.58, Paint()..color = const Color(0xfff7c9a6))
+    ..drawCircle(at, r * 0.58, ink..strokeWidth = 2);
+  for (final side in const [-1, 1]) {
+    canvas
+      ..drawCircle(at + Offset(side * r * 0.22, -r * 0.06), r * 0.08, Paint()..color = _ink)
+      ..drawOval(Rect.fromCenter(center: at + Offset(side * r * 0.24, -r * 1.35), width: r * 0.6, height: r * 0.36), Paint()..color = color)
+      ..drawOval(Rect.fromCenter(center: at + Offset(side * r * 0.24, -r * 1.35), width: r * 0.6, height: r * 0.36), ink);
+  }
+  canvas.drawCircle(at + Offset(0, r * 0.22), r * 0.14, Paint()..color = const Color(0xffe0115f));
+}
+
+/// A plate that flies.
+void paintPlate(Canvas canvas, Offset at, double r, double turn) {
+  final ink = Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = max(2, r * 0.12);
+  canvas
+    ..save()
+    ..translate(at.dx, at.dy)
+    ..rotate(turn)
+    ..drawCircle(Offset.zero, r, Paint()..color = const Color(0xfffbf6e9))
+    ..drawCircle(Offset.zero, r, ink)
+    ..drawCircle(Offset.zero, r * 0.6, Paint()..color = const Color(0xff2f5fb3)..style = PaintingStyle.stroke..strokeWidth = r * 0.09);
+  for (var i = 0; i < 6; i++) {
+    canvas.drawCircle(Offset.fromDirection(i * pi / 3, r * 0.8), r * 0.1, Paint()..color = i.isEven ? const Color(0xffc8423b) : const Color(0xff2f5fb3));
+  }
+  canvas.restore();
 }

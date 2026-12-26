@@ -9,7 +9,7 @@ import 'ui_test.dart' as ui;
 void main() {
   testWidgets('the eight: standing, running, drawing back and hitting', (t) async {
     t.view
-      ..physicalSize = const Size(1850, 1500)
+      ..physicalSize = const Size(1850, 2000)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await ui.fonts(t);
@@ -28,6 +28,11 @@ void main() {
       Fighter.baton: 'very proud baguette',
       Fighter.digger: 'wombat, and what it leaves is square',
       Fighter.shiraz: 'red wine, French and Australian',
+      Fighter.pretzel: 'pretzel, German and Alsatian',
+      Fighter.zwerg: 'garden gnome who lost its garden',
+      Fighter.cigo: 'stork who delivers',
+      Fighter.graoully: 'dragon from under the cathedral of Metz',
+      Fighter.faience: 'painted by hand, and fragile',
     };
     TextStyle style(double size, FontWeight weight) => TextStyle(fontFamily: 'Roboto', fontSize: size, fontWeight: weight, color: const Color(0xff2a2430));
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Scaffold(

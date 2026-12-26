@@ -46,6 +46,11 @@ class PartyMeeting extends Meeting {
         Fighter.baton => tr('the fastest of all'),
         Fighter.digger => tr('and stops where it wants to'),
         Fighter.shiraz => tr('whoever it hits mixes up left and right'),
+        Fighter.pretzel => tr('and back again'),
+        Fighter.zwerg => tr('pulls whoever it hits to the other side'),
+        Fighter.cigo => tr('a long glide'),
+        Fighter.graoully => tr('burns whoever is only near it'),
+        Fighter.faience => tr('hits hard, and flies far when hit'),
       };
 
   @override

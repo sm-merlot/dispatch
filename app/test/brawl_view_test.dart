@@ -114,7 +114,7 @@ void main() {
 
   testWidgets('all fighters, and what their specials look like', (t) async {
     t.view
-      ..physicalSize = const Size(1200, 1260)
+      ..physicalSize = Size(1200, 180.0 * ((Fighter.values.length + 1) ~/ 2))
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
     // Each in the middle of their two specials.

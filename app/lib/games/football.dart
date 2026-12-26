@@ -70,7 +70,7 @@ class Player {
   bool get stands => down == 0 && ice == 0 && ring == 0;
 
   /// Can't be tackled, and nothing on the pitch bothers it.
-  bool get safe => trick > 0 && (fighter == Fighter.dot || fighter == Fighter.twinkle || fighter == Fighter.roo || fighter == Fighter.shiraz);
+  bool get safe => trick > 0 && (fighter == Fighter.dot || fighter == Fighter.twinkle || fighter == Fighter.roo || fighter == Fighter.shiraz || fighter == Fighter.cigo);
 }
 
 class Ball {
@@ -322,7 +322,7 @@ class Football implements Fast {
     _roll();
   }
 
-  int _speed(Player p) => p.role == 0 ? 980 : (560 + p.fighter!.run ~/ 5) * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.roo ? 20 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.trick > 0 && p.fighter == Fighter.shiraz ? 15 : p.slow > 0 ? 4 : 10) ~/ 10;
+  int _speed(Player p) => p.role == 0 ? 980 : (560 + p.fighter!.run ~/ 5) * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.roo ? 20 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.trick > 0 && (p.fighter == Fighter.shiraz || p.fighter == Fighter.cigo) ? 15 : p.slow > 0 ? 4 : 10) ~/ 10;
 
   /// Whether one person has this team to themselves.
   bool alone(int team) => [for (var s = 0; s < seats; s++) if (at[s] >= 0 && players[s].team == team) s].length == 1;
@@ -498,6 +498,34 @@ class Football implements Fast {
         p.trick = 26;
       case Fighter.shiraz:
         p.trick = 45;
+      case Fighter.cigo:
+        p.trick = 55;
+      case Fighter.pretzel:
+        for (final (_, o) in _foes(p)) {
+          if (_far(p.x, p.y, o.x, o.y) < 260) o.slow = 100;
+        }
+      case Fighter.graoully:
+        for (final (j, o) in [..._foes(p)]) {
+          final dx = (o.x - p.x) ~/ one, dy = (o.y - p.y) ~/ one;
+          // Only what is ahead gets burnt.
+          if (_far(p.x, p.y, o.x, o.y) > 240 || dx * p.fx + dy * p.fy <= 0) continue;
+          _fell(j, o, 55, p.fx * 1500, p.fy * 1500);
+        }
+        _bang(p.x + p.fx * 110 * one, p.y + p.fy * 110 * one, 6000, i, out: true);
+      case Fighter.faience:
+        // All around it fall, and it does too.
+        for (final (j, o) in [..._foes(p)]) {
+          final far = _far(p.x, p.y, o.x, o.y);
+          if (far > 290) continue;
+          _fell(j, o, 95, (o.x - p.x) ~/ max(1, far) * 3, (o.y - p.y) ~/ max(1, far) * 3);
+        }
+        _bang(p.x, p.y, 8000, i, out: true);
+        _fell(i, p, 25, 0, 0);
+      case Fighter.zwerg:
+        final by = ball.by;
+        if (_far(p.x, p.y, ball.x, ball.y) > 430 || by >= 0 && !_foes(p).any((o) => o.$1 == by)) return;
+        if (by >= 0) _fell(by, players[by], 0, 0, 0);
+        _take(i);
       case Fighter.digger:
         traps.add(Trap(Gift.cube, p.x - p.fx * 50 * one, p.y - p.fy * 50 * one, 0, 0, 20 * Fast.perSecond, i));
       case Fighter.kip || Fighter.baton:

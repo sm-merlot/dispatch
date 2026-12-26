@@ -281,15 +281,15 @@ void main() {
         got = got || f.ball.by == 0;
       }
       final did = switch (who) {
-        Fighter.dot || Fighter.brick || Fighter.plank => o.down > 0,
+        Fighter.dot || Fighter.brick || Fighter.plank || Fighter.graoully || Fighter.faience => o.down > 0,
         Fighter.spike => me.x > 150 * Football.one,
         Fighter.whirl => got,
         Fighter.hoop => o.ring > 0,
-        Fighter.twinkle || Fighter.roo || Fighter.shiraz => me.safe,
+        Fighter.twinkle || Fighter.roo || Fighter.shiraz || Fighter.cigo => me.safe,
         Fighter.digger => f.traps.single.gift == Gift.cube,
-        Fighter.kip => o.slow > 0,
+        Fighter.kip || Fighter.pretzel => o.slow > 0,
         Fighter.gruyere => o.slow > 0 && f.ball.by != f.players.indexOf(o),
-        Fighter.baton => got,
+        Fighter.baton || Fighter.zwerg => got,
         Fighter.blob => f.traps.single.gift == Gift.slime && o.slow > 0,
       };
       expect(did, true, reason: who.title);

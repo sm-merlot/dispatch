@@ -145,7 +145,7 @@ void _saving(Canvas canvas, Size size, Football game, Duel d, int me) {
   for (final s in flying.reversed) {
     final t = ((d.age - s.from) / (s.at - s.from)).clamp(0.0, 1.0), to = spot(s), near = s.at - d.age <= d.window;
     final seen = d.fighter == Fighter.twinkle ? (1 - (t - 0.35) * 5).clamp(0.0, 1.0) : d.fighter == Fighter.gruyere ? 0.3 : 1.0;
-    final sway = d.fighter == Fighter.whirl ? Offset(sin(t * 13), cos(t * 9) * 0.5) * (h * 0.17 * (1 - t)) : d.fighter == Fighter.roo ? Offset(0, -sin(t * pi * 3).abs() * h * 0.24 * (1 - t)) : d.fighter == Fighter.digger ? Offset(((t * 7).floor().isEven ? 1 : -1) * h * 0.07 * (1 - t), 0) : Offset.zero;
+    final sway = d.fighter == Fighter.whirl ? Offset(sin(t * 13), cos(t * 9) * 0.5) * (h * 0.17 * (1 - t)) : d.fighter == Fighter.roo ? Offset(0, -sin(t * pi * 3).abs() * h * 0.24 * (1 - t)) : d.fighter == Fighter.digger ? Offset(((t * 7).floor().isEven ? 1 : -1) * h * 0.07 * (1 - t), 0) : d.fighter == Fighter.pretzel ? Offset(sin(t * pi * 4), sin(t * pi * 8) * 0.6) * (h * 0.2 * (1 - t)) : d.fighter == Fighter.cigo ? Offset(0, -sin(t * pi) * h * 0.4) : Offset.zero;
     // Some doze off on the way.
     Offset on(double t) => Offset.lerp(far, to, d.fighter == Fighter.kip ? t * t * t * t * t : t * t)! + sway;
     for (var i = 5; i > 0; i--) {
@@ -158,13 +158,25 @@ void _saving(Canvas canvas, Size size, Football game, Duel d, int me) {
       ..drawCircle(to, h * 0.095, Paint()..color = Colors.white.withValues(alpha: 0.3 * seen)..style = PaintingStyle.stroke..strokeWidth = 2);
     if (seen > 0) {
       canvas.saveLayer(null, Paint()..color = Colors.white.withValues(alpha: seen));
-      final r = 4 + t * t * h * 0.075;
+      final r = (4 + t * t * h * 0.075) * (d.fighter == Fighter.zwerg ? 0.5 : 1);
+      if (d.fighter == Fighter.graoully) {
+        for (var i = 0; i < 9; i++) {
+          canvas.drawCircle(on(t) + Offset(sin(d.age * 0.5 + i * 2.3) * r * 0.8, -((d.age * 0.09 + i / 9) % 1) * r * 2.4), r * (0.8 - i % 3 * 0.18), Paint()..color = (i.isEven ? const Color(0xffff7a1a) : const Color(0xffffd23c)).withValues(alpha: 0.75));
+        }
+      }
       if (d.fighter == Fighter.shiraz) {
         // Seen double.
         final other = on(t) + Offset(sin(d.age * 0.16) * h * 0.16, cos(d.age * 0.13) * h * 0.05);
         _ball(canvas, other, r, d.age * 0.4);
       }
-      d.fighter == Fighter.digger ? paintCube(canvas, on(t), r * 1.15, d.age * 0.4) : _ball(canvas, on(t), r, d.age * 0.4);
+      switch (d.fighter) {
+        case Fighter.digger:
+          paintCube(canvas, on(t), r * 1.15, d.age * 0.4);
+        case Fighter.faience:
+          paintPlate(canvas, on(t), r * 1.1, d.age * 0.4);
+        default:
+          _ball(canvas, on(t), r, d.age * 0.4);
+      }
       canvas.restore();
     }
   }
