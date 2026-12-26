@@ -5639,8 +5639,11 @@ void main() {
           child: Builder(builder: (context) {
             final c = games.gameColors(context);
             final where = '$bubbles $b';
-            for (final (a, b) in [(c.mine, c.theirs), (c.mine, c.cell), (c.theirs, c.cell), (c.mine, c.rack), (c.theirs, c.rack)]) {
-              expect(contrast(a, b), greaterThan(1.4), reason: where);
+            expect(c.mine, hasLength(ChatLook.of(context).mine.length));
+            for (final piece in [...c.mine, ...c.theirs]) {
+              for (final other in [c.cell, c.rack, if (c.mine.contains(piece)) ...c.theirs]) {
+                expect(contrast(piece, other), greaterThan(1.4), reason: where);
+              }
             }
             return const SizedBox();
           }),

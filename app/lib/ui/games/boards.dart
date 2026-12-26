@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../games/chess.dart';
@@ -29,10 +30,10 @@ class Board extends StatelessWidget {
 }
 
 /// The colours of a game, from the chat's theme: [mine] as one's own bubbles,
-/// lighter or darker where it would be lost on the board. [theirs] is from
+/// also when those run into each other, lighter or darker where it would be lost on the board. [theirs] is from
 /// across the colour wheel, as their bubbles are close to grey. [light] and
 /// [dark] are the squares of a chessboard, whose pieces stay white and black.
-typedef GameColors = ({Color mine, Color theirs, Color cell, Color rack, Color light, Color dark, Color mark});
+typedef GameColors = ({List<Color> mine, List<Color> theirs, Color cell, Color rack, Color light, Color dark, Color mark});
 
 GameColors gameColors(BuildContext context) {
   final chat = ChatLook.of(context);
@@ -46,24 +47,27 @@ GameColors gameColors(BuildContext context) {
 
   // Lighter in the dark, or it would look like a hole.
   final way = Theme.of(context).brightness == Brightness.dark ? 1 : -1;
+  final mine = [
+    for (final own in chat.mine.map(HSLColor.fromColor))
+      pick([
+        for (var i = 0; i <= 60; i++)
+          if (own.lightness + way * i / 100 case final l when l >= 0 && l <= 1) own.withLightness(l).toColor(),
+      ], [cell, rack, hole], 1.9),
+  ];
   final own = HSLColor.fromColor(chat.mine.first);
-  final mine = pick([
-    for (var i = 0; i <= 60; i++)
-      if (own.lightness + way * i / 100 case final l when l >= 0 && l <= 1) own.withLightness(l).toColor(),
-  ], [cell, rack, hole], 1.9);
   // As lively as can be: neither light nor dark.
   final theirs = pick([
     for (var i = 0; i <= 35; i++)
       for (final l in [55 + way * i, 55 - way * i])
         HSLColor.fromAHSL(1, (own.hue + 165) % 360, own.saturation < 0.12 ? 0 : max(own.saturation, 0.65), l / 100).toColor(),
-  ], [cell, rack, hole, mine], 1.45);
+  ], [cell, rack, hole, ...mine], 1.45);
 
   final base = HSLColor.fromColor(chat.accent);
   final grey = base.saturation < 0.12;
   final tint = grey ? 0.0 : min(base.saturation, 0.45);
   return (
     mine: mine,
-    theirs: theirs,
+    theirs: [theirs],
     cell: cell,
     rack: rack,
     light: HSLColor.fromAHSL(1, base.hue, tint, 0.9).toColor(),
@@ -96,7 +100,7 @@ class _TicTacToeBoard extends StatelessWidget {
               button: onPlay != null && who == null,
               label: 'Row ${i ~/ 3 + 1}, column ${i % 3 + 1}: ${const {0: 'cross', 1: 'nought'}[who] ?? 'empty'}',
               child: Material(
-                color: position.won.contains(i) ? (who == side ? colors.mine : colors.theirs).withValues(alpha: 0.3) : colors.cell,
+                color: position.won.contains(i) ? (who == side ? colors.mine : colors.theirs).first.withValues(alpha: 0.3) : colors.cell,
                 borderRadius: BorderRadius.circular(gap * 3),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
@@ -117,18 +121,22 @@ class _TicTacToeBoard extends StatelessWidget {
   }
 }
 
+/// One colour, or more that run into each other as on a bubble.
+Paint _paint(List<Color> colors, Rect over) => colors.length == 1
+    ? (Paint()..color = colors.single)
+    : (Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors).createShader(over));
+
 /// A cross or a nought, as far as it is drawn.
 class _Mark extends CustomPainter {
-  const _Mark(this.cross, this.color, this.done);
+  const _Mark(this.cross, this.colors, this.done);
   final bool cross;
-  final Color color;
+  final List<Color> colors;
   final double done;
 
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.width;
-    final pen = Paint()
-      ..color = color
+    final pen = _paint(colors, (Offset.zero & size).deflate(s * 0.24))
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = s * 0.13;
@@ -145,7 +153,7 @@ class _Mark extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Mark old) => old.done != done || old.color != color || old.cross != cross;
+  bool shouldRepaint(_Mark old) => old.done != done || !listEquals(old.colors, colors) || old.cross != cross;
 }
 
 class _FourBoard extends StatelessWidget {
@@ -216,12 +224,12 @@ class _FourPainter extends CustomPainter {
       final color = who == side ? colors.mine : colors.theirs;
       final at = i == position.last ? Offset.lerp(centre(i % 7) - Offset(0, cell), centre(i), done)! : centre(i);
       canvas
-        ..drawCircle(at, r * 1.06, Paint()..color = color)
+        ..drawCircle(at, r * 1.06, _paint(color, Rect.fromCircle(center: at, radius: r)))
         ..drawCircle(
             at,
             r * 0.68,
             Paint()
-              ..color = Color.lerp(color, Colors.black, 0.16)!
+              ..color = Colors.black.withValues(alpha: 0.16)
               ..style = PaintingStyle.stroke
               ..strokeWidth = r * 0.12);
       if (done == 1 && position.won.contains(i)) canvas.drawCircle(at, r * 0.36, Paint()..color = Colors.white);
