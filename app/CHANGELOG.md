@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.82.0
+
+### Minor Changes
+
+- 861e8d0: To try out: Too many cooks. Chop, cook and serve against the clock, alone or with up to eight in the same kitchen, each on their own phone.
+
 ## 0.81.0
 
 ### Minor Changes
