@@ -5610,8 +5610,7 @@ void main() {
           child: Builder(builder: (context) {
             final c = games.gameColors(context);
             final where = '$bubbles $b';
-            expect(c.one, ChatLook.of(context).accent);
-            for (final (a, b) in [(c.one, c.two), (c.one, c.cell), (c.two, c.cell), (c.one, c.rack), (c.two, c.rack)]) {
+            for (final (a, b) in [(c.mine, c.theirs), (c.mine, c.cell), (c.theirs, c.cell), (c.mine, c.rack), (c.theirs, c.rack)]) {
               expect(contrast(a, b), greaterThan(1.4), reason: where);
             }
             return const SizedBox();
@@ -5634,6 +5633,14 @@ void main() {
                 color: Theme.of(context).colorScheme.surface,
                 child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                   Text(look.title),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                    for (final mine in [false, true])
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: ChatLook.of(context).bubble(mine: mine, last: true),
+                        child: Text(mine ? 'Mine' : 'Theirs', style: ChatLook.of(context).text(ChatLook.of(context).ink(mine: mine))),
+                      ),
+                  ]),
                   SizedBox(width: 170, child: games.Board(after(TicTacToe(), '5 1 3 7 4'), still: true)),
                   SizedBox(width: 200, child: games.Board(after(FourInARow(), 'd d c e e c b d f a'), still: true)),
                   SizedBox(width: 200, child: games.Board(after(Chess(), 'e2e4 e7e5 g1f3'), still: true)),

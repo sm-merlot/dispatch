@@ -9,6 +9,7 @@ import '../looks.dart';
 import 'pieces.dart';
 
 /// The board of a game for two. [side]: from whose place it is seen, 0 or 1.
+/// Those pieces have the colour of one's own bubbles.
 /// Without [onPlay] nothing can be done on it. [still]: it was all there before,
 /// so nothing is drawn bit by bit.
 class Board extends StatelessWidget {
@@ -20,47 +21,57 @@ class Board extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (position) {
-        final TicTacToe p => AspectRatio(aspectRatio: 1, child: _TicTacToeBoard(p, onPlay, still)),
-        final FourInARow p => AspectRatio(aspectRatio: 7 / 6, child: _FourBoard(p, onPlay, still)),
+        final TicTacToe p => AspectRatio(aspectRatio: 1, child: _TicTacToeBoard(p, side, onPlay, still)),
+        final FourInARow p => AspectRatio(aspectRatio: 7 / 6, child: _FourBoard(p, side, onPlay, still)),
         final Chess p => AspectRatio(aspectRatio: 1, child: _ChessBoard(p, side, onPlay)),
         _ => const SizedBox(),
       };
 }
 
-/// The colours of a game, from the chat's theme. [one] begins, [two] is the
-/// other one: from across the colour wheel, and lighter or darker as well, for
-/// who can't tell the two apart by colour. [light] and [dark] are the squares
-/// of a chessboard, whose pieces stay white and black.
-typedef GameColors = ({Color one, Color two, Color cell, Color rack, Color light, Color dark, Color mark});
+/// The colours of a game, from the chat's theme: [mine] and [theirs] as the
+/// bubbles, lighter or darker where they would be lost on the board. [light]
+/// and [dark] are the squares of a chessboard, whose pieces stay white and black.
+typedef GameColors = ({Color mine, Color theirs, Color cell, Color rack, Color light, Color dark, Color mark});
 
 GameColors gameColors(BuildContext context) {
-  final scheme = Theme.of(context).colorScheme;
-  final accent = ChatLook.of(context).accent;
-  final own = HSLColor.fromColor(accent);
-  final grey = own.saturation < 0.12;
-  final across = (own.hue + 165) % 360;
-  final cell = scheme.surfaceContainerHighest;
-  final rack = Color.lerp(cell, accent, 0.28)!;
-  // As light as sets it off best from the first colour and from the boards.
-  double apart(Color c) => [contrast(c, accent), contrast(c, cell), contrast(c, rack)].reduce(min);
-  final two = [
-    for (var i = 35; i <= 75; i++) HSLColor.fromAHSL(1, across, grey ? 0 : max(own.saturation, 0.6), i / 100).toColor(),
-  ].reduce((a, b) => apart(b) > apart(a) ? b : a);
-  final tint = grey ? 0.0 : min(own.saturation, 0.45);
+  final chat = ChatLook.of(context);
+  final cell = Theme.of(context).colorScheme.surfaceContainerHighest;
+  final rack = Color.lerp(cell, chat.accent, 0.28)!;
+  double apart(Color a, List<Color> from) => [for (final b in from) contrast(a, b)].reduce(min);
+
+  // The first of these that can be told from the others, or else the best one.
+  Color pick(List<Color> shades, List<Color> from, double enough) =>
+      shades.where((c) => apart(c, from) >= enough).firstOrNull ?? shades.reduce((a, b) => apart(b, from) > apart(a, from) ? b : a);
+
+  // Lighter in the dark, or they would look like holes.
+  final way = Theme.of(context).brightness == Brightness.dark ? 1 : -1;
+  final hole = Theme.of(context).colorScheme.surface;
+  final own = HSLColor.fromColor(chat.mine.first);
+  final mine = pick([
+    for (var i = 0; i <= 60; i++)
+      if (own.lightness + way * i / 100 case final l when l >= 0 && l <= 1) own.withLightness(l).toColor(),
+  ], [cell, rack, hole], 1.9);
+  // Theirs is often close to white or grey, and stays so.
+  final theirs = pick([for (var i = 0; i <= 50; i++) Color.lerp(chat.theirs, chat.onTheirs, i / 50)!], [cell, rack, hole, mine], 1.6);
+
+  final base = HSLColor.fromColor(chat.accent);
+  final grey = base.saturation < 0.12;
+  final tint = grey ? 0.0 : min(base.saturation, 0.45);
   return (
-    one: accent,
-    two: two,
+    mine: mine,
+    theirs: theirs,
     cell: cell,
     rack: rack,
-    light: HSLColor.fromAHSL(1, own.hue, tint, 0.9).toColor(),
-    dark: HSLColor.fromAHSL(1, own.hue, tint, 0.58).toColor(),
-    mark: HSLColor.fromAHSL(1, grey ? 45 : across, 0.8, 0.62).toColor(),
+    light: HSLColor.fromAHSL(1, base.hue, tint, 0.9).toColor(),
+    dark: HSLColor.fromAHSL(1, base.hue, tint, 0.58).toColor(),
+    mark: HSLColor.fromAHSL(1, grey ? 45 : (base.hue + 165) % 360, 0.8, 0.62).toColor(),
   );
 }
 
 class _TicTacToeBoard extends StatelessWidget {
-  const _TicTacToeBoard(this.position, this.onPlay, this.still);
+  const _TicTacToeBoard(this.position, this.side, this.onPlay, this.still);
   final TicTacToe position;
+  final int side;
   final void Function(String)? onPlay;
   final bool still;
 
@@ -81,7 +92,7 @@ class _TicTacToeBoard extends StatelessWidget {
               button: onPlay != null && who == null,
               label: 'Row ${i ~/ 3 + 1}, column ${i % 3 + 1}: ${const {0: 'cross', 1: 'nought'}[who] ?? 'empty'}',
               child: Material(
-                color: position.won.contains(i) ? (who == 0 ? colors.one : colors.two).withValues(alpha: 0.3) : colors.cell,
+                color: position.won.contains(i) ? (who == side ? colors.mine : colors.theirs).withValues(alpha: 0.3) : colors.cell,
                 borderRadius: BorderRadius.circular(gap * 3),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
@@ -91,7 +102,7 @@ class _TicTacToeBoard extends StatelessWidget {
                       : TweenAnimationBuilder(
                           tween: Tween(begin: still ? 1.0 : 0.0, end: 1.0),
                           duration: const Duration(milliseconds: 260),
-                          builder: (_, done, _) => CustomPaint(size: Size.infinite, painter: _Mark(who == 0, who == 0 ? colors.one : colors.two, done)),
+                          builder: (_, done, _) => CustomPaint(size: Size.infinite, painter: _Mark(who == 0, who == side ? colors.mine : colors.theirs, done)),
                         ),
                 ),
               ),
@@ -134,8 +145,9 @@ class _Mark extends CustomPainter {
 }
 
 class _FourBoard extends StatelessWidget {
-  const _FourBoard(this.position, this.onPlay, this.still);
+  const _FourBoard(this.position, this.side, this.onPlay, this.still);
   final FourInARow position;
+  final int side;
   final void Function(String)? onPlay;
   final bool still;
 
@@ -155,7 +167,7 @@ class _FourBoard extends StatelessWidget {
             curve: Curves.easeIn,
             builder: (_, done, _) => CustomPaint(
               size: Size(box.maxWidth, cell * 6),
-              painter: _FourPainter(position, colors, done),
+              painter: _FourPainter(position, side, colors, done),
             ),
           ),
           Row(
@@ -164,7 +176,7 @@ class _FourBoard extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     button: onPlay != null,
-                    label: 'Column ${x + 1}: ${[for (var y = 5; y >= 0; y--) if (position.at(x, y) case final who?) who == 0 ? 'first' : 'second'].join(', ').ifEmpty('empty')}',
+                    label: 'Column ${x + 1}: ${[for (var y = 5; y >= 0; y--) if (position.at(x, y) case final who?) who == side ? 'own' : 'other'].join(', ').ifEmpty('empty')}',
                     child: InkWell(
                       borderRadius: BorderRadius.circular(8),
                       onTap: onPlay == null || position.at(x, 0) != null ? null : () => onPlay!(String.fromCharCode(97 + x)),
@@ -185,8 +197,9 @@ extension on String {
 }
 
 class _FourPainter extends CustomPainter {
-  const _FourPainter(this.position, this.colors, this.done);
+  const _FourPainter(this.position, this.side, this.colors, this.done);
   final FourInARow position;
+  final int side;
   final GameColors colors;
   final double done;
 
@@ -196,7 +209,7 @@ class _FourPainter extends CustomPainter {
     Offset centre(int i) => Offset((i % 7 + 0.5) * cell, (i ~/ 7 + 0.5) * cell);
     for (final (i, who) in position.cells.indexed) {
       if (who == null) continue;
-      final color = who == 0 ? colors.one : colors.two;
+      final color = who == side ? colors.mine : colors.theirs;
       final at = i == position.last ? Offset.lerp(centre(i % 7) - Offset(0, cell), centre(i), done)! : centre(i);
       canvas
         ..drawCircle(at, r * 1.06, Paint()..color = color)
