@@ -184,6 +184,7 @@ const _french = {
   'Pass this turn?': 'Passer ce tour ?',
   'When everyone passes twice in a row, the game is over.': 'Quand tout le monde passe deux fois de suite, la partie est finie.',
   'Pass': 'Passer',
+  'Pass it': 'Passe',
   'Tap the tiles to swap': 'Touche les lettres à échanger',
   'Not in the word list: {0}': 'Pas dans la liste : {0}',
   'In one row or one column': 'Sur une seule ligne ou colonne',

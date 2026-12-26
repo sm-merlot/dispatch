@@ -221,7 +221,7 @@ class FootballMeeting extends Meeting {
     };
     return [
       (bit: 32, icon: icon, label: label, on: g.duel != null || has || p.rest == 0),
-      (bit: 16, icon: has ? Icons.double_arrow : Icons.swap_horiz, label: has ? tr('Pass') : tr('Switch'), on: g.duel == null),
+      (bit: 16, icon: has ? Icons.double_arrow : Icons.swap_horiz, label: has ? tr('Pass it') : tr('Switch'), on: g.duel == null),
       (bit: 64, icon: p.fighter == null ? Icons.person_search : Icons.auto_awesome, label: p.fighter == null ? tr('Captain') : tr('Skill'), on: g.duel == null && (p.fighter == null ? has && p.role != 0 : p.cool == 0)),
       if (p.gift != null) (bit: 128, icon: Icons.card_giftcard, label: tr('Use it'), on: g.duel == null),
     ];

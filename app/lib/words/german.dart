@@ -177,6 +177,7 @@ const inGerman = {
   'Pass this turn?': 'Diese Runde passen?',
   'When everyone passes twice in a row, the game is over.': 'Wenn alle zweimal hintereinander passen, ist das Spiel aus.',
   'Pass': 'Passen',
+  'Pass it': 'Abspielen',
   'Tap the tiles to swap': 'Tippe auf die Steine, die du tauschen willst',
   'Not in the word list: {0}': 'Nicht in der Wortliste: {0}',
   'In one row or one column': 'In einer Reihe oder einer Spalte',

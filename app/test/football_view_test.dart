@@ -125,7 +125,7 @@ void main() {
     await stick.moveBy(const Offset(45, -45));
     await frames(t, 45);
     expect((g.ball.by, g.at[0], g.target(keeper) != null), (keeper, keeper, true));
-    expect(find.bySemanticsLabel('Pass'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pass it'), findsOneWidget);
     await ui.picture(t, 'football-aim');
     await stick.up();
     g.goals[0] = 3;
