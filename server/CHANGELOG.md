@@ -1,5 +1,11 @@
 # board-server
 
+## 0.21.0
+
+### Minor Changes
+
+- 42c4f5a: Takes devices of people on other chat servers, and tells the chat server when one is gone.
+
 ## 0.20.0
 
 ### Minor Changes
