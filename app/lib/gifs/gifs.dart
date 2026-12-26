@@ -4,6 +4,9 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../chat/state.dart';
 
 /// One from GIPHY. Its rules (developers.giphy.com/docs/api): asked by the app
 /// itself, not through a server of ours; addresses used as they come; nothing
@@ -56,9 +59,30 @@ class GifError implements Exception {
   final String message;
 }
 
-/// Each platform has its own, given when the app is built. Without one there
-/// are no GIFs to choose from.
-final gifKeyProvider = Provider<String>((_) => const String.fromEnvironment('GIPHY_KEY'));
+/// The user's own key for GIPHY, for who has no server that gives one.
+class OwnGifKey extends AsyncNotifier<String> {
+  static const _kept = 'giphy_key';
+
+  @override
+  Future<String> build() async => (await SharedPreferences.getInstance()).getString(_kept) ?? '';
+
+  Future<void> set(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    await (key.isEmpty ? prefs.remove(_kept) : prefs.setString(_kept, key));
+    state = AsyncData(key);
+  }
+}
+
+final ownGifKeyProvider = AsyncNotifierProvider<OwnGifKey, String>(OwnGifKey.new);
+
+/// Asked for again each time it is needed, until there is one.
+final serverGifKeyProvider = FutureProvider.autoDispose<String?>((ref) async => ref.watch(chatProvider)?.gifKey());
+
+/// Empty without one: then there are no GIFs to choose from.
+final gifKeyProvider = Provider.autoDispose<String>((ref) => switch (ref.watch(ownGifKeyProvider).value) {
+      final own? when own.isNotEmpty => own,
+      _ => ref.watch(serverGifKeyProvider).value ?? '',
+    });
 
 final gifClientProvider = Provider<http.Client Function()>((_) => http.Client.new);
 

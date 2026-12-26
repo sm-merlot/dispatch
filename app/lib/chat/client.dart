@@ -828,6 +828,23 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
   }
 
+  String? _gifKey;
+
+  /// The chat server's key for GIPHY. Null when it has none, or can't be reached.
+  Future<String?> gifKey() async {
+    if (_gifKey case final known?) return known;
+    try {
+      final reply = await _link
+          .request(Stanza.iq(to: account.split('@').last, type: 'get', children: [
+            XMLNode.xmlns(tag: 'services', xmlns: relaysNs, attributes: {'type': 'gifs'}),
+          ]))
+          .timeout(const Duration(seconds: 3));
+      return _gifKey = Relay.gifKey(reply, defaultTargetPlatform.name.toLowerCase());
+    } catch (_) {
+      return null;
+    }
+  }
+
   MapServer? _mapServer;
 
   /// Where a map comes from. Null when the chat server knows of none, or can't

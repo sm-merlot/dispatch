@@ -41,7 +41,7 @@ import kotlin.concurrent.thread
 object Update {
     const val REQUEST = 73
     private const val JOB = 73
-    private const val REPOSITORY = "scottyjoe9/dispatch-app"
+    private const val REPOSITORY = "sm-merlot/dispatch-app"
     private const val CHANNEL = "updates"
 
     /** How long after its last use the app may be closed for an update. */
@@ -161,12 +161,12 @@ object Update {
         return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
     }
 
-    private fun token() = open("https://auth.docker.io/token?service=registry.docker.io&scope=repository:$REPOSITORY:pull")
+    private fun token() = open("https://ghcr.io/token?service=ghcr.io&scope=repository:$REPOSITORY:pull")
         .text().let { JSONObject(it).getString("token") }
 
     private fun newest(): Newest {
         val manifest = open(
-            "https://registry-1.docker.io/v2/$REPOSITORY/manifests/latest",
+            "https://ghcr.io/v2/$REPOSITORY/manifests/latest",
             "Authorization" to "Bearer ${token()}", "Accept" to "application/vnd.oci.image.manifest.v1+json",
         ).text().let(::JSONObject)
         val about = manifest.getJSONObject("annotations")
@@ -178,7 +178,7 @@ object Update {
     }
 
     private fun download(newest: Newest, to: File) {
-        var from = open("https://registry-1.docker.io/v2/$REPOSITORY/blobs/${newest.digest}", "Authorization" to "Bearer ${token()}")
+        var from = open("https://ghcr.io/v2/$REPOSITORY/blobs/${newest.digest}", "Authorization" to "Bearer ${token()}")
         // To where the files are, which must not get the token.
         if (from.responseCode in 300..399) from = open(from.getHeaderField("Location"))
         val part = File(to.path + ".part")

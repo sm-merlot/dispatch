@@ -124,6 +124,9 @@ class FakeLink implements ChatLink {
 
   bool hasMap = false;
 
+  /// The server's keys for GIPHY, by platform.
+  Map<String, String> gifKeys = {};
+
   /// The themes the account has on the server.
   String? themes;
   int themesPut = 0;
@@ -161,6 +164,10 @@ class FakeLink implements ChatLink {
       if (accounts == null) throw const LinkError('forbidden');
       this.asked.add([asked.tag, ...asked.attributes.values.skip(1)].join(' '));
       return XMLNode.fromString("<iq type='result'>${accounts(asked)}</iq>");
+    }
+    if (iq.firstTag('services', xmlns: 'urn:xmpp:extdisco:2')?.attributes['type'] == 'gifs') {
+      return XMLNode.fromString("<iq type='result'><services xmlns='urn:xmpp:extdisco:2'>"
+          "${[for (final MapEntry(:key, :value) in gifKeys.entries) "<service type='gifs' host='api.giphy.com' username='$key' password='$value'/>"].join()}</services></iq>");
     }
     if (iq.firstTag('services', xmlns: 'urn:xmpp:extdisco:2') != null && hasMap) {
       return XMLNode.fromString("<iq type='result'><services xmlns='urn:xmpp:extdisco:2'>"
