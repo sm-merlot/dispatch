@@ -163,7 +163,7 @@ object Ring {
         val pattern = longArrayOf(0, 1000, 1000)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Calls", NotificationManager.IMPORTANCE_HIGH).apply {
+                NotificationChannel(CHANNEL, Words.tr(context, "Calls"), NotificationManager.IMPORTANCE_HIGH).apply {
                     setSound(sound, usage)
                     enableVibration(true)
                     vibrationPattern = pattern
@@ -177,7 +177,7 @@ object Ring {
         }
         builder.setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText("Calls you")
+            .setContentText(Words.tr(context, "Calls you"))
             // With several accounts: which one.
             .setSubText(about["account"].takeIf { about["shared"] == "true" })
             .setCategory(Notification.CATEGORY_CALL)
@@ -189,8 +189,8 @@ object Ring {
         if (Build.VERSION.SDK_INT >= 31) {
             builder.setStyle(Notification.CallStyle.forIncomingCall(Person.Builder().setName(title).setImportant(true).build(), decline, answer))
         } else {
-            builder.addAction(Notification.Action.Builder(null, "Decline", decline).build())
-                .addAction(Notification.Action.Builder(null, "Pick up", answer).build())
+            builder.addAction(Notification.Action.Builder(null, Words.tr(context, "Decline"), decline).build())
+                .addAction(Notification.Action.Builder(null, Words.tr(context, "Pick up"), answer).build())
         }
         // Over and over, until it is taken away.
         val ring = builder.build().apply { flags = flags or Notification.FLAG_INSISTENT }
@@ -345,7 +345,7 @@ object Ring {
                 PictureInPictureParams.Builder()
                     .setAutoEnterEnabled(on)
                     .setAspectRatio(Rational(9, 16))
-                    .setActions(listOf(RemoteAction(icon, "Hang up", "Hang up", hangUp)))
+                    .setActions(listOf(RemoteAction(icon, Words.tr(activity, "Hang up"), Words.tr(activity, "Hang up"), hangUp)))
                     .build(),
             )
         } catch (_: IllegalStateException) {
@@ -368,13 +368,13 @@ object Ring {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            manager(context).createNotificationChannel(NotificationChannel(ONGOING, "Call in progress", NotificationManager.IMPORTANCE_LOW))
+            manager(context).createNotificationChannel(NotificationChannel(ONGOING, Words.tr(context, "Call in progress"), NotificationManager.IMPORTANCE_LOW))
             Notification.Builder(context, ONGOING)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context)
         }
-        return builder.setSmallIcon(R.drawable.ic_notification).setContentTitle(with).setContentText("On a call")
+        return builder.setSmallIcon(R.drawable.ic_notification).setContentTitle(with).setContentText(Words.tr(context, "On a call"))
             .setCategory(Notification.CATEGORY_CALL).setOngoing(true).setContentIntent(open).build()
     }
 }
