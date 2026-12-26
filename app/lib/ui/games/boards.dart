@@ -40,20 +40,23 @@ GameColors gameColors(BuildContext context) {
   final rack = Color.lerp(cell, chat.accent, 0.28)!;
   final hole = Theme.of(context).colorScheme.surface;
   double apart(Color a, List<Color> from) => [for (final b in from) contrast(a, b)].reduce(min);
-  Color best(Iterable<Color> shades, List<Color> from) => shades.reduce((a, b) => apart(b, from) > apart(a, from) ? b : a);
+  // The first that can be told from the others, or else the best one.
+  Color pick(List<Color> shades, List<Color> from, double enough) =>
+      shades.where((c) => apart(c, from) >= enough).firstOrNull ?? shades.reduce((a, b) => apart(b, from) > apart(a, from) ? b : a);
 
   // Lighter in the dark, or it would look like a hole.
   final way = Theme.of(context).brightness == Brightness.dark ? 1 : -1;
   final own = HSLColor.fromColor(chat.mine.first);
-  final shades = [
+  final mine = pick([
     for (var i = 0; i <= 60; i++)
       if (own.lightness + way * i / 100 case final l when l >= 0 && l <= 1) own.withLightness(l).toColor(),
-  ];
-  final mine = shades.where((c) => apart(c, [cell, rack, hole]) >= 1.9).firstOrNull ?? best(shades, [cell, rack, hole]);
-  final theirs = best([
-    for (var i = 35; i <= 75; i++)
-      HSLColor.fromAHSL(1, (own.hue + 165) % 360, own.saturation < 0.12 ? 0 : max(own.saturation, 0.65), i / 100).toColor(),
-  ], [cell, rack, hole, mine]);
+  ], [cell, rack, hole], 1.9);
+  // As lively as can be: neither light nor dark.
+  final theirs = pick([
+    for (var i = 0; i <= 35; i++)
+      for (final l in [55 + way * i, 55 - way * i])
+        HSLColor.fromAHSL(1, (own.hue + 165) % 360, own.saturation < 0.12 ? 0 : max(own.saturation, 0.65), l / 100).toColor(),
+  ], [cell, rack, hole, mine], 1.45);
 
   final base = HSLColor.fromColor(chat.accent);
   final grey = base.saturation < 0.12;
