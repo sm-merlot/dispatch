@@ -23,6 +23,22 @@ class OpenGame extends Notifier<({String chat, String id})?> {
 
 final openGameProvider = NotifierProvider<OpenGame, ({String chat, String id})?>(OpenGame.new);
 
+/// The lines above a chat that were put away, with the game as it was then.
+class PutAway extends Notifier<Set<(String, int)>> {
+  @override
+  Set<(String, int)> build() => const {};
+  void add(Game game) => state = {...state, (game.id, game.moves)};
+}
+
+final putAwayProvider = NotifierProvider<PutAway, Set<(String, int)>>(PutAway.new);
+
+/// The game that waits for [me], for the line above the chat. One that nobody
+/// touched for a week is forgotten.
+Game? _waiting(Map<String, Game> games, String me, Set<(String, int)> away) {
+  final week = DateTime.now().subtract(const Duration(days: 7));
+  return games.values.where((g) => g.turnOf(me) && g.at.isAfter(week) && !away.contains((g.id, g.moves))).lastOrNull;
+}
+
 /// The open one of [games], or its latest rematch.
 Game? openGame(Map<String, Game> games, String? id) {
   var game = games[id];
@@ -185,9 +201,6 @@ class _GameDockState extends ConsumerState<GameDock> {
   /// Something in the game has the keyboard.
   bool _typing = false;
 
-  /// Put away as they were then.
-  final _away = <(String, int)>{};
-
   @override
   Widget build(BuildContext context) {
     final me = widget.client.account, chat = widget.chat;
@@ -196,9 +209,7 @@ class _GameDockState extends ConsumerState<GameDock> {
     final now = ref.watch(openGameProvider);
     final open = now?.chat == chat ? openGame(games, now!.id) : null;
     if (widget.beside && open != null) return const SizedBox.shrink();
-    // One that nobody touched for a week is forgotten.
-    final week = DateTime.now().subtract(const Duration(days: 7));
-    final game = open ?? games.values.where((g) => g.turnOf(me) && g.at.isAfter(week) && !_away.contains((g.id, g.moves))).lastOrNull;
+    final game = open ?? _waiting(games, me, ref.watch(putAwayProvider));
     if (game == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final folded = open == null || _folded || widget.folded && !_typing;
@@ -227,7 +238,7 @@ class _GameDockState extends ConsumerState<GameDock> {
                       ),
                       IconButton(
                         onPressed: () {
-                          setState(() => _away.add((game.id, game.moves)));
+                          ref.read(putAwayProvider.notifier).add(game);
                           ref.read(openGameProvider.notifier).close();
                         },
                         tooltip: 'Close game',
@@ -261,6 +272,52 @@ class _GameDockState extends ConsumerState<GameDock> {
     final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
     final room = MediaQuery.sizeOf(context).height - keyboard - 190;
     return max(120, keyboard > 0 ? room : room * 0.82);
+  }
+}
+
+/// Floats over a chat while a game goes on in it that isn't open: the way back
+/// to it, without looking for its message.
+class GameButton extends ConsumerWidget {
+  const GameButton({super.key, required this.client, required this.chat});
+  final ChatClient client;
+  final String chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = client.account, all = client.games(chat);
+    if (all.isEmpty) return const SizedBox.shrink();
+    final now = ref.watch(openGameProvider);
+    if (now?.chat == chat && openGame(all, now!.id) != null) return const SizedBox.shrink();
+    // The line above the chat leads to that one.
+    final line = _waiting(all, me, ref.watch(putAwayProvider));
+    final month = DateTime.now().subtract(const Duration(days: 30));
+    final games = [
+      for (final g in all.values.toList().reversed)
+        if (!g.over && g.id != line?.id && g.at.isAfter(month) && (g.sideOf(me) != null || g.by == me || g.kind.guessing)) g,
+    ];
+    if (games.isEmpty) return const SizedBox.shrink();
+    void open(Game g) => ref.read(openGameProvider.notifier).open(chat, g.id);
+    return Align(
+      alignment: AlignmentDirectional.topEnd,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: MenuAnchor(
+          menuChildren: [
+            for (final g in games)
+              MenuItemButton(onPressed: () => open(g), child: Text('${g.kind.title}: ${gameWords(g, me, (a) => nameOf(client, a))}')),
+          ],
+          builder: (_, menu, _) => Badge(
+            isLabelVisible: games.any((g) => g.turnOf(me)),
+            smallSize: 12,
+            child: IconButton.filledTonal(
+              onPressed: () => games.length == 1 ? open(games.single) : menu.isOpen ? menu.close() : menu.open(),
+              tooltip: games.length == 1 ? 'Open the game' : 'Open a game',
+              icon: const Icon(Icons.sports_esports_outlined),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

@@ -950,6 +950,7 @@ void main() {
   });
 
   testWidgets('Quinn asks with buttons, and the answer is a reply', (t) async {
+    if (shots != null) await _fonts(t);
     const bot = 'quinn@chat.merlot.family';
     final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Quinn'};
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -973,8 +974,23 @@ void main() {
     await t.pumpAndSettle();
     expect(client.store.messages(bot).first.body, contains('Allowed: 1 2 3 4 5 6 7 8 9'));
     expect(find.text("Quinn's turn"), findsWidgets);
+    // Closed, a button leads back to it, whoever's turn it is.
+    expect(find.byTooltip('Open the game'), findsNothing);
     await t.tap(find.byTooltip('Close game'));
     await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Open the game'));
+    await t.pumpAndSettle();
+    expect(find.byType(GamePanel), findsOneWidget);
+    expect(find.byTooltip('Open the game'), findsNothing);
+    await t.tap(find.byTooltip('Close game'));
+    await t.pumpAndSettle();
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/game-button.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
     void says(String id, String body, {int after = 0, bool mine = false}) {
       client.store.addAll([
         Incoming(chat: bot, mine: mine, at: DateTime.now().toUtc().add(Duration(seconds: after)), id: id, body: body, secrecy: Secrecy.encrypted),
@@ -3856,6 +3872,7 @@ void main() {
   });
 
   testWidgets('emojis: by name while typing, and from the picker', (t) async {
+    if (shots != null) await _fonts(t);
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
     await send(t, feed, board());
@@ -3917,8 +3934,15 @@ void main() {
     t.view.viewInsets = FakeViewPadding.zero;
     await t.pumpAndSettle();
     expect(t.getRect(messageField).bottom, field);
+    if (shots != null) {
+      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      await t.runAsync(() async {
+        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
+        await File('$shots/emoji-keyboard.png').writeAsBytes(png!.buffer.asUint8List());
+      });
+    }
     // Also while the keyboard is on its way, which takes it a few steps.
-    await t.tap(find.byTooltip('Keyboard'));
+    await t.tap(find.byTooltip('Back to the keyboard'));
     for (final height in [0, 40, 120, 160, 200, 240, 280, 300]) {
       t.view.viewInsets = FakeViewPadding(bottom: height * t.view.devicePixelRatio);
       await t.pump(const Duration(milliseconds: 16));
