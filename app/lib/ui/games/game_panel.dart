@@ -10,6 +10,8 @@ import '../../games/play.dart';
 import '../group_screen.dart' show nameOf;
 import 'boards.dart';
 import 'guess_views.dart';
+import 'know_view.dart';
+import 'question_sets.dart';
 import 'new_game.dart';
 import 'sea.dart';
 
@@ -54,7 +56,9 @@ Game? openGame(Map<String, Game> games, String? id) {
 Future<void> _again(BuildContext context, WidgetRef ref, ChatClient client, String chat, Game game) async {
   final open = ref.read(openGameProvider.notifier);
   final String? id;
-  if (game.kind.guessing) {
+  if (game.kind == GameKind.know) {
+    id = await newKnow(context, client, chat);
+  } else if (game.kind.guessing) {
     id = await newGame(context, client, chat);
   } else if (game.kind == GameKind.battleships) {
     final fleet = await askFleet(context);
@@ -135,6 +139,17 @@ class GamePanel extends ConsumerWidget {
                     HangmanView(hangman, mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
                   else if (game.drawing case final drawing?)
                     DrawingView(drawing, guessers: [for (final g in game.guessers) g == me ? 'You' : name(g)], mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
+                  else if (game.know case final know?)
+                    KnowView(
+                      know,
+                      key: ValueKey(game.id),
+                      id: game.id,
+                      side: game.sideOf(me) ?? (game.other == null ? 0 : null),
+                      names: [for (final side in const [0, 1]) switch (game.playerOf(side)) { null => 'the other one', final who => name(who) }],
+                      over: game.over,
+                      onDone: mine ? (a) => play(a.play) : null,
+                      onAgain: () => _again(context, ref, client, chat, game),
+                    )
                   else
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: _boardWidth(context) * (game.kind == GameKind.battleships ? 0.9 : 1)),
@@ -148,7 +163,7 @@ class GamePanel extends ConsumerWidget {
                         }
                       }, child: const Text('Not sent. Send again')),
                   if (asked && !game.over) FilledButton(onPressed: () => play(GameMessage.draw), child: const Text('Agree to a draw')),
-                  if (game.over && (plays || game.kind.guessing))
+                  if (game.over && game.know == null && (plays || game.kind.guessing))
                     FilledButton.icon(
                       onPressed: () => _again(context, ref, client, chat, game),
                       icon: const Icon(Icons.replay),
@@ -234,7 +249,7 @@ class _GameDockState extends ConsumerState<GameDock> {
                       Icon(Icons.sports_esports_outlined, size: 20, color: scheme.primary),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text('${game.kind.title}: ${gameWords(game, me, (a) => nameOf(widget.client, a))}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text('${game.kind.title}${game.kind.colon}${gameWords(game, me, (a) => nameOf(widget.client, a))}', maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                       IconButton(
                         onPressed: () {
@@ -304,7 +319,7 @@ class GameButton extends ConsumerWidget {
         child: MenuAnchor(
           menuChildren: [
             for (final g in games)
-              MenuItemButton(onPressed: () => open(g), child: Text('${g.kind.title}: ${gameWords(g, me, (a) => nameOf(client, a))}')),
+              MenuItemButton(onPressed: () => open(g), child: Text('${g.kind.title}${g.kind.colon}${gameWords(g, me, (a) => nameOf(client, a))}')),
           ],
           builder: (_, menu, _) => Badge(
             isLabelVisible: games.any((g) => g.turnOf(me)),
@@ -361,6 +376,7 @@ class GameCard extends ConsumerWidget {
                     child: switch (game) {
                       Game(:final hangman?) => CustomPaint(size: const Size(150, 130), painter: GallowsPainter(hangman.wrong, color, color)),
                       Game(:final drawing?) => AspectRatio(aspectRatio: 1, child: SketchView(drawing.sketch)),
+                      Game(know: _?) => Icon(Icons.favorite_outline, size: 72, color: color),
                       _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),
                     },
                   ),
@@ -368,7 +384,13 @@ class GameCard extends ConsumerWidget {
               ),
             ),
           if (!ends) Text(gameWords(game, me, (a) => nameOf(client, a)), style: style),
-          if (!here && !game.over)
+          if (!here && game.over && game.know?.done == true)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
+              onPressed: () => ref.read(openGameProvider.notifier).open(chat, game.id),
+              child: const Text('See the answers'),
+            )
+          else if (!here && !game.over)
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
               onPressed: () => ref.read(openGameProvider.notifier).open(chat, game.id),
@@ -378,7 +400,7 @@ class GameCard extends ConsumerWidget {
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
               onPressed: () => _again(context, ref, client, chat, game),
-              child: Text(game.kind.guessing ? 'New game' : 'Rematch'),
+              child: Text(game.kind.guessing ? 'New game' : game.know != null ? 'More questions' : 'Rematch'),
             ),
         ],
       ),

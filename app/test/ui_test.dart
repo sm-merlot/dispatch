@@ -22,6 +22,7 @@ import 'package:client/games/position.dart';
 import 'package:client/games/rows.dart';
 import 'package:client/ui/games/boards.dart' as games;
 import 'package:client/ui/games/game_panel.dart';
+import 'package:client/games/know.dart' show Answers;
 import 'package:client/ui/games/guess_views.dart';
 import 'package:client/ui/games/sea.dart';
 import 'package:client/chat/state.dart';
@@ -2577,6 +2578,65 @@ void main() {
     await guess('house');
     expect(store.messages(ana).first.body, startsWith('🎮 Draw and guess: I got it, it\'s House! 🎉'));
     await t.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('how well do you know me: answered, guessed and turned over', (t) async {
+    final link = await withAna(t);
+    await begin(t, 'How well do you know me?');
+    if (shots != null) await _shoot(t, 'know-sets');
+    await t.scrollUntilVisible(find.text('Write your own'), 200, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Write your own'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Name of the set'), 'Ours');
+    for (var i = 1; i < 4; i++) {
+      final field = find.widgetWithText(TextField, 'Question $i');
+      await t.ensureVisible(field);
+      await t.enterText(field, 'Who is number $i?');
+      if (i == 3) break;
+      await t.scrollUntilVisible(find.text('Another question'), 200, scrollable: find.byType(Scrollable).last);
+      await t.tap(find.text('Another question'));
+      await t.pumpAndSettle();
+    }
+    await t.pumpAndSettle();
+    if (shots != null) await _shoot(t, 'know-write');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Ours'), 200, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Ours'));
+    await t.pumpAndSettle();
+
+    final store = clientOf(t).store;
+    final id = GameMessage.parse(store.messages(ana).first.body)!.id;
+    for (var i = 0; i < 3; i++) {
+      expect(find.text('What do you say?'), findsOneWidget);
+      if (shots != null && i == 1) await _shoot(t, 'know-ask');
+      await t.tap(find.widgetWithText(FilledButton, 'You'));
+      await t.pumpAndSettle();
+      expect(find.text('And what does Ana say?'), findsOneWidget);
+      await t.tap(find.widgetWithText(FilledButton, i == 0 ? 'You' : 'Ana'));
+      await t.pumpAndSettle();
+    }
+    await t.tap(find.text('Send my answers'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('They turn over once Ana is done'), findsOneWidget);
+    // Sides: this one asked, so an answer 0 means this one.
+    await play(t, link, GameMessage(kind: GameKind.know, id: id, move: 2, play: const Answers([0, 1, 0], [0, 0, 1]).play, over: true).text('the answers are in! 🎉'));
+    await t.pumpAndSettle();
+    if (shots != null) await _shoot(t, 'know-turn');
+    await t.tap(find.text('Next'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Next'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Who won?'));
+    await t.pumpAndSettle(const Duration(seconds: 4));
+    expect(find.text('You know Ana 67%'), findsOneWidget);
+    expect(find.text('Ana knows you 67%'), findsOneWidget);
+    expect(find.textContaining('A draw!'), findsOneWidget);
+    if (shots != null) await _shoot(t, 'know-end');
+    await t.tap(find.byTooltip('Close game'));
+    await t.pumpAndSettle();
+    expect(find.text('See the answers'), findsWidgets);
+    if (shots != null) await _shoot(t, 'know-card');
   });
 
   testWidgets('something is drawn and sent', (t) async {

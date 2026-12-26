@@ -12,6 +12,7 @@ import '../../games/position.dart';
 import '../../games/rows.dart';
 import 'boards.dart';
 import 'guess_views.dart';
+import 'question_sets.dart';
 import 'sea.dart';
 
 /// Asks which game, and for what it needs. Returns the id of the game that was
@@ -32,8 +33,8 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
           Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Play a game', style: Theme.of(context).textTheme.titleLarge)),
           // An agent has no eyes for a drawing, and could read the word.
           for (final kind in GameKind.values)
-            // Nobody can hide ships from themselves.
-            if ((!kind.guessing || !client.isModel(chat)) && (kind != GameKind.battleships || chat != client.account))
+            // Nobody can hide ships from themselves, or guess what they say.
+            if ((!kind.guessing && kind != GameKind.know || !client.isModel(chat)) && (kind != GameKind.battleships && kind != GameKind.know || chat != client.account))
               ListTile(
                 leading: SizedBox(width: 48, height: 48, child: ExcludeSemantics(child: _Sample(kind))),
                 title: Text(kind.title),
@@ -44,6 +45,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
                   GameKind.battleships => 'Find their ships before they find yours',
                   GameKind.hangman => 'Think of a word for the others',
                   GameKind.drawing => 'Draw something for the others',
+                  GameKind.know => 'Both answer, and guess what the other says',
                 }),
                 onTap: () => Navigator.of(context).pop(kind),
               ),
@@ -62,6 +64,8 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     case GameKind.battleships:
       final fleet = await askFleet(navigator.context);
       return fleet == null ? null : client.startGame(chat, kind, word: fleet.text);
+    case GameKind.know:
+      return newKnow(navigator.context, client, chat);
     case _:
       return client.startGame(chat, kind);
   }
@@ -88,6 +92,7 @@ class _Sample extends StatelessWidget {
         ),
       GameKind.hangman => CustomPaint(painter: GallowsPainter(5, scheme.onSurface, scheme.error)),
       GameKind.drawing => Icon(Icons.draw_outlined, size: 34, color: scheme.primary),
+      GameKind.know => Icon(Icons.favorite_outline, size: 34, color: scheme.primary),
     };
   }
 }

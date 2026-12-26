@@ -3,6 +3,7 @@ import 'dart:math';
 import 'battleships.dart';
 import 'chess.dart';
 import 'guessing.dart';
+import 'know.dart';
 import 'position.dart';
 import 'rows.dart';
 
@@ -12,10 +13,14 @@ enum GameKind {
   chess('chess', 'Chess'),
   battleships('ships', 'Battleships'),
   hangman('hangman', 'Hangman'),
-  drawing('draw', 'Draw and guess');
+  drawing('draw', 'Draw and guess'),
+  know('know', 'How well do you know me?');
 
   const GameKind(this.id, this.title);
   final String id, title;
+
+  /// After its name, which can be a question.
+  String get colon => title.endsWith('?') ? ' ' : ': ';
 
   /// Everyone guesses, and nobody has to wait for a turn.
   bool get guessing => this == hangman || this == drawing;
@@ -26,7 +31,7 @@ enum GameKind {
         fourInARow => FourInARow(),
         chess => Chess(),
         battleships => Battleships(Fleet.read(first.word!)!),
-        hangman || drawing => null,
+        hangman || drawing || know => null,
       };
 }
 
@@ -60,7 +65,8 @@ class GameMessage {
   /// The game that this one follows: it is a rematch.
   final String? after;
 
-  /// To be guessed, or the ships of who asks, hidden from a quick look.
+  /// To be guessed, or the ships of who asks, or the questions, hidden from a
+  /// quick look.
   final String? word;
   final String? sketch;
 
@@ -74,7 +80,7 @@ class GameMessage {
 
   /// [words]: how it ended, for the one that ends it.
   String text([String words = '']) => '${move == null || over ? shown : hidden}${kind.title}'
-      '${words.isNotEmpty ? ': $words' : move == null ? ', who dares?' : ': move $move'}\n'
+      '${words.isNotEmpty ? '${kind.colon}$words' : move == null ? kind == GameKind.know ? '' : ', who dares?' : '${kind.colon}move $move'}\n'
       '${[
         'game: ${kind.id}', 'id: $id', //
         if (move != null) 'move: $move',
@@ -112,7 +118,8 @@ class Game {
   Game._(this.first, this.by, this.other, this.at)
       : position = first.kind.start(first),
         hangman = first.kind == GameKind.hangman ? Hangman(showWord(first.word!)!) : null,
-        drawing = first.kind == GameKind.drawing ? Drawing(showWord(first.word!)!, Sketch.parse(first.sketch!)!) : null;
+        drawing = first.kind == GameKind.drawing ? Drawing(showWord(first.word!)!, Sketch.parse(first.sketch!)!) : null,
+        know = first.kind == GameKind.know ? Know.start(first.word) : null;
 
   final GameMessage first;
   GameKind get kind => first.kind;
@@ -131,6 +138,7 @@ class Game {
   Position? position;
   Hangman? hangman;
   Drawing? drawing;
+  Know? know;
 
   /// Who made each guess.
   final guessers = <String>[];
@@ -152,6 +160,7 @@ class Game {
   bool turnOf(String who) {
     if (over) return false;
     if (kind.guessing) return who != by;
+    if (know case final now?) return (sideOf(who) != null || other == null) && !now.said.containsKey(sideOf(who) ?? 0);
     return position!.turn == 0 ? who == other || other == null && who != by : who == by;
   }
 
@@ -200,6 +209,7 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
         GameKind.hangman => switch (showWord(m.word ?? '')) { final w? => Hangman.fits(w), null => false },
         GameKind.battleships => Fleet.read(m.word ?? '') != null,
         GameKind.drawing => (showWord(m.word ?? '')?.trim() ?? '').isNotEmpty && Sketch.parse(m.sketch ?? '') != null,
+        GameKind.know => Know.start(m.word) != null,
         _ => true,
       };
 
@@ -262,6 +272,17 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
       } else {
         ending = (winner: null, how: 'agreed');
       }
+      return true;
+    }
+    // Both at the same time, so without counting.
+    if (know case final now?) {
+      if (!turnOf(who)) return false;
+      final next = now.answer(sideOf(who) ?? 0, play);
+      if (next == null) return false;
+      if (who != by) other ??= who;
+      know = next;
+      moves++;
+      if (next.done) ending = (winner: switch (next.winner) { null => null, final side => playerOf(side) }, how: '');
       return true;
     }
     if (m.move != moves + 1 || !turnOf(who)) return false;
