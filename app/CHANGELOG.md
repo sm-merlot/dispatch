@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.70.0
+
+### Minor Changes
+
+- 56f609a: Block people: no messages, calls or requests from them any more. In the menu of a chat and on a request; Settings shows who is blocked.
+- 782eb1e: A button in the chat opens the game that is going on, and one on the emoji page brings the keyboard back.
+
 ## 0.69.0
 
 ### Minor Changes
