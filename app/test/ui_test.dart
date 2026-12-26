@@ -488,6 +488,15 @@ Future<void> _fonts(WidgetTester t) async {
   });
 }
 
+/// In the list of games, which is longer than the screen.
+Future<void> pickGame(WidgetTester t, String title) async {
+  await t.scrollUntilVisible(find.text(title), 150, scrollable: find.byType(Scrollable).last);
+  await t.ensureVisible(find.text(title));
+  await t.pumpAndSettle();
+  await t.tap(find.text(title));
+  await t.pumpAndSettle();
+}
+
 void main() {
   setUp(() => keptFiles = KeptFiles(() => throw MissingPluginException()));
   testWidgets('the counts, general, then busy, idle and offline, each with one line', (t) async {
@@ -2301,8 +2310,7 @@ void main() {
     await t.tap(find.text('Game'));
     await t.pumpAndSettle();
     if (shots != null && game == 'Chess') await _shoot(t, 'games-pick');
-    await t.tap(find.text(game));
-    await t.pumpAndSettle();
+    await pickGame(t, game);
   }
 
   const ana = 'ana@example.net';
@@ -2413,9 +2421,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Game'));
     await t.pumpAndSettle();
-    await t.scrollUntilVisible(find.text('Word by word'), 200, scrollable: find.byType(Scrollable).last);
-    await t.tap(find.text('Word by word'));
-    await t.pumpAndSettle();
+    await pickGame(t, 'Word by word');
     // In a chat of two there is no question of how many.
     expect(find.text('How many can play'), findsNothing);
     await t.tap(find.text('Start'));
@@ -2459,20 +2465,42 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Game'));
     await t.pumpAndSettle();
-    await t.scrollUntilVisible(find.text('Rock, paper, scissors'), 200, scrollable: find.byType(Scrollable).last);
-    await t.ensureVisible(find.text('Rock, paper, scissors'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Rock, paper, scissors'));
-    await t.pumpAndSettle();
+    await pickGame(t, 'Rock, paper, scissors');
     await t.tap(find.text('1'));
     await t.tap(find.text('Start'));
     await t.pumpAndSettle();
-    Game game() => clientOf(t).games('ana@example.net').values.single;
+    Game game() => clientOf(t).games('ana@example.net').values.first;
     expect((game().turnOf('me@example.org'), game().turnOf('ana@example.net')), (true, true));
     await t.ensureVisible(find.text('rock'));
     await t.tap(find.text('rock'));
     await t.pumpAndSettle();
     expect((find.text('Ana\'s turn').evaluate().isNotEmpty, game().turnOf('me@example.org')), (true, false));
+    // It is with all the others, and the way back to it is a tap.
+    await t.tap(find.byTooltip('Close game').first);
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Your games'));
+    await t.pumpAndSettle();
+    expect((find.text('Waiting for the others').evaluate().length, find.text('Your turn').evaluate().length), (1, 0));
+    await look(t, 'games-all');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect((find.bySemanticsLabel(RegExp('A game is on')).evaluate().isNotEmpty, find.bySemanticsLabel(RegExp('A game: your turn')).evaluate().isEmpty), (true, true));
+    // A second one, that waits for me: from there it is a tap to the other.
+    link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='s0'><body>${const GameMessage(kind: GameKind.ticTacToe, id: 'second').text()}</body></message>");
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('A game: your turn')), findsWidgets);
+    await t.tap(find.byTooltip('Your games'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Tic-tac-toe · Ana'));
+    await t.pumpAndSettle();
+    await look(t, 'games-other');
+    await t.tap(find.byTooltip('Other games'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(MenuItemButton, 'Rock, paper, scissors: Ana\'s turn'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('don\'t see it yet'), findsOneWidget);
     // She threw before she heard of it: it has the same number.
     link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='s1'><body>${GameMessage(kind: GameKind.signs, id: game().id, move: 1, play: hideWord('1-scissors')).text()}</body></message>");
     await t.pumpAndSettle();

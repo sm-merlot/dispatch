@@ -26,6 +26,11 @@ import '../../words/tr.dart';
 /// begun in [chat], or null.
 Future<String?> newGame(BuildContext context, ChatClient client, String chat) async {
   final navigator = Navigator.of(context);
+  // An agent has no eyes for a drawing, and could read the word. Nobody can hide
+  // ships from themselves, or guess what they say.
+  bool fits(GameKind kind) => (!kind.guessing && !kind.atTable && kind != GameKind.know || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && kind != GameKind.know || chat != client.account);
+  // Three are enough to find them again.
+  final last = {for (final g in client.games(chat).values.toList().reversed) g.kind}.where(fits).take(3).toList();
   final kind = await showModalBottomSheet<GameKind>(
     context: context,
     showDragHandle: true,
@@ -38,30 +43,40 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
         padding: const EdgeInsets.only(bottom: 12),
         children: [
           Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(tr('Play a game'), style: Theme.of(context).textTheme.titleLarge)),
-          // An agent has no eyes for a drawing, and could read the word.
-          for (final kind in GameKind.values)
-            // Nobody can hide ships from themselves, or guess what they say.
-            if ((!kind.guessing && !kind.atTable && kind != GameKind.know || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && kind != GameKind.know || chat != client.account))
-              ListTile(
-                leading: SizedBox(width: 48, height: 48, child: ExcludeSemantics(child: _Sample(kind))),
-                title: Text(kind.title),
-                subtitle: Text(switch (kind) {
-                  GameKind.ticTacToe => tr('Three in a row wins'),
-                  GameKind.fourInARow => tr('Drop them in, four in a row wins'),
-                  GameKind.chess => tr('Take your time, days if you like'),
-                  GameKind.battleships => tr('Find their ships before they find yours'),
-                  GameKind.hangman => tr('Think of a word for the others'),
-                  GameKind.drawing => tr('Draw something for the others'),
-                  GameKind.know => tr('Both answer, and guess what the other says'),
-                  GameKind.dots => tr('Draw lines, close boxes, steal them from each other'),
-                  GameKind.duel => tr('The same word for all: who needs the fewest tries?'),
-                  GameKind.signs => tr('All at the same time, over in a minute'),
-                  GameKind.lastCard => tr('Match the colour or the sign, and get rid of all cards'),
-                  GameKind.gin => tr('Collect cards that go together, and knock first'),
-                  GameKind.words => tr('Lay words that cross, with the tiles you draw'),
-                }),
-                onTap: () => Navigator.of(context).pop(kind),
+          for (final (title, kinds) in [
+            if (last.isNotEmpty) (tr('Played last'), last),
+            (tr('Quick ones'), GameKind.quick),
+            (tr('Board games'), GameKind.boards),
+            (tr('Cards and words'), GameKind.cardsAndWords),
+            (tr('Guessing'), GameKind.guesses),
+          ])
+            if (kinds.where(fits) case final kinds when kinds.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),
+                child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary))),
               ),
+              for (final kind in kinds)
+                ListTile(
+                  leading: SizedBox(width: 48, height: 48, child: ExcludeSemantics(child: _Sample(kind))),
+                  title: Text(kind.title),
+                  subtitle: Text(switch (kind) {
+                    GameKind.ticTacToe => tr('Three in a row wins'),
+                    GameKind.fourInARow => tr('Drop them in, four in a row wins'),
+                    GameKind.chess => tr('Take your time, days if you like'),
+                    GameKind.battleships => tr('Find their ships before they find yours'),
+                    GameKind.hangman => tr('Think of a word for the others'),
+                    GameKind.drawing => tr('Draw something for the others'),
+                    GameKind.know => tr('Both answer, and guess what the other says'),
+                    GameKind.dots => tr('Draw lines, close boxes, steal them from each other'),
+                    GameKind.duel => tr('The same word for all: who needs the fewest tries?'),
+                    GameKind.signs => tr('All at the same time, over in a minute'),
+                    GameKind.lastCard => tr('Match the colour or the sign, and get rid of all cards'),
+                    GameKind.gin => tr('Collect cards that go together, and knock first'),
+                    GameKind.words => tr('Lay words that cross, with the tiles you draw'),
+                  }),
+                  onTap: () => Navigator.of(context).pop(kind),
+                ),
+            ],
         ],
       ),
     ),

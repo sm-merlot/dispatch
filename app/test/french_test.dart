@@ -144,8 +144,7 @@ void main() {
     await t.tap(find.text('Jeu'));
     await t.pumpAndSettle();
     await ui.look(t, 'fr-games');
-    await t.tap(find.text(tr('How well do you know me?')));
-    await t.pumpAndSettle();
+    await ui.pickGame(t, tr('How well do you know me?'));
     expect(find.text('Notre quotidien'), findsOneWidget);
     await ui.look(t, 'fr-quiz');
     await t.binding.handlePopRoute();

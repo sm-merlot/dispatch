@@ -7,7 +7,7 @@ import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/poll.dart';
 import '../games/game.dart' show GameMessage;
-import '../games/play.dart' show gameLine;
+import '../games/play.dart';
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
@@ -15,6 +15,8 @@ import '../gifs/gifs.dart';
 import '../location/location.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Secrecy;
+import 'games/game_panel.dart';
+import 'games/games_screen.dart';
 import 'account_screen.dart';
 import 'blocked_screen.dart';
 import 'chat_options.dart';
@@ -129,6 +131,11 @@ class PeopleView extends ConsumerWidget {
                         onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StarredScreen(client: client))),
                         tooltip: tr('Starred messages'),
                         icon: const Icon(Icons.star_border),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GamesScreen(client: client))),
+                        tooltip: tr('Your games'),
+                        icon: const Icon(Icons.sports_esports_outlined),
                       ),
                     ],
                   ),
@@ -269,9 +276,17 @@ class _PersonRow extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final last = this.last;
+    final games = runningGames(client.games(person.address), client.account), mine = games.any((g) => g.turnOf(client.account));
     final marks = [
       if (settings.muted) Icon(Icons.notifications_off_outlined, size: 16, color: muted?.color, semanticLabel: tr('Muted')),
       if (settings.pinned) Icon(Icons.push_pin, size: 16, color: muted?.color, semanticLabel: tr('Pinned')),
+      if (games.isNotEmpty)
+        Icon(
+          mine ? Icons.sports_esports : Icons.sports_esports_outlined,
+          size: 16,
+          color: mine ? theme.colorScheme.primary : muted?.color,
+          semanticLabel: mine ? tr('A game: your turn') : tr('A game is on'),
+        ),
       if (unread > 0) Unread(unread),
     ];
     void options() => showChatOptions(context, client, person);

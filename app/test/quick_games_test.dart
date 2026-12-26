@@ -12,6 +12,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('every game is in one group of the list', () {
+    expect([...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses]..sort((a, b) => a.index - b.index), GameKind.values);
+  });
+
   group('connect the dots', () {
     Dots deal(int side, {int players = 2, int again = 1}) => Dots.deal(Setup(seats: players, seed: 3, choices: {'size': side, 'again': again}), players);
     Dots draw(Dots g, int line) => g.play(g.turn, '$line')!;

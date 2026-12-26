@@ -7,10 +7,20 @@ import 'game.dart';
 import 'guessing.dart';
 import '../words/tr.dart';
 
+final _kept = Expando<Map<String, ({int version, bool group, Map<String, Game> games})>>();
+
 /// The games in the chats of an account.
 extension Games on ChatClient {
-  /// In [chat], by their id, the oldest first.
-  Map<String, Game> games(String chat) => _fold(chat, _said(chat));
+  /// In [chat], by their id, the oldest first. Kept until something is written:
+  /// the list of chats asks for those of all, each time it is drawn.
+  Map<String, Game> games(String chat) {
+    final kept = _kept[this] ??= {}, version = store.version, group = groups.has(chat);
+    final known = kept[chat];
+    if (known != null && known.version == version && known.group == group) return known.games;
+    final games = _fold(chat, _said(chat));
+    kept[chat] = (version: version, group: group, games: games);
+    return games;
+  }
 
   Iterable<({String who, DateTime at, String body})> _said(String chat) =>
       [for (final m in store.aboutGames(chat)) (who: m.mine ? account : m.sender ?? chat, at: m.at, body: m.body)];
