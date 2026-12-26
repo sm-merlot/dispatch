@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'battleships.dart';
 import 'chess.dart';
 import 'guessing.dart';
 import 'position.dart';
@@ -9,6 +10,7 @@ enum GameKind {
   ticTacToe('ttt', 'Tic-tac-toe'),
   fourInARow('four', 'Four in a row'),
   chess('chess', 'Chess'),
+  battleships('ships', 'Battleships'),
   hangman('hangman', 'Hangman'),
   drawing('draw', 'Draw and guess');
 
@@ -18,10 +20,13 @@ enum GameKind {
   /// Everyone guesses, and nobody has to wait for a turn.
   bool get guessing => this == hangman || this == drawing;
 
-  Position get start => switch (this) {
+  /// How one on a board begins. Null for the others.
+  Position? start(GameMessage first) => switch (this) {
         ticTacToe => TicTacToe(),
         fourInARow => FourInARow(),
-        _ => Chess(),
+        chess => Chess(),
+        battleships => Battleships(Fleet.read(first.word!)!),
+        hangman || drawing => null,
       };
 }
 
@@ -55,7 +60,7 @@ class GameMessage {
   /// The game that this one follows: it is a rematch.
   final String? after;
 
-  /// To be guessed, hidden from a quick look.
+  /// To be guessed, or the ships of who asks, hidden from a quick look.
   final String? word;
   final String? sketch;
 
@@ -105,7 +110,7 @@ typedef Ending = ({String? winner, String how});
 /// A game as it is now, from all that was said about it.
 class Game {
   Game._(this.first, this.by, this.other, this.at)
-      : position = first.kind.guessing ? null : first.kind.start,
+      : position = first.kind.start(first),
         hangman = first.kind == GameKind.hangman ? Hangman(showWord(first.word!)!) : null,
         drawing = first.kind == GameKind.drawing ? Drawing(showWord(first.word!)!, Sketch.parse(first.sketch!)!) : null;
 
@@ -166,6 +171,17 @@ class Game {
           r is FourInARow ? 'a b c d e f g' : 'The cells go from 1 to 9, as you read them.',
           'You are ${now.turn == 0 ? 'x' : 'o'}.',
         ],
+      final Battleships b when !b.ready => [
+          'First place your ships, on a board with columns a to j and rows 1 to 10.',
+          'Below is a fleet you can use. Or make your own: ${[for (final k in ShipKind.values) '${k.title} (${k.size} cells)'].join(', ')}, in this order, each as its first cell and h (to the right) or v (down), with dots between.',
+          'The word above is my fleet, hidden. Do not read it: that would be cheating.',
+        ],
+      final Battleships b => [
+          'Your shots at my ships (X hit, # sunk, o missed):',
+          ...b.lines(1 - b.turn, own: false),
+          'Your own ships (S), with my shots:',
+          ...b.lines(b.turn, own: true),
+        ],
       _ => const <String>[],
     };
     return '''
@@ -180,6 +196,7 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
 
   static bool _sound(GameMessage m) => switch (m.kind) {
         GameKind.hangman => switch (showWord(m.word ?? '')) { final w? => Hangman.fits(w), null => false },
+        GameKind.battleships => Fleet.read(m.word ?? '') != null,
         GameKind.drawing => (showWord(m.word ?? '')?.trim() ?? '').isNotEmpty && Sketch.parse(m.sketch ?? '') != null,
         _ => true,
       };

@@ -1,5 +1,6 @@
 import '../chat/client.dart';
 import '../chat/store.dart';
+import 'battleships.dart';
 import 'chess.dart';
 import 'game.dart';
 import 'guessing.dart';
@@ -64,6 +65,12 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
   if (game.kind.guessing) return game.by == me ? 'The others are guessing' : game.kind == GameKind.hangman ? 'Guess the word' : 'What is it?';
   if (game.offers case final who? when who != me) return '${name(who)} would like a draw';
   final check = position is Chess && position.check ? ', check' : '';
+  if (position is Battleships) {
+    final mine = game.turnOf(me), who = game.playerOf(position.turn);
+    if (!position.ready) return mine ? 'Place your ships' : who == null ? 'Waiting for someone to play' : '${nameOf(who)} places the ships';
+    final did = switch (position.last) { null => '', (sunk: final kind?, hit: _) => 'The ${kind.title} sank! ', (hit: true, sunk: _) => 'Hit! ', _ => 'Missed. ' };
+    return '$did${mine ? 'Your turn' : '${name(who)}\'s turn'}';
+  }
   if (game.other == game.by) return 'Player ${position!.turn + 1}$check';
   if (game.turnOf(me)) return 'Your turn$check';
   final who = game.playerOf(position!.turn);
