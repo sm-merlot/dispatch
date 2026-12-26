@@ -822,11 +822,10 @@ class _Background extends CustomPainter {
     };
   }
 
-  /// Loosely in rows, every other one shifted by half a step. Each has its own
-  /// size and tilt, and is a bit off its place: small ones more, so that they
-  /// don't touch.
+  /// In rows, every other one shifted by half a step. Each has its own size and
+  /// a slight tilt.
   void _scatter(Canvas canvas, Size size, void Function(Canvas, int) figure) {
-    const step = 48.0, wide = 30.0;
+    const step = 46.0;
     for (var row = 0; row * step < size.height + step; row++) {
       for (var column = 0; column * step < size.width + step; column++) {
         // From 0 to 1, and the same each time.
@@ -835,13 +834,11 @@ class _Background extends CustomPainter {
           return x - x.floorToDouble();
         }
 
-        final scale = 0.62 + 0.66 * any(1);
-        final off = (step - wide * scale) / 2;
         canvas
           ..save()
-          ..translate((column + (row.isOdd ? 0.5 : 0)) * step + off * (any(2) * 2 - 1), (row + 0.4) * step + off * (any(3) * 2 - 1))
-          ..rotate((any(4) - 0.5) * 0.7)
-          ..scale(scale);
+          ..translate((column + (row.isOdd ? 0.5 : 0)) * step, (row + 0.4) * step)
+          ..rotate((any(1) - 0.5) * 0.4)
+          ..scale(0.76 + 0.46 * any(2));
         figure(canvas, row * 7 + column * 11);
         canvas.restore();
       }
