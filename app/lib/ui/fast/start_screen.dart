@@ -26,7 +26,7 @@ class _StartScreenState extends State<StartScreen> with Sideways {
   late final Meeting _meeting = Meeting.of(widget.kind);
   late Guest _mine = _meeting.mine;
   int _round = 0;
-  bool _on = false;
+  bool _on = false, _career = false;
 
   @override
   Widget build(BuildContext context) {
@@ -36,12 +36,18 @@ class _StartScreenState extends State<StartScreen> with Sideways {
         child: _meeting.alone(_mine, (widget.seed ?? Setup.newSeed()) + _round, onAgain: () => setState(() => _round++), onEnd: () => setState(() => _on = false)),
       );
     }
+    if (_career) return _meeting.career!.$2(_mine, () => setState(() => _career = false));
     return Scaffold(
       appBar: AppBar(title: Text(widget.kind.title), toolbarHeight: 48, actions: [
         if (!widget.client.takesOptions(widget.chat) && widget.chat != widget.client.account)
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: FilledButton.tonalIcon(onPressed: () => inviteToPlay(context, widget.client, widget.chat, widget.kind), icon: const Icon(Icons.group), label: Text(tr('Together'))),
+          ),
+        if (_meeting.career case (final title, _)?)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilledButton.tonalIcon(onPressed: () => setState(() => _career = true), icon: const Icon(Icons.emoji_events), label: Text(title)),
           ),
         Padding(padding: const EdgeInsets.only(right: 16), child: FilledButton(onPressed: () => setState(() => _on = true), child: Text(tr('Alone')))),
       ]),

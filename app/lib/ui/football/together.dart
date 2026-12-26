@@ -13,6 +13,7 @@ import '../fast/arena.dart';
 import '../fast/nicknames.dart';
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
+import 'cups.dart';
 import 'mate.dart';
 import 'painter.dart';
 
@@ -51,15 +52,6 @@ class FootballMeeting extends Meeting {
         Knack.clever => tr('Its skill comes back sooner'),
         Knack.star => tr('Its star fills up faster'),
         Knack.steady => tr('Nothing slows it down, and it never slips'),
-      };
-
-  static (String, String) _about(Mate m) => switch (m) {
-        Mate.sock => (tr('Sock'), tr('Fast, and falls over when you look at it')),
-        Mate.bucket => (tr('Bucket'), tr('Slow, and its tackles hurt')),
-        Mate.cone => (tr('Cone'), tr('Won’t be pushed aside, and stops the hardest shots')),
-        Mate.duck => (tr('Duck'), tr('Tackle it, and the ball flies off somewhere')),
-        Mate.cactus => (tr('Cactus'), tr('Whoever tackles it goes down too')),
-        Mate.spring => (tr('Spring'), tr('Passes high over everybody')),
       };
 
   static String _shot(Fighter f) => switch (f) {
@@ -173,19 +165,28 @@ class FootballMeeting extends Meeting {
       });
 
   @override
-  Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd}) {
-    final view = PitchView();
+  (String, Widget Function(Guest mine, VoidCallback onEnd)) get career => (tr('Cups'), (mine, onEnd) => CupScreen(_of(mine), _mates(mine), onEnd: onEnd));
+
+  @override
+  Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd}) =>
+      match(Football([(fighter: _of(mine), team: _team(mine))], mates: _both([mine]), skill: _skill, seed: seed), onAgain: onAgain, onEnd: onEnd);
+
+  /// One person against the computer.
+  static Widget match(Football game, {void Function(Football)? onOver, VoidCallback? onAgain, String? after, required VoidCallback onEnd}) {
+    final view = PitchView(), me = game.players[0];
     return Arena.alone(
-      game: Football([(fighter: _of(mine), team: _team(mine))], mates: _both([mine]), skill: _skill, seed: seed),
+      game: game,
       presses: (_, press) => [press],
-      painter: (g, frame) => PitchPainter(g, view, names: [nicknames.of(_of(mine))], me: 0, repaint: frame),
+      painter: (g, frame) => PitchPainter(g, view, names: [nicknames.of(me.fighter!)], me: 0, repaint: frame),
       follow: (g, bangs, _) => view.watch(g, 0, bangs),
       hud: (g) => _hud(g, 0),
       buttons: _buttons,
-      steer: (g, press) => steer(press, g.players[0].team),
+      steer: (g, press) => steer(press, me.team),
       go: tr('Kick-off!'),
       ending: _ending,
+      onOver: onOver,
       onAgain: onAgain,
+      after: after,
       onEnd: onEnd,
     );
   }
@@ -274,7 +275,7 @@ class _Mates extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
                     child: Column(children: [
                       Badge(isLabelVisible: now.every((n) => n == m), label: const Text('×2'), child: MateView(m, seat)),
-                      Text(FootballMeeting._about(m).$1, softWrap: false, overflow: TextOverflow.fade, style: theme.textTheme.labelMedium),
+                      Text(mateAbout(m).$1, softWrap: false, overflow: TextOverflow.fade, style: theme.textTheme.labelMedium),
                     ]),
                   ),
                 ),
@@ -282,7 +283,7 @@ class _Mates extends StatelessWidget {
             ),
           ),
       ]),
-      Text([for (final m in {...now}) '${FootballMeeting._about(m).$1}: ${FootballMeeting._about(m).$2}'].join('\n'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+      Text([for (final m in {...now}) '${mateAbout(m).$1}: ${mateAbout(m).$2}'].join('\n'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
     ]);
   }
 }

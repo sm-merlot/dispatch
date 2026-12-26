@@ -235,8 +235,9 @@ class Trap {
 /// where they play the ball.
 class Football implements Fast {
   /// [people] by their place: two in a team are at different ones, each a
-  /// captain. The places that are left are for the [mates] of each team.
-  Football(List<({Fighter fighter, int team})> people, {List<List<Mate>> mates = const [[], []], required this.skill, required int seed}) : _dice = Dice(seed), seats = people.length {
+  /// captain. The places that are left are for the [mates] of each team. The
+  /// captain of a team without people is the [foe], or anybody.
+  Football(List<({Fighter fighter, int team})> people, {List<List<Mate>> mates = const [[], []], Fighter? foe, this.pace = 100, int? own, required this.skill, required int seed}) : own = own ?? skill, _dice = Dice(seed), seats = people.length {
     final mine = <Player>[];
     final taken = [<int>{}, <int>{}];
     for (final p in people) {
@@ -251,7 +252,7 @@ class Football implements Fast {
       // Nobody there: then the computer is the captain, too.
       if (taken[team].isEmpty) {
         taken[team].add(3);
-        players.add(Player(Fighter.values[(seed + team * 4 + 9) % Fighter.values.length], team, 3, 0, 0));
+        players.add(Player(foe ?? Fighter.values[(seed + team * 4 + 9) % Fighter.values.length], team, 3, 0, 0));
       }
       final left = [...mates[team]];
       for (final role in const [1, 2]) {
@@ -261,7 +262,7 @@ class Football implements Fast {
     }
     _kickOff(_dice.next(2));
   }
-  Football._(this.skill, this.seats, this._dice);
+  Football._(this.skill, this.own, this.pace, this.seats, this._dice);
 
   /// Which player each person is now, or -1 for who left.
   late final at = [for (var i = 0; i < seats; i++) i];
@@ -278,6 +279,14 @@ class Football implements Fast {
   /// Six people, so that the computer keeps the goals.
   static const most = 6;
   final int skill, seats;
+
+  /// The same for the mates of a person.
+  final int own;
+  int _skill(int team) => _alone[team] ? skill : own;
+
+  /// How fast a team without people is, in percent.
+  final int pace;
+  late final _alone = [for (final team in const [0, 1]) !players.take(seats).any((p) => p.team == team)];
   final Dice _dice;
   final players = <Player>[];
   Ball ball = Ball();
@@ -306,7 +315,7 @@ class Football implements Fast {
 
   @override
   Football copy() {
-    final f = Football._(skill, seats, Dice(_dice.state))
+    final f = Football._(skill, own, pace, seats, Dice(_dice.state))
       ..players.addAll([for (final p in players) Player._of(p)])
       ..ball = Ball._of(ball)
       ..traps.addAll([for (final t in traps) Trap._of(t)])
@@ -409,7 +418,9 @@ class Football implements Fast {
     _roll();
   }
 
-  int _speed(Player p) => p.role == 0 ? 980 : (560 + p.run ~/ 5) * (p.knack == Knack.fast && players.indexOf(p) != ball.by ? 23 : 20) ~/ 20 * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.roo ? 20 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.trick > 0 && (p.fighter == Fighter.shiraz || p.fighter == Fighter.cigo) ? 15 : p.slow > 0 && p.knack != Knack.steady ? 4 : 10) ~/ 10;
+  int _speed(Player p) => _usual(p) * (_alone[p.team] ? pace : 100) ~/ 100;
+
+  int _usual(Player p) => p.role == 0 ? 980 : (560 + p.run ~/ 5) * (p.knack == Knack.fast && players.indexOf(p) != ball.by ? 23 : 20) ~/ 20 * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.roo ? 20 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.trick > 0 && (p.fighter == Fighter.shiraz || p.fighter == Fighter.cigo) ? 15 : p.slow > 0 && p.knack != Knack.steady ? 4 : 10) ~/ 10;
 
   Player captain(int team) => players.firstWhere((p) => p.team == team && p.fighter != null);
 
@@ -835,7 +846,7 @@ class Football implements Fast {
     }
     for (final s in [...d.shots]) {
       if (!s.flies || d.age < s.at) continue;
-      if (seat < 0 && _dice.next(100) < const [58, 70, 80][skill] + (6 - d.count) * 3) {
+      if (seat < 0 && _dice.next(100) < const [58, 70, 80, 90][_skill(1 - players[d.by].team)] + (6 - d.count) * 3) {
         _saved(d, s, seat);
       } else if (d.age > s.at) {
         s
@@ -859,7 +870,7 @@ class Football implements Fast {
       } else {
         // The computer takes its time too, and is more or less exact.
         if (d.age < 70) return;
-        d.mark = (d.sweet + (_dice.next(2) * 2 - 1) * _dice.next(const [100, 75, 45][skill])).clamp(0, 200);
+        d.mark = (d.sweet + (_dice.next(2) * 2 - 1) * _dice.next(const [100, 75, 45, 20][_skill(players[d.by].team)])).clamp(0, 200);
       }
       d.locked = d.age;
       bangs.add((x: 0, y: 0, power: 6000, out: d.count == 6, seat: seat));
@@ -1151,11 +1162,12 @@ class Football implements Fast {
 
   int _think(int i, Player p) {
     if (--p.wait > 0) return p.wish & ~16 & (ball.by == i ? ~0 : ~32);
-    p.wait = const [15, 9, 5][skill] + _dice.next(5);
+    p.wait = const [15, 9, 5, 2][_skill(p.team)] + _dice.next(5);
     return p.wish = _wish(i, p);
   }
 
   int _wish(int i, Player p) {
+    final skill = _skill(p.team);
     final w = way(p.team), x = p.x ~/ one, y = p.y ~/ one, bx = ball.x ~/ one, by = ball.y ~/ one;
     final foes = [for (final o in players) if (o.team != p.team && o.role != 0 && o.stands) o];
     final near = foes.isEmpty ? 999 : foes.map((o) => _far(o.x, o.y, p.x, p.y)).reduce(min);

@@ -48,7 +48,8 @@ class Arena<G extends Fast> extends StatefulWidget {
     this.more = const [],
     this.onOver,
     this.steer,
-    required VoidCallback this.onAgain,
+    required this.onAgain,
+    this.after,
     required this.onEnd,
   })  : play = null,
         room = null;
@@ -69,6 +70,7 @@ class Arena<G extends Fast> extends StatefulWidget {
   })  : game = null,
         presses = null,
         more = const [],
+        after = null,
         onAgain = null;
 
   final G? game;
@@ -99,6 +101,9 @@ class Arena<G extends Fast> extends StatefulWidget {
   /// What the stick means, where the game isn't seen from the usual side.
   final int Function(G game, int press)? steer;
   final VoidCallback? onAgain;
+
+  /// What it says at the end where one leaves, when it isn't just over.
+  final String? after;
   final VoidCallback onEnd;
 
   @override
@@ -261,7 +266,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                               FilledButton(autofocus: true, onPressed: () => _pause(false), child: Text(tr('Go on')))
                             else if (widget.onAgain case final again?)
                               FilledButton(autofocus: true, onPressed: again, child: Text(tr('Once more'))),
-                            FilledButton.tonal(onPressed: widget.onEnd, child: Text(_play == null ? tr('Stop') : _over ? tr('Back to the room') : tr('Leave'))),
+                            FilledButton.tonal(onPressed: widget.onEnd, child: Text(_play == null ? (_over ? widget.after : null) ?? tr('Stop') : _over ? tr('Back to the room') : tr('Leave'))),
                           ]),
                         ],
                       ),

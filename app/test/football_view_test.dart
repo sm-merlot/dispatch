@@ -1,4 +1,5 @@
 import 'package:client/games/brawl.dart' show Fighter;
+import 'package:client/games/cup.dart';
 import 'package:client/games/fast.dart';
 import 'package:client/games/football.dart';
 import 'package:client/games/invite.dart';
@@ -110,6 +111,80 @@ void main() {
     await frames(t, 5);
     expect(find.text('The reds won'), findsOneWidget);
     await t.tap(find.text('Stop'));
+    await t.pumpAndSettle();
+    expect(find.text('Alone'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a cup: chosen, a match in it, the table, and the end', (t) async {
+    addTearDown(() => cups.value = (won: const {}, run: null));
+    cups.value = (won: const {Cup.wood: Fighter.dot, Cup.bronze: Fighter.dot}, run: null);
+    final link = FakeLink();
+    await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
+    link.online();
+    await t.pumpAndSettle();
+    final client = ui.clientOf(t);
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.football, client: client, chat: client.account, seed: 1))));
+    await t.pump();
+    await t.tap(find.text('Baton'));
+    await t.pump();
+    await t.tap(find.text('Cups'));
+    await t.pumpAndSettle();
+    await ui.look(t, 'cups');
+    // Closed.
+    await t.tap(find.text('Diamond cup'));
+    await t.pump();
+    expect(cups.value.run, null);
+    await t.tap(find.text('Silver cup'));
+    await t.pumpAndSettle();
+    expect(find.text('Match 1 of 5'), findsOneWidget);
+    // One is played.
+    await t.ensureVisible(find.text('Kick-off!'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Kick-off!'));
+    await frames(t, 100);
+    final g = game(t);
+    expect((g.players[0].fighter, g.captain(1).fighter, g.skill), (Fighter.baton, cups.value.run!.foe, Cup.silver.skill));
+    g
+      ..goals[0] = 2
+      ..time = Football.lasts - 2
+      ..cheer = 0;
+    await frames(t, 5);
+    expect(find.text('Once more'), findsNothing);
+    await t.tap(find.text('Go on'));
+    await t.pumpAndSettle();
+    expect(cups.value.run!.played, [(2, 0)]);
+    expect(find.text('Match 2 of 5'), findsOneWidget);
+    for (final score in const [(1, 1), (4, 0), (3, 1)]) {
+      await cups.play(cups.value.run!.after(score));
+    }
+    await t.pumpAndSettle();
+    expect(find.text('Your arch-rival'), findsOneWidget);
+    await ui.look(t, 'cup-league');
+    await cups.play(cups.value.run!.after((1, 0)));
+    await t.pumpAndSettle();
+    expect(find.textContaining('The final.'), findsOneWidget);
+    final run = cups.value.run!;
+    await cups.play(run.after((0, 1)));
+    await t.pumpAndSettle();
+    expect(find.text('It goes to Vorwärts Vorgarten'), findsOneWidget);
+    await ui.look(t, 'cup-lost');
+    await cups.play(run.after((1, 0)));
+    await t.pumpAndSettle();
+    expect(find.text('Golden cup is open now'), findsOneWidget);
+    await ui.look(t, 'cup-won');
+    await t.tap(find.text('Go on'));
+    await t.pumpAndSettle();
+    expect((cups.value.run, cups.value.won[Cup.silver]), (null, Fighter.baton));
+    // Given up only when it is meant.
+    await t.tap(find.text('Golden cup'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Give up'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(cups.value.run, isNotNull);
+    await t.tap(find.byType(BackButton));
     await t.pumpAndSettle();
     expect(find.text('Alone'), findsOneWidget);
     await t.pumpWidget(const SizedBox());

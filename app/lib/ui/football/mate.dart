@@ -3,9 +3,20 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../games/football.dart' show Mate;
+import '../../words/tr.dart';
 import '../brawl/painter.dart';
 
 const _ink = Color(0xff2a2430), _white = Color(0xfffffdf5);
+
+/// What it is called, and what is odd about it.
+(String, String) mateAbout(Mate m) => switch (m) {
+    Mate.sock => (tr('Sock'), tr('Fast, and falls over when you look at it')),
+    Mate.bucket => (tr('Bucket'), tr('Slow, and its tackles hurt')),
+    Mate.cone => (tr('Cone'), tr('Won’t be pushed aside, and stops the hardest shots')),
+    Mate.duck => (tr('Duck'), tr('Tackle it, and the ball flies off somewhere')),
+    Mate.cactus => (tr('Cactus'), tr('Whoever tackles it goes down too')),
+    Mate.spring => (tr('Spring'), tr('Passes high over everybody')),
+    };
 
 /// One of the mates of a captain, with the middle at zero and the feet at
 /// [Mate.foot], held like a character.
