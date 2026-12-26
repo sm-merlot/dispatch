@@ -73,7 +73,7 @@ func TestTiles(t *testing.T) {
 	}
 	r := httptest.NewRequest("GET", "/", nil)
 	r.SetBasicAuth(given.Username, given.Password)
-	if !s.allowed(r) {
+	if !s.Allowed(r) {
 		t.Error("its own password is refused")
 	}
 

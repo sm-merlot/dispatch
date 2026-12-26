@@ -1,0 +1,483 @@
+// Package play lets people play fast games together. It knows nothing of the
+// games: sixty times a second it notes what each presses and tells all of them
+// the same. The apps work out the game from that, each for itself.
+package play
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math/rand/v2"
+	"net/http"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+const (
+	perSecond = 60
+	// How many ticks go in one message, and how many at the most when somebody
+	// has to catch up.
+	together = 2
+	catchUp  = 600
+
+	mostSeats = 8
+	mostRooms = 40
+	longest   = 20 * time.Minute * perSecond / time.Second // ticks
+	lobby     = 30 * time.Minute
+
+	// Gone is what somebody presses who isn't there any more. An app never sends
+	// it.
+	Gone = 0xffff
+)
+
+var aRoom = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
+
+// Server has the rooms.
+type Server struct {
+	// Allowed says who may come in.
+	Allowed func(*http.Request) bool
+	// Away is how long a seat is kept for who lost their connection.
+	Away time.Duration
+
+	mu    sync.Mutex
+	rooms map[string]*room
+}
+
+type player struct {
+	// Key is a secret of the app, to have the seat back with.
+	key   string
+	about json.RawMessage
+	conn  *conn
+	press uint16
+	gone  bool
+	since time.Time // without a connection
+}
+
+type conn struct {
+	wake chan struct{} // there is something to send
+	from int           // the next tick to send
+	says [][]byte      // to send before any more ticks
+	stop context.CancelFunc
+}
+
+type room struct {
+	s    *Server
+	name string
+
+	mu      sync.Mutex
+	players []*player
+	// While a game is on: what was pressed in each tick, by all.
+	on     bool
+	start  []byte
+	ticks  [][]uint16
+	end    chan struct{}
+	closed bool
+}
+
+// What an app says. The first is who it is: Key and About. Then who sits first
+// can begin a game with Start, and anybody can end it with Stop when it is over.
+type said struct {
+	Key   string          `json:"key"`
+	From  int             `json:"from"`
+	About json.RawMessage `json:"about"`
+	Start json.RawMessage `json:"start"`
+	Stop  bool            `json:"stop"`
+}
+
+type lobbySays struct {
+	You     int               `json:"you"`
+	Players []json.RawMessage `json:"players"`
+}
+
+type startSays struct {
+	Start json.RawMessage `json:"start"`
+	Seed  int             `json:"seed"`
+	Seats int             `json:"seats"`
+}
+
+// Metrics of who plays now.
+func (s *Server) Metrics(w io.Writer) {
+	rooms, players := s.count()
+	fmt.Fprintf(w, "# HELP dispatch_play_rooms Rooms for fast games there are now.\n# TYPE dispatch_play_rooms gauge\ndispatch_play_rooms %d\n", rooms)
+	fmt.Fprintf(w, "# HELP dispatch_play_players Who is in them.\n# TYPE dispatch_play_players gauge\ndispatch_play_players %d\n", players)
+}
+
+func (s *Server) count() (rooms, players int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.rooms {
+		r.mu.Lock()
+		for _, p := range r.players {
+			if p.conn != nil {
+				players++
+			}
+		}
+		r.mu.Unlock()
+	}
+	return len(s.rooms), players
+}
+
+func (s *Server) room(name string) *room {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r := s.rooms[name]; r != nil {
+		return r
+	}
+	if len(s.rooms) >= mostRooms {
+		return nil
+	}
+	if s.rooms == nil {
+		s.rooms = map[string]*room{}
+	}
+	r := &room{s: s, name: name, end: make(chan struct{})}
+	s.rooms[name] = r
+	go r.watch()
+	return r
+}
+
+// ServeHTTP is GET /v1/play/{room}, a WebSocket. Who knows the room's name, a
+// long random one, is invited.
+func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	name := req.PathValue("room")
+	if !s.Allowed(req) {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if !aRoom.MatchString(name) {
+		http.NotFound(w, req)
+		return
+	}
+	ws, err := websocket.Accept(w, req, nil)
+	if err != nil {
+		return
+	}
+	defer ws.CloseNow()
+	ws.SetReadLimit(2 << 10)
+	ctx, cancel := context.WithCancel(req.Context())
+	defer cancel()
+
+	first, done := context.WithTimeout(ctx, 10*time.Second)
+	_, raw, err := ws.Read(first)
+	done()
+	var hello said
+	if err != nil || json.Unmarshal(raw, &hello) != nil || len(hello.Key) < 16 || len(hello.About) == 0 {
+		ws.Close(websocket.StatusPolicyViolation, "say who you are")
+		return
+	}
+	r := s.room(name)
+	if r == nil {
+		ws.Close(websocket.StatusTryAgainLater, "too many rooms")
+		return
+	}
+	c := &conn{wake: make(chan struct{}, 1), stop: cancel, from: hello.From}
+	p, why := r.join(hello, c)
+	if p == nil {
+		ws.Close(websocket.StatusPolicyViolation, why)
+		return
+	}
+	defer r.lost(p, c)
+	go func() {
+		defer cancel()
+		r.tell(ctx, ws, c)
+	}()
+	for {
+		kind, raw, err := ws.Read(ctx)
+		if err != nil {
+			return
+		}
+		if kind == websocket.MessageBinary {
+			if len(raw) == 2 {
+				r.pressed(p, binary.BigEndian.Uint16(raw))
+			}
+			continue
+		}
+		var what said
+		if json.Unmarshal(raw, &what) != nil {
+			return
+		}
+		switch {
+		case what.Stop:
+			r.stop()
+		case len(what.Start) > 0:
+			r.begin(p, what.Start)
+		case len(what.About) > 0:
+			r.change(p, what.About)
+		}
+	}
+}
+
+func (r *room) join(hello said, c *conn) (*player, string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return nil, "closed"
+	}
+	for _, p := range r.players {
+		if p.key != hello.Key {
+			continue
+		}
+		if p.gone {
+			return nil, "gone"
+		}
+		// Back again. The connection before may not know yet that it is dead.
+		if p.conn != nil {
+			p.conn.stop()
+		}
+		p.conn = c
+		if r.on {
+			c.from = min(max(hello.From, 0), len(r.ticks))
+			c.say(r.start)
+		} else {
+			r.lobby()
+		}
+		return p, ""
+	}
+	if r.on {
+		return nil, "started"
+	}
+	if len(r.players) >= mostSeats {
+		return nil, "full"
+	}
+	p := &player{key: hello.Key, about: hello.About, conn: c}
+	r.players = append(r.players, p)
+	r.lobby()
+	return p, ""
+}
+
+// lost keeps the seat for a while during a game. Before it, nobody waits.
+func (r *room) lost(p *player, c *conn) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if p.conn != c {
+		return
+	}
+	p.conn, p.press, p.since = nil, 0, time.Now()
+	if !r.on {
+		r.tidy()
+	}
+}
+
+func (r *room) pressed(p *player, press uint16) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if press != Gone {
+		p.press = press
+	}
+}
+
+func (r *room) change(p *player, about json.RawMessage) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.on {
+		p.about = about
+		r.lobby()
+	}
+}
+
+// tidy takes away who isn't there, between games.
+func (r *room) tidy() {
+	var here []*player
+	for _, p := range r.players {
+		if p.conn != nil {
+			here = append(here, p)
+		}
+	}
+	r.players = here
+	r.lobby()
+}
+
+// lobby tells everybody who is there.
+func (r *room) lobby() {
+	all := make([]json.RawMessage, len(r.players))
+	for i, p := range r.players {
+		all[i] = p.about
+	}
+	for i, p := range r.players {
+		if p.conn != nil {
+			raw, _ := json.Marshal(lobbySays{You: i, Players: all})
+			p.conn.say(raw)
+		}
+	}
+}
+
+func (r *room) begin(by *player, how json.RawMessage) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.on || r.closed || len(r.players) < 2 || r.players[0] != by {
+		return
+	}
+	r.on, r.ticks = true, nil
+	r.start, _ = json.Marshal(startSays{Start: how, Seed: 1 + rand.IntN(0x7ffffffd), Seats: len(r.players)})
+	for _, p := range r.players {
+		p.press, p.gone = 0, false
+		if p.conn != nil {
+			p.conn.from = 0
+			p.conn.say(r.start)
+		}
+	}
+	r.end = make(chan struct{})
+	go r.run(r.end)
+}
+
+func (r *room) stop() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.over()
+}
+
+func (r *room) over() {
+	if !r.on {
+		return
+	}
+	r.on = false
+	close(r.end)
+	r.tidy()
+}
+
+// run notes what is pressed, at an even pace, also after a hiccup.
+func (r *room) run(end chan struct{}) {
+	tick := time.NewTicker(time.Second / perSecond)
+	defer tick.Stop()
+	began := time.Now()
+	for {
+		select {
+		case <-end:
+			return
+		case <-tick.C:
+		}
+		if !r.note(end, int(time.Since(began)*perSecond/time.Second)) {
+			return
+		}
+	}
+}
+
+func (r *room) note(end chan struct{}, due int) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.on || r.end != end {
+		return false
+	}
+	here := 0
+	for _, p := range r.players {
+		if p.conn == nil && time.Since(p.since) > r.s.Away {
+			p.gone = true
+		}
+		if !p.gone {
+			here++
+		}
+	}
+	if here == 0 || len(r.ticks) >= int(longest) {
+		r.over()
+		return false
+	}
+	for len(r.ticks) < due {
+		now := make([]uint16, len(r.players))
+		for i, p := range r.players {
+			now[i] = p.press
+			if p.gone {
+				now[i] = Gone
+			}
+		}
+		r.ticks = append(r.ticks, now)
+	}
+	for _, p := range r.players {
+		if p.conn != nil && len(r.ticks)-p.conn.from >= together {
+			p.conn.poke()
+		}
+	}
+	return true
+}
+
+// say is for the lobby and the start. Who doesn't listen is let go, so that it
+// can't pile up.
+func (c *conn) say(raw []byte) {
+	if len(c.says) >= 64 {
+		c.stop()
+		return
+	}
+	c.says = append(c.says, raw)
+	c.poke()
+}
+
+func (c *conn) poke() {
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+// tell sends one of them what there is. Who is slow gets more at once later,
+// and the others don't notice.
+func (r *room) tell(ctx context.Context, ws *websocket.Conn, c *conn) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.wake:
+		}
+		for {
+			r.mu.Lock()
+			says := c.says
+			c.says = nil
+			var raw []byte
+			if n := min(len(r.ticks)-c.from, catchUp); r.on && n > 0 {
+				raw = make([]byte, 4, 4+n*len(r.players)*2)
+				binary.BigEndian.PutUint32(raw, uint32(c.from))
+				for _, t := range r.ticks[c.from : c.from+n] {
+					for _, p := range t {
+						raw = binary.BigEndian.AppendUint16(raw, p)
+					}
+				}
+				c.from += n
+			}
+			r.mu.Unlock()
+			if len(says) == 0 && raw == nil {
+				break
+			}
+			for _, s := range says {
+				if write(ctx, ws, websocket.MessageText, s) != nil {
+					return
+				}
+			}
+			if raw != nil && write(ctx, ws, websocket.MessageBinary, raw) != nil {
+				return
+			}
+		}
+	}
+}
+
+func write(ctx context.Context, ws *websocket.Conn, kind websocket.MessageType, raw []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return ws.Write(ctx, kind, raw)
+}
+
+// watch closes the room when it is empty, or nothing happens in it.
+func (r *room) watch() {
+	idle := time.Now()
+	for range time.Tick(time.Second) {
+		r.mu.Lock()
+		if r.on {
+			idle = time.Now()
+		}
+		if !r.on && (len(r.players) == 0 || time.Since(idle) > lobby) {
+			r.closed = true
+			for _, p := range r.players {
+				if p.conn != nil {
+					p.conn.stop()
+				}
+			}
+			r.mu.Unlock()
+			r.s.mu.Lock()
+			delete(r.s.rooms, r.name)
+			r.s.mu.Unlock()
+			return
+		}
+		r.mu.Unlock()
+	}
+}
