@@ -329,6 +329,8 @@ class Calls extends ChangeNotifier {
     final call = _begin(const Uuid().v4(), chat, CallPhase.calling)
       ..video = video
       ..camera = video;
+    // The one who is called can be another account on this device.
+    unawaited(_system.ended(call.id));
     _patience = Timer(patience, () => _finish(call, 'No answer', tell: 'missed'));
     notifyListeners();
     final String offer;

@@ -3498,6 +3498,36 @@ void main() {
       await close(t);
     });
 
+    testWidgets('a call to the other account rings elsewhere, not here', (t) async {
+      await two(t);
+      final here = container(t)
+        ..listen(callsProvider, (_, _) {})
+        ..listen(otherCallsProvider, (_, _) {});
+      await t.pumpAndSettle();
+      final calls = here.read(callsProvider)!;
+      final other = here.read(chatsProvider)[work.address]!;
+      Future<void> rings(ChatClient client, String chat, String id) async {
+        client.onCall!(chat, false, {
+          'id': id, 'what': 'call', 'by': 'x', 'at': DateTime.now().toUtc().toIso8601String(), 'sdp': 'offer', //
+        });
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+      }
+
+      await rings(here.read(chatsProvider)[signedIn.address]!, work.address, '1');
+      expect(calls.call?.id, '1');
+      // To say that it is busy it first asks for the caller's keys.
+      theirs.askedOf.clear();
+      await rings(other, signedIn.address, '1');
+      expect(theirs.askedOf, isNot(contains(signedIn.address)));
+      expect((accounts.account!.address, calls.call?.id), (signedIn.address, '1'));
+      await rings(other, signedIn.address, '2');
+      expect(theirs.askedOf, contains(signedIn.address));
+      calls.end();
+      await t.pumpAndSettle();
+      await close(t);
+    });
+
     testWidgets('a call for the other account brings it in front, until it is over', (t) async {
       await two(t);
       final container0 = container(t);
