@@ -371,9 +371,10 @@ class _PlaceFleetState extends State<PlaceFleet> {
           ),
         ),
         Text('Drag a ship to move it, tap it to turn it.', style: Theme.of(context).textTheme.bodySmall),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
           spacing: 12,
+          runSpacing: 4,
           children: [
             OutlinedButton.icon(onPressed: () => setState(() => _ships = [...Fleet.any().ships]), icon: const Icon(Icons.shuffle), label: const Text('Shuffle')),
             FilledButton(onPressed: fleet.sound ? () => widget.onDone(fleet) : null, child: Text(widget.button)),
