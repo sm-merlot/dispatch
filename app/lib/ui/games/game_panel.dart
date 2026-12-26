@@ -113,6 +113,7 @@ class GamePanel extends ConsumerWidget {
 
     final mine = game.turnOf(me), plays = game.sideOf(me) != null;
     final asked = game.offers != null && game.offers != me && plays;
+    final others = runningGames(client.games(chat), me).where((g) => g.id != game.id).toList();
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -136,6 +137,7 @@ class GamePanel extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (others.isNotEmpty) _GamesMenu(others, client: client, chat: chat, others: true),
               if (!game.over && (plays || game.by == me))
                 PopupMenuButton<void>(
                   tooltip: tr('More about the game'),
@@ -345,27 +347,44 @@ class GameButton extends ConsumerWidget {
     final line = _waiting(all, me, ref.watch(putAwayProvider));
     final games = runningGames(all, me).where((g) => g.id != line?.id).toList();
     if (games.isEmpty) return const SizedBox.shrink();
-    void open(Game g) => ref.read(openGameProvider.notifier).open(chat, g.id);
     return Align(
       alignment: AlignmentDirectional.topEnd,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: MenuAnchor(
-          menuChildren: [
-            for (final g in games)
-              MenuItemButton(onPressed: () => open(g), child: Text('${g.kind.title}${g.kind.colon}${gameWords(g, me, (a) => nameOf(client, a))}')),
-          ],
-          builder: (_, menu, _) => Badge(
-            isLabelVisible: games.any((g) => g.turnOf(me)),
-            smallSize: 12,
-            child: IconButton.filledTonal(
-              onPressed: () => games.length == 1 ? open(games.single) : menu.isOpen ? menu.close() : menu.open(),
-              tooltip: games.length == 1 ? tr('Open the game') : tr('Open a game'),
-              icon: const Icon(Icons.sports_esports_outlined),
-            ),
-          ),
-        ),
-      ),
+      child: Padding(padding: const EdgeInsets.all(8), child: _GamesMenu(games, client: client, chat: chat)),
+    );
+  }
+}
+
+/// Leads to one of these [games]. With a dot when one waits for the user.
+class _GamesMenu extends ConsumerWidget {
+  const _GamesMenu(this.games, {required this.client, required this.chat, this.others = false});
+  final List<Game> games;
+  final ChatClient client;
+  final String chat;
+
+  /// They are beside the one that is open.
+  final bool others;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = client.account;
+    void open(Game g) => ref.read(openGameProvider.notifier).open(chat, g.id);
+    return MenuAnchor(
+      menuChildren: [
+        for (final g in games)
+          MenuItemButton(onPressed: () => open(g), child: Text('${g.kind.title}${g.kind.colon}${gameWords(g, me, (a) => nameOf(client, a))}')),
+      ],
+      builder: (_, menu, _) {
+        // What it leads to is only clear when no other is open.
+        void tap() => games.length == 1 && !others ? open(games.single) : menu.isOpen ? menu.close() : menu.open();
+        final tooltip = others ? tr('Other games') : games.length == 1 ? tr('Open the game') : tr('Open a game');
+        return Badge(
+          isLabelVisible: games.any((g) => g.turnOf(me)),
+          smallSize: 12,
+          child: others
+              ? IconButton(onPressed: tap, tooltip: tooltip, icon: const Icon(Icons.sports_esports_outlined))
+              : IconButton.filledTonal(onPressed: tap, tooltip: tooltip, icon: const Icon(Icons.sports_esports_outlined)),
+        );
+      },
     );
   }
 }

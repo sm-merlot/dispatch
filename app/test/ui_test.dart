@@ -2469,7 +2469,7 @@ void main() {
     await t.tap(find.text('1'));
     await t.tap(find.text('Start'));
     await t.pumpAndSettle();
-    Game game() => clientOf(t).games('ana@example.net').values.single;
+    Game game() => clientOf(t).games('ana@example.net').values.first;
     expect((game().turnOf('me@example.org'), game().turnOf('ana@example.net')), (true, true));
     await t.ensureVisible(find.text('rock'));
     await t.tap(find.text('rock'));
@@ -2484,7 +2484,21 @@ void main() {
     await t.pumpAndSettle();
     expect((find.text('Waiting for the others').evaluate().length, find.text('Your turn').evaluate().length), (1, 0));
     await look(t, 'games-all');
-    await t.tap(find.text('Rock, paper, scissors · Ana'));
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect((find.bySemanticsLabel(RegExp('A game is on')).evaluate().isNotEmpty, find.bySemanticsLabel(RegExp('A game: your turn')).evaluate().isEmpty), (true, true));
+    // A second one, that waits for me: from there it is a tap to the other.
+    link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='s0'><body>${const GameMessage(kind: GameKind.ticTacToe, id: 'second').text()}</body></message>");
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('A game: your turn')), findsWidgets);
+    await t.tap(find.byTooltip('Your games'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Tic-tac-toe · Ana'));
+    await t.pumpAndSettle();
+    await look(t, 'games-other');
+    await t.tap(find.byTooltip('Other games'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(MenuItemButton, 'Rock, paper, scissors: Ana\'s turn'));
     await t.pumpAndSettle();
     expect(find.textContaining('don\'t see it yet'), findsOneWidget);
     // She threw before she heard of it: it has the same number.

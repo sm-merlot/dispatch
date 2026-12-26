@@ -797,6 +797,9 @@ class ChatStore {
   void react(String chat, String target, String? emoji) => _add(Incoming(
       chat: chat, mine: true, at: DateTime.now().toUtc(), reactsTo: target, reactions: [?emoji]));
 
+  /// Another number after anything was written.
+  int get version => _db.select('SELECT total_changes() AS n').first['n'] as int;
+
   /// All about games in a chat, oldest first.
   List<ChatMessage> aboutGames(String chat) => [
         for (final r in _db.select('SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m '
