@@ -34,6 +34,9 @@ object Push {
     private const val PEOPLE = "people"
     private const val ALERTS = "alerts"
 
+    /** What a notification and its buttons keep of the push. */
+    val ABOUT = listOf("kind", "session", "id", "title", "account", "shared")
+
     private var activity: Activity? = null
     private var channel: MethodChannel? = null
     private var waiting: MethodChannel.Result? = null
@@ -43,7 +46,7 @@ object Push {
     private var tap: Map<String, String>? = null
 
     @Volatile var inFront = false
-    @Volatile private var showing: String? = null
+    @Volatile private var showing: Pair<String, String>? = null
 
     fun attach(activity: Activity, messenger: BinaryMessenger) {
         this.activity = activity
@@ -64,8 +67,9 @@ object Push {
                         }
                     }
                     "showing" -> {
-                        showing = call.arguments as String?
-                        if (inFront) showing?.let { clear(activity, it) }
+                        val account = call.argument<String>("account") ?: ""
+                        showing = call.argument<String>("session")?.let { account to it }
+                        if (inFront) showing?.let { clear(activity, it.first, it.second) }
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -121,43 +125,55 @@ object Push {
 
     fun tapped(intent: Intent) {
         val kind = intent.getStringExtra("kind") ?: return
-        val about = mapOf("kind" to kind, "session" to (intent.getStringExtra("session") ?: ""))
+        val about = mapOf("kind" to kind, "session" to (intent.getStringExtra("session") ?: ""), "account" to (intent.getStringExtra("account") ?: ""))
         if (started) channel?.invokeMethod("tapped", about) else tap = about
     }
 
     /** The app is in front. Notifications stay until their chat is opened. */
     fun active(context: Context) {
         inFront = true
-        showing?.let { clear(context, it) }
+        showing?.let { clear(context, it.first, it.second) }
     }
 
     private fun allowed(context: Context) = manager(context).areNotificationsEnabled()
 
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
 
+    /** What the tags of a chat's notifications begin with. The account is empty when the server didn't say. */
+    private fun chat(account: String, session: String) = if (account.isEmpty()) "$session|" else "$account $session|"
+
     /** Those of a chat, or with an empty [session] the alerts'. */
-    fun clear(context: Context, session: String) {
+    fun clear(context: Context, account: String, session: String) {
         val manager = manager(context)
         for (n in manager.activeNotifications) {
-            if (n.tag?.startsWith("$session|") == true) manager.cancel(n.tag, n.id)
+            val tag = n.tag ?: continue
+            if (tag.startsWith(chat(account, session)) || tag.startsWith(chat("", session))) manager.cancel(tag, n.id)
         }
     }
 
-    fun show(context: Context, kind: String, session: String, id: String, title: String, body: String) {
-        if (inFront && session.isNotEmpty() && session == showing) return
+    /** [about]: kind, session, id, title and account of the push. */
+    fun show(context: Context, about: Map<String, String>, body: String) {
+        val kind = about["kind"] ?: return
+        val session = about["session"] ?: ""
+        val id = about["id"] ?: ""
+        val title = about["title"] ?: ""
+        val account = about["account"] ?: ""
+        if (inFront && session.isNotEmpty() && session == showing?.second && (account.isEmpty() || account == showing?.first)) return
         val manager = manager(context)
         // A session's messages share one notification. A prompt has its own.
         val chat = kind == "message" || kind == "person"
-        val tag = if (chat) "$session|" else "$session|$id"
-        val builder = builder(context, manager, kind, session, tag, title, body)
+        val tag = chat(account, session) + if (chat) "" else id
+        val builder = builder(context, manager, about, tag, body)
         if (chat) {
             stack(manager, tag, title, body, builder)
-            actions(context, kind, session, id, tag, title, builder)
+            actions(context, about, tag, builder)
         }
         manager.notify(tag, 1, builder.build())
     }
 
-    private fun builder(context: Context, manager: NotificationManager, kind: String, session: String, tag: String, title: String, body: String): Notification.Builder {
+    private fun builder(context: Context, manager: NotificationManager, about: Map<String, String>, tag: String, body: String): Notification.Builder {
+        val kind = about["kind"] ?: ""
+        val session = about["session"] ?: ""
         val into = if (kind == "alert") ALERTS else if (session.contains("@")) PEOPLE else SESSIONS
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannels(
@@ -176,10 +192,12 @@ object Push {
         val data = Uri.fromParts("dispatch", tag, null)
         val open = Intent(context, MainActivity::class.java).setData(data)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("kind", kind).putExtra("session", session)
+            .putExtra("kind", kind).putExtra("session", session).putExtra("account", about["account"])
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        // With several accounts: whose it is.
+        if (about["shared"] == "true") builder.setSubText(about["account"])
         return builder.setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
+            .setContentTitle(about["title"])
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setCategory(if (kind == "alert") Notification.CATEGORY_STATUS else Notification.CATEGORY_MESSAGE)
@@ -187,12 +205,12 @@ object Push {
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
     }
 
-    private fun actions(context: Context, kind: String, session: String, id: String, tag: String, title: String, builder: Notification.Builder) {
+    private fun actions(context: Context, about: Map<String, String>, tag: String, builder: Notification.Builder) {
         fun intent(what: String, flags: Int) = PendingIntent.getBroadcast(
             context, 0,
             Intent(context, AnswerReceiver::class.java).setAction(what).setData(Uri.fromParts("dispatch", tag, null))
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-                .putExtra("kind", kind).putExtra("session", session).putExtra("id", id).putExtra("title", title),
+                .apply { for (key in ABOUT) putExtra(key, about[key]) },
             flags or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // Android fills in what was typed.
@@ -213,10 +231,10 @@ object Push {
     }
 
     /** In place of a chat's notification: what became of the answer typed there. */
-    fun note(context: Context, kind: String, session: String, title: String, words: String) {
+    fun note(context: Context, about: Map<String, String>, words: String) {
         val manager = manager(context)
-        val tag = "$session|"
-        manager.notify(tag, 1, builder(context, manager, kind, session, tag, title, words).setOnlyAlertOnce(true).build())
+        val tag = chat(about["account"] ?: "", about["session"] ?: "")
+        manager.notify(tag, 1, builder(context, manager, about, tag, words).setOnlyAlertOnce(true).build())
     }
 
     /** Adds a message to those the session's notification already shows. */
@@ -252,11 +270,11 @@ object Push {
 class AnswerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val what = intent.action ?: return
-        val session = intent.getStringExtra("session") ?: return
-        val kind = intent.getStringExtra("kind") ?: return
-        val title = intent.getStringExtra("title") ?: ""
+        val about = Push.ABOUT.associateWith { intent.getStringExtra(it) ?: "" }
+        val session = about.getValue("session")
+        val account = about.getValue("account")
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence("text")?.toString()?.trim() ?: ""
-        if (what == "reply" && text.isEmpty()) return Push.clear(context, session)
+        if (what == "reply" && text.isEmpty()) return Push.clear(context, account, session)
         // Android gives this about ten seconds.
         val pending = goAsync()
         var over = false
@@ -264,17 +282,16 @@ class AnswerReceiver : BroadcastReceiver() {
             if (!over) {
                 over = true
                 when {
-                    what == "read" || result == "sent" -> Push.clear(context, session)
-                    result == "failed" -> Push.note(context, kind, session, title, "Could not be sent: $text")
-                    result == "waiting" -> Push.note(context, kind, session, title, "Not sent yet: it goes out when you open Dispatch.")
-                    else -> Push.note(context, kind, session, title, "Open Dispatch to check that this was sent: $text")
+                    what == "read" || result == "sent" -> Push.clear(context, account, session)
+                    result == "failed" -> Push.note(context, about, "Could not be sent: $text")
+                    result == "waiting" -> Push.note(context, about, "Not sent yet: it goes out when you open Dispatch.")
+                    else -> Push.note(context, about, "Open Dispatch to check that this was sent: $text")
                 }
                 pending.finish()
             }
         }
-        val about = mapOf("session" to session, "id" to (intent.getStringExtra("id") ?: ""), "text" to text)
         try {
-            Push.chats(context, what, about, done)
+            Push.chats(context, what, about + ("text" to text), done)
         } catch (_: Exception) {
             done(null)
         }
@@ -291,19 +308,20 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val d = message.data
         val session = d["session"] ?: ""
+        val account = d["account"] ?: ""
         when (val kind = d["kind"]) {
             null -> return
             // With the id of a call: only that is over.
-            "clear" -> (d["id"] ?: "").let { if (Ring.ends(it)) Ring.ended(this, it) else Push.clear(this, session) }
+            "clear" -> (d["id"] ?: "").let { if (Ring.ends(it)) Ring.ended(this, it) else Push.clear(this, account, session) }
             else -> {
                 val id = d["id"] ?: ""
                 if (kind == "person" && Ring.ends(id)) Ring.ended(this, id)
-                if (kind == "person" && muted(session)) return
-                if (kind == "person" && Ring.starts(id)) return Ring.start(this, session, id, d["title"] ?: "")
+                if (kind == "person" && muted(account, session)) return
+                if (kind == "person" && Ring.starts(id)) return Ring.start(this, d, id)
                 val body = d["body"] ?: ""
                 // All the server can say of an encrypted one.
-                val text = if (kind == "person" && body == "New message" && wanted()) read(session, id) else null
-                Push.show(this, kind, session, id, d["title"] ?: "", text ?: if (kind == "person" && Ring.missed(id)) "📞 Missed call" else body)
+                val text = if (kind == "person" && body == "New message" && wanted()) read(account, session, id) else null
+                Push.show(this, d, text ?: if (kind == "person" && Ring.missed(id)) "📞 Missed call" else body)
             }
         }
     }
@@ -311,8 +329,11 @@ class PushService : FirebaseMessagingService() {
     private fun settings() = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
 
     /** Noted by lib/push/muted.dart. */
-    private fun muted(session: String) = try {
-        JSONObject(settings().getString("flutter.muted_chats", null) ?: "{}").optLong(session) > System.currentTimeMillis()
+    private fun muted(account: String, session: String) = try {
+        val all = JSONObject(settings().getString("flutter.muted_chats", null) ?: "{}")
+        // From before there were several accounts, or from a server that doesn't say which.
+        val chats = all.optJSONObject(account) ?: all.keys().asSequence().firstNotNullOfOrNull { all.optJSONObject(it) }?.takeIf { account.isEmpty() } ?: all
+        chats.optLong(session) > System.currentTimeMillis()
     } catch (_: JSONException) {
         false
     }
@@ -321,12 +342,12 @@ class PushService : FirebaseMessagingService() {
     private fun wanted() = settings().getBoolean("flutter.push_texts", false)
 
     /** Not on the main thread. Android gives this about ten seconds. */
-    private fun read(session: String, id: String): String? {
+    private fun read(account: String, session: String, id: String): String? {
         val answered = CountDownLatch(1)
         val text = AtomicReference<String?>()
         Handler(Looper.getMainLooper()).post {
             try {
-                Push.chats(this, "text", mapOf("session" to session, "id" to id)) {
+                Push.chats(this, "text", mapOf("account" to account, "session" to session, "id" to id)) {
                     text.set(it)
                     answered.countDown()
                 }

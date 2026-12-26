@@ -126,17 +126,24 @@ const readerChannel = MethodChannel('dispatch/reader');
 /// (databaseProvider).
 void readInBackground() {
   WidgetsFlutterBinding.ensureInitialized();
-  final container = ProviderContainer()..listen(chatProvider, (_, _) {});
+  final container = ProviderContainer();
+  // Only the accounts that are asked for something get connected.
+  final chats = <String, ProviderSubscription<ChatClient?>>{};
   var closed = false;
   readerChannel.setMethodCallHandler((call) async {
     switch (call.method) {
       case 'close' when !closed:
         closed = true;
-        final client = container.read(chatProvider);
+        final open = [for (final c in chats.values) ?c.read()];
         container.dispose();
-        await client?.close();
+        await Future.wait([for (final client in open) client.close()]);
       case final what when !closed:
-        return askChats(() => closed ? null : container.read(chatProvider), what, (call.arguments as Map).cast<String, String>());
+        final about = (call.arguments as Map).cast<String, String>();
+        final accounts = [for (final a in await container.read(accountsProvider.future)) a.address];
+        final account = switch (about['account'] ?? '') { '' => accounts.firstOrNull, final a => a };
+        if (closed || !accounts.contains(account)) return null;
+        final of = chats[account!] ??= container.listen(chatOfProvider(account), (_, _) {});
+        return askChats(() => closed ? null : of.read(), what, about);
     }
     return null;
   });

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app_name.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
+import '../xmpp/link.dart' show ChatAccount;
 import 'location.dart';
 
 /// Where this device is, again and again, also with the app in the background.
@@ -31,7 +32,8 @@ final placesProvider = Provider<Stream<Place> Function()>((_) => () => Geolocato
       },
     ).map(placeOf));
 
-typedef LiveShare = ({String id, DateTime until});
+/// With the account that shares it.
+typedef LiveShare = ({String id, DateTime until, String account});
 
 final liveProvider = NotifierProvider<LiveNotifier, Map<String, LiveShare>>(LiveNotifier.new);
 
@@ -57,14 +59,17 @@ class LiveNotifier extends Notifier<Map<String, LiveShare>> {
       ..listen(chatProvider, (_, client) {
         if (client != null) unawaited(_resume(client));
       }, fireImmediately: true)
-      ..listen(accountProvider, (_, account) {
+      ..listen(accountsProvider, (_, accounts) {
         // Signed out.
-        if (account.hasValue && account.value == null && state.isNotEmpty) _set({});
+        final here = {for (final a in accounts.value ?? const <ChatAccount>[]) a.address};
+        final left = {...state}..removeWhere((_, s) => !here.contains(s.account));
+        if (accounts.hasValue && left.length < state.length) _set(left);
       });
     return const {};
   }
 
-  ChatClient? get _client => ref.read(chatProvider);
+  /// The chats of the account that shares it. Null while they are being opened.
+  ChatClient? _clientOf(LiveShare share) => ref.read(chatsProvider)[share.account];
 
   /// After the app was closed meanwhile.
   Future<void> _resume(ChatClient client) async {
@@ -75,7 +80,7 @@ class LiveNotifier extends Notifier<Map<String, LiveShare>> {
     try {
       final all = {
         for (final s in (jsonDecode(kept) as List).cast<Map<String, Object?>>())
-          s['chat']! as String: (id: s['id']! as String, until: DateTime.fromMillisecondsSinceEpoch(s['until']! as int)),
+          s['chat']! as String: (id: s['id']! as String, until: DateTime.fromMillisecondsSinceEpoch(s['until']! as int), account: s['account'] as String? ?? client.account),
       };
       _set({...all, ...state});
       _tick();
@@ -85,7 +90,7 @@ class LiveNotifier extends Notifier<Map<String, LiveShare>> {
   }
 
   void start(String chat, Place place, Duration time) {
-    final client = _client;
+    final client = ref.read(chatProvider);
     if (client == null) return;
     stop(chat);
     final now = DateTime.now();
@@ -93,29 +98,27 @@ class LiveNotifier extends Notifier<Map<String, LiveShare>> {
     final id = client.sendPlace(chat, place.live(until: until, seen: now).message);
     _sent = place;
     _sentAt = now;
-    _set({...state, chat: (id: id, until: until)});
+    _set({...state, chat: (id: id, until: until, account: client.account)});
   }
 
   void stop(String chat) {
     final share = state[chat];
     if (share == null) return;
     final now = DateTime.now();
-    final last = _placeIn(chat, share.id);
+    final last = _placeIn(chat, share);
     if (last != null) {
-      _client?.change(chat, share.id, last.live(until: now.isBefore(share.until) ? now : share.until, seen: last.seen ?? now).message);
+      _clientOf(share)?.change(chat, share.id, last.live(until: now.isBefore(share.until) ? now : share.until, seen: last.seen ?? now).message);
     }
     _set({...state}..remove(chat));
   }
 
   /// Null when the message is gone.
-  Place? _placeIn(String chat, String id) {
-    final m = _client?.store.mine(chat, id);
+  Place? _placeIn(String chat, LiveShare share) {
+    final m = _clientOf(share)?.store.mine(chat, share.id);
     return m == null || m.retracted ? null : Place.parse(m.body);
   }
 
   void _moved(Place place) {
-    final client = _client;
-    if (client == null) return;
     final now = DateTime.now();
     final since = now.difference(_sentAt);
     final sent = _sent;
@@ -124,7 +127,9 @@ class LiveNotifier extends Notifier<Map<String, LiveShare>> {
     _sent = place;
     _sentAt = now;
     for (final MapEntry(key: chat, value: share) in state.entries.toList()) {
-      if (_placeIn(chat, share.id) == null) {
+      final client = _clientOf(share);
+      if (client == null) continue;
+      if (_placeIn(chat, share) == null) {
         _set({...state}..remove(chat)); // it was deleted
       } else if (now.isBefore(share.until)) {
         client.change(chat, share.id, place.live(until: share.until, seen: now).message);
@@ -133,10 +138,9 @@ class LiveNotifier extends Notifier<Map<String, LiveShare>> {
   }
 
   void _tick() {
-    if (_client == null) return;
     final now = DateTime.now();
     for (final MapEntry(key: chat, value: share) in state.entries.toList()) {
-      if (!now.isBefore(share.until) || _placeIn(chat, share.id) == null) stop(chat);
+      if (_clientOf(share) != null && (!now.isBefore(share.until) || _placeIn(chat, share) == null)) stop(chat);
     }
   }
 
@@ -155,7 +159,7 @@ class LiveNotifier extends Notifier<Map<String, LiveShare>> {
       } else {
         await prefs.setString(_kept, jsonEncode([
           for (final MapEntry(key: chat, value: s) in shares.entries)
-            {'chat': chat, 'id': s.id, 'until': s.until.millisecondsSinceEpoch},
+            {'chat': chat, 'id': s.id, 'until': s.until.millisecondsSinceEpoch, 'account': s.account},
         ]));
       }
     }());

@@ -59,6 +59,7 @@ class _CallCoverState extends ConsumerState<CallCover> {
     final client = ref.watch(chatProvider);
     if (calls == null || client == null) return _around(null, null);
     final floating = ref.watch(callSystemProvider).floating;
+    final several = (ref.watch(accountsProvider).value?.length ?? 0) > 1;
     return ListenableBuilder(
       listenable: Listenable.merge([calls, client, floating]),
       builder: (context, _) {
@@ -76,7 +77,7 @@ class _CallCoverState extends ConsumerState<CallCover> {
         }
         return _around(
           small ? _CallBar(call, name: _nameOf(client, call), onOpen: () => setState(() => _small = null)) : null,
-          small ? null : _CallScreen(call, calls: calls, client: client, onSmaller: () => setState(() => _small = call.id)),
+          small ? null : _CallScreen(call, calls: calls, client: client, several: several, onSmaller: () => setState(() => _small = call.id)),
         );
       },
     );
@@ -215,7 +216,10 @@ class _Floating extends StatelessWidget {
 }
 
 class _CallScreen extends StatefulWidget {
-  const _CallScreen(this.call, {required this.calls, required this.client, required this.onSmaller});
+  const _CallScreen(this.call, {required this.calls, required this.client, required this.several, required this.onSmaller});
+
+  /// There are several accounts: it says which one is called.
+  final bool several;
   final Call call;
   final Calls calls;
   final ChatClient client;
@@ -355,6 +359,11 @@ class _CallScreenState extends State<_CallScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 32),
               child: _Ticking((_) => Text(_words(call, toSelf), textAlign: TextAlign.center, style: theme.textTheme.titleMedium?.copyWith(color: picture ? null : theme.colorScheme.onSurfaceVariant, shadows: shadows))),
             ),
+            if (widget.several && (call.phase == CallPhase.ringing || call.phase == CallPhase.arriving))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 4, 32, 0),
+                child: Text(client.account, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
+              ),
             if (call.problem case final problem? when !call.isOver)
               Padding(
                 padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),

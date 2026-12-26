@@ -6,7 +6,10 @@ import 'dart:ui' as ui;
 
 import 'package:client/api/board_client.dart';
 import 'package:client/api/models.dart';
+import 'package:client/calls/calls.dart';
+import 'package:client/calls/media.dart';
 import 'package:client/calls/note.dart';
+import 'package:client/calls/other_accounts.dart';
 import 'package:client/calls/system.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/peer.dart';
@@ -17,6 +20,7 @@ import 'package:client/ui/games/game_panel.dart';
 import 'package:client/ui/games/guess_views.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
+import 'package:client/ui/account_screen.dart';
 import 'package:client/omemo/keys.dart';
 import 'package:client/chat/picture_menu.dart';
 import 'package:client/chat/store.dart';
@@ -69,6 +73,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
@@ -79,24 +84,30 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import 'fake_call.dart';
 import 'fake_link.dart';
 
+/// The board is the first account's, or nobody's.
 class MemoryStore implements ConfigStore {
   MemoryStore([this.config]);
   ServerConfig? config;
+  String? owner;
+  final others = <String, ServerConfig>{};
+  bool _mine(String? account) => account == null || account == (owner ??= account);
   @override
-  Future<ServerConfig?> load() async => config;
+  Future<ServerConfig?> load(String? account) async => _mine(account) ? config : others[account];
   @override
-  Future<void> save(ServerConfig c) async => config = c;
+  Future<void> save(String? account, ServerConfig c) async => _mine(account) ? config = c : others[account!] = c;
 }
 
 class MemoryAccount implements AccountStore {
-  MemoryAccount([this.account]);
-  ChatAccount? account;
+  MemoryAccount([ChatAccount? account, ChatAccount? other]) : accounts = [?account, ?other];
+  List<ChatAccount> accounts;
+  ChatAccount? get account => accounts.firstOrNull;
   @override
-  Future<ChatAccount?> load() async => account;
+  Future<List<ChatAccount>> load() async => accounts;
   @override
-  Future<void> save(ChatAccount? a) async => account = a;
+  Future<void> save(List<ChatAccount> all) async => accounts = all;
 }
 
 class FakePush implements PushDevice {
@@ -116,7 +127,7 @@ class FakePush implements PushDevice {
   @override
   Future<bool?> start() async => allowed;
   @override
-  Future<void> showing(String? session) async => shown.add(session);
+  Future<void> showing(String? session, {String account = ''}) async => shown.add(session);
 }
 
 /// A Mac's window, on a screen with room.
@@ -224,7 +235,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, HostWindow? window, Future<String?> Function(ServerConfig, String)? wrapUp, http.Client? gifs}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, Map<String, FakeLink> links = const {}, List<Override> more = const [], FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, HostWindow? window, Future<String?> Function(ServerConfig, String)? wrapUp, http.Client? gifs}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -241,9 +252,10 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       accountCheckProvider.overrideWithValue((a) async => a.password == 'pw' ? null : 'Refused.'),
       pushDeviceProvider.overrideWithValue(push ?? FakePush()),
       pushRegistrarProvider.overrideWithValue(registrar ?? (_, _, _) async => 204),
-      linkProvider.overrideWithValue((_) => link ?? FakeLink()),
+      linkProvider.overrideWithValue((a) => links[a.address] ?? link ?? FakeLink()),
       databaseProvider.overrideWithValue((_) async => sqlite3.openInMemory()),
       hostWindowProvider.overrideWithValue(window),
+      ...more,
       if (gifs != null) ...[gifKeyProvider.overrideWithValue('k'), gifClientProvider.overrideWithValue(() => gifs)],
       if (watch != null) agentWatchProvider.overrideWithValue(watch),
       if (wrapUp != null) wrapUpProvider.overrideWithValue(wrapUp),
@@ -486,6 +498,7 @@ void main() {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
     await send(t, feed, board());
+    await t.pump(); // the chats are open
     await t.tap(find.text('3 busy'));
     await t.pumpAndSettle();
     final sheet = find.byType(StatusSheet);
@@ -733,7 +746,7 @@ void main() {
       await t.tap(find.text('People'));
       await t.pumpAndSettle();
       expect(link.notified.last, containsPair('token', 'ab12'));
-      await t.tap(find.text('Chat account'));
+      await t.tap(find.text('mel@example.org'));
       await t.pumpAndSettle();
       await t.tap(find.text('Sign out'));
       await t.pumpAndSettle();
@@ -757,6 +770,7 @@ void main() {
     push.token.add('ab12');
     await t.pumpAndSettle();
     expect(link.notified, hasLength(1));
+    t.view.physicalSize = const Size(390, 1000) * 2; // the switches too
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
     await t.tap(find.text('Board server'));
@@ -1744,7 +1758,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Chat account'));
+    await t.tap(find.text('me@example.org'));
     await t.pumpAndSettle();
     await t.tap(find.text('Sign out'));
     await t.pumpAndSettle();
@@ -1857,6 +1871,8 @@ void main() {
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(offers, 100, scrollable: find.byType(Scrollable).last);
+    await t.ensureVisible(offers);
+    await t.pumpAndSettle();
     await t.tap(offers);
     await t.pumpAndSettle();
     expect(find.textContaining('let Dispatch see all photos'), findsOneWidget);
@@ -3104,10 +3120,11 @@ void main() {
     await t.tap(find.text('8 hours'));
     await t.pumpAndSettle();
     expect(find.byIcon(Icons.notifications_off_outlined), findsOneWidget);
-    expect((await noted()).keys, ['ana@example.net']);
+    expect((await noted()).keys, ['me@example.org']);
+    expect((await noted())['me@example.org'], contains('ana@example.net'));
     await choose('Ana', 'Unmute');
     expect(find.byIcon(Icons.notifications_off_outlined), findsNothing);
-    expect(await noted(), isEmpty);
+    expect(await noted(), {'me@example.org': isEmpty});
 
     await choose('Ana', 'Archive');
     expect(find.text('Ana'), findsNothing);
@@ -3271,14 +3288,14 @@ void main() {
     final push = FakePush()..allowed = false;
     final feed = await open(t, account: MemoryAccount(signedIn), push: push);
     // Before the board is there: the tap started the app.
-    push.tap.add((kind: 'prompt', session: 'home'));
+    push.tap.add((kind: 'prompt', session: 'home', account: ''));
     await t.pump();
     expect(find.byType(ChatScreen), findsNothing);
     await send(t, feed, board());
     await t.pumpAndSettle();
     expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'home');
     expect(push.shown.last, 'home');
-    push.tap.add((kind: 'alert', session: ''));
+    push.tap.add((kind: 'alert', session: '', account: ''));
     await t.pumpAndSettle();
     expect(find.byType(ChatScreen), findsNothing);
     expect(find.text('PodCrashLooping'), findsOneWidget);
@@ -3290,6 +3307,232 @@ void main() {
     await close(t);
   });
 
+  group('two accounts', () {
+    const work = ChatAccount(address: 'work@example.org', password: 'pw');
+    late FakeLink mine, theirs;
+    late FakePush push;
+    late MemoryAccount accounts;
+    late List<(String, Map<String, Object>?)> asked;
+    late FakeSystem system;
+
+    ProviderContainer container(WidgetTester t) => ProviderScope.containerOf(t.element(find.byType(ClientApp)));
+
+    Future<StreamController<Board>> two(WidgetTester t, {Size size = const Size(390, 844)}) async {
+      if (shots != null) await _fonts(t);
+      mine = FakeLink()..roster['ana@example.net'] = {'subscription': 'both', 'name': 'Ana'};
+      theirs = FakeLink()..roster['bo@example.net'] = {'subscription': 'both', 'name': 'Bo'};
+      push = FakePush();
+      asked = [];
+      system = FakeSystem();
+      accounts = MemoryAccount(signedIn, work);
+      // As the app keeps the last one: the account knows its agents while it is not in front.
+      final last = jsonEncode({
+        'server': '${config.url}',
+        'at': ago(1).toIso8601String(),
+        'board': {
+          'now': ago(1).toIso8601String(),
+          'chat_domain': board().chatDomain,
+          'sessions_source': {'at': ago(1).toIso8601String()},
+          'alerts_source': {'at': ago(1).toIso8601String()},
+          'sessions': [{'name': 'home', 'title': 'Home', 'state': 'idle'}],
+        },
+      });
+      final feed = await open(t, size: size, account: accounts, links: {signedIn.address: mine, work.address: theirs}, push: push, kept: {'last_board': last},
+          registrar: (_, id, wants) async {
+        asked.add((id, wants));
+        return 204;
+      }, more: [
+        callSystemProvider.overrideWithValue(system),
+        ringerProvider.overrideWithValue(FakeRinger((_) {})),
+        callMediaProvider.overrideWithValue(FakeSound.new),
+      ]);
+      await send(t, feed, board());
+      await t.pump();
+      mine.online();
+      theirs.online();
+      await t.pumpAndSettle();
+      return feed;
+    }
+
+    void writes(FakeLink to, String from, String account, String text, int n) => to.receive(
+        '<message xmlns="jabber:client" from="$from/x" to="$account" type="chat" id="n$n"><body>$text</body>'
+        '<stanza-id xmlns="urn:xmpp:sid:0" id="n$n" by="$account"/></message>');
+
+    testWidgets('one is shown at a time, and the button says what is new in the other', (t) async {
+      final feed = await two(t);
+      expect(find.text('Home'), findsOneWidget); // the agents of the first
+      writes(theirs, 'bo@example.net', work.address, 'Lunch?', 1);
+      writes(theirs, 'bo@example.net', work.address, 'At noon', 2);
+      await t.pumpAndSettle();
+      expect(find.descendant(of: find.byTooltip('Settings'), matching: find.text('2')), findsOneWidget);
+      if (shots != null) await _shoot(t, 'accounts-badge');
+
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      expect(find.byIcon(Icons.check), findsOneWidget);
+      expect(find.text('Add an account'), findsOneWidget);
+      if (shots != null) await _shoot(t, 'accounts-settings');
+      await t.tap(find.text('work@example.org'));
+      await t.pumpAndSettle();
+      // Its chats, without the board of the other one.
+      expect(accounts.account!.address, work.address);
+      expect(find.text('Bo'), findsOneWidget);
+      expect(find.text('At noon'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Ana'), findsNothing);
+      if (shots != null) await _shoot(t, 'accounts-other');
+      await t.tap(find.text('Bo'));
+      await t.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+
+      // Something new for the first, which stayed connected.
+      writes(mine, 'ana@example.net', signedIn.address, 'Hi', 3);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.descendant(of: find.byTooltip('Settings'), matching: find.text('1')), findsOneWidget);
+      // Held, the button goes there.
+      await t.pump(const Duration(seconds: 3));
+      await t.longPress(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      expect(accounts.account!.address, signedIn.address);
+      await send(t, feed, board());
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.descendant(of: find.byTooltip('Settings'), matching: find.byType(Text)), findsNothing);
+      await t.pump(const Duration(seconds: 3));
+      await close(t);
+    });
+
+    testWidgets('an open chat closes with its account', (t) async {
+      await two(t, size: const Size(1200, 760));
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsOneWidget);
+      await t.longPress(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      expect(find.byType(ChatScreen), findsNothing);
+      expect(container(t).read(openChatProvider), isNull);
+      await t.pump(const Duration(seconds: 3));
+      await close(t);
+    });
+
+    testWidgets('both get notifications, and a tapped one goes to its account', (t) async {
+      await two(t);
+      push.token.add('ab12');
+      await t.pumpAndSettle();
+      expect(asked.single.$2, allOf(containsPair('address', signedIn.address), containsPair('token', 'ab12')));
+      expect(theirs.notified.single, allOf(containsPair('id', asked.single.$1), containsPair('token', 'ab12')));
+      expect(mine.notified, isEmpty);
+
+      push.tap.add((kind: 'person', session: 'bo@example.net', account: work.address));
+      await t.pumpAndSettle();
+      expect(accounts.account!.address, work.address);
+      expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'bo@example.net');
+      push.tap.add((kind: 'person', session: 'ana@example.net', account: signedIn.address));
+      await t.pumpAndSettle();
+      expect(accounts.account!.address, signedIn.address);
+      expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'ana@example.net');
+      // Signed out meanwhile.
+      push.tap.add((kind: 'person', session: 'bo@example.net', account: 'gone@example.org'));
+      await t.pumpAndSettle();
+      expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'ana@example.net');
+      // Switching is no reason to register again.
+      expect((asked.length, theirs.notified.length), (1, 1));
+      await close(t);
+    });
+
+    testWidgets('one signs out, and the other one stays', (t) async {
+      await two(t);
+      push.token.add('ab12');
+      await t.pumpAndSettle();
+      final id = asked.single.$1;
+      final first = clientOf(t);
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('me@example.org'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Sign out'));
+      await t.pumpAndSettle();
+      expect(asked.last, (id, null));
+      expect([for (final a in accounts.accounts) a.address], [work.address]);
+      expect(find.text('Bo'), findsOneWidget);
+      expect(clientOf(t), isNot(first));
+      expect(theirs.notified.where((n) => n.length == 1), isEmpty);
+      await close(t);
+    });
+
+    testWidgets('one more is added, and shown', (t) async {
+      if (shots != null) await _fonts(t);
+      final link = FakeLink();
+      accounts = MemoryAccount(signedIn);
+      final feed = await open(t, account: accounts, links: {signedIn.address: FakeLink(), work.address: link});
+      await send(t, feed, board());
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Add an account'));
+      await t.pumpAndSettle();
+      if (shots != null) await _shoot(t, 'accounts-add');
+      await t.enterText(find.byType(TextField).first, work.address);
+      await t.enterText(find.byType(TextField).last, 'pw');
+      await t.tap(find.text('Sign in'));
+      await t.pumpAndSettle();
+      expect([for (final a in accounts.accounts) a.address], [work.address, signedIn.address]);
+      expect(find.byType(AccountScreen), findsNothing);
+      expect(find.byType(PeopleView), findsOneWidget);
+      expect(clientOf(t).account, work.address);
+      await close(t);
+    });
+
+    testWidgets('a call for the other account brings it in front, until it is over', (t) async {
+      await two(t);
+      final container0 = container(t);
+      container0
+        ..listen(callsProvider, (_, _) {})
+        ..listen(otherCallsProvider, (_, _) {});
+      await t.pumpAndSettle();
+      await t.tap(find.text('Home'));
+      await t.pumpAndSettle();
+      final other = container0.read(chatsProvider)[work.address]!;
+      Map<String, Object?> says(String what, String id) => {
+            'id': id, 'what': what, 'by': 'x', 'at': DateTime.now().toUtc().toIso8601String(), 'sdp': 'offer', 'sees': 'true', 'why': 'missed',
+          };
+      other.onCall!('bo@example.net', false, says('call', '1'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(accounts.account!.address, work.address);
+      final calls = container0.read(callsProvider)!;
+      expect((calls.call?.id, calls.call?.chat, calls.call?.phase), ('1', 'bo@example.net', CallPhase.ringing));
+      expect(find.text('Calls you'), findsOneWidget);
+      expect(find.text('work@example.org'), findsWidgets);
+      if (shots != null) await _shoot(t, 'accounts-call');
+      // A notification of the first doesn't end it.
+      push.tap.add((kind: 'person', session: 'ana@example.net', account: signedIn.address));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect((accounts.account!.address, calls.busy), (work.address, true));
+      calls.end();
+      await t.pumpAndSettle();
+      expect(accounts.account!.address, signedIn.address);
+      expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'home');
+      // Said once more before the end of it got there.
+      other.onCall!('bo@example.net', false, says('call', '1'));
+      await t.pumpAndSettle();
+      expect(accounts.account!.address, signedIn.address);
+
+      // The phone opened the app for one.
+      system.opened = (id: '2', chat: 'bo@example.net', account: work.address, answer: true, locked: false, declined: false);
+      system.onOpened!();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(accounts.account!.address, work.address);
+      expect(container0.read(callsProvider)!.call?.phase, CallPhase.arriving);
+      container0.read(callsProvider)!.end();
+      await t.pumpAndSettle();
+      expect(accounts.account!.address, signedIn.address);
+      await close(t);
+    });
+  });
+
   testWidgets('a tapped notification opens the chat with a person', (t) async {
     final push = FakePush();
     final link = FakeLink()..roster['ana@example.net'] = {'subscription': 'both', 'name': 'Ana'};
@@ -3298,14 +3541,14 @@ void main() {
     await t.pump();
     link.online();
     await t.pumpAndSettle();
-    push.tap.add((kind: 'person', session: 'ana@example.net'));
+    push.tap.add((kind: 'person', session: 'ana@example.net', account: ''));
     await t.pumpAndSettle();
     expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'ana@example.net');
     expect(push.shown.last, 'ana@example.net');
     await t.pageBack();
     await t.pumpAndSettle();
     expect(find.text('Ana'), findsOneWidget); // on the Chats tab
-    push.tap.add((kind: 'person', session: 'gone@example.net'));
+    push.tap.add((kind: 'person', session: 'gone@example.net', account: ''));
     await t.pumpAndSettle();
     expect(find.byType(ChatScreen), findsNothing);
     await close(t);
@@ -3321,7 +3564,7 @@ void main() {
       link.online();
       await t.pumpAndSettle();
       Future<void> tap(String kind, String session) async {
-        push.tap.add((kind: kind, session: session));
+        push.tap.add((kind: kind, session: session, account: ''));
         await t.pumpAndSettle();
       }
 

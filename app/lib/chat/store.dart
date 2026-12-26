@@ -407,6 +407,9 @@ class ChatStore {
       });
 
   /// Leaves nothing behind on the device.
+  /// Where the files of all messages are.
+  Iterable<String> files() => [for (final r in _db.select('SELECT url FROM messages WHERE url IS NOT NULL')) ..._split(r['url'])];
+
   void wipe() {
     _together(() {
       for (final table in ['messages', 'previews', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'groups', 'meta', ...KeyStore.tables]) {

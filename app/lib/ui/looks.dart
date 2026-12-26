@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/shared_theme.dart';
+import '../chat/state.dart';
 import 'code.dart' show codeStyle;
 
 /// Whose colours bubbles can have: a theme's, or some of their own.
@@ -969,10 +970,33 @@ class ChosenLook extends AsyncNotifier<Chosen> {
     await _keep((style: was.style, mode: mode, chats: was.chats, own: was.own), changed: false);
   }
 
+  static String _keptFor(String account) => 'look_kept:$account';
+
+  /// [account] came in front: its themes, as they were here the last time.
+  /// Those of the account before are kept, if it is still on this device.
+  Future<void> turnTo(String account) async {
+    final prefs = await SharedPreferences.getInstance();
+    final was = await future;
+    final before = prefs.getString(_account);
+    if (before == null || before == account) return;
+    if (ref.read(accountsProvider).value?.any((a) => a.address == before) ?? false) {
+      await prefs.setString(_keptFor(before), jsonEncode({'themes': _text(was), 'unsent': _isUnsent}));
+    }
+    final kept = _read(prefs.getString(_keptFor(account)));
+    final themes = switch (kept) { {'themes': final String text} => _read(text), _ => null };
+    _isUnsent = kept is Map && kept['unsent'] == true;
+    await prefs.setBool(_unsent, _isUnsent);
+    await prefs.setString(_account, account);
+    await prefs.remove(_keptFor(account));
+    final all = themes is Map ? themes : const {};
+    await _keep(_chosen(mode: was.mode, style: all['style'], chats: all['chats'], own: all['own']), changed: false);
+  }
+
   /// Brings what [account] has together with what is here. [theirs] is null
   /// when it has nothing yet. Returns what it is to have instead, if anything,
   /// for [sent] to confirm.
   Future<({String text, int change})?> meet(String account, String? theirs) async {
+    await turnTo(account);
     final prefs = await SharedPreferences.getInstance();
     final was = await future;
     final before = prefs.getString(_account);
@@ -980,12 +1004,7 @@ class ChosenLook extends AsyncNotifier<Chosen> {
       final Map all => _chosen(mode: was.mode, style: all['style'], chats: all['chats'], own: all['own']),
       _ => null,
     };
-    if (before != null && before != account) {
-      // Someone else's until now.
-      _isUnsent = false;
-      await prefs.setBool(_unsent, false);
-      await _keep(read ?? (style: const Style(), mode: was.mode, chats: const {}, own: const []), changed: false);
-    } else if (read == null) {
+    if (read == null) {
       // As it came, it is no choice that others should follow.
       if (_isUnsent || _text(was) != _text(_chosen(mode: was.mode, style: null, chats: null, own: null))) await _keep(was);
     } else if (before == null) {

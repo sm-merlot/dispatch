@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../chat/state.dart';
 import '../location/live.dart';
 import '../location/location.dart';
 import 'board_view.dart' show Notice;
@@ -149,7 +150,8 @@ class LiveNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shares = ref.watch(liveProvider);
-    final chats = [for (final c in shares.keys) if (chat == null || c == chat) c];
+    final account = ref.watch(addressProvider);
+    final chats = [for (final MapEntry(key: c, value: s) in shares.entries) if (chat == null || c == chat && s.account == account) c];
     if (chats.isEmpty) return const SizedBox.shrink();
     final until = [for (final c in chats) shares[c]!.until].reduce((a, b) => a.isAfter(b) ? a : b);
     return Padding(

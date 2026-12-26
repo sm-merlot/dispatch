@@ -141,16 +141,19 @@ object Ring {
 
     // ------------------------------------------------------- the notification
 
-    fun start(context: Context, session: String, id: String, title: String) {
+    /** [about]: the push. */
+    fun start(context: Context, about: Map<String, String>, id: String) {
         // Then the app rings.
         if (Push.inFront) return
         val manager = manager(context)
-        val open = open(context, "open", session, id, title)
-        val answer = open(context, "answer", session, id, title)
+        val session = about["session"] ?: ""
+        val title = about["title"] ?: ""
+        val open = open(context, "open", about, id)
+        val answer = open(context, "answer", about, id)
         val decline = PendingIntent.getBroadcast(
             context, 0,
             Intent(context, DeclineReceiver::class.java).setData(Uri.fromParts("dispatch", id, null))
-                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra("session", session).putExtra("id", id),
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra("session", session).putExtra("account", about["account"]).putExtra("id", id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -174,6 +177,8 @@ object Ring {
         builder.setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText("Calls you")
+            // With several accounts: which one.
+            .setSubText(about["account"].takeIf { about["shared"] == "true" })
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
@@ -193,11 +198,11 @@ object Ring {
         if (Build.VERSION.SDK_INT < 26) main.postDelayed({ stop(context, id.removePrefix(START)) }, PATIENCE)
     }
 
-    private fun open(context: Context, how: String, session: String, id: String, title: String) = PendingIntent.getActivity(
+    private fun open(context: Context, how: String, about: Map<String, String>, id: String) = PendingIntent.getActivity(
         context, 0,
         Intent(context, MainActivity::class.java).setAction("call.$how").setData(Uri.fromParts("dispatch", id, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("call", id.removePrefix(START)).putExtra("session", session).putExtra("title", title),
+            .putExtra("call", id.removePrefix(START)).putExtra("session", about["session"]).putExtra("title", about["title"]).putExtra("account", about["account"]),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -222,6 +227,7 @@ object Ring {
         val call = mapOf(
             "id" to (intent.getStringExtra("call") ?: return true),
             "chat" to (intent.getStringExtra("session") ?: return true),
+            "account" to (intent.getStringExtra("account") ?: ""),
             "answer" to (how == "answer"),
             "locked" to locked(activity),
         )
@@ -374,7 +380,7 @@ class DeclineReceiver : BroadcastReceiver() {
             }
         }
         try {
-            Push.chats(context, "decline", mapOf("session" to session, "id" to id)) { done() }
+            Push.chats(context, "decline", mapOf("account" to (intent.getStringExtra("account") ?: ""), "session" to session, "id" to id)) { done() }
         } catch (_: Exception) {
             done()
         }
