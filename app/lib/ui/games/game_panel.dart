@@ -11,6 +11,7 @@ import '../group_screen.dart' show nameOf;
 import 'boards.dart';
 import 'guess_views.dart';
 import 'new_game.dart';
+import 'sea.dart';
 
 /// The game that is open, beside its chat or on top of it.
 class OpenGame extends Notifier<({String chat, String id})?> {
@@ -33,10 +34,18 @@ Game? openGame(Map<String, Game> games, String? id) {
   return game;
 }
 
-/// The other games have a rematch, these two need a new word.
+/// The other games have a rematch, those to guess need a new word.
 Future<void> _again(BuildContext context, WidgetRef ref, ChatClient client, String chat, Game game) async {
   final open = ref.read(openGameProvider.notifier);
-  final id = game.kind.guessing ? await newGame(context, client, chat) : client.startGame(chat, game.kind, after: game.id);
+  final String? id;
+  if (game.kind.guessing) {
+    id = await newGame(context, client, chat);
+  } else if (game.kind == GameKind.battleships) {
+    final fleet = await askFleet(context);
+    id = fleet == null ? null : client.startGame(chat, game.kind, word: fleet.text, after: game.id);
+  } else {
+    id = client.startGame(chat, game.kind, after: game.id);
+  }
   if (id != null) open.open(chat, id);
 }
 
@@ -112,9 +121,9 @@ class GamePanel extends ConsumerWidget {
                     DrawingView(drawing, guessers: [for (final g in game.guessers) g == me ? 'You' : name(g)], mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
                   else
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: _boardWidth(context)),
+                      constraints: BoxConstraints(maxWidth: _boardWidth(context) * (game.kind == GameKind.battleships ? 0.85 : 1)),
                       // Who only looks on sees it as who begins.
-                      child: Board(game.position!, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, onPlay: mine ? play : null),
+                      child: Board(game.position!, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, onPlay: mine ? play : null, looksOn: game.sideOf(me) == null),
                     ),
                   if (client.unsentIn(chat, game) case final unsent when unsent.isNotEmpty)
                     TextButton(onPressed: () {
@@ -295,7 +304,7 @@ class GameCard extends ConsumerWidget {
                     child: switch (game) {
                       Game(:final hangman?) => CustomPaint(size: const Size(150, 130), painter: GallowsPainter(hangman.wrong, color, color)),
                       Game(:final drawing?) => AspectRatio(aspectRatio: 1, child: SketchView(drawing.sketch)),
-                      _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0),
+                      _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),
                     },
                   ),
                 ),

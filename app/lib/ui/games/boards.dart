@@ -3,28 +3,32 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../games/battleships.dart';
 import '../../games/chess.dart';
 import '../../games/position.dart';
 import '../../games/rows.dart';
 import '../looks.dart';
 import 'pieces.dart';
+import 'sea.dart';
 
 /// The board of a game for two. [side]: from whose place it is seen, 0 or 1.
-/// Those pieces have the colour of one's own bubbles.
+/// Those pieces have the colour of one's own bubbles. [looksOn]: it isn't the
+/// user's, who isn't to see what is hidden.
 /// Without [onPlay] nothing can be done on it. [still]: it was all there before,
 /// so nothing is drawn bit by bit.
 class Board extends StatelessWidget {
-  const Board(this.position, {super.key, this.side = 0, this.onPlay, this.still = false});
+  const Board(this.position, {super.key, this.side = 0, this.onPlay, this.still = false, this.looksOn = false});
   final Position position;
   final int side;
   final void Function(String move)? onPlay;
-  final bool still;
+  final bool still, looksOn;
 
   @override
   Widget build(BuildContext context) => switch (position) {
         final TicTacToe p => AspectRatio(aspectRatio: 1, child: _TicTacToeBoard(p, side, onPlay, still)),
         final FourInARow p => AspectRatio(aspectRatio: 7 / 6, child: _FourBoard(p, side, onPlay, still)),
         final Chess p => AspectRatio(aspectRatio: 1, child: _ChessBoard(p, side, onPlay)),
+        final Battleships p => SeaBoard(p, side: looksOn ? null : side, onPlay: onPlay, still: still),
         _ => const SizedBox(),
       };
 }
@@ -122,7 +126,7 @@ class _TicTacToeBoard extends StatelessWidget {
 }
 
 /// One colour, or more that run into each other as on a bubble.
-Paint _paint(List<Color> colors, Rect over) => colors.length == 1
+Paint gamePaint(List<Color> colors, Rect over) => colors.length == 1
     ? (Paint()..color = colors.single)
     : (Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors).createShader(over));
 
@@ -136,7 +140,7 @@ class _Mark extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.width;
-    final pen = _paint(colors, (Offset.zero & size).deflate(s * 0.24))
+    final pen = gamePaint(colors, (Offset.zero & size).deflate(s * 0.24))
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = s * 0.13;
@@ -224,7 +228,7 @@ class _FourPainter extends CustomPainter {
       final color = who == side ? colors.mine : colors.theirs;
       final at = i == position.last ? Offset.lerp(centre(i % 7) - Offset(0, cell), centre(i), done)! : centre(i);
       canvas
-        ..drawCircle(at, r * 1.06, _paint(color, Rect.fromCircle(center: at, radius: r)))
+        ..drawCircle(at, r * 1.06, gamePaint(color, Rect.fromCircle(center: at, radius: r)))
         ..drawCircle(
             at,
             r * 0.68,

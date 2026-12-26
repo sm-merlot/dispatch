@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../chat/client.dart';
+import '../../games/battleships.dart';
+import '../../games/chess.dart';
 import '../../games/game.dart';
 import '../../games/guessing.dart';
 import '../../games/play.dart';
@@ -10,6 +12,7 @@ import '../../games/position.dart';
 import '../../games/rows.dart';
 import 'boards.dart';
 import 'guess_views.dart';
+import 'sea.dart';
 
 /// Asks which game, and for what it needs. Returns the id of the game that was
 /// begun in [chat], or null.
@@ -29,7 +32,8 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
           Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Play a game', style: Theme.of(context).textTheme.titleLarge)),
           // An agent has no eyes for a drawing, and could read the word.
           for (final kind in GameKind.values)
-            if (!kind.guessing || !client.isAgent(chat))
+            // Nobody can hide ships from themselves.
+            if ((!kind.guessing || !client.isAgent(chat)) && (kind != GameKind.battleships || chat != client.account))
               ListTile(
                 leading: SizedBox(width: 48, height: 48, child: ExcludeSemantics(child: _Sample(kind))),
                 title: Text(kind.title),
@@ -37,6 +41,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
                   GameKind.ticTacToe => 'Three in a row wins',
                   GameKind.fourInARow => 'Drop them in, four in a row wins',
                   GameKind.chess => 'Take your time, days if you like',
+                  GameKind.battleships => 'Find their ships before they find yours',
                   GameKind.hangman => 'Think of a word for the others',
                   GameKind.drawing => 'Draw something for the others',
                 }),
@@ -54,6 +59,9 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     case GameKind.drawing:
       final made = await navigator.push(MaterialPageRoute<({String word, Sketch sketch})>(fullscreenDialog: true, builder: (_) => const DrawPage()));
       return made == null ? null : client.startGame(chat, kind, word: made.word, sketch: made.sketch);
+    case GameKind.battleships:
+      final fleet = await askFleet(navigator.context);
+      return fleet == null ? null : client.startGame(chat, kind, word: fleet.text);
     case _:
       return client.startGame(chat, kind);
   }
@@ -72,7 +80,12 @@ class _Sample extends StatelessWidget {
     return switch (kind) {
       GameKind.ticTacToe => Board(_after(TicTacToe(), '5 1 3 7')),
       GameKind.fourInARow => Center(child: Board(_after(FourInARow(), 'd d c e e c b'))),
-      GameKind.chess => Board(GameKind.chess.start),
+      GameKind.chess => Board(Chess()),
+      GameKind.battleships => const Sea(
+          ships: [Ship(9, 4, down: false), Ship(31, 3, down: true), Ship(33, 2, down: false)],
+          hits: {31: true, 39: true, 20: false, 58: false},
+          mine: true,
+        ),
       GameKind.hangman => CustomPaint(painter: GallowsPainter(5, scheme.onSurface, scheme.error)),
       GameKind.drawing => Icon(Icons.draw_outlined, size: 34, color: scheme.primary),
     };

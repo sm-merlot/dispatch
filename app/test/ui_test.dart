@@ -14,6 +14,7 @@ import 'package:client/calls/system.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/peer.dart';
 import 'package:client/chat/poll.dart';
+import 'package:client/games/battleships.dart';
 import 'package:client/games/chess.dart';
 import 'package:client/games/game.dart';
 import 'package:client/games/guessing.dart';
@@ -22,6 +23,7 @@ import 'package:client/games/rows.dart';
 import 'package:client/ui/games/boards.dart' as games;
 import 'package:client/ui/games/game_panel.dart';
 import 'package:client/ui/games/guess_views.dart';
+import 'package:client/ui/games/sea.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/ui/account_screen.dart';
@@ -2356,6 +2358,103 @@ void main() {
     await t.tap(find.widgetWithText(FilledButton, 'Give up'));
     await t.pumpAndSettle();
     expect(find.text('You gave up'), findsWidgets);
+  });
+
+  testWidgets('battleships: placed, shot at, and won', (t) async {
+    final link = await withAna(t);
+    final store = clientOf(t).store;
+    List<Ship> placed() => t.widget<Sea>(find.descendant(of: find.byType(PlaceFleet), matching: find.byType(Sea))).ships;
+    Offset at(int cell) {
+      final sea = t.getRect(find.descendant(of: find.byType(PlaceFleet), matching: find.byType(Sea)));
+      return sea.topLeft + Offset((cell % 8 + 0.5) * sea.width / 8, (cell ~/ 8 + 0.5) * sea.height / 8);
+    }
+
+    /// Moves them to where a test knows them.
+    Future<void> place(String fleet) async {
+      final to = Fleet.read(fleet)!.ships;
+      // Turned first, each while it is on top.
+      for (var round = 0; round < 20 && Fleet(placed()).text != fleet; round++) {
+        for (var i = 0; i < to.length; i++) {
+          final now = placed()[i];
+          final cell = now.cells.where((c) => placed().lastIndexWhere((s) => s.cells.contains(c)) == i).firstOrNull;
+          if (cell == null) continue;
+          if (now.down != to[i].down) {
+            await t.tapAt(at(cell));
+            await t.pumpAndSettle();
+          } else if (now.at != to[i].at) {
+            await t.dragFrom(at(cell), at(to[i].cells[now.cells.indexOf(cell)]) - at(cell));
+            await t.pumpAndSettle();
+          }
+        }
+      }
+      expect(Fleet(placed()).text, fleet);
+    }
+
+    await begin(t, 'Battleships');
+    await place('a1h.a3h.a5h.a7h.g1v');
+    if (shots != null) await _shoot(t, 'game-ships-place');
+    // One on top of another can't stay.
+    await t.dragFrom(at(48), at(32) - at(48));
+    await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Start')).onPressed, isNull);
+    await t.dragFrom(at(32), at(48) - at(32));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Start'));
+    await t.pumpAndSettle();
+    final first = GameMessage.parse(store.messages(ana).first.body)!;
+    expect(Fleet.read(first.word!)!.text, 'a1h.a3h.a5h.a7h.g1v');
+    expect(find.text('Ana places the ships'), findsWidgets);
+    String move(int n, String play) => GameMessage(kind: GameKind.battleships, id: first.id, move: n, play: play).text();
+    await play(t, link, move(1, hideWord('a1v.c1v.e1v.g1v.h7v')));
+    Future<void> shoot(String cell) async {
+      await t.tap(find.bySemanticsLabel(RegExp('^$cell')).first);
+      await t.pumpAndSettle();
+      expect(GameMessage.parse(store.messages(ana).first.body)!.play, cell);
+    }
+
+    await shoot('b2');
+    expect(find.text('Missed. Ana\'s turn'), findsWidgets);
+    await play(t, link, move(3, 'b1'));
+    expect(find.text('Hit! Your turn'), findsWidgets);
+    var n = 4;
+    for (final (mine, theirs) in [('a1', 'c1'), ('a2', 'h8'), ('a3', 'd6')]) {
+      await shoot(mine);
+      await play(t, link, move(n + 1, theirs));
+      n += 2;
+    }
+    await shoot('a4');
+    expect(find.text('Sunk! Ana\'s turn'), findsWidgets);
+    await play(t, link, move(n + 1, 'a7'));
+    await shoot('c2');
+    await play(t, link, move(n + 3, 'e3'));
+    await t.pumpAndSettle();
+    if (shots != null) await _shoot(t, 'game-ships');
+    n += 4;
+    for (final (mine, theirs) in [('c1', 'h1'), ('c3', 'h2'), ('e1', 'h3'), ('e2', 'h4'), ('e3', 'h5'), ('g1', 'h6'), ('g2', 'h7'), ('h7', 'f1')]) {
+      await shoot(mine);
+      await play(t, link, move(n + 1, theirs));
+      n += 2;
+    }
+    await shoot('h8');
+    expect(store.messages(ana).first.body, startsWith('🎮 Battleships: I won! 🎉'));
+    await t.pumpAndSettle(const Duration(seconds: 1));
+    if (shots != null) await _shoot(t, 'game-ships-won');
+    await t.tap(find.byTooltip('Close game'));
+    await t.pumpAndSettle();
+
+    // One that the other asks for: the ships are placed on the board itself.
+    await play(t, link, GameMessage(kind: GameKind.battleships, id: 's2', word: hideWord('a1h.a3h.a5h.a7h.g1v')).text());
+    await t.tap(find.text('Battleships: Place your ships'));
+    await t.pumpAndSettle();
+    if (shots != null) await _shoot(t, 'game-ships-asked');
+    await place('a1v.c1v.e1v.g1v.h7v');
+    await t.ensureVisible(find.text('Ready'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ready'));
+    await t.pumpAndSettle();
+    expect(Fleet.read(GameMessage.parse(store.messages(ana).first.body)!.play!)!.text, 'a1v.c1v.e1v.g1v.h7v');
+    expect(find.text('Ana\'s turn'), findsWidgets);
+    await t.pumpAndSettle(const Duration(seconds: 5));
   });
 
   testWidgets('hangman and a drawing, guessed by the other and by this side', (t) async {
