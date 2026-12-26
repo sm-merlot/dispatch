@@ -16,6 +16,7 @@ import UIKit
     Push.shared.attach(engine.binaryMessenger)
     Video.attach(engine.binaryMessenger)
     Lock.attach(engine.binaryMessenger)
+    Cutout.attach(engine.binaryMessenger)
     Share.attach(engine.binaryMessenger)
     let ok = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     Push.shared.launch()

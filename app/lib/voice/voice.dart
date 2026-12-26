@@ -32,6 +32,10 @@ bool isPicture(String url) {
   return uri != null && (isSealedFile(url) || uri.isScheme('https')) && _picture.hasMatch(uri.path);
 }
 
+/// How the name of a sticker ends. To other apps it is a picture.
+const stickerEnd = '.sticker.png';
+bool isSticker(String url) => isPicture(url) && Uri.parse(url).path.endsWith(stickerEnd);
+
 /// "1:05"
 String clock(Duration d) => '${d.inMinutes}:${'${d.inSeconds % 60}'.padLeft(2, '0')}';
 

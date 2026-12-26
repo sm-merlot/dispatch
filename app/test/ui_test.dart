@@ -20,6 +20,8 @@ import 'package:client/games/game.dart';
 import 'package:client/games/guessing.dart';
 import 'package:client/games/position.dart';
 import 'package:client/games/rows.dart';
+import 'package:client/stickers/own.dart';
+import 'package:client/ui/stickers.dart';
 import 'package:client/ui/games/boards.dart' as games;
 import 'package:client/ui/games/game_panel.dart';
 import 'package:client/games/know.dart' show Answers;
@@ -243,7 +245,7 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
-Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, Map<String, FakeLink> links = const {}, List<Override> more = const [], FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, HostWindow? window, Future<String?> Function(ServerConfig, String)? wrapUp, http.Client? gifs}) async {
+Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, Map<String, FakeLink> links = const {}, List<Override> more = const [], FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, HostWindow? window, Future<String?> Function(ServerConfig, String)? wrapUp, http.Client? gifs, Directory? stickers}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
       appName: 'Dispatch', packageName: 'app', version: '0.5.0', buildNumber: '42', buildSignature: '');
@@ -275,6 +277,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       if (places != null) placesProvider.overrideWithValue(places),
       if (locator != null) locatorProvider.overrideWithValue(locator),
       if (locationSettings != null) locationSettingsProvider.overrideWithValue(locationSettings),
+      if (stickers != null) stickerFolderProvider.overrideWithValue(() async => stickers),
       if (files != null) sealedFileProvider.overrideWith((_, url) => files(url)),
     ],
     child: const RepaintBoundary(child: ClientApp()),
@@ -4053,6 +4056,48 @@ void main() {
     await t.drag(find.byType(EmojiList), const Offset(0, 800));
     await t.pumpAndSettle();
     expect(bar(), colour);
+    await close(t);
+  });
+
+  testWidgets('a sticker is sent by itself, has no bubble, and one from others can be kept', (t) async {
+    if (shots != null) await _fonts(t);
+    final folder = (await t.runAsync(() => Directory.systemTemp.createTemp('stickers')))!;
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final icon = File('../design/icon/icon-192.png').readAsBytesSync();
+    File('${folder.path}/mine.png').writeAsBytesSync(icon);
+    final link = FakeLink();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, files: (_) async => icon, stickers: folder);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    addSealed(clientOf(t), 'ana@example.net', ['Look at you', 'theirs$stickerEnd']);
+    await t.pumpAndSettle();
+    expect(find.text('Sticker'), findsOneWidget); // in the list of chats
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    await t.tap(find.byType(StickerView));
+    await settle();
+    await t.tap(find.text('Add to my stickers'));
+    await settle();
+    expect(folder.listSync(), hasLength(2));
+
+    await t.tap(find.byTooltip('Emoji'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Stickers'));
+    await settle();
+    expect(find.text('New'), findsNothing); // this device can't cut
+    await t.tap(find.bySemanticsLabel('Sticker 1'));
+    await settle();
+    expect(link.uploaded.single, endsWith(stickerEnd));
+    expect(find.byType(StickerView), findsNWidgets(2));
+    if (shots != null) await _shoot(t, 'sticker-chat');
     await close(t);
   });
 

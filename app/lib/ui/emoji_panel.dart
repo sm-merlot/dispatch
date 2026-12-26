@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -11,6 +12,9 @@ import '../emoji/emoji.dart';
 import '../gifs/gifs.dart';
 import 'emoji_picker.dart';
 import 'gif_view.dart';
+import 'stickers.dart';
+
+enum _Tab { emojis, gifs, stickers }
 
 enum EmojiPlace {
   closed,
@@ -43,12 +47,14 @@ final emojiPlaceProvider = NotifierProvider.autoDispose<EmojiPlaceNotifier, Emoj
 /// The emojis in the place of the keyboard, and as high as that: so the text
 /// field stays where it is when one makes way for the other.
 class EmojiPanel extends ConsumerStatefulWidget {
-  const EmojiPanel({super.key, required this.onPick, required this.onDelete, required this.onKeyboard, this.onHeld, this.onGif});
+  const EmojiPanel({super.key, required this.onPick, required this.onDelete, required this.onKeyboard, this.onHeld, this.onGif, this.onSticker});
   final void Function(String emoji) onPick;
   final VoidCallback onDelete, onKeyboard;
 
   /// Null where none can be sent.
   final void Function(Gif)? onGif;
+
+  final void Function(Uint8List)? onSticker;
 
   /// One that is held grows, and this gets it.
   final void Function(BigEmoji)? onHeld;
@@ -65,8 +71,9 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
   bool _searching = false;
   String _search = '';
 
-  /// The GIFs are shown, those for [_gifWords] or trending.
-  bool _gifs = false;
+  _Tab _tab = _Tab.emojis;
+
+  /// The GIFs are those for these, or trending.
   String _gifWords = '';
   Timer? _gone, _still;
 
@@ -125,7 +132,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
     _search = '';
     // Trending is asked for only by who goes there.
     if (place == EmojiPlace.closed) {
-      _gifs = false;
+      _tab = _Tab.emojis;
       _gifWords = '';
     }
     if (place == EmojiPlace.leaving) {
@@ -148,7 +155,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
         child: Material(
           color: Colors.transparent,
           child: _searching
-              ? _gifs ? _findingGifs() : _finding()
+              ? _tab == _Tab.gifs ? _findingGifs() : _finding()
               : SizedBox(
                   height: max(0.0, room),
                   child: ClipRect(
@@ -167,24 +174,25 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
 
   Widget _page({required bool gifs}) {
     final scheme = Theme.of(context).colorScheme;
-    Widget tab(String name, bool gifs) => Semantics(
+    Widget tab(String name, _Tab tab) => Semantics(
           button: true,
-          selected: _gifs == gifs,
+          selected: _tab == tab,
           child: InkWell(
             // The text field keeps the cursor.
             canRequestFocus: false,
             borderRadius: BorderRadius.circular(16),
-            onTap: () => setState(() => _gifs = gifs),
+            onTap: () => setState(() => _tab = tab),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              decoration: BoxDecoration(color: _gifs == gifs ? scheme.secondaryContainer : null, borderRadius: BorderRadius.circular(16)),
+              decoration: BoxDecoration(color: _tab == tab ? scheme.secondaryContainer : null, borderRadius: BorderRadius.circular(16)),
               child: Text(name,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: _gifs == gifs ? scheme.onSecondaryContainer : scheme.onSurfaceVariant)),
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: _tab == tab ? scheme.onSecondaryContainer : scheme.onSurfaceVariant)),
             ),
           ),
         );
     final keyboard = defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
-    if (!gifs && !keyboard) return _all();
+    final stickers = widget.onSticker != null;
+    if (!gifs && !stickers && !keyboard) return _all();
     return Column(
       children: [
         Padding(
@@ -205,10 +213,19 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
                     : null,
               ),
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 8,
-                  children: [if (gifs) ...[tab('Emojis', false), tab('GIFs', true)]],
+                child: Center(
+                  // With large letters they don't fit.
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        if (gifs || stickers) tab('Emojis', _Tab.emojis),
+                        if (gifs) tab('GIFs', _Tab.gifs),
+                        if (stickers) tab('Stickers', _Tab.stickers),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 56),
@@ -216,7 +233,9 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
           ),
         ),
         Expanded(
-          child: gifs && _gifs
+          child: stickers && _tab == _Tab.stickers
+              ? StickerPicker(onPick: widget.onSticker!)
+              : gifs && _tab == _Tab.gifs
               ? GifPicker(
                   words: _gifWords,
                   onPick: widget.onGif!,

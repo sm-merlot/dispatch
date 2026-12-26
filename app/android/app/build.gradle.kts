@@ -67,6 +67,8 @@ dependencies {
     // To make videos smaller. The version video_player has.
     implementation("androidx.media3:media3-transformer:1.9.2")
     implementation("androidx.media3:media3-effect:1.9.2")
+    // For stickers. Google Play brings the model.
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
 }
 
 flutter {

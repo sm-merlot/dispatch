@@ -35,7 +35,7 @@ import '../files/shrink.dart';
 import '../location/live.dart';
 import '../location/location.dart';
 import '../photos/photos.dart';
-import '../voice/voice.dart' show isSound, isVideo, playingProvider;
+import '../voice/voice.dart' show isSound, isVideo, playingProvider, isSticker;
 import '../share/drops.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
@@ -75,6 +75,7 @@ import 'voice_view.dart';
 import 'poll_view.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
+import 'stickers.dart';
 import 'steps_view.dart';
 import 'found.dart';
 import 'search_screen.dart' show jumpProvider;
@@ -1149,6 +1150,7 @@ class _BubbleState extends State<_Bubble> {
     final poll = widget.agent || m.retracted ? null : Poll.parse(text);
     // Without encryption it is one of the files too.
     final gif = widget.agent ? null : Gif.parse(m.body);
+    final sticker = !m.retracted && m.quote == null && text.isEmpty && m.urls.length == 1 && isSticker(m.urls.single);
     final reactions = [for (final r in [...m.reactions, ?m.myReaction]) if (poll?.voted(r) == null) r];
     final react = onReact;
     final change = widget.onEdit ?? widget.onDelete ?? widget.onForward ?? widget.onStar;
@@ -1187,7 +1189,7 @@ class _BubbleState extends State<_Bubble> {
               margin: EdgeInsets.only(top: close ? 3 : 10),
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
               constraints: BoxConstraints(maxWidth: min(box.maxWidth * 0.86, box.maxWidth - beside)),
-              decoration: big == null || widget.lit
+              decoration: big == null && !sticker || widget.lit
                   ? look.bubble(mine: m.mine, last: widget.last, lit: widget.lit ? scheme.primary : null)
                   : null,
               child: Column(
@@ -1211,7 +1213,8 @@ class _BubbleState extends State<_Bubble> {
                     Text('Message deleted', style: TextStyle(color: ink, fontStyle: FontStyle.italic))
                   else ...[
                     if (pictures.length > 1) PictureGrid(pictures),
-                    for (final url in gif == null ? m.urls : const <String>[])
+                    if (sticker) StickerView(m.urls.single),
+                    for (final url in gif == null && !sticker ? m.urls : const <String>[])
                       if (isSound(url))
                         VoiceView(url, color: ink)
                       else if (isVideo(url))
@@ -1918,6 +1921,15 @@ class _ComposerState extends ConsumerState<_Composer> {
     }
   }
 
+  Future<void> _sticker(Uint8List bytes) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.client.sendSticker(widget.chat, bytes);
+    } on LinkError {
+      messenger.showSnackBar(_notice(const Text('The sticker could not be sent. Try again in a moment.')));
+    }
+  }
+
   void _held(BigEmoji big) {
     widget.client.send(widget.chat, big.message);
     unawaited(ref.read(recentEmojisProvider.notifier).used(big.text));
@@ -2331,6 +2343,7 @@ class _ComposerState extends ConsumerState<_Composer> {
               // An agent gets text typed in, a picture bot a prompt.
               onHeld: widget.agent || widget.client.takesOptions(widget.chat) ? null : _held,
               onGif: widget.agent || widget.client.takesOptions(widget.chat) ? null : (gif) => widget.client.send(widget.chat, gif.url),
+              onSticker: widget.agent || widget.client.takesOptions(widget.chat) ? null : _sticker,
             ),
           ),
         ],
