@@ -480,7 +480,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             child: Column(
               children: [
                 LinkNotice(client),
-                if (!client.isBot(chat))
+                if (!client.takesOptions(chat))
                   GameDock(
                     client: client,
                     chat: chat,
@@ -561,7 +561,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null || GameMessage.parse(m.body) != null
                                       ? null
                                       : () => forward(context, client, [...rows[i].reversed]),
-                                  game: client.isBot(chat) || m.retracted ? null : switch (GameMessage.parse(m.body)) {
+                                  game: client.takesOptions(chat) || m.retracted ? null : switch (GameMessage.parse(m.body)) {
                                     final game? => (ink) => GameCard(game, client: client, chat: chat, color: ink, text: m.body.split('\n').first),
                                     null => null,
                                   },
@@ -2247,13 +2247,14 @@ class _ComposerState extends ConsumerState<_Composer> {
                     onPressed: _locate,
                     child: const Text('Location'),
                   ),
-                  if (!widget.agent)
+                  if (!widget.agent && !widget.client.isBot(widget.chat))
                     MenuItemButton(
                       leadingIcon: const Icon(Icons.poll_outlined),
                       onPressed: _poll,
                       child: const Text('Poll'),
                     ),
-                  if (!widget.client.isBot(widget.chat))
+                  // Each move would cost an agent more than it is worth.
+                  if (!widget.client.takesOptions(widget.chat) && !widget.client.isAgent(widget.chat))
                     MenuItemButton(
                       leadingIcon: const Icon(Icons.sports_esports_outlined),
                       onPressed: _game,

@@ -33,7 +33,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
           // An agent has no eyes for a drawing, and could read the word.
           for (final kind in GameKind.values)
             // Nobody can hide ships from themselves.
-            if ((!kind.guessing || !client.isAgent(chat)) && (kind != GameKind.battleships || chat != client.account))
+            if ((!kind.guessing || !client.isModel(chat)) && (kind != GameKind.battleships || chat != client.account))
               ListTile(
                 leading: SizedBox(width: 48, height: 48, child: ExcludeSemantics(child: _Sample(kind))),
                 title: Text(kind.title),

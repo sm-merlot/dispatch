@@ -24,7 +24,7 @@ extension Games on ChatClient {
   String startGame(String chat, GameKind kind, {String? word, Sketch? sketch, String? after}) {
     final id = GameMessage.newId();
     final text = GameMessage(kind: kind, id: id, after: after, word: word == null ? null : hideWord(word), sketch: sketch?.text).text();
-    sendAside(chat, isAgent(chat) ? '$text${_fold(chat, [(who: account, at: DateTime.now(), body: text)])[id]!.howTo}' : text);
+    sendAside(chat, isModel(chat) ? '$text${_fold(chat, [(who: account, at: DateTime.now(), body: text)])[id]!.howTo}' : text);
     return id;
   }
 
@@ -36,7 +36,7 @@ extension Games on ChatClient {
     final before = _fold(chat, said)[game.id];
     final now = _fold(chat, [...said, (who: account, at: DateTime.now(), body: message(false).text())])[game.id];
     if (before == null || now == null || key(before) == key(now)) return;
-    sendAside(chat, '${message(now.over).text(now.over ? _ended(now, play) : '')}${isAgent(chat) ? now.howTo : ''}');
+    sendAside(chat, '${message(now.over).text(now.over ? _ended(now, play) : '')}${isModel(chat) ? now.howTo : ''}');
   }
 
   /// Guesses a letter, a word or what it is.

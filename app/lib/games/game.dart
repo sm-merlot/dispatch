@@ -160,6 +160,8 @@ class Game {
   String get howTo {
     final now = position!;
     if (over) return '\n(The game is over. There is nothing to answer.)';
+    // Only who doesn't read this can have asked for a draw, also out of turn.
+    final offered = offers != null, turn = !offered || !turnOf(offers!);
     final board = switch (now) {
       final Chess c => [
           for (var y = 0; y < 8; y++) '${8 - y} ${[for (final p in c.board.skip(y * 8).take(8)) p.isEmpty ? '.' : p].join(' ')}',
@@ -186,9 +188,9 @@ class Game {
     };
     return '''
 
-(A game in Dispatch, just for fun: play to win, but don't take long. It is your move.
-${board.join('\n')}
-Allowed: ${now.allowed.join(' ')}
+(A game in Dispatch, just for fun: play to win, but don't take long. ${turn ? 'It is your move.' : 'It is my move.'}
+${board.join('\n')}${offered ? '\nI would like a draw. To agree, the move is ${GameMessage.draw}.' : ''}
+Allowed: ${[if (offered) GameMessage.draw, if (turn) ...now.allowed].join(' ')}
 Answer with the notify skill, with a message of exactly these two lines, your move in place of MOVE:
 ${GameMessage(kind: kind, id: id, move: moves + 1, play: 'MOVE').text()}
 To talk about it, send another message. To give up, the move is ${GameMessage.resign}.)''';

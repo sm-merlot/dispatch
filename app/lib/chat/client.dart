@@ -286,6 +286,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// A bot that is shown as the agents are, where there are any. This is only
   /// about looks: in all else it is a contact, with encrypted messages.
   bool isBot(String chat) => domain.isNotEmpty && bots.contains(chat);
+
+  /// A language model, that can read a board and answer. A picture bot can't.
+  bool isModel(String chat) => isAgent(chat) || isBot(chat) && !takesOptions(chat);
   static const bots = {..._pictureBots, 'quinn@chat.merlot.family'};
   static const _pictureBots = {'images@chat.merlot.family'};
 

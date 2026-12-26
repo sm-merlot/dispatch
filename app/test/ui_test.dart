@@ -962,6 +962,19 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Quinn'));
     await t.pumpAndSettle();
+    // It has no opinion for a poll, but it can play.
+    await t.tap(find.byTooltip('Attach'));
+    await t.pumpAndSettle();
+    expect(find.text('Poll'), findsNothing);
+    await t.tap(find.text('Game'));
+    await t.pumpAndSettle();
+    expect(find.text('Hangman'), findsNothing);
+    await t.tap(find.text('Tic-tac-toe'));
+    await t.pumpAndSettle();
+    expect(client.store.messages(bot).first.body, contains('Allowed: 1 2 3 4 5 6 7 8 9'));
+    expect(find.text("Quinn's turn"), findsWidgets);
+    await t.tap(find.byTooltip('Close game'));
+    await t.pumpAndSettle();
     void says(String id, String body, {int after = 0, bool mine = false}) {
       client.store.addAll([
         Incoming(chat: bot, mine: mine, at: DateTime.now().toUtc().add(Duration(seconds: after)), id: id, body: body, secrecy: Secrecy.encrypted),

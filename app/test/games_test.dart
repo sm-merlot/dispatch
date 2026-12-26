@@ -158,6 +158,9 @@ void main() {
       expect(g.howTo, contains('🕹 Tic-tac-toe: move 3\ngame: ttt, id: g1, move: 3, play: MOVE\n'));
       expect(GameMessage.parse('$start${g.howTo}')!.move, isNull);
       expect(Chess().allowed, hasLength(20));
+      // Asked for a draw, out of turn and in turn.
+      expect(game([(me, start), (ana, move(1, '5')), (me, move(2, 'draw'))])!.howTo, contains('It is my move.'));
+      expect(game([(me, start), (me, move(1, 'draw'))])!.howTo, contains('To agree, the move is draw.\nAllowed: draw 1 2'));
     });
 
     test('battleships: the ships are hidden, and an agent gets some to begin with', () {
