@@ -1,0 +1,178 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../games/brawl.dart';
+
+/// What is pressed now, on the glass and on the keyboard.
+class Pressed {
+  int stick = 0, buttons = 0, keys = 0;
+  int get all => stick | buttons | keys;
+
+  static final _keys = {
+    LogicalKeyboardKey.arrowLeft: Press.left,
+    LogicalKeyboardKey.arrowRight: Press.right,
+    LogicalKeyboardKey.arrowUp: Press.up,
+    LogicalKeyboardKey.arrowDown: Press.down,
+    LogicalKeyboardKey.space: Press.jump,
+  };
+
+  /// By their place, so that they are next to each other on every keyboard.
+  static final _places = {
+    PhysicalKeyboardKey.keyA: Press.left,
+    PhysicalKeyboardKey.keyD: Press.right,
+    PhysicalKeyboardKey.keyW: Press.up,
+    PhysicalKeyboardKey.keyS: Press.down,
+    PhysicalKeyboardKey.keyJ: Press.hit,
+    PhysicalKeyboardKey.keyK: Press.special,
+    PhysicalKeyboardKey.keyX: Press.hit,
+    PhysicalKeyboardKey.keyC: Press.special,
+  };
+
+  bool key(KeyEvent e) {
+    final bit = _keys[e.logicalKey] ?? _places[e.physicalKey];
+    if (bit == null) return false;
+    e is KeyUpEvent ? keys &= ~bit : keys |= bit;
+    return true;
+  }
+}
+
+/// A stick that is wherever the thumb comes down.
+class Stick extends StatefulWidget {
+  const Stick(this.pressed, {super.key});
+  final Pressed pressed;
+
+  @override
+  State<Stick> createState() => _StickState();
+}
+
+class _StickState extends State<Stick> {
+  static const _reach = 46.0;
+  Offset? _from, _at;
+  int? _finger;
+
+  void _move(PointerEvent e) {
+    if (e.pointer != _finger) return;
+    final d = e.localPosition - _from!;
+    // The middle follows the thumb, so that turning around is quick.
+    if (d.distance > _reach) _from = e.localPosition - d / d.distance * _reach;
+    final way = e.localPosition - _from!;
+    var press = 0;
+    if (way.distance > _reach * 0.32) {
+      final a = way.direction;
+      if (cos(a) > 0.42) press |= Press.right;
+      if (cos(a) < -0.42) press |= Press.left;
+      if (sin(a) < -0.6) press |= Press.up;
+      if (sin(a) > 0.6) press |= Press.down;
+    }
+    widget.pressed.stick = press;
+    setState(() => _at = e.localPosition);
+  }
+
+  void _end(PointerEvent e) {
+    if (e.pointer != _finger) return;
+    widget.pressed.stick = 0;
+    setState(() => _finger = _from = _at = null);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) {
+          if (_finger != null) return;
+          setState(() {
+            _finger = e.pointer;
+            _from = _at = e.localPosition;
+          });
+        },
+        onPointerMove: _move,
+        onPointerUp: _end,
+        onPointerCancel: _end,
+        child: CustomPaint(size: Size.infinite, painter: _StickPainter(_from, _at)),
+      );
+}
+
+class _StickPainter extends CustomPainter {
+  _StickPainter(this.from, this.at);
+  final Offset? from, at;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final middle = from ?? Offset(min(110, size.width / 2), size.height - 90), faint = Colors.white.withValues(alpha: from == null ? 0.28 : 0.45);
+    canvas
+      ..drawCircle(middle, 54, Paint()..color = Colors.black.withValues(alpha: 0.14))
+      ..drawCircle(middle, 54, Paint()..color = faint..style = PaintingStyle.stroke..strokeWidth = 2.5)
+      ..drawCircle(at ?? middle, 25, Paint()..color = faint);
+  }
+
+  @override
+  bool shouldRepaint(_StickPainter old) => (old.from, old.at) != (from, at);
+}
+
+/// Jump, hit and special. A thumb can slide from one to the other.
+class Buttons extends StatefulWidget {
+  const Buttons(this.pressed, {super.key, required this.labels});
+  final Pressed pressed;
+
+  /// For jump, hit and special.
+  final List<String> labels;
+
+  @override
+  State<Buttons> createState() => _ButtonsState();
+}
+
+class _ButtonsState extends State<Buttons> {
+  static const _size = Size(190, 170);
+  static const _all = [
+    (bit: Press.jump, at: Offset(142, 52), r: 38.0, icon: Icons.keyboard_double_arrow_up),
+    (bit: Press.hit, at: Offset(88, 118), r: 42.0, icon: Icons.sports_mma),
+    (bit: Press.special, at: Offset(46, 42), r: 34.0, icon: Icons.auto_awesome),
+  ];
+  final _fingers = <int, int>{};
+
+  void _set(PointerEvent e, {bool up = false}) {
+    if (up) {
+      _fingers.remove(e.pointer);
+    } else {
+      // The nearest one, also when it is a little beside it.
+      final near = _all.reduce((a, b) => (a.at - e.localPosition).distance - a.r <= (b.at - e.localPosition).distance - b.r ? a : b);
+      (near.at - e.localPosition).distance < near.r + 22 ? _fingers[e.pointer] = near.bit : _fingers.remove(e.pointer);
+    }
+    final now = _fingers.values.fold(0, (a, b) => a | b);
+    if (now & ~widget.pressed.buttons != 0) HapticFeedback.selectionClick();
+    if (now != widget.pressed.buttons) setState(() => widget.pressed.buttons = now);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _set,
+        onPointerMove: _set,
+        onPointerUp: (e) => _set(e, up: true),
+        onPointerCancel: (e) => _set(e, up: true),
+        child: SizedBox.fromSize(
+          size: _size,
+          child: Stack(
+            children: [
+              for (final (i, b) in _all.indexed)
+                Positioned.fromRect(
+                  rect: Rect.fromCircle(center: b.at, radius: b.r),
+                  child: Semantics(
+                    button: true,
+                    label: widget.labels[i],
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: widget.pressed.buttons & b.bit != 0 ? 0.6 : 0.26),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 2.5),
+                      ),
+                      child: Icon(b.icon, color: Colors.white, size: b.r),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+}
