@@ -35,6 +35,7 @@ import 'package:client/gifs/gifs.dart';
 import 'package:client/ui/big_emoji.dart';
 import 'package:client/ui/celebration.dart';
 import 'package:client/ui/looks.dart';
+import 'package:client/ui/motifs.dart';
 import 'package:client/ui/theme.dart';
 import 'package:client/ui/app_lock.dart';
 import 'package:client/ui/board_view.dart';
@@ -429,6 +430,20 @@ ChatClient clientOf(WidgetTester t) => ProviderScope.containerOf(t.element(find.
 final shots = Platform.environment['SHOTS'];
 
 /// Real letters and icons, for pictures to look at.
+class _Large extends CustomPainter {
+  const _Large(this.path);
+  final Path path;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..translate(size.width / 2, size.height / 2 + 8)
+    ..scale(6.3)
+    ..drawPath(path, Paint()..color = const Color(0xFF6B4532));
+
+  @override
+  bool shouldRepaint(_Large old) => old.path != path;
+}
+
 Future<void> _fonts(WidgetTester t) async {
   await t.runAsync(() async {
     final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
@@ -444,7 +459,7 @@ Future<void> _fonts(WidgetTester t) async {
     if (Platform.environment['MONO'] case final mono?) {
       await (FontLoader('Menlo')..addFont(File(mono).readAsBytes().then(ByteData.sublistView))).load();
     }
-    for (final (family, file) in [('Nunito', 'Nunito'), ('Lora', 'Lora'), ('PatrickHand', 'PatrickHand-Regular')]) {
+    for (final (family, file) in [('Nunito', 'Nunito'), ('Lora', 'Lora'), ('PatrickHand', 'PatrickHand-Regular'), ('NotoEmoji', 'NotoEmoji')]) {
       await (FontLoader(family)..addFont(File('assets/fonts/$file.ttf').readAsBytes().then(ByteData.sublistView))).load();
     }
     await (FontLoader('MaterialIcons')
@@ -3483,6 +3498,36 @@ void main() {
       await close(t);
     });
 
+    testWidgets('a call to the other account rings elsewhere, not here', (t) async {
+      await two(t);
+      final here = container(t)
+        ..listen(callsProvider, (_, _) {})
+        ..listen(otherCallsProvider, (_, _) {});
+      await t.pumpAndSettle();
+      final calls = here.read(callsProvider)!;
+      final other = here.read(chatsProvider)[work.address]!;
+      Future<void> rings(ChatClient client, String chat, String id) async {
+        client.onCall!(chat, false, {
+          'id': id, 'what': 'call', 'by': 'x', 'at': DateTime.now().toUtc().toIso8601String(), 'sdp': 'offer', //
+        });
+        await t.pump();
+        await t.pump(const Duration(seconds: 1));
+      }
+
+      await rings(here.read(chatsProvider)[signedIn.address]!, work.address, '1');
+      expect(calls.call?.id, '1');
+      // To say that it is busy it first asks for the caller's keys.
+      theirs.askedOf.clear();
+      await rings(other, signedIn.address, '1');
+      expect(theirs.askedOf, isNot(contains(signedIn.address)));
+      expect((accounts.account!.address, calls.call?.id), (signedIn.address, '1'));
+      await rings(other, signedIn.address, '2');
+      expect(theirs.askedOf, contains(signedIn.address));
+      calls.end();
+      await t.pumpAndSettle();
+      await close(t);
+    });
+
     testWidgets('a call for the other account brings it in front, until it is over', (t) async {
       await two(t);
       final container0 = container(t);
@@ -5193,6 +5238,42 @@ void main() {
     await close(t);
   });
 
+  testWidgets('the theme of a chat goes straight to that person, on the list or not', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, kept: {
+      'look_chats': '{"ana@example.net":{"look":"ocean","motif":"fish"}}',
+    });
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Chats'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Theme'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Share'));
+    await t.pumpAndSettle();
+    expect(find.text('Send Ocean to Ana?'), findsOneWidget);
+    if (shots != null) await _shoot(t, 'theme-share');
+    // Closed without an answer, nothing goes.
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    expect(clientOf(t).store.messages('ana@example.net'), isEmpty);
+    await t.tap(find.byTooltip('Share'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send'));
+    await t.pumpAndSettle();
+    expect(clientOf(t).store.messages('ana@example.net').single.body, '🎨 Ocean\ntheme: ocean, motif: fish');
+    await close(t);
+  });
+
   testWidgets('a theme chosen here is on the other devices, and the other way round', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -5271,6 +5352,20 @@ void main() {
     expect(find.text('Goes well with the bubbles'), findsOneWidget);
     if (shots != null) await _shoot(t, 'look-suits');
     await choose('Background', 'Forest');
+    // Emojis as the motif, for a while.
+    await t.tap(find.widgetWithText(ChoiceChip, 'Motif'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Choose'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Search emojis'), 'taco');
+    await t.pumpAndSettle();
+    await t.tap(find.text('🌮').last);
+    await t.pumpAndSettle();
+    expect((find.text('🌮').evaluate().length, find.text('Add').evaluate().length), (1, 1));
+    if (shots != null) await _shoot(t, 'look-emojis');
+    await t.tap(find.text('Remove'));
+    await t.pumpAndSettle();
+    expect(find.text('Choose'), findsOneWidget);
     await choose('Motif', 'Paw prints');
     await choose('Font', 'Rounded');
     if (shots != null) await _shoot(t, 'look-edit');
@@ -5347,7 +5442,7 @@ void main() {
         link.receive("<message from='$jid/x' to='me@example.org' type='chat' id='$name'><body>Hello from $name</body></message>");
       }
       await t.pumpAndSettle();
-      Pattern? worn(String title) => t
+      Motif? worn(String title) => t
           .widgetList<DressedRow>(find.ancestor(of: find.text(title), matching: find.byType(DressedRow)))
           .where((r) => r.style != null)
           .map((_) => Theme.of(t.element(find.text(title))).extension<ChatLook>()!.pattern)
@@ -5417,31 +5512,43 @@ void main() {
     }
   }
 
-  for (final (i, style) in const [
-    Style(look: Look.forest),
-    Style(look: Look.nordic),
-    Style(look: Look.candy),
-    Style(look: Look.ocean),
-    Style(look: Look.sunset),
-    Style(look: Look.aurora),
-    Style(bubbles: Tint.sunflower, background: Scene.dawn, motif: Pattern.flowers, lettering: Lettering.rounded),
-    Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.paws, lettering: Lettering.handwritten),
-    Style(bubbles: Tint.teal, background: Scene.bubbles, motif: Pattern.fish),
-    Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.leaves, lettering: Lettering.serif),
-    Style(bubbles: Tint.royal, background: Scene.stars, motif: Pattern.moons),
-    Style(bubbles: Tint.berry, background: Scene.hearts, motif: Pattern.trees),
-    Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.notes, lettering: Lettering.rounded),
-    Style(bubbles: Tint.royal, background: Scene.northern, motif: Pattern.birds),
-    Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.cats),
-    Style(bubbles: Tint.royal, background: Scene.blue),
-    Style(bubbles: Look.sunset, background: Scene.dawn, motif: Pattern.film),
-    Style(bubbles: Look.nordic, background: Scene.northern, motif: Pattern.cameras),
-    Style(bubbles: Tint.rainbow, background: Scene.dawn, motif: Pattern.paint),
-    Style(bubbles: Tint.peach, background: Scene.northern, motif: Pattern.kitchen),
-    Style(bubbles: Tint.cocoa, background: Scene.dawn, motif: Pattern.tools),
-    Style(bubbles: Tint.sky, background: Scene.northern, motif: Pattern.houses),
-    Style(bubbles: Tint.cherry, background: Scene.dawn, motif: Pattern.stitches),
-    Style(bubbles: Tint.mint, background: Scene.northern, motif: Pattern.ticks),
+  for (final (i, style) in [
+    const Style(look: Look.forest),
+    const Style(look: Look.nordic),
+    const Style(look: Look.candy),
+    const Style(look: Look.ocean),
+    const Style(look: Look.sunset),
+    const Style(look: Look.aurora),
+    const Style(bubbles: Tint.sunflower, background: Scene.dawn, motif: Pattern.flowers, lettering: Lettering.rounded),
+    const Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.paws, lettering: Lettering.handwritten),
+    const Style(bubbles: Tint.teal, background: Scene.bubbles, motif: Pattern.fish),
+    const Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.leaves, lettering: Lettering.serif),
+    const Style(bubbles: Tint.royal, background: Scene.stars, motif: Pattern.moons),
+    const Style(bubbles: Tint.berry, background: Scene.hearts, motif: Pattern.trees),
+    const Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.notes, lettering: Lettering.rounded),
+    const Style(bubbles: Tint.royal, background: Scene.northern, motif: Pattern.birds),
+    const Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.cats),
+    const Style(bubbles: Tint.royal, background: Scene.blue),
+    const Style(bubbles: Look.sunset, background: Scene.dawn, motif: Pattern.film),
+    const Style(bubbles: Look.nordic, background: Scene.northern, motif: Pattern.cameras),
+    const Style(bubbles: Tint.rainbow, background: Scene.dawn, motif: Pattern.paint),
+    const Style(bubbles: Tint.peach, background: Scene.northern, motif: Pattern.kitchen),
+    const Style(bubbles: Tint.cocoa, background: Scene.dawn, motif: Pattern.tools),
+    const Style(bubbles: Tint.sky, background: Scene.northern, motif: Pattern.houses),
+    const Style(bubbles: Tint.cherry, background: Scene.dawn, motif: Pattern.stitches),
+    const Style(bubbles: Tint.mint, background: Scene.northern, motif: Pattern.ticks),
+    const Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.recycle),
+    const Style(bubbles: Tint.royal, background: Scene.blue, motif: Pattern.charts),
+    const Style(bubbles: Tint.sunflower, background: Scene.honeycomb, motif: Pattern.brass),
+    const Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.documents),
+    const Style(bubbles: Tint.sky, background: Scene.waves, motif: Pattern.folders),
+    const Style(bubbles: Tint.cherry, background: Scene.hearts, motif: Pattern.popcorn),
+    const Style(bubbles: Tint.grape, background: Scene.zigzag, motif: Pattern.chat),
+    const Style(bubbles: Tint.teal, background: Scene.bubbles, motif: Pattern.servers),
+    Style(bubbles: Tint.coral, background: Scene.dawn, motif: Emojis(const ['🌮', '🌶️', '🥑'])),
+    Style(bubbles: Tint.royal, background: Scene.stars, motif: Emojis(const ['🚀', '🪐', '👽', '🛰️'])),
+    Style(bubbles: Tint.mint, background: Look.forest, motif: Emojis(const ['🦊', '🍄', '🦔', '🌰'])),
+    Style(bubbles: Tint.grape, background: Scene.zigzag, motif: Emojis(const ['🦄'])),
   ].indexed) {
     testWidgets('pictures: parts $i', (t) async {
       await _fonts(t);
@@ -5484,6 +5591,31 @@ void main() {
       await _shoot(t, 'parts-$i');
     }, skip: shots == null);
   }
+
+  testWidgets('pictures: motifs', (t) async {
+    await _fonts(t);
+    final all = [for (final p in Pattern.values) for (final (i, d) in (drawingsOf(p) ?? const <Path>[]).indexed) (i == 0 ? p.title : '', d)];
+    const across = 8, down = 5;
+    t.view
+      ..physicalSize = const Size(across * 230, down * 230)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (var page = 0; page * across * down < all.length; page++) {
+      await t.pumpWidget(RepaintBoundary(
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: Material(
+            color: const Color(0xFFFBF3E4),
+            child: Wrap(children: [
+              for (final (title, path) in all.skip(page * across * down).take(across * down))
+                SizedBox.square(dimension: 230, child: CustomPaint(painter: _Large(path), child: Text(' $title', style: const TextStyle(fontSize: 20)))),
+            ]),
+          ),
+        ),
+      ));
+      await _shoot(t, 'motifs-$page');
+    }
+  }, skip: shots == null);
 
   testWidgets('confetti for a party, once, and reactions pop', (t) async {
     if (shots != null) await _fonts(t);

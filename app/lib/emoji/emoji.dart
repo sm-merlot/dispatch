@@ -38,6 +38,9 @@ final List<Emoji> allEmojis = [
       Emoji._(text, int.parse(category), names.split(' '), description, tags),
 ];
 
+/// What each is called.
+final emojiNames = {for (final e in allEmojis) e.text: e.description};
+
 final _byName = {for (final e in allEmojis) for (final n in e.names) n: e};
 
 /// The emoji with exactly this name.

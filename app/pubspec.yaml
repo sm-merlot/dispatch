@@ -60,3 +60,5 @@ flutter:
       fonts: [{asset: assets/fonts/Lora.ttf}]
     - family: PatrickHand
       fonts: [{asset: assets/fonts/PatrickHand-Regular.ttf}]
+    - family: NotoEmoji
+      fonts: [{asset: assets/fonts/NotoEmoji.ttf}]

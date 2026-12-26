@@ -62,6 +62,11 @@ class OtherCalls extends Notifier<void> {
     if (mine || said['what'] != 'call' || Calls.isLate(said)) return;
     final id = said['id'];
     if (id is! String || _past.contains(id)) return;
+    // From the one in front to this one: the user's other devices ring.
+    if (_calls?.call?.id == id) {
+      _past.add(id);
+      return;
+    }
     if (_calls?.busy ?? false) {
       _past.add(id);
       await client.sendCall(chat, {'id': id, 'what': 'end', 'by': 'busy', 'at': DateTime.now().toUtc().toIso8601String(), 'why': 'busy'});

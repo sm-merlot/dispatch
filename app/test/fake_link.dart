@@ -130,8 +130,12 @@ class FakeLink implements ChatLink {
     receive("<message from='me@example.org' to='me@example.org/a' type='headline'><event xmlns='http://jabber.org/protocol/pubsub#event'><items node='$themesNode'><item id='current'/></items></event></message>");
   }
 
+  /// Whom the requests were for.
+  final askedOf = <String?>[];
+
   @override
   Future<XMLNode> request(Stanza iq) async {
+    askedOf.add(iq.to);
     if (_room(iq) case final reply?) return reply;
     if (iq.firstTag('query', xmlns: 'jabber:iq:roster') case final query?) return _changed(query);
     if (iq.firstTag('device', xmlns: 'urn:dispatch:push:0') case final device?) {

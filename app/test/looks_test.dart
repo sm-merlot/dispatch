@@ -115,6 +115,12 @@ void main() {
     final text = style.shared('Beach').message;
     expect(text, '🎨 Beach\ntheme: ocean, bubbles: berry, background: dawn, motif: fish, shape: tailed, font: serif');
     expect(Style.fromShared(SharedTheme.parse(text)!), style);
+    // Emojis, with or without what gives them their colours.
+    final tacos = Style(motif: Emojis(const ['🌮', '🌶️', '👩‍🍳']));
+    expect(tacos.shared('Tacos').message, '🎨 Tacos\ntheme: classic, motif: 🌮🌶️👩‍🍳');
+    expect(Style.fromShared(SharedTheme.parse('🎨 Tacos\ntheme: classic, motif: 🌮🌶👩🏽‍🍳')!), tacos);
+    expect([for (final no in ['', 'x', '🌮x', 3, null]) Emojis.from(no)], everyElement(isNull));
+    expect(Emojis.from('🐶🐱🐭🐹🐰🦊')!.all, ['🐶', '🐱', '🐭', '🐹', '🐰']);
     // What this version doesn't know is the theme's own.
     expect(Style.fromShared(SharedTheme.parse('🎨 X\nTheme: Paper , motif:unicorns')!), const Style(look: Look.paper));
     for (final no in ['🎨 Beach', '🎨 I painted\nthe wall, today', '🎨 X\nmotif: fish', '🎨 X\ntheme: ocean, price: 3', '🎨 X\ntheme: ocean\nmore', 'theme: ocean', '🎨 \ntheme: ocean']) {

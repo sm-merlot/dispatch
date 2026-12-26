@@ -7,7 +7,10 @@ import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
+import '../chat/store.dart' show Contact;
+import '../emoji/emoji.dart';
 import '../state.dart';
+import 'emoji_picker.dart';
 import 'forward_screen.dart';
 import 'looks.dart';
 import 'matches.dart';
@@ -34,6 +37,15 @@ class LookScreen extends ConsumerWidget {
               name: ChosenLook.freeName(chosen?.own ?? const []),
               save: (now) => ref.read(lookProvider.notifier).add(now, chat: chat?.key),
             )));
+    // Any can be sent, also one that is not on the list.
+    Widget share(String name) => switch (ref.watch(chatProvider)) {
+          final client? => IconButton(
+              onPressed: () => unawaited(_share(context, client, (name: name, style: style), here: client.people.where((p) => p.address == chat?.key).firstOrNull)),
+              tooltip: 'Share',
+              icon: const Icon(Icons.share_outlined),
+            ),
+          _ => const SizedBox.shrink(),
+        };
     void set(Style? style) => ref.read(lookProvider.notifier).set(style, chat: chat?.key);
     return Scaffold(
       appBar: AppBar(title: Text(chat == null ? 'Theme' : 'Theme with ${chat.title}')),
@@ -51,8 +63,7 @@ class LookScreen extends ConsumerWidget {
                     child: Row(
                       children: [
                         Expanded(child: Text(mine.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
-                        if (ref.watch(chatProvider) case final client?)
-                          IconButton(onPressed: () => _share(context, client, mine), tooltip: 'Share', icon: const Icon(Icons.share_outlined)),
+                        share(mine.name),
                         IconButton(onPressed: () => unawaited(removeThemes(context, ref, {mine})), tooltip: 'Delete', icon: const Icon(Icons.delete_outlined)),
                         const SizedBox(width: 4),
                         FilledButton.tonalIcon(onPressed: () => editTheme(context, ref, mine), icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
@@ -64,6 +75,7 @@ class LookScreen extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Wrap(
                       alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
                       children: [
                         if (!style.ready)
@@ -74,6 +86,7 @@ class LookScreen extends ConsumerWidget {
                             icon: const Icon(Icons.bookmark_add_outlined),
                             label: const Text('Add to my themes'),
                           ),
+                        share(style.look.title),
                         // The ready ones stay as they are.
                         FilledButton.tonalIcon(onPressed: make, icon: const Icon(Icons.edit_outlined), label: Text(style.ready ? 'Edit a copy' : 'Edit')),
                       ],
@@ -136,14 +149,30 @@ class LookScreen extends ConsumerWidget {
     );
   }
 
-  static Future<void> _share(BuildContext context, ChatClient client, OwnTheme theme) async {
+  /// [here]: whose chat this is about, if a person's or a group's.
+  static Future<void> _share(BuildContext context, ChatClient client, OwnTheme theme, {Contact? here}) async {
     final messenger = ScaffoldMessenger.of(context);
-    final to = await choosePerson(context, client, 'Send ${theme.name} to');
+    var to = here;
+    if (here != null) {
+      final send = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Send ${theme.name} to ${here.title}?'),
+          content: const Text('They see how it looks, and choose whether to use it.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Someone else')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Send')),
+          ],
+        ),
+      );
+      if (send == null || !context.mounted) return;
+      if (!send) to = null;
+    }
+    to ??= await choosePerson(context, client, 'Send ${theme.name} to');
     if (to == null) return;
     client.send(to.address, theme.style.shared(theme.name).message);
     messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('Sent to ${to.title}')));
   }
-
 }
 
 /// Changes one of the user's own, wherever it is used.
@@ -290,6 +319,20 @@ class _ThemeEditorState extends State<ThemeEditor> {
     );
   }
 
+  /// Those that are the motif.
+  List<String> get _emojis => switch (_style.motif) { final Emojis e => e.all, _ => const [] };
+
+  Future<void> _addEmoji() async {
+    final emoji = await pickEmoji(context);
+    if (emoji == null || !mounted) return;
+    setState(() => _style = _style.copyWith(motif: Emojis({..._emojis, emoji})));
+  }
+
+  void _removeEmoji(String emoji) {
+    final left = [..._emojis]..remove(emoji);
+    setState(() => _style = _style.copyWith(motif: left.isEmpty ? Pattern.none : Emojis(left)));
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -368,8 +411,15 @@ class _ThemeEditorState extends State<ThemeEditor> {
                     key: ValueKey(_part),
                     padding: const EdgeInsets.only(top: 8, bottom: 24),
                     children: [
+                      if (_part == 'Motif')
+                        _Grid(title: 'Any emojis, up to ${Emojis.most}', [
+                          for (final e in _emojis)
+                            _Tile('Remove', label: 'Remove ${emojiNames[e] ?? e}', chosen: true, onTap: () => _removeEmoji(e), child: Center(child: Text(e, style: const TextStyle(fontSize: 30), textScaler: TextScaler.noScaling))),
+                          if (_emojis.length < Emojis.most)
+                            _Tile(_emojis.isEmpty ? 'Choose' : 'Add', label: 'Add an emoji', chosen: false, onTap: () => unawaited(_addEmoji()), child: const Center(child: Icon(Icons.add_reaction_outlined))),
+                        ]),
                       if (suits.isNotEmpty) _Grid(title: _part == 'Bubbles' ? 'Goes well with the background' : 'Goes well with the bubbles', [...suits]),
-                      _Grid(title: suits.isEmpty ? null : 'All', parts[_part]!()),
+                      _Grid(title: suits.isNotEmpty ? 'All' : _part == 'Motif' ? 'Drawn for Dispatch' : null, parts[_part]!()),
                     ],
                   ),
                 ),
@@ -441,8 +491,11 @@ class _Grid extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile(this.title, {required this.chosen, required this.onTap, required this.child});
+  const _Tile(this.title, {this.label, required this.chosen, required this.onTap, required this.child});
   final String title;
+
+  /// For a screen reader, when the title is not enough.
+  final String? label;
   final bool chosen;
   final VoidCallback onTap;
   final Widget child;
@@ -454,7 +507,7 @@ class _Tile extends StatelessWidget {
     return Semantics(
       button: true,
       selected: chosen,
-      label: title,
+      label: label ?? title,
       excludeSemantics: true,
       onTap: onTap,
       child: GestureDetector(
