@@ -124,7 +124,7 @@ enum Pattern {
   stitches('Cross-stitch'),
   recycle('Recycling'),
   charts('Charts'),
-  trumpets('Trumpets'),
+  brass('Brass'),
   documents('Documents'),
   folders('Folders'),
   popcorn('Popcorn'),
@@ -852,33 +852,85 @@ class _Background extends CustomPainter {
                   full);
           }
         },
-      Pattern.trumpets => (canvas, i) {
-          canvas
-            ..scale(i % 4 < 2 ? 1 : -1, 1)
-            ..rotate(-0.3)
-            ..scale(i % 3 == 0 ? 1.15 : 0.95);
-          // The pipe with its mouthpiece and bell, the bend under it and the valves.
-          final bend = Path()
-            ..fillType = PathFillType.evenOdd
-            ..addRRect(RRect.fromLTRBR(-9, -3.8, 6, 5, const Radius.circular(4.4)))
-            ..addRRect(RRect.fromLTRBR(-7.2, -2, 4.2, 3.2, const Radius.circular(2.6)));
-          final rest = Path()
-            ..addRect(const Rect.fromLTRB(-15, -3.8, 5, -2))
-            ..addRRect(RRect.fromLTRBR(-16.5, -5.2, -14.4, -0.6, const Radius.circular(0.8)))
-            ..moveTo(4, -3.8)
-            ..cubicTo(9, -4, 12, -5.5, 14, -10)
-            ..lineTo(15.5, -10)
-            ..lineTo(15.5, 4.2)
-            ..lineTo(14, 4.2)
-            ..cubicTo(12, -0.3, 9, -1.8, 4, -2)
-            ..close();
-          for (final x in const [-5.0, -2.0, 1.0]) {
-            rest
-              ..addRect(Rect.fromLTRB(x, -6, x + 2, 6.5))
-              ..addRect(Rect.fromLTRB(x + 0.6, -8, x + 1.4, -6))
-              ..addRect(Rect.fromLTRB(x - 0.2, -9.2, x + 2.2, -8));
+      Pattern.brass => (canvas, i) {
+          canvas.scale(i % 8 < 4 ? 1 : -1, 1);
+          // A pipe that goes round: what is between two shapes.
+          Path between(Path outer, Path inner) => Path.combine(PathOperation.difference, outer, inner);
+          Path round(double left, double top, double right, double bottom, double r) => Path()..addRRect(RRect.fromLTRBR(left, top, right, bottom, Radius.circular(r)));
+          final parts = <Path>[];
+          switch (i % 4) {
+            case 0: // a trumpet
+              canvas
+                ..rotate(-0.3)
+                ..scale(1.05);
+              parts.addAll([
+                between(round(-9, -3.8, 6, 5, 4.4), round(-7.2, -2, 4.2, 3.2, 2.6)),
+                Path()..addRect(const Rect.fromLTRB(-15, -3.8, 5, -2)),
+                round(-16.5, -5.2, -14.4, -0.6, 0.8),
+                Path()
+                  ..moveTo(4, -3.8)
+                  ..cubicTo(9, -4, 12, -5.5, 14, -10)
+                  ..lineTo(15.5, -10)
+                  ..lineTo(15.5, 4.2)
+                  ..lineTo(14, 4.2)
+                  ..cubicTo(12, -0.3, 9, -1.8, 4, -2)
+                  ..close(),
+                for (final x in const [-5.0, -2.0, 1.0])
+                  Path()
+                    ..addRect(Rect.fromLTRB(x, -6, x + 2, 6.5))
+                    ..addRect(Rect.fromLTRB(x + 0.6, -8, x + 1.4, -6))
+                    ..addRect(Rect.fromLTRB(x - 0.2, -9.2, x + 2.2, -8)),
+              ]);
+            case 1: // a trombone
+              canvas.rotate(-0.35);
+              parts.addAll([
+                between(round(-14, -6.4, 2, 3.8, 4.8), round(-12.4, -4.8, 12, 2.2, 3.4)),
+                Path()
+                  ..moveTo(0, -6.4)
+                  ..cubicTo(5, -6.6, 8, -8, 9.5, -11.5)
+                  ..lineTo(11, -11.5)
+                  ..lineTo(11, 0.3)
+                  ..lineTo(9.5, 0.3)
+                  ..cubicTo(8, -3.2, 5, -4.6, 0, -4.8)
+                  ..close(),
+                between(round(-7, 2.2, 17, 7.8, 2.7), round(-20, 3.8, 15.4, 6.2, 1.2)),
+                Path()..addRect(const Rect.fromLTRB(0, 2.2, 1.5, 7.8)),
+                round(-9, 5, -6.8, 9, 0.8),
+              ]);
+            case 2: // a tuba
+              canvas.rotate(0.12);
+              parts.addAll([
+                between(round(-8, -5, 9, 14, 7.5), round(-5.4, -2.2, 4.8, 11.2, 4.8)),
+                Path()
+                  ..moveTo(4, 2)
+                  ..cubicTo(4, -6, 2, -9, -1.5, -13)
+                  ..lineTo(-1.5, -14.5)
+                  ..lineTo(14, -14.5)
+                  ..lineTo(14, -13)
+                  ..cubicTo(10.5, -9, 9, -6, 9, 2)
+                  ..close(),
+                Path()..addRect(const Rect.fromLTRB(-12, -4.6, -2, -3)),
+                round(-13.6, -6.2, -11.6, -1.4, 0.8),
+                for (final x in const [-3.9, -1.2, 1.5]) round(x, 0, x + 1.9, 8.5, 0.6),
+              ]);
+            case _: // a French horn
+              Path disc(double r) => Path()..addOval(Rect.fromCircle(center: const Offset(-2, -2), radius: r));
+              parts.addAll([
+                between(disc(10.5), disc(8.5)),
+                between(disc(6.4), disc(4.8)),
+                Path()
+                  ..moveTo(1, 6.6)
+                  ..cubicTo(4, 8, 5, 11, 3.5, 14.5)
+                  ..lineTo(5, 15.5)
+                  ..lineTo(15.5, 5)
+                  ..lineTo(14.5, 3.5)
+                  ..cubicTo(11, 5, 8, 4, 6.6, 1)
+                  ..close(),
+                Path()..addPolygon(const [Offset(-6, -11), Offset(-13.5, -13), Offset(-14, -11.4), Offset(-7, -9.4)], true),
+                Path()..addPolygon(const [Offset(-13.4, -14.8), Offset(-15.4, -15.3), Offset(-16.4, -10.6), Offset(-14.4, -10)], true),
+              ]);
           }
-          canvas.drawPath(Path.combine(PathOperation.union, bend, rest), full);
+          canvas.drawPath(parts.reduce((a, b) => Path.combine(PathOperation.union, a, b)), full);
         },
       Pattern.documents => (canvas, i) {
           canvas

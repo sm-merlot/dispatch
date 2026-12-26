@@ -5480,7 +5480,7 @@ void main() {
     Style(bubbles: Tint.mint, background: Scene.northern, motif: Pattern.ticks),
     Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.recycle),
     Style(bubbles: Tint.royal, background: Scene.blue, motif: Pattern.charts),
-    Style(bubbles: Tint.sunflower, background: Scene.honeycomb, motif: Pattern.trumpets),
+    Style(bubbles: Tint.sunflower, background: Scene.honeycomb, motif: Pattern.brass),
     Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.documents),
     Style(bubbles: Tint.sky, background: Scene.waves, motif: Pattern.folders),
     Style(bubbles: Tint.cherry, background: Scene.hearts, motif: Pattern.popcorn),
