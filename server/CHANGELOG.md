@@ -1,5 +1,11 @@
 # board-server
 
+## 0.22.0
+
+### Minor Changes
+
+- 6b20e82: Notifications without the text of a message are in the language of the device, on iPhone and Mac.
+
 ## 0.21.0
 
 ### Minor Changes
