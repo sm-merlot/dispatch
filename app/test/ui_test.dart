@@ -1889,7 +1889,7 @@ void main() {
     String put(String name, List<int> bytes) => (File('${folder.path}/$name')..writeAsBytesSync(bytes)).path;
     Future<void> native(String method, Object? arguments) => t.binding.defaultBinaryMessenger.handlePlatformMessage(
         'desktop_drop', const StandardMethodCodec().encodeMethodCall(MethodCall(method, arguments)), (_) {});
-    Future<void> drop(List<String> paths, {Offset at = const Offset(800, 300)}) async {
+    Future<void> drop(List<String> paths, {Offset at = const Offset(800, 300), String? until}) async {
       await t.runAsync(() async {
         await native('entered', [at.dx, at.dy]);
         await native('updated', [at.dx, at.dy]);
@@ -1898,6 +1898,11 @@ void main() {
         ]);
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
+      // Until all of them are read, also on a busy machine.
+      for (var i = 0; until != null && i < 100 && find.text(until).evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump();
+      }
       await t.pumpAndSettle();
     }
 
@@ -1905,7 +1910,7 @@ void main() {
     await drop([put('elsewhere.txt', [1])], at: const Offset(100, 300));
     expect(find.text('elsewhere.txt'), findsNothing);
 
-    await drop([put('icon.png', icon), put('notes.pdf', [1, 2]), put('film.mov', List.filled(1024 * 1024 + 1, 0))]);
+    await drop([put('icon.png', icon), put('notes.pdf', [1, 2]), put('film.mov', List.filled(1024 * 1024 + 1, 0))], until: 'film.mov is too big (2 MB). The server takes files up to 1 MB.');
     expect(find.text('Drop to add to your message'), findsNothing);
     expect(find.text('film.mov is too big (2 MB). The server takes files up to 1 MB.'), findsOneWidget);
     expect(find.byTooltip('Remove icon.png'), findsOneWidget);
