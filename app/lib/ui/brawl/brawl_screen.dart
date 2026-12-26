@@ -231,7 +231,7 @@ class FighterChoice extends StatelessWidget {
                     Text(about(now).$1, textAlign: TextAlign.center),
                     Text(tr('Weak: {0}', [about(now).$2]), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
                     const SizedBox(height: 6),
-                    Text(tr('Hold the special to charge it. Jump again in the air, and special with up saves you from falling'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                    Text(tr('Flick the stick and hit for a smash: hold it, and the special, to charge. Jump again in the air, and special with up saves you from falling'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
                   ]),
                 ),
       ],

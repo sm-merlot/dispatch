@@ -14,14 +14,14 @@ void main() {
     addTearDown(t.view.reset);
     await ui.fonts(t);
     const who = {
-      Fighter.dot: 'the cocky boxer',
-      Fighter.spike: 'the vain fencer',
-      Fighter.brick: 'the grumpy builder',
-      Fighter.plank: 'the sleepy lumberjack',
-      Fighter.whirl: 'the restless dancer',
-      Fighter.hoop: 'the ringmaster',
-      Fighter.twinkle: 'the pop star',
-      Fighter.blob: 'the experiment',
+      Fighter.dot: 'tennis ball and cocky boxer',
+      Fighter.spike: 'slice of pizza and vain fencer',
+      Fighter.brick: 'brick and grumpy builder',
+      Fighter.plank: 'plank and sleepy lumberjack',
+      Fighter.whirl: "spinning top who can't stop dancing",
+      Fighter.hoop: 'donut and ringmaster',
+      Fighter.twinkle: 'tree-top star and pop star',
+      Fighter.blob: 'jelly that came alive in a lab',
     };
     TextStyle style(double size, FontWeight weight) => TextStyle(fontFamily: 'Roboto', fontSize: size, fontWeight: weight, color: const Color(0xff2a2430));
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Scaffold(

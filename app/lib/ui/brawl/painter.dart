@@ -94,6 +94,10 @@ class BrawlPainter extends CustomPainter {
           ..drawOval(Rect.fromCenter(center: at, width: s.size * 2, height: s.size * 2 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 8);
         continue;
       }
+      if (s.what != Attack.shot) {
+        _thrown(canvas, s, at, color);
+        continue;
+      }
       canvas
         ..drawLine(at, at - Offset(s.vx.sign * 38, 0), Paint()..color = color.withValues(alpha: 0.4)..strokeWidth = s.size * 1.0..strokeCap = StrokeCap.round)
         ..drawCircle(at, s.size * 1.0, Paint()..color = color)
@@ -105,6 +109,44 @@ class BrawlPainter extends CustomPainter {
     show.paint(canvas);
     canvas.restore();
     _outside(canvas, size, camera, scale);
+  }
+
+  void _thrown(Canvas canvas, Shot s, Offset at, Color color) {
+    final edge = Paint()..color = const Color(0xff2a2430)..style = PaintingStyle.stroke..strokeWidth = 3..strokeJoin = StrokeJoin.round, r = s.size.toDouble();
+    if (s.what == Attack.note) {
+      // Sound, that gets wider on its way.
+      for (var i = 0; i < 3; i++) {
+        final arc = Rect.fromCenter(center: at - Offset(s.vx.sign * i * 13, 0), width: r * 0.9, height: r * (2.2 - i * 0.4));
+        canvas.drawArc(arc, s.vx > 0 ? -pi / 2 : pi / 2, pi, false, Paint()..color = Color.lerp(color, Colors.white, i * 0.25)!.withValues(alpha: 0.9 - i * 0.2)..style = PaintingStyle.stroke..strokeWidth = 7..strokeCap = StrokeCap.round);
+      }
+      return emoji(canvas, '🎵', at, 28);
+    }
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(game.time * 0.4 * s.vx.sign);
+    if (s.what == Attack.axe) {
+      final blade = Path()
+        ..moveTo(-4, -r)
+        ..lineTo(8, -r)
+        ..lineTo(24, -r - 8)
+        ..quadraticBezierTo(31, -r + 9, 24, -r + 27)
+        ..lineTo(8, -r + 15)
+        ..lineTo(-4, -r + 15)
+        ..close();
+      canvas
+        ..drawLine(Offset(0, -r), Offset(0, r + 4), Paint()..color = const Color(0xff2a2430)..strokeWidth = 11..strokeCap = StrokeCap.round)
+        ..drawLine(Offset(0, -r), Offset(0, r + 4), Paint()..color = const Color(0xffb07a43)..strokeWidth = 6..strokeCap = StrokeCap.round)
+        ..drawPath(blade, Paint()..color = const Color(0xffdfe7ef))
+        ..drawPath(blade, edge);
+    } else {
+      final flask = Path()..addPolygon([Offset(-5, -r - 6), Offset(5, -r - 6), Offset(5, -4), Offset(r, r), Offset(-r, r), const Offset(-5, -4)], true);
+      canvas
+        ..drawPath(flask, Paint()..color = const Color(0xffe6fbff))
+        ..drawPath(Path()..addPolygon([Offset(-r * 0.55, r * 0.25), Offset(r * 0.55, r * 0.25), Offset(r, r), Offset(-r, r)], true), Paint()..color = const Color(0xff9dff57))
+        ..drawPath(flask, edge);
+    }
+    canvas.restore();
   }
 
   /// Far away, so they move less.

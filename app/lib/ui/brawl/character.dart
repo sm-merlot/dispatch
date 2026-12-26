@@ -41,7 +41,8 @@ enum Mood { calm, wild, hurt }
 
 const _ink = Color(0xff2a2430), _white = Color(0xfffffdf5), _gold = Color(0xffffc93c);
 
-/// One of the eight, with the middle at zero and the feet at [Fighter.foot].
+/// One of the eight things that came alive, with the middle at zero and the feet
+/// at [Fighter.foot]. What it wears has the [color] of who plays it.
 void paintCharacter(Canvas canvas, Fighter fighter, Color color, Pose pose, {int facing = 1, double time = 0}) {
   canvas
     ..save()
@@ -63,7 +64,21 @@ class _Character {
 
   /// Of the body alone: from its middle to its top.
   late final double h = tall - legs / 2, middle = -legs / 2;
-  late final Color dark = Color.lerp(color, _ink, 0.35)!, light = Color.lerp(color, Colors.white, 0.35)!;
+  late final Color dark = Color.lerp(skin, _ink, 0.3)!, light = Color.lerp(skin, Colors.white, 0.4)!;
+  late final Color shade = Color.lerp(color, _ink, 0.3)!, bright = Color.lerp(color, Colors.white, 0.35)!;
+
+  /// What it is made of.
+  late final Color skin = switch (f) {
+    Fighter.dot => const Color(0xffd3ea3a),
+    Fighter.spike => const Color(0xffffc94d),
+    Fighter.brick => const Color(0xffb9573d),
+    Fighter.plank => const Color(0xffdcaa6b),
+    Fighter.whirl => const Color(0xff35b8ae),
+    Fighter.hoop => const Color(0xffdf9f55),
+    Fighter.twinkle => const Color(0xffffcf33),
+    Fighter.blob => const Color(0xff7fd957),
+  };
+  late final Color limb = f == Fighter.spike ? const Color(0xffc9803a) : skin;
 
   void _shape(Path path, Color fill, {double edge = 3.5}) => canvas
     ..drawPath(path, Paint()..color = fill)
@@ -94,14 +109,16 @@ class _Character {
 
     final wide = f == Fighter.whirl ? 0.28 : 0.42;
     final front = Offset(w * wide, stand) + pose.front * w, back = Offset(-w * wide, stand) + pose.back * w;
-    final near = turned(Offset(-w * 0.66, middle + h * 0.12)), far = turned(Offset(w * 0.66, middle + h * 0.12));
+    // At the sides, so that the arms don't hide what it is.
+    final (out, down) = switch (f) { Fighter.spike => (0.76, 0.42), Fighter.whirl => (0.72, 0.05), Fighter.plank => (0.9, 0.16), _ => (0.9, 0.14) };
+    final near = turned(Offset(-w * out, middle + h * down)), far = turned(Offset(w * out, middle + h * down));
     final arm = f == Fighter.brick ? 0.62 : 0.5;
-    final lead = far + Offset(w * 0.42, h * arm * 0.55) + pose.lead * w, other = near + Offset(-w * 0.34, h * arm) + pose.other * w;
+    final lead = far + Offset(w * 0.36, h * arm * (f == Fighter.spike ? 0.1 : 0.55)) + pose.lead * w, other = near + Offset(-w * 0.26, h * arm * (f == Fighter.spike ? 0.6 : 1)) + pose.other * w;
 
     _behind(turned);
-    _hose(Offset(-w * 0.26, hip.dy), back, 5, thick, dark);
+    _hose(Offset(-w * 0.26, hip.dy), back, 5, thick, Color.lerp(limb, _ink, 0.3)!);
     _foot(back, dark: true);
-    _hose(Offset(w * 0.26, hip.dy), front, -5, thick, color);
+    _hose(Offset(w * 0.26, hip.dy), front, -5, thick, limb);
     _foot(front);
     canvas
       ..save()
@@ -110,20 +127,21 @@ class _Character {
       ..scale(1 + pose.squash, 1 - pose.squash)
       ..translate(-hip.dx, -hip.dy);
     final body = _body();
-    _shape(body, color, edge: 4);
+    _shape(body, f == Fighter.blob ? skin.withValues(alpha: 0.85) : skin, edge: 4);
     canvas
       ..save()
       ..clipPath(body)
       ..drawOval(Rect.fromCenter(center: Offset(-w * 0.35, middle - h * 0.5), width: w * 0.8, height: h * 0.55), Paint()..color = light.withValues(alpha: 0.45));
+    _stuff();
     _clothes();
     canvas.restore();
     canvas.drawPath(body, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 4..strokeJoin = StrokeJoin.round);
     _face();
     _hat();
     canvas.restore();
-    _hose(near, other, 9, thick, color);
+    _hose(near, other, 9, thick, limb);
     _hand(other);
-    _hose(far, lead, f == Fighter.whirl ? 8 : -8, thick, color);
+    _hose(far, lead, f == Fighter.whirl ? 8 : -8, thick, limb);
     canvas
       ..save()
       ..translate(lead.dx, lead.dy)
@@ -182,74 +200,182 @@ class _Character {
       );
     }
 
-    if (f == Fighter.spike) cape(const Color(0xff6d2e8c), 0.0, 1.0, 1.5);
-    if (f == Fighter.hoop) cape(const Color(0xffb3202c), 0.0, 1.25, 1.15);
-    if (f == Fighter.twinkle) cape(const Color(0xffff8fc7), -0.1, 1.15, 1.35);
+    if (f == Fighter.spike) cape(shade, 0.0, 1.0, 1.5);
+    if (f == Fighter.hoop) cape(shade, 0.0, 1.25, 1.15);
+    if (f == Fighter.twinkle) cape(shade, -0.1, 1.15, 1.35);
+  }
+
+  /// What one sees of the thing itself.
+  void _stuff() {
+    final top = middle - h, low = middle + h, pen = Paint()..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
+    switch (f) {
+      case Fighter.dot:
+        // The seam of a tennis ball, and its fluff.
+        for (final side in const [-1, 1]) {
+          canvas.drawArc(Rect.fromCenter(center: Offset(side * w * 1.35, middle), width: w * 1.7, height: h * 1.9), 0, pi * 2, false, pen..color = Colors.white..strokeWidth = 5);
+        }
+        for (var i = 0; i < 26; i++) {
+          final at = Offset(cos(i * 2.4), sin(i * 2.4)) * (w * sqrt(i / 26));
+          canvas.drawLine(at + Offset(0, middle), at + Offset(3, middle - 2), pen..color = dark.withValues(alpha: 0.35)..strokeWidth = 1.6);
+        }
+      case Fighter.spike:
+        // Cheese, salami, basil and the crust.
+        for (final (x, y, r) in const [(-0.02, -0.52, 0.17), (-0.46, 0.4, 0.22), (0.55, 0.42, 0.2)]) {
+          canvas
+            ..drawCircle(Offset(w * x, middle + h * y), w * r, Paint()..color = const Color(0xffd8432f))
+            ..drawCircle(Offset(w * x, middle + h * y), w * r, pen..color = const Color(0xffa32b1d)..strokeWidth = 2.4);
+        }
+        for (final (x, y, a) in const [(0.24, -0.26, 0.6), (-0.2, 0.02, -0.7)]) {
+          canvas
+            ..save()
+            ..translate(w * x, middle + h * y)
+            ..rotate(a)
+            ..drawOval(Rect.fromCenter(center: Offset.zero, width: 12, height: 6), Paint()..color = const Color(0xff3f9142))
+            ..restore();
+        }
+        final crust = Path()
+          ..moveTo(-w * 1.1, low - h * 0.36)
+          ..quadraticBezierTo(0, low - h * 0.1, w * 1.1, low - h * 0.36)
+          ..lineTo(w * 1.1, low + 6)
+          ..lineTo(-w * 1.1, low + 6)
+          ..close();
+        canvas
+          ..drawPath(crust, Paint()..color = const Color(0xffd08a3e))
+          ..drawPath(crust, pen..color = const Color(0xff9a5a22)..strokeWidth = 3);
+      case Fighter.brick:
+        // Rough, with cement left on it and a corner gone.
+        for (var i = 0; i < 30; i++) {
+          canvas.drawCircle(Offset(sin(i * 12.9) * w * 0.95, middle + sin(i * 7.3 + 1) * h * 0.95), 1.2 + i % 3, Paint()..color = (i.isEven ? dark : light).withValues(alpha: 0.5));
+        }
+        canvas
+          ..drawPath(Path()..addPolygon([Offset(-w, top), Offset(-w * 0.45, top), Offset(-w * 0.62, top + 9), Offset(-w * 0.8, top + 10), Offset(-w * 0.84, top + 22), Offset(-w, top + 27)], true), Paint()..color = const Color(0xffcfc8bd))
+          ..drawRect(Rect.fromLTRB(w * 0.84, top, w, low), Paint()..color = dark.withValues(alpha: 0.6));
+        final crack = Path()..addPolygon([Offset(w * 0.8, middle + h * 0.02), Offset(w * 0.62, middle + h * 0.1), Offset(w * 0.68, middle + h * 0.24)], false);
+        canvas.drawPath(crack, pen..color = dark..strokeWidth = 2.6);
+      case Fighter.plank:
+        // Grain around a knot, and a bent nail.
+        for (var i = -3; i < 4; i++) {
+          final x = i * w * 0.32;
+          canvas.drawPath(
+            Path()
+              ..moveTo(x, top)
+              ..cubicTo(x + 4, middle - h * 0.3, x + (i < 0 ? -7 : 7), middle + h * 0.2, x, low),
+            pen..color = dark.withValues(alpha: 0.55)..strokeWidth = 2.2,
+          );
+        }
+        final knot = Offset(-w * 0.35, middle + h * 0.68);
+        canvas
+          ..drawOval(Rect.fromCenter(center: knot, width: 15, height: 21), Paint()..color = const Color(0xffa8703a))
+          ..drawOval(Rect.fromCenter(center: knot, width: 15, height: 21), pen..color = const Color(0xff7a4a24)..strokeWidth = 2.4)
+          ..drawOval(Rect.fromCenter(center: knot, width: 6, height: 10), Paint()..color = const Color(0xff7a4a24));
+      case Fighter.whirl:
+        // Painted in rings, that seem to turn.
+        for (var i = 0; i < 6; i++) {
+          final y = top + h * (0.36 + i * 0.32);
+          canvas.drawPath(
+            Path()
+              ..moveTo(-w * 1.1, y)
+              ..quadraticBezierTo(0, y + 13, w * 1.1, y),
+            pen..color = const [Color(0xffff6f59), Color(0xfffff3d6), Color(0xffffc93c)][i % 3]..strokeWidth = 7,
+          );
+        }
+        _shape(Path()..addPolygon([Offset(-9, low - h * 0.12), Offset(9, low - h * 0.12), Offset(0, low + h * 0.12)], true), const Color(0xffcfd6de), edge: 3);
+      case Fighter.hoop:
+        // Icing that runs down, and sprinkles.
+        final icing = Path()..moveTo(-w * 1.1, top - 4);
+        icing.lineTo(-w * 1.1, middle + h * 0.28);
+        for (var i = 0; i < 6; i++) {
+          final x = -w * 1.1 + (i + 1) * w * 2.2 / 6;
+          icing.quadraticBezierTo(x - w * 0.18, middle + h * (i.isEven ? 0.92 : 0.6), x, middle + h * 0.36);
+        }
+        icing
+          ..lineTo(w * 1.1, top - 4)
+          ..close();
+        canvas
+          ..drawPath(icing, Paint()..color = const Color(0xffff8ec4))
+          ..drawPath(icing, pen..color = const Color(0xffd45a97)..strokeWidth = 2.6);
+        for (var i = 0; i < 22; i++) {
+          final at = Offset(sin(i * 5.1) * w * 0.88, middle - h * 0.12 + sin(i * 3.3 + 2) * h * 0.72);
+          if (at.dy > middle + h * 0.35) continue;
+          canvas.drawLine(at, at + Offset.fromDirection(i * 1.9, 6), pen..color = const [Color(0xff4cc9f0), Color(0xfffff3b0), Color(0xff80ed99), Color(0xff7b2cbf), Colors.white][i % 5]..strokeWidth = 3.2);
+        }
+      case Fighter.twinkle:
+        // Cut like glass, one side of each ray in the light.
+        final heart = Offset(0, middle + h * 0.06);
+        for (var i = 0; i < 5; i++) {
+          final a = pi * 2 * i / 5 - pi / 2;
+          canvas.drawPath(Path()..addPolygon([heart, heart + Offset.fromDirection(a, w * 1.3), heart + Offset.fromDirection(a + pi / 5, w * 0.76)], true), Paint()..color = const Color(0xffe39a12).withValues(alpha: 0.5));
+        }
+        for (var i = 0; i < 14; i++) {
+          canvas.drawCircle(heart + Offset.fromDirection(i * 2.4, w * 0.25 * sqrt(i + 1)), 2.3, Paint()..color = Colors.white.withValues(alpha: 0.5 + 0.5 * sin(time * 0.15 + i * 1.7)));
+        }
+      case Fighter.blob:
+        // Out of a mould, with bubbles and a cherry in it.
+        for (var i = -2; i < 3; i++) {
+          canvas.drawPath(
+            Path()
+              ..moveTo(i * w * 0.16, top)
+              ..quadraticBezierTo(i * w * 0.56, middle, i * w * 0.46, low),
+            pen..color = (i.isEven ? dark : light).withValues(alpha: 0.5)..strokeWidth = 5,
+          );
+        }
+        final cherry = Offset(-w * 0.45, middle + h * 0.45 + sin(time * 0.07) * 3);
+        canvas
+          ..drawCircle(cherry, 7, Paint()..color = const Color(0xffc81d3a).withValues(alpha: 0.8))
+          ..drawCircle(cherry - const Offset(2, 2), 2, Paint()..color = Colors.white70);
+        for (var i = 0; i < 6; i++) {
+          final up = (time * 0.006 + i * 0.31) % 1;
+          canvas.drawCircle(Offset(sin(i * 2.6) * w * 0.7, low - up * h * 1.7), 2.5 + i % 3 * 1.6, Paint()..color = Colors.white.withValues(alpha: 0.6 * (1 - up)));
+        }
+        canvas.drawPath(Path()..moveTo(-w * 0.82, middle + h * 0.3)..quadraticBezierTo(-w * 0.86, middle - h * 0.4, -w * 0.45, middle - h * 0.68), pen..color = Colors.white70..strokeWidth = 5.5);
+    }
   }
 
   void _clothes() {
-    final low = middle + h, all = Rect.fromLTRB(-w * 1.3, middle - h * 1.3, w * 1.3, low + 10);
+    final low = middle + h, ink = Paint()..color = _ink..strokeWidth = 3;
     void band(double from, double to, Color fill) => canvas
-      ..drawRect(Rect.fromLTRB(all.left, middle + h * from, all.right, middle + h * to), Paint()..color = fill)
-      ..drawLine(Offset(all.left, middle + h * from), Offset(all.right, middle + h * from), Paint()..color = _ink..strokeWidth = 3);
+      ..drawRect(Rect.fromLTRB(-w * 1.3, middle + h * from, w * 1.3, middle + h * to), Paint()..color = fill)
+      ..drawLine(Offset(-w * 1.3, middle + h * from), Offset(w * 1.3, middle + h * from), ink)
+      ..drawLine(Offset(-w * 1.3, middle + h * to), Offset(w * 1.3, middle + h * to), ink);
     switch (f) {
       case Fighter.dot:
         // Shorts with a champion's belt.
-        band(0.5, 1.2, const Color(0xff23395b));
-        band(0.42, 0.62, _gold);
-        canvas.drawLine(Offset(all.left, middle + h * 0.62), Offset(all.right, middle + h * 0.62), Paint()..color = _ink..strokeWidth = 3);
-        _round(Offset(w * 0.15, middle + h * 0.53), w * 0.19, _white, edge: 3);
-      case Fighter.spike:
-        band(0.52, 0.68, const Color(0xff4a2c1a));
-        _shape(Path()..addRect(Rect.fromCenter(center: Offset(w * 0.12, middle + h * 0.6), width: 13, height: 11)), _gold, edge: 2.5);
+        band(0.52, 1.3, shade);
+        band(0.44, 0.62, _gold);
+        _round(Offset(w * 0.15, middle + h * 0.53), w * 0.17, _white, edge: 3);
       case Fighter.brick:
         // A vest that everybody sees, and a belt for the tools.
         for (final side in const [-1, 1]) {
-          canvas.drawRect(Rect.fromLTRB(side < 0 ? -w : w * 0.62, middle + h * 0.18, side < 0 ? -w * 0.62 : w, low), Paint()..color = const Color(0xffff7a1a));
-          canvas.drawRect(Rect.fromLTRB(side < 0 ? -w : w * 0.62, middle + h * 0.42, side < 0 ? -w * 0.62 : w, middle + h * 0.54), Paint()..color = const Color(0xffe9ff70));
+          final from = side < 0 ? -w : w * 0.6, to = side < 0 ? -w * 0.6 : w;
+          canvas
+            ..drawRect(Rect.fromLTRB(from, middle + h * 0.2, to, low), Paint()..color = color)
+            ..drawRect(Rect.fromLTRB(from, middle + h * 0.38, to, middle + h * 0.5), Paint()..color = const Color(0xffe9ff70));
         }
         band(0.66, 0.86, const Color(0xff6b4423));
-        canvas.drawLine(Offset(-w, middle + h * 0.86), Offset(w, middle + h * 0.86), Paint()..color = _ink..strokeWidth = 3);
-        _shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-w * 0.45, middle + h * 0.84), width: 17, height: 17), const Radius.circular(3))), const Color(0xff8a5a30), edge: 2.5);
+        _shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(w * 0.1, middle + h * 0.76), width: 15, height: 12), const Radius.circular(2))), _gold, edge: 2.5);
       case Fighter.plank:
-        // A checked shirt.
-        band(0.1, 1.2, const Color(0xffc0392b));
+        // A checked shirt with braces, and the wood looks out below.
+        band(0.12, 0.56, color);
+        canvas
+          ..save()
+          ..clipRect(Rect.fromLTRB(-w, middle + h * 0.13, w, middle + h * 0.55));
         for (var i = 0; i < 6; i++) {
-          canvas.drawLine(Offset(-w + i * w * 0.4, middle + h * 0.1), Offset(-w + i * w * 0.4, low), Paint()..color = const Color(0x55000000)..strokeWidth = 5);
-          canvas.drawLine(Offset(-w, middle + h * (0.2 + i * 0.16)), Offset(w, middle + h * (0.2 + i * 0.16)), Paint()..color = const Color(0x55000000)..strokeWidth = 5);
+          canvas
+            ..drawLine(Offset(-w + i * w * 0.4, middle), Offset(-w + i * w * 0.4, low), Paint()..color = const Color(0x44000000)..strokeWidth = 5)
+            ..drawLine(Offset(-w, middle + h * (0.18 + i * 0.13)), Offset(w, middle + h * (0.18 + i * 0.13)), Paint()..color = const Color(0x44000000)..strokeWidth = 5);
         }
-        for (final x in const [-0.5, 0.5]) {
-          canvas.drawLine(Offset(w * x, middle + h * 0.1), Offset(w * x, low), Paint()..color = const Color(0xff3b2a1a)..strokeWidth = 6);
-        }
-      case Fighter.whirl:
-        for (var i = 0; i < 3; i++) {
-          final y = middle + h * (0.2 + i * 0.28);
-          canvas.drawLine(Offset(-w, y + 5), Offset(w, y - 6), Paint()..color = (i.isEven ? _gold : _white)..strokeWidth = 6);
-        }
-      case Fighter.hoop:
-        break;
-      case Fighter.twinkle:
-        for (var i = 0; i < 9; i++) {
-          canvas.drawCircle(Offset(cos(i * 2.4) * w * 0.8, middle + h * 0.45 + sin(i * 3.7) * h * 0.4), 2.6, Paint()..color = _white.withValues(alpha: 0.6 + 0.4 * sin(time * 0.15 + i)));
-        }
-      case Fighter.blob:
-        // One sees what is swimming in there.
-        for (var i = 0; i < 6; i++) {
-          final up = (time * 0.006 + i * 0.31) % 1;
-          canvas.drawCircle(Offset(sin(i * 2.6) * w * 0.7, low - up * h * 1.7), 3.0 + i % 3 * 2, Paint()..color = light.withValues(alpha: 0.75 * (1 - up)));
-        }
+        canvas.restore();
+      default:
     }
   }
 
   void _foot(Offset at, {bool dark = false}) {
     final fill = switch (f) {
       Fighter.dot => _white,
-      Fighter.spike || Fighter.hoop => const Color(0xff4a2c1a),
+      Fighter.spike || Fighter.hoop => const Color(0xff5a3420),
       Fighter.brick => const Color(0xffc98b3a),
       Fighter.plank => const Color(0xff6b4423),
-      Fighter.whirl => const Color(0xff2ec4b6),
-      Fighter.twinkle => const Color(0xffff4fa3),
-      Fighter.blob => color,
+      Fighter.whirl || Fighter.twinkle || Fighter.blob => color,
     };
     final long = f == Fighter.brick ? 15.0 : 12.0, high = f == Fighter.brick ? 10.0 : 8.0;
     final shoe = Path()
@@ -266,8 +392,8 @@ class _Character {
     switch (f) {
       case Fighter.dot:
         // Boxing gloves.
-        _round(at, 14.5, const Color(0xffd7263d));
-        _round(at + const Offset(-5, -7), 6, const Color(0xffd7263d), edge: 2.5);
+        _round(at, 14.5, color);
+        _round(at + const Offset(-5, -7), 6, color, edge: 2.5);
         canvas.drawCircle(at + const Offset(5, -5), 3.4, Paint()..color = Colors.white70);
       case Fighter.brick:
         _round(at, 14, const Color(0xffe0b070));
@@ -275,7 +401,7 @@ class _Character {
           canvas.drawLine(at + Offset(5, i * 6.0), at + Offset(12, i * 6.0), Paint()..color = _ink..strokeWidth = 2.4);
         }
       case Fighter.blob:
-        _round(at, 9.5, color);
+        _round(at, 9.5, skin);
         canvas.drawCircle(at + const Offset(-3, -3), 2.6, Paint()..color = light);
       default:
         _round(at, 9, _white);
@@ -401,7 +527,7 @@ class _Character {
       case Fighter.hoop:
         // The hole is the mouth. A bow tie below it.
         final tie = Offset(w * 0.05, middle + h * 0.98);
-        _shape(Path()..addPolygon([tie, tie + const Offset(-13, -7), tie + const Offset(-13, 7), tie, tie + const Offset(13, -7), tie + const Offset(13, 7)], true), _gold, edge: 2.8);
+        _shape(Path()..addPolygon([tie, tie + const Offset(-13, -7), tie + const Offset(-13, 7), tie, tie + const Offset(13, -7), tie + const Offset(13, 7)], true), color, edge: 2.8);
       case Fighter.spike:
         if (wild) canvas.drawOval(Rect.fromCenter(center: mouth + const Offset(0, 5), width: 9, height: 7), Paint()..color = _ink);
         for (final side in const [-1, 1]) {
@@ -470,9 +596,9 @@ class _Character {
           ..quadraticBezierTo(0, y - 2, -half * 1.09, y + 6)
           ..close();
         for (final d in const [-7.0, 5.0]) {
-          _shape(Path()..moveTo(-half, y)..quadraticBezierTo(-half - 13, y + d, -half - 24, y + d + sin(time * 0.15 + d) * 4)..lineTo(-half - 20, y + d + 8)..close(), _white, edge: 2.6);
+          _shape(Path()..moveTo(-half, y)..quadraticBezierTo(-half - 13, y + d, -half - 24, y + d + sin(time * 0.15 + d) * 4)..lineTo(-half - 20, y + d + 8)..close(), color, edge: 2.6);
         }
-        _shape(band, _white, edge: 3);
+        _shape(band, color, edge: 3);
       case Fighter.spike:
         // A hat with a feather, on the tip.
         final y = top + h * 0.1;
@@ -482,27 +608,27 @@ class _Character {
             ..quadraticBezierTo(-30, y - 34, -36, y - 12)
             ..quadraticBezierTo(-24, y - 16, -6, y - 6)
             ..close(),
-          const Color(0xffff6b6b),
+          _white,
           edge: 3,
         );
-        _shape(Path()..moveTo(-15, y)..quadraticBezierTo(-13, y - 23, 0, y - 22)..quadraticBezierTo(13, y - 23, 15, y)..close(), const Color(0xff6d2e8c));
-        _shape(Path()..addOval(Rect.fromCenter(center: Offset(2, y), width: 58, height: 13)), const Color(0xff6d2e8c));
+        _shape(Path()..moveTo(-15, y)..quadraticBezierTo(-13, y - 23, 0, y - 22)..quadraticBezierTo(13, y - 23, 15, y)..close(), color);
+        _shape(Path()..addOval(Rect.fromCenter(center: Offset(2, y), width: 58, height: 13)), color);
       case Fighter.brick:
         final y = top + 5;
-        _shape(Path()..moveTo(-w * 0.72, y)..cubicTo(-w * 0.72, y - 34, w * 0.72, y - 34, w * 0.72, y)..close(), const Color(0xffffd60a));
-        _shape(Path()..addRRect(RRect.fromLTRBR(-w * 0.16, y - 30, w * 0.16, y, const Radius.circular(5))), const Color(0xffffe566), edge: 3);
-        _shape(Path()..addRRect(RRect.fromLTRBR(-w * 0.8, y - 4, w * 1.08, y + 5, const Radius.circular(5))), const Color(0xffffd60a));
+        _shape(Path()..moveTo(-w * 0.72, y)..cubicTo(-w * 0.72, y - 34, w * 0.72, y - 34, w * 0.72, y)..close(), color);
+        _shape(Path()..addRRect(RRect.fromLTRBR(-w * 0.16, y - 30, w * 0.16, y, const Radius.circular(5))), bright, edge: 3);
+        _shape(Path()..addRRect(RRect.fromLTRBR(-w * 0.8, y - 4, w * 1.08, y + 5, const Radius.circular(5))), color);
       case Fighter.plank:
         // A woolen one, with a bobble.
         _round(Offset(-1, top - 17), 7, _white, edge: 3);
-        _shape(Path()..moveTo(-w * 0.95, top + 9)..cubicTo(-w, top - 17, w, top - 17, w * 0.95, top + 9)..close(), const Color(0xff2f6f4f));
-        _shape(Path()..addRRect(RRect.fromLTRBR(-w * 1.08, top + 3, w * 1.08, top + 14, const Radius.circular(5))), const Color(0xff3f8f67), edge: 3);
+        _shape(Path()..moveTo(-w * 0.95, top + 9)..cubicTo(-w, top - 17, w, top - 17, w * 0.95, top + 9)..close(), shade);
+        _shape(Path()..addRRect(RRect.fromLTRBR(-w * 1.08, top + 3, w * 1.08, top + 14, const Radius.circular(5))), color, edge: 3);
       case Fighter.whirl:
         // Never without music.
         _line(Path()..addArc(Rect.fromLTRB(-w * 1.0, top - 13, w * 1.0, top + h * 1.0), pi, pi), _ink, 10);
-        _line(Path()..addArc(Rect.fromLTRB(-w * 1.0, top - 13, w * 1.0, top + h * 1.0), pi, pi), const Color(0xffff9f1c), 5);
+        _line(Path()..addArc(Rect.fromLTRB(-w * 1.0, top - 13, w * 1.0, top + h * 1.0), pi, pi), color, 5);
         for (final side in const [-1, 1]) {
-          _shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(side * w * 1.0, top + h * 0.44), width: 14, height: 25), const Radius.circular(6))), const Color(0xffff9f1c));
+          _shape(Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(side * w * 1.0, top + h * 0.44), width: 14, height: 25), const Radius.circular(6))), color);
         }
       case Fighter.hoop:
         canvas
@@ -510,7 +636,7 @@ class _Character {
           ..translate(-w * 0.1, top + 5)
           ..rotate(-0.12);
         _shape(Path()..moveTo(-17, 0)..lineTo(-20, -31)..lineTo(20, -31)..lineTo(17, 0)..close(), const Color(0xff2b2b38));
-        _shape(Path()..addRect(const Rect.fromLTRB(-18, -11, 18, -3)), const Color(0xffb3202c), edge: 2.4);
+        _shape(Path()..addRect(const Rect.fromLTRB(-18, -11, 18, -3)), color, edge: 2.4);
         _shape(Path()..addOval(Rect.fromCenter(center: Offset.zero, width: 62, height: 11)), const Color(0xff2b2b38));
         canvas.restore();
       case Fighter.twinkle:
@@ -528,7 +654,7 @@ class _Character {
         // Goggles, pushed up.
         final y = top + h * 0.26;
         _line(Path()..moveTo(-w * 0.78, y + 7)..quadraticBezierTo(0, y - 9, w * 0.8, y + 7), _ink, 9);
-        _line(Path()..moveTo(-w * 0.78, y + 7)..quadraticBezierTo(0, y - 9, w * 0.8, y + 7), const Color(0xff8a5a30), 4.5);
+        _line(Path()..moveTo(-w * 0.78, y + 7)..quadraticBezierTo(0, y - 9, w * 0.8, y + 7), color, 4.5);
         for (final x in const [-0.12, 0.42]) {
           _round(Offset(w * x, y - 3), 9.5, const Color(0xff8ee3f5));
           canvas.drawCircle(Offset(w * x - 3, y - 6), 2.6, Paint()..color = Colors.white);
