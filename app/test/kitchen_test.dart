@@ -119,7 +119,7 @@ void main() {
   });
 
   test('from the same presses the same, also from a copy, and with eight', () {
-    final a = Kitchen(7, Fighter.values, seed: 9), robots = [for (var i = 0; i < 8; i++) Robot(i)];
+    final a = Kitchen(7, Fighter.values.take(8).toList(), seed: 9), robots = [for (var i = 0; i < 8; i++) Robot(i)];
     Kitchen? b;
     final clock = Stopwatch()..start();
     for (var t = 0; t < 4000; t++) {

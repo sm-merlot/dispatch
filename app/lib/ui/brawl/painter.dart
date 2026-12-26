@@ -91,7 +91,11 @@ class BrawlPainter extends CustomPainter {
     }
     for (final s in game.shots) {
       final at = Offset(s.x / Brawl.one, s.y / Brawl.one), color = brawlColors[s.by % brawlColors.length];
-      if (s.hoop) {
+      if (s.what == Attack.boomerang) {
+        paintBoomerang(canvas, at, s.size * 1.1, game.time * 0.55 * s.vx.sign, color);
+        continue;
+      }
+      if (s.what == Attack.hoop) {
         canvas
           ..drawOval(Rect.fromCenter(center: at, width: s.size * 2, height: s.size * 2 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = Color.lerp(color, Colors.black, 0.35)!..style = PaintingStyle.stroke..strokeWidth = 13)
           ..drawOval(Rect.fromCenter(center: at, width: s.size * 2, height: s.size * 2 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 8);
@@ -124,10 +128,34 @@ class BrawlPainter extends CustomPainter {
       }
       return emoji(canvas, '🎵', at, 28);
     }
+    if (s.what == Attack.stink) {
+      // It hangs in the air, and gets thinner.
+      final fade = min(1.0, s.left / 30);
+      for (var i = 0; i < 7; i++) {
+        canvas.drawCircle(at + Offset(cos(i * 2.4 + game.time * 0.05) * r * 0.62, sin(i * 1.9 + game.time * 0.07) * r * 0.5), r * (0.42 + i % 3 * 0.1), Paint()..color = (i.isEven ? const Color(0xff9ccc3c) : const Color(0xffc6d94f)).withValues(alpha: 0.5 * fade));
+      }
+      return emoji(canvas, '🤢', at, 26);
+    }
     canvas
       ..save()
       ..translate(at.dx, at.dy)
       ..rotate(game.time * 0.4 * s.vx.sign);
+    if (s.what == Attack.croissant) {
+      final bow = Path()
+        ..moveTo(-r * 1.2, r * 0.5)
+        ..cubicTo(-r * 1.1, -r * 1.0, r * 1.1, -r * 1.0, r * 1.2, r * 0.5)
+        ..quadraticBezierTo(r * 0.8, r * 0.3, r * 0.5, r * 0.25)
+        ..quadraticBezierTo(0, -r * 0.05, -r * 0.5, r * 0.25)
+        ..quadraticBezierTo(-r * 0.8, r * 0.3, -r * 1.2, r * 0.5);
+      canvas.drawPath(bow, Paint()..color = const Color(0xffe3a24e));
+      for (final x in const [-0.6, -0.2, 0.2, 0.6]) {
+        canvas.drawLine(Offset(x * r, -r * 0.55 + x.abs() * r * 0.3), Offset(x * r * 0.75, r * 0.12), Paint()..color = const Color(0xffa86a25)..strokeWidth = 2.5);
+      }
+      canvas
+        ..drawPath(bow, edge)
+        ..restore();
+      return;
+    }
     if (s.what == Attack.axe) {
       final blade = Path()
         ..moveTo(-4, -r)
@@ -256,10 +284,11 @@ class BrawlPainter extends CustomPainter {
         Fighter.hoop => (-1.25, 26),
         Fighter.twinkle => (-1.8, 20),
         Fighter.blob => (-1.35, 18),
+        Fighter.roo || Fighter.kip => (-1.2, 14),
         _ => (0, 6),
       };
 
-  static const _throws = {Attack.axe, Attack.flask};
+  static const _throws = {Attack.axe, Attack.flask, Attack.croissant, Attack.boomerang};
 
   Pose _pose(Body b, double t) {
     final f = b.fighter, a = b.attack;
@@ -275,7 +304,7 @@ class BrawlPainter extends CustomPainter {
     final to = Offset((a.x + (a.x > 20 ? f.reach : 0)).toDouble(), a.y.toDouble()), way = to.distance < 1 ? 0.0 : to.direction;
     // The hand is there where it hits, with what it holds at the end of it.
     final hand = to - Offset.fromDirection(way, long);
-    if (a == f.smashDown || a == f.down && b.ground || f == Fighter.whirl && (a == f.side || a == f.smashSide)) {
+    if (a == f.smashDown || a == f.down && b.ground || (f == Fighter.whirl || f == Fighter.roo) && (a == f.side || a == f.smashSide)) {
       final foot = a.around ? Offset(f.radius * 1.7, f.foot - 8.0) : to;
       return Pose(
         kick: k > 0 ? Offset.lerp(Offset(f.radius * 0.4, f.foot - 5.0), foot, out) : null,
@@ -321,6 +350,12 @@ class BrawlPainter extends CustomPainter {
       Attack.ram => Pose(lead: const Offset(-0.4, 0.1), other: const Offset(0.2, 0.1), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.75, mood: Mood.wild),
       Attack.flurry => Pose(lead: Offset(0.6 + sin(t * 1.3) * 0.7, -0.25), other: Offset(1.6 - sin(t * 1.3) * 0.8, -0.3), front: const Offset(0.35, 0), back: const Offset(-0.45, 0), lean: 0.25, mood: Mood.wild),
       Attack.shot || Attack.hoop || Attack.note || Attack.thrust || Attack.burst => Pose(lead: Offset(0.9 * k, -0.3 * k.abs()), other: Offset(-0.5 * k, -0.1), front: Offset(0.4 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.25 * k, swing: -rest * out, mood: Mood.wild),
+      Attack.dropKick => const Pose(front: Offset(1.2, -0.9), back: Offset(1.5, -0.6), lead: Offset(-0.7, -0.4), other: Offset(-0.5, -0.6), lean: -0.7, mood: Mood.wild),
+      Attack.slide => const Pose(front: Offset(1.2, 0), back: Offset(0.9, -0.1), lead: Offset(-0.3, -0.8), other: Offset(-0.5, -0.8), lean: -0.45, mood: Mood.wild),
+      Attack.cling => Pose(lead: Offset(0.9 + sin(t * 1.2) * 0.3, -0.5), other: Offset(1.7 - sin(t * 1.2) * 0.3, -0.6), front: const Offset(0.4, -0.3), back: const Offset(-0.3, -0.2), lean: 0.4, mood: Mood.wild),
+      Attack.fleche => const Pose(lead: Offset(-0.4, -1.4), other: Offset(-0.3, -1.4), front: Offset(-0.2, 0), back: Offset(0.2, 0), mood: Mood.wild),
+      Attack.nap => Pose(lead: const Offset(-0.5, -0.6), other: const Offset(0.7, -0.6), squash: sin(t * 0.09) * 0.07),
+      Attack.stink => Pose(lead: Offset(0.3 * k, -0.9), other: Offset(-0.3 * k, -0.9), squash: 0.12 * k, mood: Mood.wild),
       Attack.mirror || Attack.stone => const Pose(lead: Offset(-0.5, -0.3), other: Offset(0.6, -0.3), squash: 0.06, mood: Mood.wild),
       _ => const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.15, -0.3), back: Offset(-0.15, -0.3), mood: Mood.wild),
     };
@@ -364,6 +399,22 @@ class BrawlPainter extends CustomPainter {
           ..translate(b.facing * r, tall)
           ..rotate(b.facing * lies.clamp(-0.2, 1) * pi / 2)
           ..translate(-b.facing * r, -tall);
+      case Attack.nap:
+        final lies = (b.frame < Attack.nap.before ? b.frame / Attack.nap.before : min(1.0, (Attack.nap.frames - b.frame) / Attack.nap.after)).clamp(0.0, 1.0);
+        canvas
+          ..translate(0, (tall - r * 1.15) * lies)
+          ..rotate(-b.facing * lies * pi / 2);
+      case Attack.fleche || Attack.estoc when b.frame >= b.attack!.before - 3:
+        // The whole of it is the sword.
+        canvas.rotate(b.facing * (b.hits || b.frame < b.attack!.before ? 1.0 : max(0.0, _through(b))) * pi * 0.46);
+      case Attack.moulinet || Attack.tailSpin || Attack.tantrum when b.hits:
+        canvas.scale(cos(game.time * 0.9), 1);
+      case Attack.souffle when b.hits:
+        canvas.scale(1.3, 1.2);
+      case Attack.leaven when b.hits:
+        canvas.scale(0.85, 1.3);
+      case Attack.wheel when b.hits:
+        canvas.rotate(game.time * 0.7 * b.facing);
       case Attack.pole when b.hits:
         canvas
           ..translate(0, tall)
@@ -393,7 +444,14 @@ class BrawlPainter extends CustomPainter {
     }
     final stone = b.attack == Attack.stone && b.hits;
     if (stone) canvas.saveLayer(null, Paint()..colorFilter = _grey);
-    paintCharacter(canvas, b.fighter, color, _pose(b, game.time.toDouble()), facing: b.facing, time: game.time.toDouble());
+    paintCharacter(canvas, b.fighter, color, _pose(b, game.time.toDouble()), facing: b.facing, time: game.time.toDouble(), armed: b.fighter != Fighter.roo || !game.shots.any((s) => s.by == seat && s.what == Attack.boomerang));
+    if (b.attack == Attack.nap && b.hits) {
+      // Above it, and upright, although it lies.
+      canvas
+        ..translate(b.facing * r * 1.6, -tall * 0.5)
+        ..rotate(b.facing * pi / 2);
+      emoji(canvas, '💤', Offset.zero, 30);
+    }
     if (stone) canvas.restore();
     canvas.restore();
     if (b.hits && _over(b.attack!)) _swing(canvas, b, at, color);

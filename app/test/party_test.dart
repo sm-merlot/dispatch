@@ -140,6 +140,9 @@ void main() {
     expect(dash(Fighter.spike, hit: Fighter.brick).x, lessThan(usual));
     expect(dash(Fighter.spike, far: 155).dizzy, 0);
     expect(dash(Fighter.plank, far: 155).dizzy, greaterThan(0));
+    expect(dash(Fighter.kip).dizzy, greaterThan(dash(Fighter.spike).dizzy));
+    expect(dash(Fighter.gruyere).rest, greaterThan(100));
+    expect(dash(Fighter.baton, far: 400, then: 1).x, greaterThan(dash(Fighter.hoop, far: 400, then: 1).x));
     expect(dash(Fighter.twinkle, far: 400, then: 8).y, greaterThan(dash(Fighter.hoop, far: 400, then: 8).y));
   });
 
@@ -156,7 +159,7 @@ void main() {
   });
 
   test('from the same presses the same, also from a copy, and quick', () {
-    final a = Party(Fighter.values, rounds: 6, skill: 2, seed: 4), clock = Stopwatch()..start();
+    final a = Party(Fighter.values.take(8).toList(), rounds: 6, skill: 2, seed: 4), clock = Stopwatch()..start();
     Party? b;
     for (var t = 0; t < 9000 && !a.over; t++) {
       final p = [for (var i = 0; i < 8; i++) t > 3000 && i > 3 ? Fast.gone : (t * (i + 7) ~/ 23) * 37 % 64];

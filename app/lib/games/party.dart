@@ -305,7 +305,7 @@ class Party implements Fast {
         ..vx = (g.vx * k + wx * v * d ~/ 256 * 2) ~/ (k + 2)
         ..vy = (g.vy * k + wy * v * d ~/ 256 * 2) ~/ (k + 2);
       if (fresh & 32 != 0 && g.rest == 0) {
-        final d = g.fx != 0 && g.fy != 0 ? 181 : 256, v = switch (game) { Mini.shove => 1500, Mini.light => 1300, Mini.ice => 3000, _ => 2000 };
+        final d = g.fx != 0 && g.fy != 0 ? 181 : 256, v = switch (game) { Mini.shove => 1500, Mini.light => 1300, Mini.ice => 3000, _ => 2000 } * (g.fighter == Fighter.baton ? 5 : 4) ~/ 4;
         g
           ..lunge = g.fighter == Fighter.dot ? 14 : 11
           ..rest = g.fighter == Fighter.spike ? 44 : 60
@@ -363,14 +363,17 @@ class Party implements Fast {
   }
 
   void _hit(Guy by, Guy g, int dx, int dy) {
-    if (g.dizzy > 0) return;
+    // In the air nobody gets at it.
+    if (g.dizzy > 0 || g.fighter == Fighter.roo && g.lunge > 0) return;
     // Further on the slippery platform.
     final v = (game == Mini.shove ? 7 : 4) * (by.fighter == Fighter.whirl ? 4 : 3) ~/ (g.fighter == Fighter.brick ? 6 : 3);
     g
       ..vx = dx * v
       ..vy = dy * v
       ..lunge = 0
-      ..dizzy = (game == Mini.shove ? 26 : 32) ~/ (g.fighter == Fighter.brick ? 2 : 1);
+      ..dizzy = (game == Mini.shove ? 26 : 32) * (by.fighter == Fighter.kip ? 3 : 2) ~/ (g.fighter == Fighter.brick ? 4 : 2);
+    // Too disgusted to dash.
+    if (by.fighter == Fighter.gruyere) g.rest = 150;
     if (game == Mini.coins && g.score > 0) g.score--;
     _bang(g, 1600);
   }

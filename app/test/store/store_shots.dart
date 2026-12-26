@@ -73,7 +73,7 @@ Future<Uint8List> _portrait(Fighter who, {Color? back, Pose pose = const Pose()}
       canvas
         ..translate(122, 142)
         ..scale(who == Fighter.plank ? 1.35 : 1.7);
-      paintCharacter(canvas, who, brawlColors[who.index], pose);
+      paintCharacter(canvas, who, brawlColors[who.index % brawlColors.length], pose);
     }));
 
 void main() {
@@ -356,7 +356,7 @@ class _Everybody extends CustomPainter {
         ..save()
         ..translate(24 + room * (f.index + 0.5), 440 - f.foot * big)
         ..scale(big);
-      paintCharacter(canvas, f, brawlColors[f.index], f.index.isEven ? const Pose() : const Pose(lead: Offset(0.1, -1.2), mood: Mood.wild), time: f.index * 9);
+      paintCharacter(canvas, f, brawlColors[f.index % brawlColors.length], f.index.isEven ? const Pose() : const Pose(lead: Offset(0.1, -1.2), mood: Mood.wild), time: f.index * 9);
       canvas.restore();
     }
   }

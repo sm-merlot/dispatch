@@ -61,7 +61,7 @@ void _windUp(Canvas canvas, Size size, Football game, Duel d, int me) {
   _meter(canvas, Rect.fromCenter(center: Offset(size.width * 0.45, h * 0.86), width: size.width * 0.46, height: 26), d);
   if (locked) {
     final pop = Curves.elasticOut.transform((since / 40).clamp(0, 1));
-    _words(canvas, d.count == 6 ? tr('PERFECT!') : tr('{0} balls', ['${d.count}']), Offset(size.width * 0.45, h * 0.2), 46 * max(0.1, pop), d.count == 6 ? _gold : Colors.white);
+    _words(canvas, d.count == 6 ? tr('PERFECT!') : tr('{0} balls', ['${d.balls}']), Offset(size.width * 0.45, h * 0.2), 46 * max(0.1, pop), d.count == 6 ? _gold : Colors.white);
   } else {
     _words(canvas, game.at[me] == d.by ? tr('Let go in the middle!') : tr('They wind up…'), Offset(size.width * 0.45, h * 0.75), 19);
   }
@@ -144,9 +144,10 @@ void _saving(Canvas canvas, Size size, Football game, Duel d, int me) {
   final flying = d.shots.where((s) => s.flies && d.age >= s.from).toList();
   for (final s in flying.reversed) {
     final t = ((d.age - s.from) / (s.at - s.from)).clamp(0.0, 1.0), to = spot(s), near = s.at - d.age <= d.window;
-    final seen = d.fighter == Fighter.twinkle ? (1 - (t - 0.35) * 5).clamp(0.0, 1.0) : 1.0;
-    final sway = d.fighter == Fighter.whirl ? Offset(sin(t * 13), cos(t * 9) * 0.5) * (h * 0.17 * (1 - t)) : Offset.zero;
-    Offset on(double t) => Offset.lerp(far, to, t * t)! + sway;
+    final seen = d.fighter == Fighter.twinkle ? (1 - (t - 0.35) * 5).clamp(0.0, 1.0) : d.fighter == Fighter.gruyere ? 0.3 : 1.0;
+    final sway = d.fighter == Fighter.whirl ? Offset(sin(t * 13), cos(t * 9) * 0.5) * (h * 0.17 * (1 - t)) : d.fighter == Fighter.roo ? Offset(0, -sin(t * pi * 3).abs() * h * 0.24 * (1 - t)) : Offset.zero;
+    // Some doze off on the way.
+    Offset on(double t) => Offset.lerp(far, to, d.fighter == Fighter.kip ? t * t * t * t * t : t * t)! + sway;
     for (var i = 5; i > 0; i--) {
       final b = max(0.0, t - i * 0.035);
       canvas.drawCircle(on(b), 4 + b * b * h * 0.075, Paint()..color = (i.isEven ? color : _gold).withValues(alpha: 0.3 * seen));

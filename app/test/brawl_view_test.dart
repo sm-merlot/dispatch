@@ -114,13 +114,13 @@ void main() {
 
   testWidgets('all fighters, and what their specials look like', (t) async {
     t.view
-      ..physicalSize = const Size(1200, 720)
+      ..physicalSize = const Size(1200, 1080)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
     // Each in the middle of their two specials.
     final games = [
       for (final f in Fighter.values)
-        for (final (press, frames) in [(Press.special, f.special.before + (f == Fighter.blob ? -8 : 3)), (Press.special | Press.down, f.below.before + (f == Fighter.whirl ? -6 : 3))])
+        for (final (press, frames) in [(Press.special, f.special.before + (f == Fighter.blob ? -8 : 3)), (Press.special | Press.down, f.below.before + (f == Fighter.whirl ? -6 : f == Fighter.kip ? 30 : 3))])
           () {
             final g = Brawl([f, Fighter.dot], seed: 3);
             g.bodies[0].x = -60 * Brawl.one;

@@ -68,7 +68,7 @@ void main() {
       ..devicePixelRatio = 2;
     addTearDown(t.view.reset);
     for (var level = 3; level < Kitchen.levels; level++) {
-      final k = Kitchen(level, Fighter.values, seed: 5), robots = [for (var i = 0; i < 8; i++) Robot(i)];
+      final k = Kitchen(level, Fighter.values.skip(4).toList(), seed: 5), robots = [for (var i = 0; i < 8; i++) Robot(i)];
       while (k.time < (level == 3 ? 135 : 900)) {
         k.step([for (final r in robots) r.press(k)]);
       }

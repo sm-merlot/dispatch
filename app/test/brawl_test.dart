@@ -125,13 +125,33 @@ void main() {
 
     test('the ring comes back, and only then can be thrown again', () {
       final g = after(Fighter.hoop, Press.special, 12, far: 200);
-      expect((g.shots.single.hoop, g.bodies[1].harm), (true, 0));
+      expect((g.shots.single.what.returns, g.bodies[1].harm), (true, 0));
       run(g, 20);
       expect(g.bodies[1].harm, harm(Attack.hoop, Fighter.hoop));
       run(g, 1, Press.special);
       expect(g.bodies[0].attack, null);
       run(g, 110);
       expect(g.shots, isEmpty);
+    });
+
+    test('the newcomers: a nap heals, a boomerang returns, a smell stays, a croissant flies in a bow', () {
+      final g = two(Fighter.kip)..bodies[0].harm = 40;
+      run(g, 1, below);
+      run(g, 90);
+      expect(g.bodies[0].harm, inInclusiveRange(20, 30));
+      expect(after(Fighter.kip, Press.special, 60).bodies[1].harm, harm(Attack.dropBear, Fighter.kip));
+      final r = after(Fighter.roo, Press.special, 45, far: 200);
+      expect((r.bodies[1].harm, r.shots.single.what), (harm(Attack.boomerang, Fighter.roo), Attack.boomerang));
+      run(r, 110);
+      expect(r.shots, isEmpty);
+      final s = after(Fighter.gruyere, Press.special, 90, far: 600);
+      expect(s.shots.single.x - s.bodies[0].x, lessThan(320 * one));
+      final c = after(Fighter.baton, Press.special, 12, far: 600), y = c.shots.single.y;
+      run(c, 14);
+      expect(c.shots.single.y, greaterThan(y));
+      expect(after(Fighter.baton, below, 30).bodies[1].harm, harm(Attack.crumbs, Fighter.baton));
+      expect(after(Fighter.gruyere, below, 30).bodies[1].harm, harm(Attack.fondue, Fighter.gruyere));
+      expect(after(Fighter.roo, below, 60).bodies[1].harm, harm(Attack.thump, Fighter.roo));
     });
 
     test('a hit on the mirror comes back, stone hardly feels it, a puddle not at all', () {
@@ -175,7 +195,7 @@ void main() {
   });
 
   test('each has its own four hits, and all of them hit', () {
-    expect({for (final f in Fighter.values) ...[f.jab, f.side, f.up, f.down]}, hasLength(32));
+    expect({for (final f in Fighter.values) ...[f.jab, f.side, f.up, f.down]}, hasLength(4 * Fighter.values.length));
     for (final f in Fighter.values) {
       for (final (attack, press, x, y) in [(f.jab, Press.hit, 55, 0), (f.side, Press.right | Press.hit, 75, 0), (f.up, Press.up | Press.hit, 10, -95), (f.down, Press.down | Press.hit, 20, 80)]) {
         final g = Brawl([f, Fighter.dot], seed: 5);
@@ -201,7 +221,7 @@ void main() {
   });
 
   test('with a flick it is a smash: stronger, slower, and stronger still when held', () {
-    expect({for (final f in Fighter.values) ...[f.smashSide, f.smashUp, f.smashDown, f.aside]}, hasLength(32));
+    expect({for (final f in Fighter.values) ...[f.smashSide, f.smashUp, f.smashDown, f.aside]}, hasLength(4 * Fighter.values.length));
     /// How far the other flies, and what hit them.
     (Attack?, int) flies(Fighter f, int way, {required bool flick, int held = 1}) {
       final g = Brawl([f, Fighter.dot], seed: 5), a = g.bodies[0], b = g.bodies[1];
@@ -290,7 +310,7 @@ void main() {
   });
 
   test('everybody gets back from far out, each in its own way', () {
-    expect({for (final f in Fighter.values) f.rise}, hasLength(8));
+    expect({for (final f in Fighter.values) f.rise}, hasLength(Fighter.values.length));
     for (final f in Fighter.values) {
       final g = two(f, Fighter.dot), b = g.bodies[0]
         ..x = 700 * one

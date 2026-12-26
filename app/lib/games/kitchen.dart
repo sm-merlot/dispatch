@@ -307,7 +307,8 @@ class Kitchen implements Fast {
     if (orders.isNotEmpty && orders.first.left <= 0) {
       orders.removeAt(0);
       missed++;
-      points = max(0, points - 10);
+      // One of them knows how to talk to guests.
+      if (!cooks.any((c) => c.fighter == Fighter.baton)) points = max(0, points - 10);
       _bang(wide * tile ~/ 2, 40, 4000, 0);
     }
     if (--_next <= 0 && orders.length < 5) _ask();
@@ -315,7 +316,7 @@ class Kitchen implements Fast {
 
   void _ask() {
     orders
-      ..add(Order(Dish.values[_dice.next(Dish.values.length)], 75 * Fast.perSecond))
+      ..add(Order(Dish.values[_dice.next(Dish.values.length)], (cooks.any((c) => c.fighter == Fighter.kip) ? 95 : 75) * Fast.perSecond))
       ..sort((a, b) => a.left.compareTo(b.left));
     // More cooks, more guests.
     _next = Fast.perSecond * (26 * 10 ~/ (6 + people * 4)) + _dice.next(180);
@@ -360,7 +361,7 @@ class Kitchen implements Fast {
 
     final tx = c.x ~/ (tile * one), ty = c.y ~/ (tile * one), sticks = c.fighter == Fighter.blob, on = sticks ? '.' : kindAt(tx, ty);
     // A third less each when it goes to both sides.
-    var v = c.chops ? 0 : 830;
+    var v = c.chops ? 0 : c.fighter == Fighter.roo ? 980 : 830;
     if (wx != 0 && wy != 0) v = v * 181 ~/ 256;
     if (c.dash > 34) {
       v = 2300;
@@ -495,7 +496,8 @@ class Kitchen implements Fast {
             ..food = food
             ..quick = pot.quick || c.fighter == Fighter.whirl
             ..calm = pot.calm || c.fighter == Fighter.hoop
-            ..count += 1;
+            // Cheese makes it thick.
+            ..count += c.fighter == Fighter.gruyere && pot.count == 1 ? 2 : 1;
           c.holds = Thing.none;
         } else if (c.holds == Thing.plate && pot.done) {
           c.holds = Thing.served(Dish.values.firstWhere((d) => d.soup == pot.food));

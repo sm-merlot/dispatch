@@ -202,14 +202,18 @@ class FighterChoice extends StatelessWidget {
           Fighter.hoop => (tr('A donut, and the ringmaster'), tr('Pulls you near with the lasso, turns your hits against you, jumps through its own hole'), tr('Short arms')),
           Fighter.twinkle => (tr('A tree-top star that sings pop'), tr('High notes that hit, four jumps, falls like a shooting star'), tr('The lightest of all')),
           Fighter.blob => (tr('Jelly out of a laboratory'), tr('Throws flasks, hides as a puddle, floats home like a balloon'), tr('Hits softly')),
+          Fighter.roo => (tr('A kangaroo with a boomerang'), tr('Jumps higher than anybody, kicks with both feet, throws what comes back'), tr('Has to wait for the boomerang')),
+          Fighter.kip => (tr('A koala who would rather sleep'), tr('Drops on you from above, clings to you, naps until it feels better'), tr('Slow, and sleeps when it matters')),
+          Fighter.gruyere => (tr('A cheese that thinks it is an emperor'), tr('Leaves a smell hanging in the air, slides into you, rises like a soufflé'), tr('Heavy in the air')),
+          Fighter.baton => (tr('A baguette, and very proud of it'), tr('Is its own sword, throws croissants, leaves crumbs everywhere'), tr('Light, and breaks easily')),
         };
     return Column(
       spacing: 8,
       children: [
         Wrap(
                   alignment: WrapAlignment.center,
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: 5,
+                  runSpacing: 5,
                   children: [
                     for (final f in Fighter.values)
                       Semantics(
@@ -221,10 +225,10 @@ class FighterChoice extends StatelessWidget {
                           child: InkWell(
                             onTap: () => onChange(f),
                             child: SizedBox(
-                              width: 86,
+                              width: 62,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 6),
-                                child: Column(children: [FighterView(f, f.index, size: 58), Text(f.title, style: theme.textTheme.titleSmall)]),
+                                child: Column(children: [FighterView(f, f.index, size: 52), Text(f.title, style: theme.textTheme.labelMedium)]),
                               ),
                             ),
                           ),
