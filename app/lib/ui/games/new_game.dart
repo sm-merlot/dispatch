@@ -91,7 +91,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
           ListTile(
             leading: const FighterView(Fighter.dot, 0, size: 48),
             title: Text(tr('Dust-up')),
-            subtitle: Text(tr('Knock the computer off the stage. Soon against each other')),
+            subtitle: Text(tr('Knock the computer off the stage, or beat a record alone')),
             onTap: () => Navigator.of(context).pop(_tryOut),
           ),
         ],
@@ -100,7 +100,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
   );
   if (kind == null || !navigator.mounted) return null;
   if (kind == _tryOut) {
-    await navigator.push(MaterialPageRoute<void>(builder: (_) => const BrawlScreen()));
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => BrawlScreen(client: client, chat: chat)));
     return null;
   }
   switch (kind as GameKind) {

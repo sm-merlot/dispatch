@@ -110,14 +110,34 @@ enum Attack {
 /// Something to stand on. The big one can't be jumped through.
 typedef Ledge = ({int left, int right, int y, bool solid});
 
+/// What one plays: against others, or alone for the best result.
+enum Contest {
+  fight,
+
+  /// Hurt a sandbag for ten seconds, then send it as far as possible.
+  longShot,
+
+  /// Break ten targets, quickly.
+  targets,
+
+  /// They keep coming, and one has a single life.
+  horde;
+
+  /// Whether a result of [a] is better than [b].
+  bool better(int a, int b) => this == targets ? a < b : a > b;
+}
+
 class Body {
-  Body(this.fighter, this.x, this.y, this.facing);
+  Body(this.fighter, this.x, this.y, this.facing, {this.bag = false});
   Body._of(Body o)
       : fighter = o.fighter, x = o.x, y = o.y, facing = o.facing, vx = o.vx, vy = o.vy, harm = o.harm, lives = o.lives, jumps = o.jumps,
         ground = o.ground, attack = o.attack, frame = o.frame, struck = o.struck, stun = o.stun, hold = o.hold, safe = o.safe, away = o.away,
-        risen = o.risen, flung = o.flung, before = o.before, by = o.by, drop = o.drop;
+        risen = o.risen, flung = o.flung, bag = o.bag, before = o.before, by = o.by, drop = o.drop;
 
   final Fighter fighter;
+
+  /// A sandbag: it can't do anything, and rolls far.
+  final bool bag;
 
   /// In 1/256 steps, down is more.
   int x, y, facing;
@@ -176,15 +196,45 @@ typedef Bang = ({int x, int y, int power, bool out, int seat});
 /// one can go back to a [copy] when a press arrives late.
 class Brawl {
   Brawl(List<Fighter> fighters, {required int seed})
-      : _dice = Dice(seed),
+      : contest = Contest.fight,
+        _dice = Dice(seed),
         bodies = [
           for (final (i, f) in fighters.indexed)
             Body(f, _startOf(i, fighters.length), -f.foot * one, _startOf(i, fighters.length) <= 0 ? 1 : -1)..ground = true,
         ];
-  Brawl._(this.bodies, this.shots, this.time, this._dice);
+  Brawl._(this.contest, this.bodies, this.shots, this.time, this._dice);
 
+  /// Alone, or against the many of the horde.
+  Brawl.alone(this.contest, Fighter me, {required int seed})
+      : _dice = Dice(seed),
+        bodies = [
+          Body(me, contest == Contest.longShot ? -120 * one : 0, -me.foot * one, 1)..ground = true,
+          if (contest == Contest.longShot) Body(Fighter.brick, 0, -Fighter.brick.foot * one, -1, bag: true)..ground = true,
+        ] {
+    if (contest == Contest.targets) targets = [..._targets];
+    if (contest == Contest.horde) {
+      bodies.first.lives = 1;
+      _more();
+    }
+  }
+
+  /// In steps, for the long shot.
+  static const metre = 12;
   static const one = 256, perSecond = 60, livesAtStart = 3, most = 8;
-  static const ledges = <Ledge>[
+  static const _targets = [
+    (-285, -215), (285, -215), (0, -380), (0, -560), (-470, -40),
+    (640, -120), (-650, -260), (610, 90), (-300, -470), (440, -400),
+  ];
+
+  /// How long one can hurt the sandbag, and then has to hit it once more.
+  static const beating = 10 * perSecond, last = 6 * perSecond;
+
+  final Contest contest;
+  List<Ledge> get ledges => contest == Contest.longShot ? _field : _stage;
+
+  /// Long enough for the longest shot.
+  static const _field = <Ledge>[(left: -90000, right: 90000, y: 0, solid: true)];
+  static const _stage = <Ledge>[
     (left: -520, right: 520, y: 0, solid: true),
     (left: -400, right: -170, y: -165, solid: false),
     (left: 170, right: 400, y: -165, solid: false),
@@ -201,10 +251,30 @@ class Brawl {
   int time = 0;
   final Dice _dice;
 
+  /// Those that are still whole.
+  List<(int, int)> targets = [];
+
+  /// How many of the horde are out.
+  int knocked = 0;
+
+  /// Where the sandbag was when the last hit sent it off.
+  int? from;
+
+  /// Steps for the long shot, frames for the targets, how many for the horde.
+  int get result => switch (contest) {
+        Contest.fight => 0,
+        Contest.longShot => from == null ? 0 : (bodies[1].x - from!).abs() ~/ one,
+        Contest.targets => time,
+        Contest.horde => knocked,
+      };
+
   /// What the last frame did.
   final bangs = <Bang>[];
 
-  Brawl copy() => Brawl._([for (final b in bodies) Body._of(b)], [for (final s in shots) Shot(s.by, s.x, s.y, s.vx, s.left, hoop: s.hoop, struck: s.struck)], time, Dice(_dice.state));
+  Brawl copy() => Brawl._(contest, [for (final b in bodies) Body._of(b)], [for (final s in shots) Shot(s.by, s.x, s.y, s.vx, s.left, hoop: s.hoop, struck: s.struck)], time, Dice(_dice.state))
+    ..targets = [...targets]
+    ..knocked = knocked
+    ..from = from;
 
   /// To see whether two devices still agree.
   int get check {
@@ -221,7 +291,12 @@ class Brawl {
   }
 
   List<int> get standing => [for (final (i, b) in bodies.indexed) if (!b.gone) i];
-  bool get over => standing.length < (bodies.length == 1 ? 1 : 2);
+  bool get over => switch (contest) {
+        Contest.fight => standing.length < (bodies.length == 1 ? 1 : 2),
+        Contest.longShot => from == null ? time >= beating + last : bodies[1].hold == 0 && bodies[1].ground && bodies[1].vx.abs() < 40,
+        Contest.targets => targets.isEmpty,
+        Contest.horde => bodies.first.gone,
+      };
 
   /// Null while it goes on, or when the last ones went at the same time.
   int? get winner => over ? standing.firstOrNull : null;
@@ -239,8 +314,50 @@ class Brawl {
       if (b.here && b.hits && b.hold == 0) _strike(i, b);
     }
     for (final (i, b) in bodies.indexed) {
-      if (b.here && (b.x.abs() > wide * one || b.y < high * one && b.flung || b.y > deep * one)) _lose(i, b);
+      if (contest != Contest.longShot && b.here && (b.x.abs() > wide * one || b.y < high * one && b.flung || b.y > deep * one)) _lose(i, b);
     }
+    if (contest == Contest.targets) _break();
+    if (contest == Contest.horde) {
+      for (var i = 1; i < bodies.length; i++) {
+        if (bodies[i].gone) {
+          knocked++;
+          bodies[i] = _another();
+        }
+      }
+      _more();
+    }
+  }
+
+  /// The more are out, the more come at the same time.
+  void _more() {
+    while (bodies.length - 1 < const [0, 3, 8, 15, 25].where((n) => knocked >= n).length) {
+      bodies.add(_another());
+    }
+  }
+
+  Body _another() => Body(Fighter.values[_dice.next(Fighter.values.length)], 0, 0, 1)
+    ..lives = 1
+    // Tired from the way, so that they fly.
+    ..harm = 50
+    ..away = 50;
+
+  void _break() {
+    bool hit((int, int) t) {
+      final (x, y) = (t.$1 * one, t.$2 * one);
+      bool near(int ax, int ay, int size) {
+        final dx = (x - ax) ~/ one, dy = (y - ay) ~/ one;
+        return dx * dx + dy * dy < (size + 26) * (size + 26);
+      }
+
+      final b = bodies.first, a = b.attack;
+      return b.here && b.hits && a!.size > 0 && near(b.x + b.facing * (a.x + (a.x > 20 ? b.fighter.reach : 0)) * one, b.y + a.y * one, a.size) || shots.any((s) => near(s.x, s.y, s.hoop ? 24 : 14));
+    }
+
+    targets.removeWhere((t) {
+      if (!hit(t)) return false;
+      bangs.add((x: t.$1, y: t.$2, power: 2500, out: false, seat: 2));
+      return true;
+    });
   }
 
   void _act(int seat, Body b, int press) {
@@ -280,7 +397,7 @@ class Brawl {
     }
     // Slower by itself: quickly on the ground, hardly in the air.
     if (b.ground && (way == 0 || b.attack != null) && b.attack != Attack.dash && b.attack != Attack.spin) {
-      b.vx = b.vx * b.fighter.grip ~/ 256;
+      b.vx = b.vx * (b.bag ? 247 : b.fighter.grip) ~/ 256;
     } else if (b.stun > 0) {
       b.vx = b.vx * 251 ~/ 256;
     }
@@ -429,6 +546,9 @@ class Brawl {
     if (wasOn && b.jumps == b.fighter.jumps) b.jumps--;
   }
 
+  /// The horde sticks together.
+  bool _friends(int a, int b) => contest == Contest.horde && a > 0 && b > 0;
+
   /// Whether something round touches somebody, who can be tall.
   bool _touch(int x, int y, int size, Body b) {
     final more = b.fighter.foot - b.fighter.radius, up = (y - b.y) ~/ one;
@@ -441,7 +561,7 @@ class Brawl {
     if (a.size == 0) return;
     final reach = a.x > 20 ? b.fighter.reach : 0, x = b.x + b.facing * (a.x + reach) * one, y = b.y + a.y * one;
     for (final (i, o) in bodies.indexed) {
-      if (i == seat || b.struck & (1 << i) != 0 || !_touch(x, y, a.size, o)) continue;
+      if (i == seat || b.struck & (1 << i) != 0 || _friends(i, seat) || !_touch(x, y, a.size, o)) continue;
       // For those that go to all sides, away from the middle.
       final way = a.around ? (o.x == b.x ? b.facing : (o.x - b.x).sign) : b.facing;
       if (o.attack == Attack.mirror && o.hits && o.safe == 0) {
@@ -478,7 +598,7 @@ class Brawl {
       }
     }
     for (final (i, o) in bodies.indexed) {
-      if (i == s.by || !o.here || s.struck & (1 << i) != 0 || !_touch(s.x, s.y, s.hoop ? 24 : 14, o)) continue;
+      if (i == s.by || !o.here || _friends(i, s.by) || s.struck & (1 << i) != 0 || !_touch(s.x, s.y, s.hoop ? 24 : 14, o)) continue;
       if (o.hits && (o.attack == Attack.spin || o.attack == Attack.mirror)) {
         // Now it is theirs.
         s
@@ -498,7 +618,7 @@ class Brawl {
   }
 
   bool _hurt(int seat, Body o, int by, Attack a, int way) {
-    if (!o.here || o.safe > 0 || o.flat) return false;
+    if (!o.here || o.safe > 0 || o.flat || o.bag && from != null) return false;
     final might = bodies[by].fighter.might;
     if (o.attack == Attack.stone && o.hits) {
       // It hardly feels it.
@@ -507,7 +627,15 @@ class Brawl {
       return true;
     }
     o.harm = min(o.harm + max(1, a.harm * might ~/ 100), 999);
-    final power = (a.base + a.growth * o.harm) * might ~/ o.fighter.weight;
+    var power = (a.base + a.growth * o.harm) * might ~/ o.fighter.weight;
+    if (o.bag && from == null) {
+      // It stays near until its time has come.
+      if (time < beating) {
+        power = min(power, 1500);
+      } else {
+        from = o.x;
+      }
+    }
     o
       ..vx = way * power * a.push.$1 ~/ 256
       ..vy = power * a.push.$2 ~/ 256
@@ -518,7 +646,7 @@ class Brawl {
       ..hold = min(4 + power ~/ 900, 12)
       ..by = by;
     // From the floor one can't be sent into it.
-    if (o.vy > 0 && ledges.any((l) => (o.y + o.fighter.foot * one - l.y * one).abs() < one * 2 && o.x.abs() < 520 * one)) o.vy = -o.vy * 3 ~/ 4;
+    if (o.vy > 0 && ledges.any((l) => (o.y + o.fighter.foot * one - l.y * one).abs() < one * 2 && o.x.abs() < l.right * one)) o.vy = -o.vy * 3 ~/ 4;
     bangs.add((x: o.x ~/ one, y: o.y ~/ one, power: power, out: false, seat: seat));
     return true;
   }
@@ -526,7 +654,7 @@ class Brawl {
   void _lose(int seat, Body b) {
     bangs.add((x: (b.x ~/ one).clamp(-wide, wide), y: (b.y ~/ one).clamp(high, deep), power: 9000, out: true, seat: seat));
     b
-      ..lives -= 1
+      ..lives -= contest == Contest.targets ? 0 : 1
       ..harm = 0
       ..stun = 0
       ..hold = 0
@@ -576,7 +704,7 @@ class Rival {
     }
     Body? near;
     for (final (i, o) in g.bodies.indexed) {
-      if (i == seat || !o.here) continue;
+      if (i == seat || !o.here || g._friends(i, seat)) continue;
       if (near == null || (o.x - me.x).abs() + (o.y - me.y).abs() < (near.x - me.x).abs() + (near.y - me.y).abs()) near = o;
     }
     if (near == null) return 0;

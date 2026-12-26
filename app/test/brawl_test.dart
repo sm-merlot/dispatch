@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:client/games/brawl.dart';
+import 'package:client/games/score.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -167,6 +168,123 @@ void main() {
       expect(g.bodies[0].jumps, 0);
       expect(g.bodies[0].y, lessThan(-400 * one));
     });
+  });
+
+  group('alone', () {
+    test('long shot: the bag stays near for ten seconds, then flies', () {
+      final g = Brawl.alone(Contest.longShot, Fighter.dot, seed: 1), me = g.bodies[0], bag = g.bodies[1];
+      while (g.time < Brawl.beating) {
+        // Runs to it and hits.
+        final to = bag.x > me.x ? Press.right : Press.left;
+        g.step([(bag.x - me.x).abs() > 70 * one ? to : g.time.isEven ? to | Press.hit : to, 0]);
+      }
+      expect(bag.harm, inInclusiveRange(40, 250));
+      expect((bag.x ~/ one).abs(), lessThan(3000));
+      expect((g.from, g.over, g.result), (null, false, 0));
+      // Without another hit there is no result.
+      final missed = g.copy();
+      run(missed, Brawl.last);
+      expect((missed.over, missed.result), (true, 0));
+      for (var i = 0; g.from == null && i < 300; i++) {
+        final to = bag.x > me.x ? Press.right : Press.left;
+        g.step([(bag.x - me.x).abs() > 70 * one ? to : g.time.isEven ? to | Press.hit : to, 0]);
+      }
+      final harm = bag.harm;
+      for (var i = 0; !g.over && i < 1200; i++) {
+        g.step([Press.right | (i.isEven ? Press.hit : 0), 0]);
+      }
+      expect(g.over, true);
+      expect(bag.harm, harm);
+      expect(g.result ~/ Brawl.metre, inInclusiveRange(30, 800));
+    });
+
+    test('targets: a hit breaks them, falling costs only time', () {
+      final g = Brawl.alone(Contest.targets, Fighter.spike, seed: 1), me = g.bodies[0];
+      expect(g.targets, hasLength(10));
+      me
+        ..x = -430 * one
+        ..facing = -1;
+      run(g, 1, Press.hit);
+      run(g, 12);
+      expect(g.targets, hasLength(9));
+      me
+        ..y = 600 * one
+        ..ground = false;
+      run(g, 1);
+      expect((me.lives, me.here, g.over), (Brawl.livesAtStart, false, false));
+      run(g, 90);
+      expect(me.here, true);
+      g.targets.clear();
+      expect((g.over, g.result), (true, g.time));
+    });
+
+    test('everybody can get at each of the targets', () {
+      for (final f in Fighter.values) {
+        for (final target in Brawl.alone(Contest.targets, f, seed: 1).targets) {
+          var got = false;
+          // From some places on the stage, with some ways to jump and hit.
+          for (final from in [-510, -400, -285, -100, 0, 100, 285, 400, 510]) {
+            for (final (jump, again, hit) in [for (final j in [0, 1]) for (final a in [10, 18, 26]) for (final h in [4, 14, 24, 34, 46, 60]) (j, a, h)]) {
+              if (got) break;
+              final g = Brawl.alone(Contest.targets, f, seed: 1), me = g.bodies[0], way = target.$1 > from ? Press.right : Press.left;
+              me.x = from * one;
+              for (var i = 0; i < 110 && !got; i++) {
+                var p = (target.$1 - me.x ~/ one).abs() > 40 ? way : 0;
+                if (jump == 1 && (i == 1 || i == 1 + again)) p |= Press.jump;
+                if (i == hit) p = Press.up | Press.special;
+                if (i > hit + 14 && i % 12 == 0) p |= Press.hit;
+                g.step([p]);
+                got = !g.targets.contains(target);
+              }
+            }
+          }
+          expect(got, true, reason: '${f.title} $target');
+        }
+      }
+    });
+
+    test('the horde: more and more, and one life', () {
+      final g = Brawl.alone(Contest.horde, Fighter.dot, seed: 5);
+      void run(Brawl g, int frames) {
+        for (var i = 0; i < frames; i++) {
+          g.step([for (final _ in g.bodies) 0]);
+        }
+      }
+
+      expect(g.bodies, hasLength(2));
+      for (var n = 1; n <= 3; n++) {
+        run(g, 60);
+        g.bodies[1].x = 2000 * one;
+        run(g, 1);
+        expect(g.knocked, n);
+      }
+      expect(g.bodies, hasLength(3));
+      // They leave each other alone.
+      run(g, 200);
+      for (final b in g.bodies.skip(1)) {
+        b
+          ..x = 100 * one
+          ..facing = 1
+          ..safe = 0;
+      }
+      g.bodies[2].x = 160 * one;
+      final harm = g.bodies[2].harm;
+      g.step([0, Press.hit, 0]);
+      run(g, 10);
+      expect(g.bodies[2].harm, harm);
+      g.bodies[0].x = 2000 * one;
+      run(g, 1);
+      expect((g.over, g.result), (true, 3));
+    });
+  });
+
+  test('a result as a message, and back', () {
+    const score = Score(Contest.longShot, Fighter.plank, 1720);
+    expect(score.text(), '🏆 Long shot with Plank: 143.3 m\ndust-up: longShot, with: plank, result: 1720');
+    final again = Score.parse(score.text())!;
+    expect((again.contest, again.fighter, again.value), (Contest.longShot, Fighter.plank, 1720));
+    expect(Score.parse('🏆 I won\nyes'), null);
+    expect(Score.parse('🏆 Fight\ndust-up: fight, with: dot, result: 3'), null);
   });
 
   test('nobody is far too strong', () {

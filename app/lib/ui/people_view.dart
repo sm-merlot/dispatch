@@ -7,6 +7,7 @@ import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/poll.dart';
 import '../games/game.dart' show GameMessage;
+import '../games/score.dart' show Score;
 import '../games/play.dart';
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
@@ -337,6 +338,7 @@ String preview(ChatMessage m) {
   if (CallNote.parse(m.body) case final call?) return '📞 ${call.words(mine: m.mine)}';
   if (Poll.parse(m.body) case final poll?) return '📊 ${poll.question}';
   if (SharedTheme.parse(m.body) case final theme?) return theme.line;
+  if (Score.parse(m.body) case final score?) return score.line;
   if (GameMessage.parse(m.body) case final game?) return gameLine(game, m);
   final body = textWithoutFiles(m);
   final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
