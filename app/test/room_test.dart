@@ -1,0 +1,187 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:client/games/fast.dart';
+import 'package:client/games/invite.dart';
+import 'package:client/games/room.dart';
+import 'package:client/ui/fast/room_screen.dart';
+import 'package:client/ui/looks.dart';
+import 'package:client/ui/theme.dart';
+import 'package:client/xmpp/map_server.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moxxmpp/moxxmpp.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_link.dart';
+import 'ui_test.dart' as ui;
+
+/// The play server, as one app sees it.
+class FakeSocket extends Stream<Object?> implements WebSocket {
+  final _in = StreamController<Object?>();
+  final said = <Map<String, Object?>>[], pressed = <(int, int)>[];
+  @override
+  int? closeCode;
+  @override
+  String? closeReason;
+
+  @override
+  void add(Object? data) {
+    if (data is String) {
+      said.add(jsonDecode(data) as Map<String, Object?>);
+    } else if (data is Uint8List) {
+      final d = ByteData.sublistView(data);
+      pressed.add((d.getUint32(0), d.getUint16(4)));
+    }
+  }
+
+  void says(Object what) => _in.add(jsonEncode(what));
+  void ticks(int from, List<List<int>> all) {
+    final d = ByteData(4 + all.length * all.first.length * 2)..setUint32(0, from);
+    var at = 4;
+    for (final now in all) {
+      for (final p in now) {
+        d.setUint16(at, p);
+        at += 2;
+      }
+    }
+    _in.add(d.buffer.asUint8List());
+  }
+
+  @override
+  StreamSubscription<Object?> listen(void Function(Object?)? onData, {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
+      _in.stream.listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+  @override
+  Future<Object?> close([int? code, String? reason]) async {
+    closeCode = code;
+    closeReason = reason;
+    unawaited(_in.close());
+    return null;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+/// Opens a room for [kind] with Ana in it too, who sits second.
+Future<FakeSocket> meet(WidgetTester t, FastKind kind, {Map<String, Object?> ana = const {}, int others = 1, Object rules = 1}) async {
+  final link = FakeLink();
+  await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
+  link.online();
+  await t.pumpAndSettle();
+  link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+  await t.pumpAndSettle();
+  final client = ui.clientOf(t), socket = FakeSocket();
+  await t.pumpWidget(RepaintBoundary(
+    child: MaterialApp(
+      theme: appTheme(const Style(), Brightness.light),
+      debugShowCheckedModeBanner: false,
+      home: RoomScreen(client, 'ana@example.net', kind, 'a' * 32,
+          make: (about) => Room(const MapServer('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic x'), 'a' * 32, about, connect: (at, _) async {
+                expect('$at', 'wss://map.example.org/v1/play/${'a' * 32}');
+                return socket;
+              })),
+    ),
+  ));
+  await t.pump();
+  await t.pump();
+  final me = socket.said.first['about']! as Map<String, Object?>;
+  expect((me['who'], me['rules']), ('me@example.org', kind.rules));
+  socket.says({'you': 0, 'players': [me, for (var i = 0; i < others; i++) {'who': i == 0 ? 'ana@example.net' : 'p$i@example.net', 'rules': rules == 1 ? kind.rules : rules, ...ana}]});
+  await t.pump();
+  await t.pump();
+  return socket;
+}
+
+Future<void> frames(WidgetTester t, int n) async {
+  for (var i = 0; i < n; i++) {
+    await t.pump(const Duration(microseconds: 16667));
+  }
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('Dust-up against each other: the room, the fight, and back', (t) async {
+    final s = await meet(t, FastKind.dustUp, ana: {'as': 'whirl'});
+    expect(find.text('Ana'), findsOneWidget);
+    await t.tap(find.text('Plank'));
+    await t.pump();
+    expect((s.said.last['about']! as Map)['as'], 'plank');
+    s.says({'you': 0, 'players': [s.said.last['about'], {'who': 'ana@example.net', 'rules': FastKind.dustUp.rules, 'as': 'whirl'}]});
+    await t.pumpAndSettle();
+    await ui.look(t, 'room');
+    await t.tap(find.text('Go!'));
+    final how = s.said.last['start']!;
+    s.says({'start': how, 'seed': 5, 'seats': 2});
+    await t.pump();
+    await t.pump();
+    // Ana runs to the left, and this side to the right.
+    s.ticks(0, List.filled(120, [0, 0]));
+    await frames(t, 10);
+    final thumb = await t.startGesture(const Offset(120, 280));
+    await thumb.moveBy(const Offset(40, 0));
+    // Not further ahead of the others than a press needs.
+    s.ticks(120, List.filled(8, [0, 0]));
+    await frames(t, 4);
+    expect(s.pressed.single.$2, 2);
+    s.ticks(128, List.filled(32, [2, 1]));
+    await frames(t, 30);
+    await ui.picture(t, 'together');
+    await thumb.up();
+    // She leaves.
+    s.ticks(160, List.filled(4, [0, Fast.gone]));
+    await frames(t, 4);
+    expect(find.textContaining('You won'), findsOneWidget);
+    expect(s.said.last['stop'], true);
+    await ui.picture(t, 'together-won');
+    s.says({'you': 0, 'players': [s.said.first['about']]});
+    await frames(t, 2);
+    expect(find.textContaining('You won'), findsOneWidget);
+    await t.tap(find.text('Back to the room'));
+    await t.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 3));
+    expect(find.text('Waiting for the others…'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('who has other rules can\'t play, and a full room says so', (t) async {
+    final s = await meet(t, FastKind.dustUp, rules: 99);
+    expect(find.text('Not the same version of the app: Ana'), findsOneWidget);
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Go!')).onPressed, null);
+    await s.close(WebSocketStatus.policyViolation, 'full');
+    await t.pump();
+    await t.pump();
+    expect(find.text('This room is full.'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('invited in the chat', (t) async {
+    final link = FakeLink();
+    await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    final invite = Invite(FastKind.dustUp, 'b' * 32);
+    expect(Invite.parse(invite.text())!.room, 'b' * 32);
+    link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='i1'><body>${invite.text()}</body></message>");
+    await t.pumpAndSettle();
+    expect(find.text('👾 Dust-up, who dares?'), findsOneWidget);
+    await ui.look(t, 'invite');
+    await t.tap(find.text('Join'));
+    await frames(t, 20);
+    // This chat server knows of no play server.
+    await t.pump(const Duration(seconds: 4));
+    await t.pump();
+    expect(find.text('The game server can\'t be reached.'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await ui.close(t);
+  });
+}

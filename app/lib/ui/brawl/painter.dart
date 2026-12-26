@@ -26,8 +26,8 @@ class Show {
   final _chance = Random();
 
   /// Once for each frame of the fight.
-  void follow(Brawl g, double shape) {
-    for (final b in g.bangs) {
+  void follow(Brawl g, double shape, List<Bang> bangs) {
+    for (final b in bangs) {
       final color = brawlColors[b.seat % brawlColors.length];
       shake = max(shake, (b.power / 700).clamp(0, b.out ? 16 : 9).toDouble());
       for (var i = 0; i < (b.out ? 46 : 5 + b.power ~/ 500); i++) {
@@ -66,7 +66,10 @@ class Show {
 }
 
 class BrawlPainter extends CustomPainter {
-  BrawlPainter(this.game, this.show, {required this.dark, required this.me, super.repaint});
+  BrawlPainter(this.game, this.show, {required this.dark, required this.me, this.names = const [], super.repaint});
+
+  /// Of the people, to be told apart.
+  final List<String> names;
   final Brawl game;
   final Show show;
   final bool dark;
@@ -299,6 +302,14 @@ class BrawlPainter extends CustomPainter {
             ..color = Color.lerp(color, Colors.black, 0.42)!);
     _face(canvas, b, r);
     canvas.restore();
+    final name = seat < names.length && seat != me ? names[seat] : '';
+    if (name.isNotEmpty) {
+      final words = TextPainter(
+        text: TextSpan(text: name.length > 14 ? '${name.substring(0, 13)}…' : name, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 5)])),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      words.paint(canvas, at + Offset(-words.width / 2, -tall - 38));
+    }
     if (seat == me) {
       final top = at + Offset(0, -tall - 26);
       canvas.drawPath(Path()..addPolygon([top + const Offset(-10, -8), top + const Offset(10, -8), top + const Offset(0, 6)], true), Paint()..color = color);

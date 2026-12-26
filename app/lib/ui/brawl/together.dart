@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+
+import '../../games/brawl.dart';
+import '../../games/netplay.dart';
+import '../../games/room.dart';
+import '../../words/tr.dart';
+import '../fast/arena.dart';
+import '../fast/room_screen.dart';
+import 'brawl_screen.dart';
+import 'painter.dart';
+
+/// Dust-up against each other, and against the computer if there is room.
+class BrawlMeeting extends Meeting {
+  int _computers = 0, _skill = 1;
+
+  static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
+
+  @override
+  Guest get mine => {'as': Fighter.dot.name};
+
+  @override
+  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => FighterChoice(_of(mine), (f) => onChange({'as': f.name}));
+
+  @override
+  Widget sign(Guest guest, int seat) => FighterView(_of(guest), seat, size: 26);
+
+  @override
+  Map<String, Object?> get rules => {'computers': _computers, 'skill': _skill};
+
+  @override
+  Widget rulesView(BuildContext context, int people, VoidCallback onChange) {
+    final most = Brawl.most - people;
+    if (_computers > most) _computers = most;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 32,
+      runSpacing: 12,
+      children: [
+        Choice(tr('Computer players'), [for (final n in const [0, 1, 2, 4, 6]) if (n <= most) (n, '$n')], _computers, (n) {
+          _computers = n;
+          onChange();
+        }),
+        if (_computers > 0)
+          Choice(tr('How good they are'), skills, _skill, (n) {
+            _skill = n;
+            onChange();
+          }),
+      ],
+    );
+  }
+
+  @override
+  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd}) {
+    final (computers, skill) = (rules['computers'], rules['skill']);
+    if (computers is! int || skill is! int || computers < 0 || computers + guests.length > Brawl.most || skill < 0 || skill > 2) return null;
+    final play = Netplay(
+      BrawlTogether([for (final g in guests) _of(g)], [for (var i = 0; i < computers; i++) Fighter.values[(seed + i * 3) % Fighter.values.length]], skill: skill, seed: seed),
+      me: room.me,
+      seats: guests.length,
+      ready: 120,
+    );
+    room.join(play);
+    final show = Show(), all = [...names, for (var i = 0; i < computers; i++) ''];
+    return Builder(
+      builder: (context) => Arena.together(
+        play: play,
+        room: room,
+        painter: (g, frame) => BrawlPainter(g.fight, show, dark: Theme.of(context).brightness == Brightness.dark, me: play.me, names: all, repaint: frame),
+        follow: (g, bangs, shape) => show.follow(g.fight, shape, bangs),
+        hud: (g) => [for (final (i, b) in g.fight.bodies.indexed) BrawlScore(b, i, mine: i == play.me)],
+        buttons: brawlButtons(),
+        go: tr('Fight!'),
+        ending: (g) => (
+          switch (g.fight.winner) {
+            null => tr('A draw'),
+            final w when w == play.me => '${tr('You won')} 🎉',
+            final w when w < names.length => tr('{0} won', [names[w]]),
+            _ => tr('The computer won'),
+          },
+          null,
+        ),
+        onEnd: onEnd,
+      ),
+    );
+  }
+}

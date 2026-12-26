@@ -9,6 +9,7 @@ import '../../games/brawl.dart';
 class Pressed {
   int stick = 0, buttons = 0, keys = 0;
   int get all => stick | buttons | keys;
+  void clear() => stick = buttons = keys = 0;
 
   static final _keys = {
     LogicalKeyboardKey.arrowLeft: Press.left,
@@ -110,13 +111,14 @@ class _StickPainter extends CustomPainter {
   bool shouldRepaint(_StickPainter old) => (old.from, old.at) != (from, at);
 }
 
-/// Jump, hit and special. A thumb can slide from one to the other.
-class Buttons extends StatefulWidget {
-  const Buttons(this.pressed, {super.key, required this.labels});
-  final Pressed pressed;
+/// One of up to three, the first for the thumb where it rests.
+typedef ArenaButton = ({int bit, IconData icon, String label});
 
-  /// For jump, hit and special.
-  final List<String> labels;
+/// A thumb can slide from one to the other.
+class Buttons extends StatefulWidget {
+  const Buttons(this.pressed, this.all, {super.key});
+  final Pressed pressed;
+  final List<ArenaButton> all;
 
   @override
   State<Buttons> createState() => _ButtonsState();
@@ -124,11 +126,9 @@ class Buttons extends StatefulWidget {
 
 class _ButtonsState extends State<Buttons> {
   static const _size = Size(190, 170);
-  static const _all = [
-    (bit: Press.jump, at: Offset(142, 52), r: 38.0, icon: Icons.keyboard_double_arrow_up),
-    (bit: Press.hit, at: Offset(88, 118), r: 42.0, icon: Icons.sports_mma),
-    (bit: Press.special, at: Offset(46, 42), r: 34.0, icon: Icons.auto_awesome),
-  ];
+  static const _places = [(at: Offset(88, 118), r: 42.0), (at: Offset(142, 52), r: 38.0), (at: Offset(46, 42), r: 34.0)];
+  List<({int bit, Offset at, double r, IconData icon, String label})> get _all =>
+      [for (final (i, b) in widget.all.indexed) (bit: b.bit, at: _places[i].at, r: _places[i].r, icon: b.icon, label: b.label)];
   final _fingers = <int, int>{};
 
   void _set(PointerEvent e, {bool up = false}) {
@@ -155,12 +155,12 @@ class _ButtonsState extends State<Buttons> {
           size: _size,
           child: Stack(
             children: [
-              for (final (i, b) in _all.indexed)
+              for (final b in _all)
                 Positioned.fromRect(
                   rect: Rect.fromCircle(center: b.at, radius: b.r),
                   child: Semantics(
                     button: true,
-                    label: widget.labels[i],
+                    label: b.label,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,

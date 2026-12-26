@@ -52,8 +52,8 @@ func (a *app) say(what any) {
 	}
 }
 
-func (a *app) press(p uint16) {
-	if err := a.ws.Write(a.t.Context(), websocket.MessageBinary, binary.BigEndian.AppendUint16(nil, p)); err != nil {
+func (a *app) press(tick int, p uint16) {
+	if err := a.ws.Write(a.t.Context(), websocket.MessageBinary, binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint32(nil, uint32(tick)), p)); err != nil {
 		a.t.Fatal(err)
 	}
 }
@@ -140,9 +140,9 @@ func TestAllSeeTheSame(t *testing.T) {
 		t.Error(rooms, players)
 	}
 	began := time.Now()
-	ana.press(5)
-	ben.press(Gone) // can't be said
-	ben.press(9)
+	ana.press(0, 5)
+	ben.press(0, Gone) // can't be said
+	ben.press(0, 9)
 	both := func(last []uint16) bool { return slices.Equal(last, []uint16{5, 9}) }
 	ana.until(both)
 	ben.until(both)
@@ -159,6 +159,10 @@ func TestAllSeeTheSame(t *testing.T) {
 	// Then back to where they were, and once more.
 	ben.say(map[string]any{"stop": true})
 	ana.hear("players")
+	ben.hear("players")
+	if len(ana.ticks) != len(ben.ticks) {
+		t.Errorf("%d and %d ticks in the end", len(ana.ticks), len(ben.ticks))
+	}
 	ana.ticks = nil
 	ana.say(map[string]any{"start": "again"})
 	ana.hear("again")
@@ -182,13 +186,47 @@ func TestComesBackOrIsGone(t *testing.T) {
 	again := join(t, url+name, "ben", len(had))
 	again.ticks = had
 	again.hear("seed")
-	again.press(3)
+	again.press(0, 3)
 	again.until(func(last []uint16) bool { return last[1] == 3 })
 	again.ws.CloseNow()
 	ana.until(func(last []uint16) bool { return last[1] == Gone })
 	late := join(t, url+name, "ben", 0)
 	if _, _, err := late.read(); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
 		t.Error(err)
+	}
+}
+
+func TestPressesCountWhenTheyAreMeantTo(t *testing.T) {
+	_, url := serve(t)
+	ana := join(t, url+name, "ana", 0)
+	ana.hear("ana")
+	ben := join(t, url+name, "ben", 0)
+	ana.hear("ben")
+	ben.say(map[string]any{"ping": 7})
+	ben.hear(`{"pong":7}`)
+	ana.say(map[string]any{"start": "go"})
+	ana.hear("seed")
+	ana.press(40, 1)
+	ana.press(43, 2)
+	ana.until(func([]uint16) bool { return len(ana.ticks) > 50 })
+	for i, now := range ana.ticks[:51] {
+		want := uint16(0)
+		if i >= 43 {
+			want = 2
+		} else if i >= 40 {
+			want = 1
+		}
+		if now[0] != want {
+			t.Errorf("tick %d: %d, not %d", i, now[0], want)
+		}
+	}
+	// Both late: a tap is a tap.
+	ana.press(10, 16)
+	ana.press(12, 0)
+	from := len(ana.ticks)
+	ana.until(func([]uint16) bool { return len(ana.ticks) > from+20 })
+	if !slices.ContainsFunc(ana.ticks[from:], func(now []uint16) bool { return now[0] == 16 }) || ana.ticks[len(ana.ticks)-1][0] != 0 {
+		t.Error("the tap is lost")
 	}
 }
 

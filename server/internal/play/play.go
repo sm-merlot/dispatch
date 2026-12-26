@@ -24,6 +24,8 @@ const (
 	// has to catch up.
 	together = 2
 	catchUp  = 600
+	// How far ahead somebody can press.
+	ahead = 120
 
 	mostSeats = 8
 	mostRooms = 40
@@ -54,8 +56,15 @@ type player struct {
 	about json.RawMessage
 	conn  *conn
 	press uint16
+	// What it will press, by the tick it is meant for.
+	next  []meant
 	gone  bool
 	since time.Time // without a connection
+}
+
+type meant struct {
+	tick  int
+	press uint16
 }
 
 type conn struct {
@@ -81,12 +90,14 @@ type room struct {
 
 // What an app says. The first is who it is: Key and About. Then who sits first
 // can begin a game with Start, and anybody can end it with Stop when it is over.
+// A Ping comes back as it is, to see how long the way is.
 type said struct {
 	Key   string          `json:"key"`
 	From  int             `json:"from"`
 	About json.RawMessage `json:"about"`
 	Start json.RawMessage `json:"start"`
 	Stop  bool            `json:"stop"`
+	Ping  int             `json:"ping"`
 }
 
 type lobbySays struct {
@@ -191,8 +202,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		if kind == websocket.MessageBinary {
-			if len(raw) == 2 {
-				r.pressed(p, binary.BigEndian.Uint16(raw))
+			if len(raw) == 6 {
+				r.pressed(p, int(binary.BigEndian.Uint32(raw)), binary.BigEndian.Uint16(raw[4:]))
 			}
 			continue
 		}
@@ -201,6 +212,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		switch {
+		case what.Ping > 0:
+			r.pong(c, what.Ping)
 		case what.Stop:
 			r.stop()
 		case len(what.Start) > 0:
@@ -233,6 +246,7 @@ func (r *room) join(hello said, c *conn) (*player, string) {
 			c.from = min(max(hello.From, 0), len(r.ticks))
 			c.say(r.start)
 		} else {
+			c.from = len(r.ticks)
 			r.lobby()
 		}
 		return p, ""
@@ -243,6 +257,7 @@ func (r *room) join(hello said, c *conn) (*player, string) {
 	if len(r.players) >= mostSeats {
 		return nil, "full"
 	}
+	c.from = len(r.ticks)
 	p := &player{key: hello.Key, about: hello.About, conn: c}
 	r.players = append(r.players, p)
 	r.lobby()
@@ -256,18 +271,26 @@ func (r *room) lost(p *player, c *conn) {
 	if p.conn != c {
 		return
 	}
-	p.conn, p.press, p.since = nil, 0, time.Now()
+	p.conn, p.press, p.next, p.since = nil, 0, nil, time.Now()
 	if !r.on {
 		r.tidy()
 	}
 }
 
-func (r *room) pressed(p *player, press uint16) {
+// pressed is for a tick to come, so that who presses knows when it counts. When
+// it is late, it counts in the next one.
+func (r *room) pressed(p *player, tick int, press uint16) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if press != Gone {
-		p.press = press
+	if r.on && press != Gone && tick <= len(r.ticks)+ahead && len(p.next) < ahead {
+		p.next = append(p.next, meant{tick, press})
 	}
+}
+
+func (r *room) pong(c *conn, n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c.say(fmt.Appendf(nil, `{"pong":%d}`, n))
 }
 
 func (r *room) change(p *player, about json.RawMessage) {
@@ -314,7 +337,7 @@ func (r *room) begin(by *player, how json.RawMessage) {
 	r.on, r.ticks = true, nil
 	r.start, _ = json.Marshal(startSays{Start: how, Seed: 1 + rand.IntN(0x7ffffffd), Seats: len(r.players)})
 	for _, p := range r.players {
-		p.press, p.gone = 0, false
+		p.press, p.next, p.gone = 0, nil, false
 		if p.conn != nil {
 			p.conn.from = 0
 			p.conn.say(r.start)
@@ -378,6 +401,10 @@ func (r *room) note(end chan struct{}, due int) bool {
 	for len(r.ticks) < due {
 		now := make([]uint16, len(r.players))
 		for i, p := range r.players {
+			// One in a tick: a quick tap must not be lost when both are late.
+			if len(p.next) > 0 && p.next[0].tick <= len(r.ticks) {
+				p.press, p.next = p.next[0].press, p.next[1:]
+			}
 			now[i] = p.press
 			if p.gone {
 				now[i] = Gone
@@ -425,7 +452,7 @@ func (r *room) tell(ctx context.Context, ws *websocket.Conn, c *conn) {
 			says := c.says
 			c.says = nil
 			var raw []byte
-			if n := min(len(r.ticks)-c.from, catchUp); r.on && n > 0 {
+			if n := min(len(r.ticks)-c.from, catchUp); n > 0 {
 				raw = make([]byte, 4, 4+n*len(r.players)*2)
 				binary.BigEndian.PutUint32(raw, uint32(c.from))
 				for _, t := range r.ticks[c.from : c.from+n] {
@@ -435,16 +462,22 @@ func (r *room) tell(ctx context.Context, ws *websocket.Conn, c *conn) {
 				}
 				c.from += n
 			}
+			on := r.on
 			r.mu.Unlock()
 			if len(says) == 0 && raw == nil {
 				break
+			}
+			// The start comes before the ticks, and the last ticks before the news
+			// that it is over.
+			if !on && raw != nil && write(ctx, ws, websocket.MessageBinary, raw) != nil {
+				return
 			}
 			for _, s := range says {
 				if write(ctx, ws, websocket.MessageText, s) != nil {
 					return
 				}
 			}
-			if raw != nil && write(ctx, ws, websocket.MessageBinary, raw) != nil {
+			if on && raw != nil && write(ctx, ws, websocket.MessageBinary, raw) != nil {
 				return
 			}
 		}
