@@ -105,6 +105,12 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
             subtitle: Text(tr('Football with super shots, bananas and no referee')),
             onTap: () => Navigator.of(context).pop(FastKind.football),
           ),
+          ListTile(
+            leading: const SizedBox(width: 48, child: Center(child: ExcludeSemantics(child: Text('🎉', style: TextStyle(fontSize: 32))))),
+            title: Text(FastKind.party.title),
+            subtitle: Text(tr('Hot potato, thin ice and other quick ones, in a row')),
+            onTap: () => Navigator.of(context).pop(FastKind.party),
+          ),
         ],
       ),
     ),

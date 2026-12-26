@@ -10,6 +10,7 @@ import '../brawl/together.dart';
 import '../football/together.dart';
 import '../group_screen.dart' show nameOf;
 import '../kitchen/together.dart';
+import '../party/together.dart';
 import 'arena.dart';
 
 /// What a fast game brings to a [RoomScreen].
@@ -36,7 +37,7 @@ abstract class Meeting {
   /// Null when what the others say makes no sense.
   Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd});
 
-  static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting(), FastKind.kitchen => KitchenMeeting(), FastKind.football => FootballMeeting() };
+  static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting(), FastKind.kitchen => KitchenMeeting(), FastKind.football => FootballMeeting(), FastKind.party => PartyMeeting() };
 }
 
 /// Makes a room, invites the chat to it, and goes there.

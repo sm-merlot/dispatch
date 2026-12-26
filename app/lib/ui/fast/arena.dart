@@ -47,6 +47,7 @@ class Arena<G extends Fast> extends StatefulWidget {
     required this.ending,
     this.more = const [],
     this.onOver,
+    this.steer,
     required VoidCallback this.onAgain,
     required this.onEnd,
   })  : play = null,
@@ -63,6 +64,7 @@ class Arena<G extends Fast> extends StatefulWidget {
     required this.go,
     required this.ending,
     this.onOver,
+    this.steer,
     required this.onEnd,
   })  : game = null,
         presses = null,
@@ -93,6 +95,9 @@ class Arena<G extends Fast> extends StatefulWidget {
   /// Buttons for the end.
   final List<Widget> more;
   final void Function(G game)? onOver;
+
+  /// What the stick means, where the game isn't seen from the usual side.
+  final int Function(G game, int press)? steer;
   final VoidCallback? onAgain;
   final VoidCallback onEnd;
 
@@ -144,6 +149,8 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
     widget.onOver?.call(_game);
   }
 
+  int _take() => widget.steer?.call(_game, _pressed.take()) ?? _pressed.take();
+
   /// It goes at the same speed on every screen.
   void _tick(Duration now) {
     // After a hiccup it doesn't race to catch up.
@@ -159,7 +166,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
       if (_over) {
         // Only the sparks fly on.
       } else if (_play case final play?) {
-        if (play.tick(_pressed.take()) case final told?) widget.room!.press(told.frame, told.press);
+        if (play.tick(_take()) case final told?) widget.room!.press(told.frame, told.press);
         bangs = [...play.bangs];
         play.bangs.clear();
         _count = max(0, play.ready - play.frame);
@@ -168,7 +175,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
         _count--;
       } else {
         _since++;
-        widget.game!.step(widget.presses!(widget.game!, _pressed.take()));
+        widget.game!.step(widget.presses!(widget.game!, _take()));
         bangs = widget.game!.bangs;
       }
       for (final b in bangs) {
