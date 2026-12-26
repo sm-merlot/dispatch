@@ -1,5 +1,18 @@
 # dispatch-app
 
+## 0.89.0
+
+### Minor Changes
+
+- 00b76c4: Four new characters in all four games, two from Australia and two from France. Roo, a kangaroo with a boomerang that comes back; Kip, a koala who drops on you from above and naps until it feels better; Gruyère, a cheese that thinks it is an emperor and leaves its smell hanging in the air; and Baton, a very proud baguette that is its own sword and throws croissants. Each has its own moves in Dust-up, its own skill and super goal in Football, and something it is good at in the kitchen and the party.
+- 27c842b: Studs up: the keepers are nobody of the eight any more. In both goals stands a fridge, because it keeps things. Where you choose who you are, it says who that is.
+- f3f20d1: Places from Australia and France. In Dust-up one can fight in the outback, where a whirlwind comes by and throws everybody up, or over the roofs of Paris, with a balloon to stand in. Two new kitchens: a barbecue where a bird steals what lies around, unless somebody chases it away, and a boulangerie where the whole street comes for bread at the same time. The baguette hits with its crusty tip, and others eat that first. Who comes near the cheese smells of it for a while, and can hardly run. And two backgrounds for chats, Outback and Paris.
+- bc0b7b6: Two more characters. Digger, a wombat: turns its back on you and fires cubes, which lie around until somebody stands on them, because cubes don't roll. It also digs itself in, and comes up below you. And Shiraz, a glass of red wine that is French and Australian at the same time, with corks on its hat: whoever gets a splash mixes up left and right for a while. Both are in all four games, with skills of their own.
+
+### Patch Changes
+
+- b282012: Games on a computer show which keys to press, in place of the stick for the thumb.
+
 ## 0.88.0
 
 ### Minor Changes
