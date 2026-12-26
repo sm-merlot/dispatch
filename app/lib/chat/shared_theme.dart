@@ -4,7 +4,7 @@
 ///     🎨 Beach
 ///     theme: ocean, bubbles: candy, background: honeycomb, motif: fish, shape: tailed, font: rounded
 ///
-/// What the words mean is up to ui/looks.dart. Any but the theme can be left out.
+/// The motif can be a few emojis too. What the words mean is up to ui/looks.dart. Any but the theme can be left out.
 class SharedTheme {
   const SharedTheme(this.name, this.parts);
   final String name;
@@ -28,7 +28,7 @@ class SharedTheme {
     final name = lines.first.substring(_sign.length).trim();
     final parts = <String, String>{};
     for (final part in lines.last.split(',')) {
-      final said = RegExp(r'^\s*(\w+)\s*:\s*(\w+)\s*$').firstMatch(part);
+      final said = RegExp(r'^\s*(\w+)\s*:\s*(\S+)\s*$').firstMatch(part);
       if (said == null) return null;
       parts[said[1]!.toLowerCase()] = said[2]!.toLowerCase();
     }

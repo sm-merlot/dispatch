@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
+import '../emoji/emoji.dart';
 import 'code.dart' show codeStyle;
 
 /// Whose colours bubbles can have: a theme's, or some of their own.
@@ -99,8 +100,41 @@ enum Lettering {
   final double size;
 }
 
-/// The motif on a background. Kept by name.
-enum Pattern {
+/// What is on a background, by the word it is kept by.
+sealed class Motif {
+  String get word;
+}
+
+/// A few emojis as the motif, drawn in one colour. Kept as they are.
+class Emojis implements Motif {
+  const Emojis._(this.word);
+  Emojis(Iterable<String> emojis) : word = emojis.take(most).join();
+  @override
+  final String word;
+
+  static const most = 5;
+
+  /// Without what makes no difference to the drawing: colour and skin.
+  static String _plain(String emoji) => emoji.replaceAll(RegExp('[\uFE0F\u{1F3FB}-\u{1F3FF}]', unicode: true), '');
+  static final _known = {for (final e in allEmojis) _plain(e.text): e.text};
+
+  /// Null when there is anything else in it.
+  static Emojis? from(Object? word) {
+    if (word is! String || word.isEmpty) return null;
+    final all = [for (final c in word.characters) _known[_plain(c)]];
+    return all.contains(null) ? null : Emojis(all.nonNulls);
+  }
+
+  List<String> get all => [...word.characters];
+
+  @override
+  bool operator ==(Object other) => other is Emojis && other.word == word;
+  @override
+  int get hashCode => word.hashCode;
+}
+
+/// The motifs that were drawn for this. Kept by name.
+enum Pattern implements Motif {
   none('None'),
   trees('Trees'),
   leaves('Leaves'),
@@ -143,6 +177,8 @@ enum Pattern {
 
   const Pattern(this.title);
   final String title;
+  @override
+  String get word => name;
 }
 
 /// The shapes that bubbles can have in any theme. Kept by name too.
@@ -169,11 +205,11 @@ class Style {
   /// there is the one that belongs to the background.
   final BubbleColours? bubbles;
   final Backdrop? background;
-  final Pattern? motif;
+  final Motif? motif;
   final Shape? shape;
   final Lettering? lettering;
 
-  Style copyWith({Look? look, BubbleColours? bubbles, Backdrop? background, Pattern? motif, Shape? shape, Lettering? lettering}) => Style(
+  Style copyWith({Look? look, BubbleColours? bubbles, Backdrop? background, Motif? motif, Shape? shape, Lettering? lettering}) => Style(
         look: look ?? this.look,
         bubbles: bubbles ?? this.bubbles,
         background: background ?? this.background,
@@ -190,7 +226,7 @@ class Style {
   /// One of the ready themes, as it is.
   bool get ready => this == Style(look: look);
 
-  Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'motif': ?motif?.name, 'shape': ?shape?.name, 'font': ?lettering?.name};
+  Map<String, String> toJson() => {'look': look.name, 'bubbles': ?bubbles?.name, 'background': ?background?.name, 'motif': ?motif?.word, 'shape': ?shape?.name, 'font': ?lettering?.name};
 
   /// What this version doesn't know is the theme's own.
   static Style fromJson(Object? json) {
@@ -200,7 +236,7 @@ class Style {
       look: looks[json['look']] ?? Look.classic,
       bubbles: looks[json['bubbles']] ?? Tint.values.asNameMap()[json['bubbles']],
       background: looks[json['background']] ?? Scene.values.asNameMap()[json['background']],
-      motif: Pattern.values.asNameMap()[json['motif']],
+      motif: Pattern.values.asNameMap()[json['motif']] ?? Emojis.from(json['motif']),
       shape: Shape.values.asNameMap()[json['shape']],
       lettering: Lettering.values.asNameMap()[json['font']],
     );
@@ -254,14 +290,14 @@ class ChatLook extends ThemeExtension<ChatLook> {
 
   /// Behind the messages: nothing special, one colour, or more from top to bottom.
   final List<Color> background;
-  final Pattern pattern;
+  final Motif pattern;
   final Lettering lettering;
 
-  (List<Color>, Pattern) get behind => (background, pattern);
+  (List<Color>, Motif) get behind => (background, pattern);
 
   /// This one, with parts of others. [surface] is behind the messages when the
   /// background is nothing special.
-  ChatLook mixed({required ChatLook bubbles, required (List<Color>, Pattern) background, required Color surface, Pattern? motif, Shape? shape, Lettering? lettering}) {
+  ChatLook mixed({required ChatLook bubbles, required (List<Color>, Motif) background, required Color surface, Motif? motif, Shape? shape, Lettering? lettering}) {
     final (colours, pattern) = background;
     final behind = colours.isEmpty ? [surface] : colours;
     // A line around bubbles that would be lost on it.
@@ -396,7 +432,7 @@ class ChatBackground extends StatelessWidget {
 class _Background extends CustomPainter {
   const _Background(this.colors, this.pattern, this.line);
   final List<Color> colors;
-  final Pattern pattern;
+  final Motif pattern;
   final Color line;
 
   @override
@@ -409,7 +445,9 @@ class _Background extends CustomPainter {
           : (Paint()
             ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors).createShader(all)),
     );
-    if (pattern == Pattern.none) return;
+    final pattern = this.pattern;
+    if (pattern is Emojis) return _emojis(canvas, size, pattern);
+    if (pattern is! Pattern || pattern == Pattern.none) return;
     final paint = Paint()..color = line;
     const step = 28.0;
     if (pattern == Pattern.dots) {
@@ -447,6 +485,33 @@ class _Background extends CustomPainter {
     if (pattern != Pattern.grid) return;
     for (var x = step / 2; x < size.width; x += step) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+  }
+
+  void _emojis(Canvas canvas, Size size, Emojis emojis) {
+    final drawn = [
+      for (final emoji in emojis.all)
+        TextPainter(
+          text: TextSpan(
+            text: emoji,
+            style: TextStyle(fontFamily: 'NotoEmoji', fontVariations: const [FontVariation.weight(600)], fontSize: 25, height: 1, color: line.withValues(alpha: line.a * 2.4)),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(),
+    ];
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size);
+    _scatter(canvas, size, (canvas, i) {
+      final one = drawn[i % drawn.length];
+      canvas
+        ..rotate(const [-0.2, 0.12, 0.0, 0.22, -0.08][i % 5])
+        ..scale(i % 3 == 0 ? 1.12 : 0.92);
+      one.paint(canvas, Offset(-one.width / 2, -one.height / 2));
+    });
+    canvas.restore();
+    for (final one in drawn) {
+      one.dispose();
     }
   }
 

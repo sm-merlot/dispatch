@@ -8,7 +8,9 @@ import '../chat/client.dart';
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
 import '../chat/store.dart' show Contact;
+import '../emoji/emoji.dart';
 import '../state.dart';
+import 'emoji_picker.dart';
 import 'forward_screen.dart';
 import 'looks.dart';
 import 'matches.dart';
@@ -317,6 +319,20 @@ class _ThemeEditorState extends State<ThemeEditor> {
     );
   }
 
+  /// Those that are the motif.
+  List<String> get _emojis => switch (_style.motif) { final Emojis e => e.all, _ => const [] };
+
+  Future<void> _addEmoji() async {
+    final emoji = await pickEmoji(context);
+    if (emoji == null || !mounted) return;
+    setState(() => _style = _style.copyWith(motif: Emojis({..._emojis, emoji})));
+  }
+
+  void _removeEmoji(String emoji) {
+    final left = [..._emojis]..remove(emoji);
+    setState(() => _style = _style.copyWith(motif: left.isEmpty ? Pattern.none : Emojis(left)));
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -395,8 +411,15 @@ class _ThemeEditorState extends State<ThemeEditor> {
                     key: ValueKey(_part),
                     padding: const EdgeInsets.only(top: 8, bottom: 24),
                     children: [
+                      if (_part == 'Motif')
+                        _Grid(title: 'Any emojis, up to ${Emojis.most}', [
+                          for (final e in _emojis)
+                            _Tile('Remove', label: 'Remove ${emojiNames[e] ?? e}', chosen: true, onTap: () => _removeEmoji(e), child: Center(child: Text(e, style: const TextStyle(fontSize: 30), textScaler: TextScaler.noScaling))),
+                          if (_emojis.length < Emojis.most)
+                            _Tile(_emojis.isEmpty ? 'Choose' : 'Add', label: 'Add an emoji', chosen: false, onTap: () => unawaited(_addEmoji()), child: const Center(child: Icon(Icons.add_reaction_outlined))),
+                        ]),
                       if (suits.isNotEmpty) _Grid(title: _part == 'Bubbles' ? 'Goes well with the background' : 'Goes well with the bubbles', [...suits]),
-                      _Grid(title: suits.isEmpty ? null : 'All', parts[_part]!()),
+                      _Grid(title: suits.isNotEmpty ? 'All' : _part == 'Motif' ? 'Drawn for Dispatch' : null, parts[_part]!()),
                     ],
                   ),
                 ),
@@ -468,8 +491,11 @@ class _Grid extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile(this.title, {required this.chosen, required this.onTap, required this.child});
+  const _Tile(this.title, {this.label, required this.chosen, required this.onTap, required this.child});
   final String title;
+
+  /// For a screen reader, when the title is not enough.
+  final String? label;
   final bool chosen;
   final VoidCallback onTap;
   final Widget child;
@@ -481,7 +507,7 @@ class _Tile extends StatelessWidget {
     return Semantics(
       button: true,
       selected: chosen,
-      label: title,
+      label: label ?? title,
       excludeSemantics: true,
       onTap: onTap,
       child: GestureDetector(

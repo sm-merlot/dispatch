@@ -23,7 +23,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(['gemoji'], emojiLicense)));
   LicenseRegistry.addLicense(() async* {
-    for (final font in ['Nunito', 'Lora', 'PatrickHand']) {
+    for (final font in ['Nunito', 'Lora', 'PatrickHand', 'NotoEmoji']) {
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('assets/fonts/$font-OFL.txt'));
     }
   });

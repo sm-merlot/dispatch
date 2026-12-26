@@ -444,7 +444,7 @@ Future<void> _fonts(WidgetTester t) async {
     if (Platform.environment['MONO'] case final mono?) {
       await (FontLoader('Menlo')..addFont(File(mono).readAsBytes().then(ByteData.sublistView))).load();
     }
-    for (final (family, file) in [('Nunito', 'Nunito'), ('Lora', 'Lora'), ('PatrickHand', 'PatrickHand-Regular')]) {
+    for (final (family, file) in [('Nunito', 'Nunito'), ('Lora', 'Lora'), ('PatrickHand', 'PatrickHand-Regular'), ('NotoEmoji', 'NotoEmoji')]) {
       await (FontLoader(family)..addFont(File('assets/fonts/$file.ttf').readAsBytes().then(ByteData.sublistView))).load();
     }
     await (FontLoader('MaterialIcons')
@@ -5307,6 +5307,20 @@ void main() {
     expect(find.text('Goes well with the bubbles'), findsOneWidget);
     if (shots != null) await _shoot(t, 'look-suits');
     await choose('Background', 'Forest');
+    // Emojis as the motif, for a while.
+    await t.tap(find.widgetWithText(ChoiceChip, 'Motif'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Choose'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Search emojis'), 'taco');
+    await t.pumpAndSettle();
+    await t.tap(find.text('🌮').last);
+    await t.pumpAndSettle();
+    expect((find.text('🌮').evaluate().length, find.text('Add').evaluate().length), (1, 1));
+    if (shots != null) await _shoot(t, 'look-emojis');
+    await t.tap(find.text('Remove'));
+    await t.pumpAndSettle();
+    expect(find.text('Choose'), findsOneWidget);
     await choose('Motif', 'Paw prints');
     await choose('Font', 'Rounded');
     if (shots != null) await _shoot(t, 'look-edit');
@@ -5383,7 +5397,7 @@ void main() {
         link.receive("<message from='$jid/x' to='me@example.org' type='chat' id='$name'><body>Hello from $name</body></message>");
       }
       await t.pumpAndSettle();
-      Pattern? worn(String title) => t
+      Motif? worn(String title) => t
           .widgetList<DressedRow>(find.ancestor(of: find.text(title), matching: find.byType(DressedRow)))
           .where((r) => r.style != null)
           .map((_) => Theme.of(t.element(find.text(title))).extension<ChatLook>()!.pattern)
@@ -5453,39 +5467,43 @@ void main() {
     }
   }
 
-  for (final (i, style) in const [
-    Style(look: Look.forest),
-    Style(look: Look.nordic),
-    Style(look: Look.candy),
-    Style(look: Look.ocean),
-    Style(look: Look.sunset),
-    Style(look: Look.aurora),
-    Style(bubbles: Tint.sunflower, background: Scene.dawn, motif: Pattern.flowers, lettering: Lettering.rounded),
-    Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.paws, lettering: Lettering.handwritten),
-    Style(bubbles: Tint.teal, background: Scene.bubbles, motif: Pattern.fish),
-    Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.leaves, lettering: Lettering.serif),
-    Style(bubbles: Tint.royal, background: Scene.stars, motif: Pattern.moons),
-    Style(bubbles: Tint.berry, background: Scene.hearts, motif: Pattern.trees),
-    Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.notes, lettering: Lettering.rounded),
-    Style(bubbles: Tint.royal, background: Scene.northern, motif: Pattern.birds),
-    Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.cats),
-    Style(bubbles: Tint.royal, background: Scene.blue),
-    Style(bubbles: Look.sunset, background: Scene.dawn, motif: Pattern.film),
-    Style(bubbles: Look.nordic, background: Scene.northern, motif: Pattern.cameras),
-    Style(bubbles: Tint.rainbow, background: Scene.dawn, motif: Pattern.paint),
-    Style(bubbles: Tint.peach, background: Scene.northern, motif: Pattern.kitchen),
-    Style(bubbles: Tint.cocoa, background: Scene.dawn, motif: Pattern.tools),
-    Style(bubbles: Tint.sky, background: Scene.northern, motif: Pattern.houses),
-    Style(bubbles: Tint.cherry, background: Scene.dawn, motif: Pattern.stitches),
-    Style(bubbles: Tint.mint, background: Scene.northern, motif: Pattern.ticks),
-    Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.recycle),
-    Style(bubbles: Tint.royal, background: Scene.blue, motif: Pattern.charts),
-    Style(bubbles: Tint.sunflower, background: Scene.honeycomb, motif: Pattern.brass),
-    Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.documents),
-    Style(bubbles: Tint.sky, background: Scene.waves, motif: Pattern.folders),
-    Style(bubbles: Tint.cherry, background: Scene.hearts, motif: Pattern.popcorn),
-    Style(bubbles: Tint.grape, background: Scene.zigzag, motif: Pattern.chat),
-    Style(bubbles: Tint.teal, background: Scene.bubbles, motif: Pattern.servers),
+  for (final (i, style) in [
+    const Style(look: Look.forest),
+    const Style(look: Look.nordic),
+    const Style(look: Look.candy),
+    const Style(look: Look.ocean),
+    const Style(look: Look.sunset),
+    const Style(look: Look.aurora),
+    const Style(bubbles: Tint.sunflower, background: Scene.dawn, motif: Pattern.flowers, lettering: Lettering.rounded),
+    const Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.paws, lettering: Lettering.handwritten),
+    const Style(bubbles: Tint.teal, background: Scene.bubbles, motif: Pattern.fish),
+    const Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.leaves, lettering: Lettering.serif),
+    const Style(bubbles: Tint.royal, background: Scene.stars, motif: Pattern.moons),
+    const Style(bubbles: Tint.berry, background: Scene.hearts, motif: Pattern.trees),
+    const Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.notes, lettering: Lettering.rounded),
+    const Style(bubbles: Tint.royal, background: Scene.northern, motif: Pattern.birds),
+    const Style(bubbles: Tint.grape, background: Scene.dawn, motif: Pattern.cats),
+    const Style(bubbles: Tint.royal, background: Scene.blue),
+    const Style(bubbles: Look.sunset, background: Scene.dawn, motif: Pattern.film),
+    const Style(bubbles: Look.nordic, background: Scene.northern, motif: Pattern.cameras),
+    const Style(bubbles: Tint.rainbow, background: Scene.dawn, motif: Pattern.paint),
+    const Style(bubbles: Tint.peach, background: Scene.northern, motif: Pattern.kitchen),
+    const Style(bubbles: Tint.cocoa, background: Scene.dawn, motif: Pattern.tools),
+    const Style(bubbles: Tint.sky, background: Scene.northern, motif: Pattern.houses),
+    const Style(bubbles: Tint.cherry, background: Scene.dawn, motif: Pattern.stitches),
+    const Style(bubbles: Tint.mint, background: Scene.northern, motif: Pattern.ticks),
+    const Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.recycle),
+    const Style(bubbles: Tint.royal, background: Scene.blue, motif: Pattern.charts),
+    const Style(bubbles: Tint.sunflower, background: Scene.honeycomb, motif: Pattern.brass),
+    const Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.documents),
+    const Style(bubbles: Tint.sky, background: Scene.waves, motif: Pattern.folders),
+    const Style(bubbles: Tint.cherry, background: Scene.hearts, motif: Pattern.popcorn),
+    const Style(bubbles: Tint.grape, background: Scene.zigzag, motif: Pattern.chat),
+    const Style(bubbles: Tint.teal, background: Scene.bubbles, motif: Pattern.servers),
+    Style(bubbles: Tint.coral, background: Scene.dawn, motif: Emojis(const ['🌮', '🌶️', '🥑'])),
+    Style(bubbles: Tint.royal, background: Scene.stars, motif: Emojis(const ['🚀', '🪐', '👽', '🛰️'])),
+    Style(bubbles: Tint.mint, background: Look.forest, motif: Emojis(const ['🦊', '🍄', '🦔', '🌰'])),
+    Style(bubbles: Tint.grape, background: Scene.zigzag, motif: Emojis(const ['🦄'])),
   ].indexed) {
     testWidgets('pictures: parts $i', (t) async {
       await _fonts(t);
