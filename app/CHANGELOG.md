@@ -1,5 +1,23 @@
 # dispatch-app
 
+## 0.62.0
+
+### Minor Changes
+
+- 16eab99: Two accounts in one app. Add another one at the top of the settings, and go from one to the other there, or by holding the settings button. Notifications and calls keep coming for both and say which one they are for. Each account has its own themes, muted chats and board server.
+
+## 0.61.0
+
+### Minor Changes
+
+- e8bddff: Games in your chats: tic-tac-toe, four in a row, chess, hangman, and draw and guess. Start one with the + button. The board opens beside the chat, or on top of it on a phone, so you can keep chatting while you play. You can also challenge an agent.
+
+## 0.60.1
+
+### Patch Changes
+
+- 3505bc6: Editing a theme is easy to find again. The Theme page has an Edit button for whichever theme is chosen, also in a chat with a theme of its own, and "Manage" has one for each of your themes.
+
 ## 0.60.0
 
 ### Minor Changes
