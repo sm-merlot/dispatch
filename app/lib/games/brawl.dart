@@ -18,65 +18,65 @@ enum Fighter {
   dot('Dot', run: 1500, air: 1150, jump: 4500, fall: 190, weight: 96, radius: 34, special: Attack.dash, below: Attack.volley,
       jab: Attack.jab, side: Attack.side, up: Attack.up, down: Attack.down, rise: Attack.rise,
       aside: Attack.flurry, smashSide: Attack.cross, smashUp: Attack.uppercut, smashDown: Attack.twister),
-  spike('Spike', run: 1900, air: 1450, jump: 4800, fall: 205, weight: 87, radius: 31, might: 129, special: Attack.shot, below: Attack.drill,
+  spike('Spike', run: 1900, air: 1450, jump: 4800, fall: 205, weight: 87, radius: 31, might: 130, special: Attack.shot, below: Attack.drill,
       jab: Attack.poke, side: Attack.lunge, up: Attack.skewer, down: Attack.pin, rise: Attack.rocket,
       aside: Attack.thrust, smashSide: Attack.impale, smashUp: Attack.zenith, smashDown: Attack.scythe),
-  brick('Brick', run: 1150, air: 900, jump: 4250, fall: 215, weight: 118, radius: 40, might: 130, special: Attack.slam, below: Attack.stone,
+  brick('Brick', run: 1150, air: 900, jump: 4250, fall: 215, weight: 118, radius: 40, might: 131, special: Attack.slam, below: Attack.stone,
       jab: Attack.bump, side: Attack.haymaker, up: Attack.lid, down: Attack.stomp, rise: Attack.heave,
       aside: Attack.ram, smashSide: Attack.wreck, smashUp: Attack.girder, smashDown: Attack.quake),
   plank('Plank', run: 1250, air: 950, jump: 4500, fall: 200, weight: 116, radius: 24, might: 158, foot: 56, reach: 26, special: Attack.topple, below: Attack.pole,
       jab: Attack.prod, side: Attack.swing, up: Attack.crane, down: Attack.sweep, rise: Attack.vault,
       aside: Attack.axe, smashSide: Attack.chop, smashUp: Attack.timber, smashDown: Attack.stumps),
-  whirl('Whirl', run: 1700, air: 1300, jump: 4600, fall: 185, weight: 98, radius: 34, grip: 243, dizzy: 120, might: 115, special: Attack.spin, below: Attack.tornado,
+  whirl('Whirl', run: 1700, air: 1300, jump: 4600, fall: 185, weight: 98, radius: 34, grip: 243, dizzy: 120, might: 117, special: Attack.spin, below: Attack.tornado,
       jab: Attack.buzz, side: Attack.blades, up: Attack.corkscrew, down: Attack.gust, rise: Attack.copter,
       aside: Attack.glide, smashSide: Attack.heelkick, smashUp: Attack.headspin, smashDown: Attack.windmill),
   hoop('Hoop', run: 1600, air: 1250, jump: 4600, fall: 180, weight: 90, radius: 35, reach: -12, might: 124, special: Attack.hoop, below: Attack.mirror,
       jab: Attack.hula, side: Attack.hook, up: Attack.crown, down: Attack.quoit, rise: Attack.portal,
       aside: Attack.lasso, smashSide: Attack.bigTop, smashUp: Attack.cannon, smashDown: Attack.whip),
-  twinkle('Twinkle', run: 1600, air: 1450, jump: 4000, fall: 140, weight: 80, radius: 33, jumps: 4, might: 107, special: Attack.comet, below: Attack.starfall,
+  twinkle('Twinkle', run: 1600, air: 1450, jump: 4000, fall: 140, weight: 80, radius: 33, jumps: 4, might: 108, special: Attack.comet, below: Attack.starfall,
       jab: Attack.spark, side: Attack.cartwheel, up: Attack.flip, down: Attack.stardust, rise: Attack.soar,
       aside: Attack.note, smashSide: Attack.encore, smashUp: Attack.firework, smashDown: Attack.curtain),
   blob('Blob', run: 1400, air: 1200, jump: 4500, fall: 180, weight: 104, radius: 36, might: 135, special: Attack.puddle, below: Attack.spring,
       jab: Attack.slap, side: Attack.stretch, up: Attack.geyser, down: Attack.splat, rise: Attack.balloon,
       aside: Attack.flask, smashSide: Attack.bigFist, smashUp: Attack.eruption, smashDown: Attack.puddles),
-  roo('Roo', run: 1850, air: 1500, jump: 5500, fall: 195, weight: 98, radius: 32, might: 120, foot: 46, special: Attack.boomerang, below: Attack.joey,
+  roo('Roo', run: 1850, air: 1500, jump: 5500, fall: 195, weight: 98, radius: 32, might: 119, foot: 46, special: Attack.boomerang, below: Attack.joey,
       jab: Attack.oneTwo, side: Attack.hopKick, up: Attack.header, down: Attack.tailWhack, rise: Attack.pogo,
       aside: Attack.dropKick, smashSide: Attack.bothFeet, smashUp: Attack.sky, smashDown: Attack.tailSpin),
   kip('Kip', run: 1200, air: 1050, jump: 4500, fall: 200, weight: 113, radius: 35, might: 101, special: Attack.dropBear, below: Attack.nap,
       jab: Attack.claw, side: Attack.swipe, up: Attack.reachUp, down: Attack.belly, rise: Attack.climb,
       aside: Attack.cling, smashSide: Attack.bearHug, smashUp: Attack.gumTree, smashDown: Attack.tantrum),
-  gruyere('Gruyère', run: 1450, air: 1150, jump: 4400, fall: 190, weight: 108, radius: 36, grip: 240, might: 121, special: Attack.stink, below: Attack.roller,
+  gruyere('Gruyère', run: 1450, air: 1150, jump: 4400, fall: 190, weight: 108, radius: 36, grip: 240, might: 120, special: Attack.stink, below: Attack.roller,
       jab: Attack.nibble, side: Attack.wedge, up: Attack.peak, down: Attack.crumble, rise: Attack.souffle,
       aside: Attack.slide, smashSide: Attack.wheel, smashUp: Attack.raclette, smashDown: Attack.austerlitz),
   baton('Baton', run: 1700, air: 1250, jump: 4700, fall: 195, weight: 92, radius: 22, might: 149, foot: 56, reach: 16, special: Attack.croissant, below: Attack.tower,
       jab: Attack.tap, side: Attack.rap, up: Attack.salute, down: Attack.crunch, rise: Attack.leaven,
       aside: Attack.fleche, smashSide: Attack.estoc, smashUp: Attack.eiffel, smashDown: Attack.moulinet),
-  digger('Digger', run: 1450, air: 1050, jump: 4300, fall: 205, weight: 122, radius: 36, might: 99, special: Attack.cube, below: Attack.burrow,
+  digger('Digger', run: 1450, air: 1050, jump: 4300, fall: 205, weight: 122, radius: 36, might: 98, special: Attack.cube, below: Attack.burrow,
       jab: Attack.paw, side: Attack.shovel, up: Attack.snout, down: Attack.sit, rise: Attack.jet,
       aside: Attack.bulldoze, smashSide: Attack.rump, smashUp: Attack.cave, smashDown: Attack.landslide),
-  shiraz('Shiraz', run: 1700, air: 1350, jump: 4900, fall: 180, weight: 86, radius: 31, might: 133, foot: 52, special: Attack.splash, below: Attack.cloud,
+  shiraz('Shiraz', run: 1700, air: 1350, jump: 4900, fall: 180, weight: 86, radius: 31, might: 134, foot: 52, special: Attack.splash, below: Attack.cloud,
       jab: Attack.clink, side: Attack.twist, up: Attack.bouquet, down: Attack.stem, rise: Attack.fizz,
       aside: Attack.stagger, smashSide: Attack.magnum, smashUp: Attack.toast, smashDown: Attack.spill),
-  pretzel('Pretzel', run: 1650, air: 1250, jump: 4700, fall: 185, weight: 97, radius: 35, might: 114, special: Attack.salt, below: Attack.knot,
+  pretzel('Pretzel', run: 1650, air: 1250, jump: 4700, fall: 185, weight: 97, radius: 35, might: 116, special: Attack.salt, below: Attack.knot,
       jab: Attack.pinch, side: Attack.strand, up: Attack.loop, down: Attack.crust, rise: Attack.untwist,
       aside: Attack.wheelie, smashSide: Attack.lash, smashUp: Attack.unfold, smashDown: Attack.pirouette),
-  zwerg('Zwerg', run: 1300, air: 1150, jump: 4500, fall: 195, weight: 106, radius: 31, might: 116, foot: 42, special: Attack.angling, below: Attack.gnome,
+  zwerg('Zwerg', run: 1300, air: 1150, jump: 4500, fall: 195, weight: 106, radius: 31, might: 117, foot: 42, special: Attack.angling, below: Attack.gnome,
       jab: Attack.nudge, side: Attack.rod, up: Attack.capUp, down: Attack.boots, rise: Attack.hatRocket,
       aside: Attack.barrow, smashSide: Attack.bigCatch, smashUp: Attack.pointy, smashDown: Attack.lawn),
-  cigo('Cigo', run: 1600, air: 1550, jump: 4500, fall: 150, weight: 95, radius: 30, jumps: 3, might: 158, foot: 56, reach: 10, special: Attack.bundle, below: Attack.flock,
+  cigo('Cigo', run: 1600, air: 1550, jump: 4500, fall: 150, weight: 95, radius: 30, jumps: 3, might: 157, foot: 56, reach: 10, special: Attack.bundle, below: Attack.flock,
       jab: Attack.peck, side: Attack.beak, up: Attack.neck, down: Attack.stilts, rise: Attack.flap,
       aside: Attack.swoop, smashSide: Attack.spear, smashUp: Attack.chimney, smashDown: Attack.wings),
   graoully('Graoully', run: 1350, air: 1150, jump: 4300, fall: 200, weight: 121, radius: 38, might: 103, special: Attack.flame, below: Attack.crash,
       jab: Attack.snap, side: Attack.talons, up: Attack.horns, down: Attack.trample, rise: Attack.wingbeat,
       aside: Attack.rage, smashSide: Attack.jaws, smashUp: Attack.fireworks, smashDown: Attack.tailSweep),
   // Hits harder than all of them, and flies farther than all of them.
-  faience('Faïence', run: 1700, air: 1300, jump: 4600, fall: 180, weight: 60, radius: 36, might: 139, special: Attack.shards, below: Attack.shatter,
+  faience('Faïence', run: 1700, air: 1300, jump: 4600, fall: 180, weight: 60, radius: 36, might: 140, special: Attack.shards, below: Attack.shatter,
       jab: Attack.clank, side: Attack.rim, up: Attack.juggle, down: Attack.crockery, rise: Attack.saucer,
       aside: Attack.roll, smashSide: Attack.banquet, smashUp: Attack.pile, smashDown: Attack.turntable),
-  tripel('Tripel', run: 1450, air: 1200, jump: 4500, fall: 190, weight: 103, radius: 34, might: 120, foot: 50, special: Attack.cork, below: Attack.keg,
+  tripel('Tripel', run: 1450, air: 1200, jump: 4500, fall: 190, weight: 103, radius: 34, might: 122, foot: 50, special: Attack.cork, below: Attack.keg,
       jab: Attack.sip, side: Attack.tray, up: Attack.prost, down: Attack.coaster, rise: Attack.fountain,
       aside: Attack.foamSlide, smashSide: Attack.pour, smashUp: Attack.overflow, smashDown: Attack.lastRound),
-  klomp('Klomp', run: 1500, air: 1150, jump: 4500, fall: 200, weight: 110, radius: 37, might: 111, foot: 42, special: Attack.clog, below: Attack.flood,
+  klomp('Klomp', run: 1500, air: 1150, jump: 4500, fall: 200, weight: 110, radius: 37, might: 110, foot: 42, special: Attack.clog, below: Attack.flood,
       jab: Attack.toe, side: Attack.hoof, up: Attack.spade, down: Attack.stampClog, rise: Attack.sails,
       aside: Attack.clogDance, smashSide: Attack.penalty, smashUp: Attack.dyke, smashDown: Attack.polder),
   fiets('Fiets', run: 2050, air: 1500, jump: 4500, fall: 180, weight: 97, radius: 35, might: 125, foot: 46, special: Attack.bell, below: Attack.flowers,
@@ -87,7 +87,22 @@ enum Fighter {
       aside: Attack.tubRide, smashSide: Attack.longBrush, smashUp: Attack.shower, smashDown: Attack.splashdown),
   pie('Pie', run: 1450, air: 1200, jump: 4500, fall: 195, weight: 108, radius: 36, might: 111, foot: 44, special: Attack.peas, below: Attack.floater,
       jab: Attack.fork, side: Attack.ladle, up: Attack.crustUp, down: Attack.tin, rise: Attack.lidOff,
-      aside: Attack.steamRoll, smashSide: Attack.ladleSwing, smashUp: Attack.boilOver, smashDown: Attack.pastry);
+      aside: Attack.steamRoll, smashSide: Attack.ladleSwing, smashUp: Attack.boilOver, smashDown: Attack.pastry),
+  melusine('Mélusine', run: 1500, air: 1400, jump: 4500, fall: 170, weight: 94, radius: 33, jumps: 3, might: 135, foot: 50, special: Attack.bubble, below: Attack.whirlpool,
+      jab: Attack.comb, side: Attack.tailFin, up: Attack.crest, down: Attack.pearl, rise: Attack.spout,
+      aside: Attack.surf, smashSide: Attack.scales, smashUp: Attack.siren, smashDown: Attack.ripple),
+  freya('Freya', run: 1550, air: 1250, jump: 4600, fall: 185, weight: 104, radius: 34, might: 119, foot: 52, reach: 8, special: Attack.javelin, below: Attack.hearts,
+      jab: Attack.shield, side: Attack.valkyrie, up: Attack.helmet, down: Attack.boot, rise: Attack.feathers,
+      aside: Attack.catCart, smashSide: Attack.goldenSpear, smashUp: Attack.aurora, smashDown: Attack.ragnarok),
+  moka('Moka', run: 1550, air: 1200, jump: 4500, fall: 190, weight: 98, radius: 33, might: 129, foot: 48, special: Attack.steam, below: Attack.boil,
+      jab: Attack.handle, side: Attack.tamper, up: Attack.drip, down: Attack.filter, rise: Attack.pressure,
+      aside: Attack.saucerRide, smashSide: Attack.ristretto, smashUp: Attack.geiser, smashDown: Attack.spillOver),
+  toro('Toro', run: 1650, air: 1050, jump: 4300, fall: 205, weight: 126, radius: 41, might: 111, foot: 48, special: Attack.charge, below: Attack.herd,
+      jab: Attack.snort, side: Attack.gore, up: Attack.headUp, down: Attack.hind, rise: Attack.ole,
+      aside: Attack.toss, smashSide: Attack.lunges, smashUp: Attack.moon, smashDown: Attack.corrida),
+  nata('Nata', run: 1700, air: 1350, jump: 4600, fall: 180, weight: 86, radius: 28, might: 127, foot: 38, special: Attack.cinnamon, below: Attack.tram,
+      jab: Attack.flake, side: Attack.spoonful, up: Attack.bite, down: Attack.drop, rise: Attack.updraft,
+      aside: Attack.crumbRoll, smashSide: Attack.caramel, smashUp: Attack.ovenHot, smashDown: Attack.crumbs);
 
   const Fighter(this.title,
       {required this.run,
@@ -453,6 +468,67 @@ enum Attack {
   lidOff(before: 5, on: 16, after: 8, x: 0, y: -14, size: 42, harm: 9, base: 1480, growth: 19, push: (70, -246), lifts: true, around: true),
   floater(before: 10, on: 1, after: 18, x: 0, y: 0, size: 0, harm: 4, base: 500, growth: 8, push: (90, -240)),
 
+  // The mermaid of Luxembourg, married to a count, until he peeked.
+  comb(before: 4, on: 5, after: 9, x: 48, y: -2, size: 31, harm: 4, base: 920, growth: 13, push: (226, -118), normal: true),
+  tailFin(before: 8, on: 6, after: 15, x: 67, y: 0, size: 37, harm: 9, base: 1490, growth: 23, push: (212, -143), normal: true),
+  crest(before: 7, on: 7, after: 13, x: 4, y: -58, size: 40, harm: 8, base: 1490, growth: 20, push: (30, -254), normal: true),
+  pearl(before: 8, on: 7, after: 16, x: 8, y: 44, size: 41, harm: 10, base: 1310, growth: 26, push: (100, 235), normal: true),
+  scales(before: 14, on: 7, after: 24, x: 72, y: 0, size: 45, harm: 14, base: 1840, growth: 40, push: (220, -131), normal: true, smash: true),
+  siren(before: 12, on: 8, after: 23, x: 0, y: -74, size: 47, harm: 13, base: 1780, growth: 38, push: (18, -255), normal: true, smash: true),
+  ripple(before: 12, on: 9, after: 24, x: 0, y: 34, size: 73, harm: 11, base: 1580, growth: 33, push: (215, -138), normal: true, smash: true, around: true),
+  bubble(before: 10, on: 1, after: 16, x: 0, y: 0, size: 0, harm: 3, base: 0, growth: 0, push: (0, -256)),
+  surf(before: 8, on: 24, after: 17, x: 22, y: 2, size: 42, harm: 10, base: 1450, growth: 25, push: (170, -190)),
+  spout(before: 5, on: 16, after: 8, x: 0, y: -14, size: 46, harm: 8, base: 1480, growth: 19, push: (70, -246), lifts: true, around: true),
+  whirlpool(before: 12, on: 1, after: 18, x: 0, y: 0, size: 0, harm: 3, base: 350, growth: 5, push: (60, -249)),
+  // Goddess of love, and of war, from the north. The cats are hers.
+  shield(before: 4, on: 5, after: 9, x: 48, y: -2, size: 31, harm: 4, base: 920, growth: 13, push: (226, -118), normal: true),
+  valkyrie(before: 9, on: 6, after: 16, x: 72, y: 0, size: 34, harm: 9, base: 1490, growth: 23, push: (212, -143), normal: true),
+  helmet(before: 7, on: 7, after: 13, x: 4, y: -58, size: 40, harm: 8, base: 1490, growth: 20, push: (30, -254), normal: true),
+  boot(before: 8, on: 7, after: 16, x: 8, y: 44, size: 41, harm: 10, base: 1310, growth: 26, push: (100, 235), normal: true),
+  goldenSpear(before: 16, on: 7, after: 26, x: 84, y: 0, size: 40, harm: 15, base: 1930, growth: 42, push: (220, -131), normal: true, smash: true),
+  aurora(before: 12, on: 8, after: 23, x: 0, y: -74, size: 47, harm: 13, base: 1780, growth: 38, push: (18, -255), normal: true, smash: true),
+  ragnarok(before: 12, on: 9, after: 24, x: 0, y: 34, size: 73, harm: 11, base: 1580, growth: 33, push: (215, -138), normal: true, smash: true, around: true),
+  javelin(before: 12, on: 1, after: 19, x: 0, y: 0, size: 0, harm: 10, base: 1450, growth: 23, push: (222, -128)),
+  catCart(before: 11, on: 26, after: 18, x: 36, y: 4, size: 46, harm: 11, base: 1500, growth: 26, push: (180, -181)),
+  feathers(before: 5, on: 16, after: 8, x: 0, y: -14, size: 48, harm: 7, base: 1480, growth: 19, push: (70, -246), lifts: true, around: true),
+  hearts(before: 10, on: 1, after: 18, x: 0, y: 0, size: 0, harm: 5, base: 700, growth: 11, push: (150, -207)),
+  // From an Italian kitchen, and always under pressure.
+  handle(before: 4, on: 5, after: 9, x: 48, y: -2, size: 31, harm: 4, base: 920, growth: 13, push: (226, -118), normal: true),
+  tamper(before: 8, on: 6, after: 15, x: 64, y: 0, size: 37, harm: 9, base: 1490, growth: 23, push: (212, -143), normal: true),
+  drip(before: 7, on: 7, after: 13, x: 4, y: -58, size: 40, harm: 8, base: 1490, growth: 20, push: (30, -254), normal: true),
+  filter(before: 8, on: 7, after: 16, x: 8, y: 44, size: 41, harm: 10, base: 1310, growth: 26, push: (100, 235), normal: true),
+  ristretto(before: 14, on: 7, after: 24, x: 72, y: 0, size: 43, harm: 14, base: 1840, growth: 40, push: (220, -131), normal: true, smash: true),
+  geiser(before: 12, on: 8, after: 23, x: 0, y: -74, size: 47, harm: 13, base: 1780, growth: 38, push: (18, -255), normal: true, smash: true),
+  spillOver(before: 12, on: 9, after: 24, x: 0, y: 34, size: 71, harm: 11, base: 1580, growth: 33, push: (215, -138), normal: true, smash: true, around: true),
+  steam(before: 10, on: 28, after: 18, x: 80, y: -10, size: 44, harm: 3, base: 700, growth: 11, push: (226, -118), again: 7),
+  saucerRide(before: 8, on: 24, after: 18, x: 22, y: 2, size: 42, harm: 10, base: 1450, growth: 25, push: (185, -177)),
+  pressure(before: 5, on: 16, after: 8, x: 0, y: -14, size: 48, harm: 8, base: 1480, growth: 19, push: (70, -246), lifts: true, around: true),
+  boil(before: 22, on: 7, after: 26, x: 0, y: -6, size: 92, harm: 14, base: 1750, growth: 34, push: (190, -170), around: true),
+  // From Spain, with one idea in its head: straight on.
+  snort(before: 4, on: 5, after: 9, x: 48, y: -2, size: 31, harm: 4, base: 920, growth: 13, push: (226, -118), normal: true),
+  gore(before: 9, on: 6, after: 16, x: 64, y: 0, size: 37, harm: 10, base: 1610, growth: 25, push: (212, -143), normal: true),
+  headUp(before: 7, on: 7, after: 13, x: 4, y: -58, size: 40, harm: 8, base: 1490, growth: 20, push: (30, -254), normal: true),
+  hind(before: 8, on: 7, after: 16, x: 8, y: 44, size: 41, harm: 11, base: 1410, growth: 28, push: (100, 235), normal: true),
+  lunges(before: 16, on: 7, after: 26, x: 72, y: 0, size: 43, harm: 16, base: 2060, growth: 45, push: (220, -131), normal: true, smash: true),
+  moon(before: 13, on: 8, after: 24, x: 0, y: -74, size: 44, harm: 13, base: 1780, growth: 38, push: (18, -255), normal: true, smash: true),
+  corrida(before: 12, on: 9, after: 24, x: 0, y: 34, size: 71, harm: 11, base: 1580, growth: 33, push: (215, -138), normal: true, smash: true, around: true),
+  charge(before: 12, on: 20, after: 22, x: 34, y: 2, size: 48, harm: 12, base: 1550, growth: 28, push: (205, -152)),
+  toss(before: 9, on: 12, after: 20, x: 38, y: -6, size: 44, harm: 11, base: 1650, growth: 25, push: (40, -253)),
+  ole(before: 5, on: 16, after: 8, x: 0, y: -14, size: 48, harm: 9, base: 1480, growth: 19, push: (70, -246), lifts: true, around: true),
+  herd(before: 13, on: 1, after: 21, x: 0, y: 0, size: 0, harm: 8, base: 1250, growth: 19, push: (170, -190)),
+  // A custard tart from Lisbon: small, sweet and far too hot inside.
+  flake(before: 4, on: 5, after: 9, x: 48, y: -2, size: 31, harm: 4, base: 870, growth: 12, push: (226, -118), normal: true),
+  spoonful(before: 8, on: 6, after: 15, x: 64, y: 0, size: 37, harm: 9, base: 1490, growth: 23, push: (212, -143), normal: true),
+  bite(before: 7, on: 7, after: 13, x: 4, y: -58, size: 40, harm: 8, base: 1490, growth: 20, push: (30, -254), normal: true),
+  drop(before: 8, on: 7, after: 16, x: 8, y: 44, size: 41, harm: 10, base: 1310, growth: 26, push: (100, 235), normal: true),
+  caramel(before: 14, on: 7, after: 24, x: 72, y: 0, size: 45, harm: 14, base: 1840, growth: 40, push: (220, -131), normal: true, smash: true),
+  ovenHot(before: 12, on: 8, after: 23, x: 0, y: -74, size: 46, harm: 13, base: 1780, growth: 38, push: (18, -255), normal: true, smash: true),
+  crumbs(before: 12, on: 9, after: 24, x: 0, y: 34, size: 71, harm: 11, base: 1580, growth: 33, push: (215, -138), normal: true, smash: true, around: true),
+  cinnamon(before: 9, on: 1, after: 15, x: 0, y: 0, size: 0, harm: 4, base: 600, growth: 8, push: (200, -160)),
+  crumbRoll(before: 7, on: 24, after: 16, x: 18, y: 0, size: 38, harm: 9, base: 1430, growth: 24, push: (190, -170)),
+  updraft(before: 5, on: 16, after: 8, x: 0, y: -14, size: 40, harm: 8, base: 1480, growth: 19, push: (70, -246), lifts: true, around: true),
+  tram(before: 14, on: 1, after: 22, x: 0, y: 0, size: 0, harm: 12, base: 1600, growth: 26, push: (200, -160)),
+
   // What is called with special and down, and does the rest by itself: balls
   // that bounce,
   volley(before: 9, on: 1, after: 16, x: 0, y: 0, size: 0, harm: 6, base: 1000, growth: 15, push: (180, -181)),
@@ -470,6 +546,9 @@ enum Attack {
   gnome(before: 10, on: 1, after: 16, x: 0, y: 0, size: 0, harm: 15, base: 1700, growth: 30, push: (170, -190)),
   // and the family, on its way to Africa.
   flock(before: 14, on: 1, after: 20, x: 0, y: 0, size: 0, harm: 8, base: 1250, growth: 19, push: (190, -170)),
+
+  // What a pot under pressure loses.
+  potLid(before: 0, on: 0, after: 0, x: 0, y: 0, size: 0, harm: 9, base: 1350, growth: 22, push: (120, -226)),
 
   // What is left behind: the ground shakes, burns, is full of pieces or sticks.
   wave(before: 0, on: 0, after: 0, x: 0, y: 0, size: 0, harm: 7, base: 1150, growth: 15, push: (90, -240)),
@@ -509,7 +588,7 @@ enum Attack {
   int get frames => before + on + after;
 
   /// Carries who does it forward, at this speed.
-  int get rush => switch (this) { dash => 3000, flurry => 1300, thrust => 4600, ram => 2500, glide => 2300, dropKick => 3900, cling => 2500, slide => 2900, bulldoze => 2700, stagger => 3000, wheelie || roll => 3000, barrow => 2800, swoop => 3700, rage => 2600, foamSlide => 2900, clogDance => 2200, ride => 3300, tubRide => 2600, steamRoll => 2700, fleche => 4400, _ => 0 };
+  int get rush => switch (this) { dash => 3000, flurry => 1300, thrust => 4600, ram => 2500, glide => 2300, dropKick => 3900, cling => 2500, slide => 2900, bulldoze => 2700, stagger => 3000, wheelie || roll => 3000, barrow => 2800, swoop => 3700, rage => 2600, foamSlide => 2900, clogDance => 2200, ride => 3300, tubRide => 2600, steamRoll => 2700, surf => 3100, catCart => 2900, saucerRide => 3000, charge => 3900, toss => 2600, crumbRoll => 3200, fleche => 4400, _ => 0 };
 
   /// Goes on until it lands.
   bool get falls => this == slam || this == drill || this == comet || this == dropBear || this == crash;
@@ -521,7 +600,7 @@ enum Attack {
   bool get arcs => this == axe || this == flask || this == croissant || this == splash || this == bundle || this == clog || this == peas;
 
   /// With what is in the glass: it goes to the head.
-  bool get wets => this == splash || this == spill || this == cloud;
+  bool get wets => this == splash || this == spill || this == cloud || this == hearts;
 
   /// Falls down and stays where it lands.
   bool get lies => this == cube || this == gnome || this == bits;
@@ -635,11 +714,11 @@ class Shot {
 
   /// As the one of who shot it.
   final int load;
-  int get size => switch (what) { Attack.hoop || Attack.boomerang || Attack.axe => 24, Attack.note => 28, Attack.stink => 32, Attack.flask => 17, Attack.croissant || Attack.splash || Attack.cube => 18, Attack.bundle => 20, Attack.salt => 10, Attack.shards => 13, Attack.volley || Attack.bits => 12, Attack.wave => 26, Attack.starfall => 34, Attack.joey => 17, Attack.roller => 34, Attack.gnome => 18, Attack.flock || Attack.embers => 20, Attack.goo => 34, Attack.keg => 24, Attack.clog => 18, Attack.flood => 34, Attack.bell => 30, Attack.flowers => 22, Attack.soap => 13, Attack.duck => 40, Attack.peas => 11, Attack.floater => 30, _ => 14 } + load ~/ 3;
+  int get size => switch (what) { Attack.hoop || Attack.boomerang || Attack.axe => 24, Attack.note => 28, Attack.stink => 32, Attack.flask => 17, Attack.croissant || Attack.splash || Attack.cube => 18, Attack.bundle => 20, Attack.salt => 10, Attack.shards => 13, Attack.volley || Attack.bits => 12, Attack.wave => 26, Attack.starfall => 34, Attack.joey => 17, Attack.roller => 34, Attack.gnome => 18, Attack.flock || Attack.embers => 20, Attack.goo => 34, Attack.keg => 24, Attack.clog => 18, Attack.flood => 34, Attack.bell => 30, Attack.flowers => 22, Attack.soap => 13, Attack.duck => 40, Attack.peas => 11, Attack.floater => 30, Attack.bubble => 26, Attack.whirlpool => 34, Attack.javelin => 16, Attack.hearts => 15, Attack.potLid => 20, Attack.herd => 20, Attack.cinnamon => 30, Attack.tram => 46, _ => 14 } + load ~/ 3;
 
   /// What comes back hits everybody on its way once each way. Sound and smell
   /// only go through them. Bits of those it has hit.
-  bool get through => what.returns || const {Attack.note, Attack.stink, Attack.wave, Attack.roller, Attack.tower, Attack.cloud, Attack.embers, Attack.flood, Attack.bell, Attack.floater}.contains(what);
+  bool get through => what.returns || const {Attack.note, Attack.stink, Attack.wave, Attack.roller, Attack.tower, Attack.cloud, Attack.embers, Attack.flood, Attack.bell, Attack.floater, Attack.whirlpool, Attack.javelin, Attack.cinnamon, Attack.tram}.contains(what);
   int struck;
 }
 
@@ -1241,6 +1320,29 @@ class Brawl implements Fast {
             if (_floor(b.x + x * one, b.y) == floor) _put(Shot(seat, Attack.floater, b.x + x * one, floor, 0, 4 * perSecond), 2);
           }
         }
+      case Attack.bubble when first:
+        _put(Shot(seat, Attack.bubble, b.x + b.facing * 40 * one, b.y - 6 * one, b.facing * (1500 + b.load * 14), 85, vy: -60, load: b.load), 2);
+      case Attack.whirlpool when first:
+        if (_floor(b.x + b.facing * 130 * one, b.y) case final floor?) _put(Shot(seat, Attack.whirlpool, b.x + b.facing * 130 * one, floor, 0, 140), 1);
+      case Attack.javelin when first:
+        shots.add(Shot(seat, Attack.javelin, b.x + b.facing * 44 * one, b.y - 14 * one, b.facing * (4300 + b.load * 24), 55, load: b.load));
+      case Attack.hearts when first:
+        for (final (vx, vy) in const [(900, -1500), (1500, 0), (900, 1100)]) {
+          _put(Shot(seat, Attack.hearts, b.x + b.facing * 30 * one, b.y - 16 * one, b.facing * vx, 110, vy: vy), 6);
+        }
+      case Attack.boil when first:
+        // First up, and down again somewhere ahead.
+        _put(Shot(seat, Attack.potLid, b.x, b.y - b.fighter.foot * one, b.facing * 700, 130, vy: -4700), 1);
+      case Attack.herd when first:
+        if (_floor(b.x, b.y) case final floor?) {
+          for (final back in const [0, 90, 180]) {
+            shots.add(Shot(seat, Attack.herd, b.x - b.facing * (380 + back) * one, floor, b.facing * 3300, 110));
+          }
+        }
+      case Attack.cinnamon when first:
+        _put(Shot(seat, Attack.cinnamon, b.x + b.facing * 46 * one, b.y - 8 * one, b.facing * (1100 + b.load * 12), 90, load: b.load), 2);
+      case Attack.tram when first:
+        if (_floor(b.x, b.y) case final floor?) _put(Shot(seat, Attack.tram, b.x - b.facing * 620 * one, floor, b.facing * 3600, 130), 1);
       case Attack.cloud when first:
         _put(Shot(seat, Attack.cloud, b.x + b.facing * 130 * one, b.y - 170 * one, b.facing * 260, 3 * perSecond), 1);
       case Attack.gnome when first:
@@ -1254,6 +1356,7 @@ class Brawl implements Fast {
           if (i == seat || !o.here || o.bag || o.safe > 0 || o.tied > 0 || o.flat || _friends(i, seat) || !_touch(b.x, b.y, 150, o)) continue;
           o
             ..tied = loose + 62
+            ..by = seat
             ..attack = null
             ..load = 0
             ..vx = 0;
@@ -1282,7 +1385,7 @@ class Brawl implements Fast {
         for (final (vx, vy) in const [(-1500, -1700), (-600, -2300), (600, -2300), (1500, -1700)]) {
           _put(Shot(seat, Attack.bits, b.x, b.y, vx, 5 * perSecond, vy: vy), 8);
         }
-      case Attack.fizz || Attack.saucer || Attack.untwist || Attack.hatRocket || Attack.wingbeat || Attack.flap || Attack.fountain || Attack.bunnyHop || Attack.hotSpring || Attack.lidOff when first:
+      case Attack.fizz || Attack.saucer || Attack.untwist || Attack.hatRocket || Attack.wingbeat || Attack.flap || Attack.fountain || Attack.bunnyHop || Attack.hotSpring || Attack.lidOff || Attack.spout || Attack.feathers || Attack.pressure || Attack.ole || Attack.updraft when first:
         b
           ..vy = switch (b.attack) { Attack.hatRocket => -6700, Attack.wingbeat => -6500, Attack.flap => -5000, _ => -6300 }
           ..vx = b.facing * (b.attack == Attack.flap ? 1500 : 800)
@@ -1488,6 +1591,23 @@ class Brawl implements Fast {
           _blast(s, 92);
           return false;
         }
+      case Attack.potLid:
+        s.vy += 130;
+        if (landed() == ledges.first.y) {
+          bangs.add((x: s.x ~/ one, y: s.y ~/ one, power: 1200, out: false, seat: s.by));
+          return false;
+        }
+      case Attack.hearts:
+        // Love finds its way.
+        Body? near;
+        for (final (i, o) in bodies.indexed) {
+          if (i != s.by && o.here && !_friends(i, s.by) && (near == null || (o.x - s.x).abs() + (o.y - s.y).abs() < (near.x - s.x).abs() + (near.y - s.y).abs())) near = o;
+        }
+        if (near != null) {
+          s
+            ..vx = (s.vx + (near.x - s.x).sign * 70).clamp(-1900, 1900)
+            ..vy = (s.vy + (near.y - s.y).sign * 70).clamp(-1500, 1500);
+        }
       case Attack.gnome:
         final near = s.left < 200 && bodies.indexed.any((b) => b.$1 != s.by && b.$2.here && !_friends(b.$1, s.by) && _touch(s.x, s.y - 18 * one, 26, b.$2));
         if (near || s.left == 1) {
@@ -1495,8 +1615,15 @@ class Brawl implements Fast {
           return false;
         }
         return true;
-      case Attack.embers || Attack.cloud || Attack.floater:
+      case Attack.embers || Attack.cloud || Attack.floater || Attack.whirlpool:
         if (s.left % 36 == 0) s.struck = 0;
+        if (s.what == Attack.whirlpool) {
+          // Round and round, and down.
+          for (final (i, o) in bodies.indexed) {
+            if (i == s.by || !o.here || o.bag || o.safe > 0 || _friends(i, s.by) || !_touch(s.x, s.y - 30 * one, 150, o)) continue;
+            o.vx += (s.x - o.x).sign * 150;
+          }
+        }
       default:
     }
     if (s.what.returns) {
@@ -1520,6 +1647,20 @@ class Brawl implements Fast {
         // A ring goes home to who threw it only.
         return !s.what.returns;
       }
+      if (s.what == Attack.bubble) {
+        // Caught, and nothing to be done about it but wait.
+        if (o.tied > 0 || o.safe > 0 || o.flat || o.bag) continue;
+        o
+          ..tied = loose + 50 + s.load ~/ 2
+          ..by = s.by
+          ..attack = null
+          ..load = 0
+          ..vx = s.vx ~/ 3
+          ..vy = min(o.vy, -700);
+        o.harm = min(o.harm + s.what.harm + s.load ~/ 10, 999);
+        bangs.add((x: o.x ~/ one, y: o.y ~/ one, power: 900, out: false, seat: i));
+        return false;
+      }
       // One of a heap is enough.
       // Nothing grows that fast.
       if (s.what == Attack.flowers && s.left > 104) continue;
@@ -1529,7 +1670,7 @@ class Brawl implements Fast {
       }
       // First the one who makes the ground shake.
       if (s.what == Attack.wave && s.left > 26) continue;
-      if ((s.what.lies && s.vx == 0 || s.what == Attack.flock || s.what == Attack.wave) && o.stun > 0) {
+      if ((s.what.lies && s.vx == 0 || s.what == Attack.flock || s.what == Attack.herd || s.what == Attack.wave) && o.stun > 0) {
         // The ones it sent flying don't meet the wave again further on.
         if (s.what == Attack.wave) s.struck |= 1 << i;
         continue;
@@ -1554,7 +1695,7 @@ class Brawl implements Fast {
       Attack.tower => dx < 30 + o.fighter.radius && up > -20 && up < towerHigh + o.fighter.foot,
       Attack.cloud => dx < cloudWide + o.fighter.radius ~/ 2 && up < 0 && up > -330,
       // They stand on the ground: their middle is above it.
-      Attack.wave || Attack.embers || Attack.goo || Attack.joey || Attack.roller || Attack.cube || Attack.bits || Attack.keg || Attack.flood || Attack.flowers || Attack.soap || Attack.floater => _touch(s.x, s.y - s.size * one, s.size, o),
+      Attack.wave || Attack.embers || Attack.goo || Attack.joey || Attack.roller || Attack.cube || Attack.bits || Attack.keg || Attack.flood || Attack.flowers || Attack.soap || Attack.floater || Attack.whirlpool || Attack.herd || Attack.tram => _touch(s.x, s.y - s.size * one, s.size, o),
       _ => _touch(s.x, s.y, s.size, o),
     };
   }
@@ -1695,7 +1836,7 @@ class Rival {
     // Nothing that carries it over the edge.
     if (press & Press.special == 0 || press & Press.up != 0 || !me.here) return press;
     final way = press & Press.right != 0 ? 1 : press & Press.left != 0 ? -1 : me.facing;
-    return x * way > (press & Press.down != 0 ? 330 : switch (me.fighter) { Fighter.twinkle => 60, Fighter.fiets => 120, _ => 330 }) ? press & ~Press.special | Press.hit : press;
+    return x * way > (press & Press.down != 0 ? 330 : switch (me.fighter) { Fighter.twinkle => 60, Fighter.fiets => 120, Fighter.toro => 170, _ => 330 }) ? press & ~Press.special | Press.hit : press;
   }
 
   int _wish(Brawl g) {
@@ -1739,7 +1880,7 @@ class Rival {
     if (dy < -90 && me.jumps > 0 && me.vy >= 0) return to | Press.jump;
     if (dy > 90 && me.ground) return Press.down;
     // What finds its way by itself is good from far too.
-    if (dx.abs() > 170 && me.ground && const {Attack.volley, Attack.joey, Attack.roller, Attack.cloud, Attack.gnome, Attack.flock, Attack.keg, Attack.flood, Attack.flowers, Attack.duck}.contains(f.below) && _dice.next(7) == 0) return Press.down | Press.special;
+    if (dx.abs() > 170 && me.ground && const {Attack.volley, Attack.joey, Attack.roller, Attack.cloud, Attack.gnome, Attack.flock, Attack.keg, Attack.flood, Attack.flowers, Attack.duck, Attack.whirlpool, Attack.hearts, Attack.herd, Attack.tram}.contains(f.below) && _dice.next(7) == 0) return Press.down | Press.special;
     if (dx.abs() > 260 && _dice.next(6) == 0 && x.abs() < 300) return to | Press.special;
     return to | (_dice.next(9) == 0 ? Press.jump : 0);
   }

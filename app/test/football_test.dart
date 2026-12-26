@@ -281,16 +281,16 @@ void main() {
         got = got || f.ball.by == 0;
       }
       final did = switch (who) {
-        Fighter.dot || Fighter.brick || Fighter.plank || Fighter.graoully || Fighter.faience || Fighter.tripel || Fighter.bath || Fighter.klomp => o.down > 0,
+        Fighter.dot || Fighter.toro || Fighter.brick || Fighter.plank || Fighter.graoully || Fighter.faience || Fighter.tripel || Fighter.bath || Fighter.klomp => o.down > 0,
         Fighter.spike => me.x > 150 * Football.one,
         Fighter.whirl => got,
-        Fighter.hoop => o.ring > 0,
-        Fighter.twinkle || Fighter.roo || Fighter.shiraz || Fighter.cigo => me.safe,
+        Fighter.hoop || Fighter.melusine => o.ring > 0,
+        Fighter.twinkle || Fighter.roo || Fighter.shiraz || Fighter.cigo || Fighter.nata => me.safe,
         Fighter.digger => f.traps.single.gift == Gift.cube,
         Fighter.kip || Fighter.pretzel || Fighter.pie => o.slow > 0,
-        Fighter.fiets => me.quick > 0,
+        Fighter.fiets || Fighter.moka => me.quick > 0,
         Fighter.gruyere => o.slow > 0 && f.ball.by != f.players.indexOf(o),
-        Fighter.baton || Fighter.zwerg => got,
+        Fighter.baton || Fighter.zwerg || Fighter.freya => got,
         Fighter.blob => f.traps.single.gift == Gift.slime && o.slow > 0,
       };
       expect(did, true, reason: who.title);

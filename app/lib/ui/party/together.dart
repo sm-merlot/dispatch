@@ -57,6 +57,11 @@ class PartyMeeting extends Meeting {
         Fighter.fiets => tr('the longest of all, but it has no brakes'),
         Fighter.bath => tr('washes them away to the side'),
         Fighter.pie => tr('whoever it hits sticks to the spot'),
+        Fighter.melusine => tr('surfs a good bit further'),
+        Fighter.freya => tr('after a hit she can go again at once'),
+        Fighter.moka => tr('ready sooner and sooner, the longer the game goes'),
+        Fighter.toro => tr('hits twice as hard, and has a headache after'),
+        Fighter.nata => tr('gets up again before anybody else'),
       };
 
   @override

@@ -38,6 +38,11 @@ void main() {
       Fighter.fiets: 'Dutch bicycle, without brakes',
       Fighter.bath: 'Roman bathtub from Bath',
       Fighter.pie: 'meat pie with pea soup',
+      Fighter.melusine: 'mermaid of Luxembourg',
+      Fighter.freya: 'goddess from the north',
+      Fighter.moka: 'Italian coffee pot',
+      Fighter.toro: 'Spanish bull',
+      Fighter.nata: 'custard tart from Lisbon',
     };
     TextStyle style(double size, FontWeight weight) => TextStyle(fontFamily: 'Roboto', fontSize: size, fontWeight: weight, color: const Color(0xff2a2430));
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Scaffold(

@@ -243,6 +243,30 @@ void main() {
       expect((soup.shots.length, soup.bodies[1].harm > 0, soup.bodies[1].stinks > 0, soup.bodies[0].harm), (2, true, true, 0));
     });
 
+    test('the second lot: a bubble, a whirlpool, hearts, a lid, the herd and the tram', () {
+      final caught = after(Fighter.melusine, Press.special, 32, far: 200);
+      expect((caught.bodies[1].bound, caught.shots.length), (true, 0));
+      final whirl = after(Fighter.melusine, below, 60, far: 240);
+      expect((whirl.bodies[1].x < 200 * one, whirl.shots.single.what), (true, Attack.whirlpool));
+      expect(after(Fighter.freya, Press.special, 40, far: 260).bodies[1].harm, harm(Attack.javelin, Fighter.freya));
+      // They find somebody behind her, too.
+      final love = after(Fighter.freya, below, 100, far: -260);
+      expect((love.bodies[1].harm > 0, love.bodies[1].tipsy > 0), (true, true));
+      final boil = after(Fighter.moka, below, 30, far: 700);
+      expect(boil.shots.single.what, Attack.potLid);
+      run(boil, 130);
+      expect(boil.shots, isEmpty);
+      expect(after(Fighter.moka, below, 30, far: 60).bodies[1].harm, greaterThanOrEqualTo(harm(Attack.boil, Fighter.moka)));
+      // The longer, the further.
+      expect(after(Fighter.toro, Press.special, 60, far: 200).bodies[1].harm, harm(Attack.charge, Fighter.toro));
+      expect(after(Fighter.toro, below, 90, far: 200).bodies[1].harm, greaterThanOrEqualTo(harm(Attack.herd, Fighter.toro)));
+      expect(after(Fighter.nata, Press.special, 40, far: 140).bodies[1].harm, greaterThan(0));
+      // Behind her or ahead, nobody is safe from the 28.
+      for (final far in const [-200, 200]) {
+        expect(after(Fighter.nata, below, 110, far: far).bodies[1].harm, harm(Attack.tram, Fighter.nata), reason: '$far');
+      }
+    });
+
     test('some leave a trail to the side: fire, and melted cheese', () {
       for (final (who, what) in const [(Fighter.graoully, Attack.embers), (Fighter.gruyere, Attack.goo)]) {
         final g = after(who, Press.special | Press.right, 40, far: 700);

@@ -56,6 +56,11 @@ class FootballMeeting extends Meeting {
         Fighter.fiets => tr('Its balls ride a slalom'),
         Fighter.bath => tr('Rubber ducks instead of balls'),
         Fighter.pie => tr('Its balls splash pea soup everywhere'),
+        Fighter.melusine => tr('Its balls drift along in bubbles'),
+        Fighter.freya => tr('Its balls have wings'),
+        Fighter.moka => tr('Its balls come steaming'),
+        Fighter.toro => tr('Straight on, and no time to think'),
+        Fighter.nata => tr('A cloud of cinnamon around each ball'),
       };
 
   static String _trick(Fighter f) => switch (f) {
@@ -83,6 +88,11 @@ class FootballMeeting extends Meeting {
         Fighter.fiets => tr('Rides off, without any brakes'),
         Fighter.bath => tr('Pours itself out: a wave washes away everybody ahead'),
         Fighter.pie => tr('Flings pea soup: everybody ahead gets stuck in it'),
+        Fighter.melusine => tr('Shuts the nearest one up in a bubble'),
+        Fighter.freya => tr('Whoever has the ball falls in love, and gives it away'),
+        Fighter.moka => tr('Espresso for the whole team: all are quicker'),
+        Fighter.toro => tr('Runs over everybody in its way'),
+        Fighter.nata => tr('So small that nobody gets the ball off it'),
       };
 
   @override
