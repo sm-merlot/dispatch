@@ -122,6 +122,14 @@ enum Pattern {
   tools('Tools'),
   houses('Houses'),
   stitches('Cross-stitch'),
+  recycle('Recycling'),
+  charts('Charts'),
+  trumpets('Trumpets'),
+  documents('Documents'),
+  folders('Folders'),
+  popcorn('Popcorn'),
+  chat('Speech bubbles'),
+  servers('Servers'),
   ticks('Ticks'),
   waves('Waves'),
   rings('Bubbles'),
@@ -797,6 +805,212 @@ class _Background extends CustomPainter {
             }
           }
           canvas.drawPath(crosses, thin);
+        },
+      Pattern.recycle => (canvas, i) {
+          canvas
+            ..rotate(i * 0.5)
+            ..scale(i % 3 == 0 ? 1.15 : 0.9);
+          // Three arrows, each after the next.
+          Offset at(double angle, double r) => Offset.fromDirection(angle, r);
+          for (var a = 0; a < 3; a++) {
+            canvas
+              ..drawPath(
+                  Path()
+                    ..addArc(Rect.fromCircle(center: Offset.zero, radius: 11), 0, 1.15)
+                    ..arcTo(Rect.fromCircle(center: Offset.zero, radius: 7), 1.15, -1.15, false)
+                    ..close()
+                    ..addPolygon([at(1.15, 14), at(1.75, 9), at(1.15, 4)], true),
+                  full)
+              ..rotate(math.pi * 2 / 3);
+          }
+        },
+      Pattern.charts => (canvas, i) {
+          canvas.scale(i % 4 < 2 ? 1 : 0.85);
+          switch (i % 3) {
+            case 0: // bars
+              final bars = Path();
+              for (final (x, top) in const [(-11.0, 2.0), (-5.0, -4.0), (1.0, -1.0), (7.0, -11.0)]) {
+                bars.addRRect(RRect.fromLTRBAndCorners(x, top, x + 4.4, 11, topLeft: const Radius.circular(1.2), topRight: const Radius.circular(1.2)));
+              }
+              canvas.drawPath(bars, full);
+            case 1: // a line that goes up
+              canvas
+                ..drawPath(Path()..addPolygon(const [Offset(-12, -11), Offset(-12, 11), Offset(12, 11)], false), thin)
+                ..drawPath(Path()..addPolygon(const [Offset(-8, 6), Offset(-3, 0), Offset(2, 3), Offset(10, -8)], false), thin);
+              for (final dot in const [Offset(-8, 6), Offset(-3, 0), Offset(2, 3), Offset(10, -8)]) {
+                canvas.drawCircle(dot, 2, full);
+              }
+            case _: // a pie, with a piece taken out
+              canvas.drawPath(
+                  Path()
+                    ..moveTo(-1, 1)
+                    ..arcTo(Rect.fromCircle(center: const Offset(-1, 1), radius: 11), 0, math.pi * 1.5, false)
+                    ..close()
+                    ..moveTo(1.5, -1.5)
+                    ..arcTo(Rect.fromCircle(center: const Offset(1.5, -1.5), radius: 11), -math.pi / 2, math.pi / 2, false)
+                    ..close(),
+                  full);
+          }
+        },
+      Pattern.trumpets => (canvas, i) {
+          canvas
+            ..scale(i % 4 < 2 ? 1 : -1, 1)
+            ..rotate(-0.3)
+            ..scale(i % 3 == 0 ? 1.15 : 0.95);
+          // The pipe with its mouthpiece and bell, the bend under it and the valves.
+          final bend = Path()
+            ..fillType = PathFillType.evenOdd
+            ..addRRect(RRect.fromLTRBR(-9, -3.8, 6, 5, const Radius.circular(4.4)))
+            ..addRRect(RRect.fromLTRBR(-7.2, -2, 4.2, 3.2, const Radius.circular(2.6)));
+          final rest = Path()
+            ..addRect(const Rect.fromLTRB(-15, -3.8, 5, -2))
+            ..addRRect(RRect.fromLTRBR(-16.5, -5.2, -14.4, -0.6, const Radius.circular(0.8)))
+            ..moveTo(4, -3.8)
+            ..cubicTo(9, -4, 12, -5.5, 14, -10)
+            ..lineTo(15.5, -10)
+            ..lineTo(15.5, 4.2)
+            ..lineTo(14, 4.2)
+            ..cubicTo(12, -0.3, 9, -1.8, 4, -2)
+            ..close();
+          for (final x in const [-5.0, -2.0, 1.0]) {
+            rest
+              ..addRect(Rect.fromLTRB(x, -6, x + 2, 6.5))
+              ..addRect(Rect.fromLTRB(x + 0.6, -8, x + 1.4, -6))
+              ..addRect(Rect.fromLTRB(x - 0.2, -9.2, x + 2.2, -8));
+          }
+          canvas.drawPath(Path.combine(PathOperation.union, bend, rest), full);
+        },
+      Pattern.documents => (canvas, i) {
+          canvas
+            ..rotate(const [-0.15, 0.12, 0.0][i % 3])
+            ..scale(i % 3 == 0 ? 1.1 : 0.9);
+          // A page with a corner turned down, and what is on it.
+          final page = Path()
+            ..fillType = PathFillType.evenOdd
+            ..addPolygon(const [Offset(-9, -12), Offset(3, -12), Offset(3, -6), Offset(9, -6), Offset(9, 12), Offset(-9, 12)], true)
+            ..addPolygon(const [Offset(4.4, -12), Offset(9, -7.4), Offset(4.4, -7.4)], true);
+          if (i.isOdd) page.addRect(const Rect.fromLTRB(-6, -8.5, 0, -3));
+          for (final (y, right) in i.isOdd ? const [(0.0, 6.0), (3.6, 6.0), (7.2, 2.0)] : const [(-7.5, 0.0), (-3.0, 6.0), (0.6, 6.0), (4.2, 6.0), (7.8, 1.0)]) {
+            page.addRect(Rect.fromLTRB(-6, y, right, y + 1.5));
+          }
+          canvas.drawPath(page, full);
+        },
+      Pattern.folders => (canvas, i) {
+          canvas
+            ..rotate(i.isEven ? -0.08 : 0.1)
+            ..scale(i % 3 == 0 ? 1.1 : 0.9);
+          const round = Radius.circular(2);
+          final folder = Path()
+            ..addRRect(RRect.fromLTRBAndCorners(-13, -9, -2, -4.6, topLeft: round, topRight: round))
+            ..addRRect(RRect.fromLTRBAndCorners(-13, -3.4, 13, 10, topRight: round, bottomLeft: round, bottomRight: round));
+          // Every other one has a page in it.
+          i.isEven ? folder.addRect(const Rect.fromLTRB(-0.8, -7, 13, -4.6)) : folder.addPolygon(const [Offset(0, -13), Offset(8, -13), Offset(11, -10), Offset(11, -4.6), Offset(0, -4.6)], true);
+          canvas.drawPath(folder, full);
+        },
+      Pattern.popcorn => (canvas, i) {
+          canvas.rotate(const [0.1, -0.35, 0.0][i % 3]);
+          switch (i % 3) {
+            case 0: // a tub, full
+              final tub = Path();
+              for (final (left, right, low, end) in const [(-10.0, -6.4, -7.0, -4.6), (-4.6, -1.0, -3.3, -0.8), (1.0, 4.6, 0.8, 3.3), (6.4, 10.0, 4.6, 7.0)]) {
+                tub.addPolygon([Offset(left, -2), Offset(right, -2), Offset(end, 13), Offset(low, 13)], true);
+              }
+              for (final (at, r) in const [(Offset(-7, -5.6), 3.4), (Offset(-2.4, -6.4), 3.8), (Offset(2.8, -6), 3.6), (Offset(7.2, -5.4), 3.2), (Offset(-4.4, -10), 3.2), (Offset(0.6, -11.2), 3.4), (Offset(5, -9.8), 3.0)]) {
+                tub.addOval(Rect.fromCircle(center: at, radius: r));
+              }
+              canvas.drawPath(tub, full);
+            case 1: // a ticket
+              final bites = Path()
+                ..addOval(Rect.fromCircle(center: const Offset(-13, 0), radius: 3))
+                ..addOval(Rect.fromCircle(center: const Offset(13, 0), radius: 3));
+              for (var y = -6.0; y < 6; y += 3.2) {
+                bites.addRect(Rect.fromLTWH(4.5, y, 1.2, 1.8));
+              }
+              canvas.drawPath(Path.combine(PathOperation.difference, Path()..addRRect(RRect.fromLTRBR(-13, -7, 13, 7, const Radius.circular(1.5))), bites), full);
+            case _: // a television
+              canvas
+                ..drawPath(
+                    Path()
+                      ..fillType = PathFillType.evenOdd
+                      ..addRRect(RRect.fromLTRBR(-12, -5, 12, 10, const Radius.circular(3)))
+                      ..addRRect(RRect.fromLTRBR(-9.5, -2.5, 5, 7.5, const Radius.circular(2)))
+                      ..addOval(Rect.fromCircle(center: const Offset(8.4, 0), radius: 1.3))
+                      ..addOval(Rect.fromCircle(center: const Offset(8.4, 4), radius: 1.3)),
+                    full)
+                ..drawPath(Path()..addPolygon(const [Offset(-6, -13), Offset(0, -5.4), Offset(6, -13)], false), thin);
+          }
+        },
+      Pattern.chat => (canvas, i) {
+          canvas
+            ..scale(i % 4 < 2 ? 1 : -1, 1)
+            ..scale(i % 3 == 0 ? 1.1 : 0.9);
+          if (i % 3 == 1) {
+            // A paper plane.
+            canvas
+              ..rotate(-0.1)
+              ..drawPath(
+                  Path()
+                    ..addPolygon(const [Offset(14, -10), Offset(-13, -1), Offset(-5, 2.6)], true)
+                    ..addPolygon(const [Offset(14, -8.6), Offset(-3.4, 3.8), Offset(-3.4, 11), Offset(0.6, 6)], true)
+                    ..addPolygon(const [Offset(14, -7.4), Offset(1.4, 5.4), Offset(8, 8.6)], true),
+                  full);
+          } else {
+            canvas.drawPath(
+                Path.combine(
+                    PathOperation.difference,
+                    Path.combine(PathOperation.union, Path()..addRRect(RRect.fromLTRBR(-12, -10, 12, 6, const Radius.circular(6))),
+                        Path()..addPolygon(const [Offset(-8, 3), Offset(-9.5, 12), Offset(0, 5)], true)),
+                    i.isEven
+                        ? (Path()
+                          ..addOval(Rect.fromCircle(center: const Offset(-5, -2), radius: 1.6))
+                          ..addOval(Rect.fromCircle(center: const Offset(0, -2), radius: 1.6))
+                          ..addOval(Rect.fromCircle(center: const Offset(5, -2), radius: 1.6)))
+                        : (Path()
+                          ..addRect(const Rect.fromLTRB(-7, -5.6, 7, -4))
+                          ..addRect(const Rect.fromLTRB(-7, -1, 3, 0.6)))),
+                full);
+          }
+        },
+      Pattern.servers => (canvas, i) {
+          canvas.scale(i % 4 < 2 ? 1 : 0.88);
+          switch (i % 3) {
+            case 0: // three in a rack
+              final rack = Path()..fillType = PathFillType.evenOdd;
+              for (final y in const [-12.0, -3.6, 4.8]) {
+                rack
+                  ..addRRect(RRect.fromLTRBR(-11, y, 11, y + 7.2, const Radius.circular(1.8)))
+                  ..addOval(Rect.fromCircle(center: Offset(-7.2, y + 3.6), radius: 1.3))
+                  ..addOval(Rect.fromCircle(center: Offset(-3.2, y + 3.6), radius: 1.3))
+                  ..addRect(Rect.fromLTRB(1.5, y + 2.9, 8, y + 4.3));
+              }
+              canvas.drawPath(rack, full);
+            case 1: // a plug
+              canvas
+                ..rotate(0.5)
+                ..drawPath(
+                    Path()
+                      ..addRRect(RRect.fromLTRBR(-4.8, -13, -2.6, -5.5, const Radius.circular(1)))
+                      ..addRRect(RRect.fromLTRBR(2.6, -13, 4.8, -5.5, const Radius.circular(1)))
+                      ..addRRect(RRect.fromLTRBAndCorners(-8, -5, 8, 5, topLeft: const Radius.circular(1.5), topRight: const Radius.circular(1.5), bottomLeft: const Radius.circular(7), bottomRight: const Radius.circular(7)))
+                      ..addRect(const Rect.fromLTRB(-1.1, 5, 1.1, 14)),
+                    full);
+            case _: // a network
+              const hub = Offset(0, -8), ends = [Offset(-10, 8), Offset(0, 8), Offset(10, 8)];
+              final wires = Path()
+                ..moveTo(hub.dx, hub.dy + 4)
+                ..lineTo(0, 4.6)
+                ..moveTo(-10, 4.6)
+                ..lineTo(-10, 0)
+                ..lineTo(10, 0)
+                ..lineTo(10, 4.6);
+              final nodes = Path()..addRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: hub, width: 10, height: 8), const Radius.circular(1.5)));
+              for (final end in ends) {
+                nodes.addOval(Rect.fromCircle(center: end, radius: 3.4));
+              }
+              canvas
+                ..drawPath(wires, thin)
+                ..drawPath(nodes, full);
+          }
         },
       Pattern.ticks => (canvas, i) {
           canvas

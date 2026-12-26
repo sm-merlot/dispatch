@@ -5193,6 +5193,42 @@ void main() {
     await close(t);
   });
 
+  testWidgets('the theme of a chat goes straight to that person, on the list or not', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link, kept: {
+      'look_chats': '{"ana@example.net":{"look":"ocean","motif":"fish"}}',
+    });
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Chats'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Theme'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Share'));
+    await t.pumpAndSettle();
+    expect(find.text('Send Ocean to Ana?'), findsOneWidget);
+    if (shots != null) await _shoot(t, 'theme-share');
+    // Closed without an answer, nothing goes.
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    expect(clientOf(t).store.messages('ana@example.net'), isEmpty);
+    await t.tap(find.byTooltip('Share'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send'));
+    await t.pumpAndSettle();
+    expect(clientOf(t).store.messages('ana@example.net').single.body, '🎨 Ocean\ntheme: ocean, motif: fish');
+    await close(t);
+  });
+
   testWidgets('a theme chosen here is on the other devices, and the other way round', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);
@@ -5442,6 +5478,14 @@ void main() {
     Style(bubbles: Tint.sky, background: Scene.northern, motif: Pattern.houses),
     Style(bubbles: Tint.cherry, background: Scene.dawn, motif: Pattern.stitches),
     Style(bubbles: Tint.mint, background: Scene.northern, motif: Pattern.ticks),
+    Style(bubbles: Tint.lime, background: Look.forest, motif: Pattern.recycle),
+    Style(bubbles: Tint.royal, background: Scene.blue, motif: Pattern.charts),
+    Style(bubbles: Tint.sunflower, background: Scene.honeycomb, motif: Pattern.trumpets),
+    Style(bubbles: Tint.cocoa, background: Scene.stripes, motif: Pattern.documents),
+    Style(bubbles: Tint.sky, background: Scene.waves, motif: Pattern.folders),
+    Style(bubbles: Tint.cherry, background: Scene.hearts, motif: Pattern.popcorn),
+    Style(bubbles: Tint.grape, background: Scene.zigzag, motif: Pattern.chat),
+    Style(bubbles: Tint.teal, background: Scene.bubbles, motif: Pattern.servers),
   ].indexed) {
     testWidgets('pictures: parts $i', (t) async {
       await _fonts(t);

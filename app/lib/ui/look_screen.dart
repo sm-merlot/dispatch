@@ -7,6 +7,7 @@ import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
+import '../chat/store.dart' show Contact;
 import '../state.dart';
 import 'forward_screen.dart';
 import 'looks.dart';
@@ -34,6 +35,15 @@ class LookScreen extends ConsumerWidget {
               name: ChosenLook.freeName(chosen?.own ?? const []),
               save: (now) => ref.read(lookProvider.notifier).add(now, chat: chat?.key),
             )));
+    // Any can be sent, also one that is not on the list.
+    Widget share(String name) => switch (ref.watch(chatProvider)) {
+          final client? => IconButton(
+              onPressed: () => unawaited(_share(context, client, (name: name, style: style), here: client.people.where((p) => p.address == chat?.key).firstOrNull)),
+              tooltip: 'Share',
+              icon: const Icon(Icons.share_outlined),
+            ),
+          _ => const SizedBox.shrink(),
+        };
     void set(Style? style) => ref.read(lookProvider.notifier).set(style, chat: chat?.key);
     return Scaffold(
       appBar: AppBar(title: Text(chat == null ? 'Theme' : 'Theme with ${chat.title}')),
@@ -51,8 +61,7 @@ class LookScreen extends ConsumerWidget {
                     child: Row(
                       children: [
                         Expanded(child: Text(mine.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
-                        if (ref.watch(chatProvider) case final client?)
-                          IconButton(onPressed: () => _share(context, client, mine), tooltip: 'Share', icon: const Icon(Icons.share_outlined)),
+                        share(mine.name),
                         IconButton(onPressed: () => unawaited(removeThemes(context, ref, {mine})), tooltip: 'Delete', icon: const Icon(Icons.delete_outlined)),
                         const SizedBox(width: 4),
                         FilledButton.tonalIcon(onPressed: () => editTheme(context, ref, mine), icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
@@ -64,6 +73,7 @@ class LookScreen extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Wrap(
                       alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
                       children: [
                         if (!style.ready)
@@ -74,6 +84,7 @@ class LookScreen extends ConsumerWidget {
                             icon: const Icon(Icons.bookmark_add_outlined),
                             label: const Text('Add to my themes'),
                           ),
+                        share(style.look.title),
                         // The ready ones stay as they are.
                         FilledButton.tonalIcon(onPressed: make, icon: const Icon(Icons.edit_outlined), label: Text(style.ready ? 'Edit a copy' : 'Edit')),
                       ],
@@ -136,14 +147,30 @@ class LookScreen extends ConsumerWidget {
     );
   }
 
-  static Future<void> _share(BuildContext context, ChatClient client, OwnTheme theme) async {
+  /// [here]: whose chat this is about, if a person's or a group's.
+  static Future<void> _share(BuildContext context, ChatClient client, OwnTheme theme, {Contact? here}) async {
     final messenger = ScaffoldMessenger.of(context);
-    final to = await choosePerson(context, client, 'Send ${theme.name} to');
+    var to = here;
+    if (here != null) {
+      final send = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Send ${theme.name} to ${here.title}?'),
+          content: const Text('They see how it looks, and choose whether to use it.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Someone else')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Send')),
+          ],
+        ),
+      );
+      if (send == null || !context.mounted) return;
+      if (!send) to = null;
+    }
+    to ??= await choosePerson(context, client, 'Send ${theme.name} to');
     if (to == null) return;
     client.send(to.address, theme.style.shared(theme.name).message);
     messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text('Sent to ${to.title}')));
   }
-
 }
 
 /// Changes one of the user's own, wherever it is used.
