@@ -27,14 +27,12 @@ class LookScreen extends ConsumerWidget {
     final style = own ?? chosen?.style ?? const Style();
     final b = Theme.of(context).brightness;
     final mine = chosen?.own.where((o) => o.style == style).firstOrNull;
-    void edit(OwnTheme? theme) => Navigator.of(context).push(MaterialPageRoute<void>(
+    // One of the user's own, that begins as the chosen one.
+    void make() => Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => ThemeEditor(
               style: style,
-              name: theme?.name ?? ChosenLook.freeName(chosen?.own ?? const []),
-              save: (now) {
-                final looks = ref.read(lookProvider.notifier);
-                return theme == null ? looks.add(now, chat: chat?.key) : looks.change(theme, now);
-              },
+              name: ChosenLook.freeName(chosen?.own ?? const []),
+              save: (now) => ref.read(lookProvider.notifier).add(now, chat: chat?.key),
             )));
     void set(Style? style) => ref.read(lookProvider.notifier).set(style, chat: chat?.key);
     return Scaffold(
@@ -55,18 +53,31 @@ class LookScreen extends ConsumerWidget {
                         Expanded(child: Text(mine.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
                         if (ref.watch(chatProvider) case final client?)
                           IconButton(onPressed: () => _share(context, client, mine), tooltip: 'Share', icon: const Icon(Icons.share_outlined)),
-                        IconButton(onPressed: () => edit(mine), tooltip: 'Edit', icon: const Icon(Icons.edit_outlined)),
                         IconButton(onPressed: () => unawaited(removeThemes(context, ref, {mine})), tooltip: 'Delete', icon: const Icon(Icons.delete_outlined)),
+                        const SizedBox(width: 4),
+                        FilledButton.tonalIcon(onPressed: () => editTheme(context, ref, mine), icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
                       ],
                     ),
                   )
-                else if (!style.ready)
-                  TextButton.icon(
-                    onPressed: () => ref
-                        .read(lookProvider.notifier)
-                        .add((name: ChosenLook.freeName(chosen?.own ?? const []), style: style), choose: false),
-                    icon: const Icon(Icons.bookmark_add_outlined),
-                    label: const Text('Add to my themes'),
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      children: [
+                        if (!style.ready)
+                          TextButton.icon(
+                            onPressed: () => ref
+                                .read(lookProvider.notifier)
+                                .add((name: ChosenLook.freeName(chosen?.own ?? const []), style: style), choose: false),
+                            icon: const Icon(Icons.bookmark_add_outlined),
+                            label: const Text('Add to my themes'),
+                          ),
+                        // The ready ones stay as they are.
+                        FilledButton.tonalIcon(onPressed: make, icon: const Icon(Icons.edit_outlined), label: Text(style.ready ? 'Edit a copy' : 'Edit')),
+                      ],
+                    ),
                   ),
                 Expanded(
                   child: ListView(
@@ -108,7 +119,7 @@ class LookScreen extends ConsumerWidget {
                                 child: const Text('Manage'),
                               ),
                         [
-                          _Tile('New', chosen: false, onTap: () => edit(null), child: const Center(child: Icon(Icons.add))),
+                          _Tile('New', chosen: false, onTap: make, child: const Center(child: Icon(Icons.add))),
                           if (mine == null && !style.ready) _Tile('This one', chosen: true, onTap: () {}, child: _Mini(style, b)),
                           for (final o in chosen?.own ?? const <OwnTheme>[])
                             _Tile(o.name, chosen: style == o.style, onTap: () => set(o.style), child: _Mini(o.style, b)),
@@ -135,6 +146,10 @@ class LookScreen extends ConsumerWidget {
 
 }
 
+/// Changes one of the user's own, wherever it is used.
+void editTheme(BuildContext context, WidgetRef ref, OwnTheme theme) => Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => ThemeEditor(style: theme.style, name: theme.name, save: (now) => ref.read(lookProvider.notifier).change(theme, now))));
+
 /// Takes themes off the user's list, when they are sure. Says whether.
 Future<bool> removeThemes(BuildContext context, WidgetRef ref, Set<OwnTheme> themes) async {
   final sure = await showDialog<bool>(
@@ -153,7 +168,7 @@ Future<bool> removeThemes(BuildContext context, WidgetRef ref, Set<OwnTheme> the
   return true;
 }
 
-/// The user's list of themes: where each is used, and some to delete at once.
+/// The user's list of themes: where each is used, to edit, and some to delete at once.
 class MyThemesScreen extends ConsumerStatefulWidget {
   const MyThemesScreen({super.key});
 
@@ -184,6 +199,7 @@ class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
     final own = chosen?.own ?? const <OwnTheme>[];
     // Another device can have changed the list.
     final ticked = _ticked.intersection(own.toSet());
+    void tick(OwnTheme o) => setState(() => _ticked.remove(o) || _ticked.add(o));
     final every = own.isNotEmpty && ticked.length == own.length;
     return Scaffold(
       appBar: AppBar(
@@ -214,11 +230,10 @@ class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
                 : ListView(
                     children: [
                       for (final o in own)
-                        CheckboxListTile(
-                          value: ticked.contains(o),
-                          onChanged: (on) => setState(() => on! ? _ticked.add(o) : _ticked.remove(o)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                          secondary: ExcludeSemantics(
+                        ListTile(
+                          onTap: () => tick(o),
+                          contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                          leading: ExcludeSemantics(
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(12),
                               child: SizedBox(width: 92, height: 72, child: _Mini(o.style, Theme.of(context).brightness)),
@@ -226,6 +241,13 @@ class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
                           ),
                           title: Text(o.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text(_used(chosen!, o.style), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(onPressed: () => editTheme(context, ref, o), tooltip: 'Edit ${o.name}', icon: const Icon(Icons.edit_outlined)),
+                              Checkbox(value: ticked.contains(o), onChanged: (_) => tick(o), semanticLabel: 'Choose ${o.name}'),
+                            ],
+                          ),
                         ),
                     ],
                   ),

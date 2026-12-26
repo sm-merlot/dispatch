@@ -4687,8 +4687,15 @@ void main() {
     await t.tap(find.text('Manage'));
     await t.pumpAndSettle();
     expect([for (final u in ['Used for all chats, General', 'Used for Home', 'Not used']) find.text(u).evaluate().length], [1, 1, 1]);
+    // Edited from here, it changes where it is used.
+    await t.tap(find.byTooltip('Edit House blueprint'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Blueprint');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect((find.text('House blueprint').evaluate().length, find.text('Used for Home').evaluate().length), (0, 1));
     await t.tap(find.text('Fresh'));
-    await t.tap(find.text('House blueprint'));
+    await t.tap(find.text('Blueprint'));
     await t.pumpAndSettle();
     expect(find.text('2 chosen'), findsOneWidget);
     if (shots != null) await _shoot(t, 'themes-manage');
@@ -4699,14 +4706,16 @@ void main() {
     expect([find.text('Fresh').evaluate().length, find.text('Pigeon post').evaluate().length, find.text('My themes').evaluate().length], [0, 1, 1]);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('look_style'), mint);
-    expect(jsonDecode(prefs.getString('look_chats')!), {'home': jsonDecode(paws), 'general': jsonDecode(mint)});
+    expect(jsonDecode(prefs.getString('look_chats')!), {'home': containsPair('motif', 'paws'), 'general': jsonDecode(mint)});
     await t.pageBack();
     await t.pumpAndSettle();
     // Still used, it can come back.
     expect(find.text('This one'), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    if (shots != null) await _shoot(t, 'themes-unsaved');
     await t.tap(find.text('Add to my themes'));
     await t.pumpAndSettle();
-    expect((find.text('This one').evaluate().length, find.byTooltip('Edit').evaluate().length), (0, 1));
+    expect((find.text('This one').evaluate().length, find.text('Edit').evaluate().length), (0, 1));
     expect([for (final o in jsonDecode(prefs.getString('look_own')!) as List) (o as Map)['name']], ['Pigeon post', 'My theme']);
     await close(t);
   });
@@ -4829,7 +4838,7 @@ void main() {
     await choose('Ready themes', 'Ocean');
     // The ready ones stay as they are.
     expect(find.text('Background'), findsNothing);
-    expect(find.byTooltip('Edit'), findsNothing);
+    expect((find.text('Edit').evaluate().length, find.text('Edit a copy').evaluate().length), (0, 1));
     await choose('My themes', 'New');
     // It begins as the one that was chosen.
     await t.enterText(find.byType(TextField), 'Beach');
@@ -4852,7 +4861,7 @@ void main() {
     expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
     if (shots != null) await _shoot(t, 'look-chat');
     // Changed, it changes where it is used.
-    await t.tap(find.byTooltip('Edit'));
+    await t.tap(find.text('Edit'));
     await t.pumpAndSettle();
     await choose('Buttons and bars', 'Mono');
     await t.tap(find.text('Save'));
@@ -4888,6 +4897,8 @@ void main() {
     await t.pumpAndSettle();
     expect(kept('look_chats'), {'home': {...beach, 'look': 'mono'}});
     expect(kept('look_own'), isEmpty);
+    await t.ensureVisible(find.text('A theme of its own'));
+    await t.pumpAndSettle();
     await t.tap(find.text('A theme of its own'));
     await t.pumpAndSettle();
     await t.pageBack();
