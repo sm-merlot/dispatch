@@ -30,6 +30,7 @@ import 'look_screen.dart';
 import 'looks.dart';
 import 'setup_screen.dart';
 import '../words/language.dart';
+import '../usage/usage.dart';
 import '../words/tr.dart';
 
 final appVersionProvider = FutureProvider<String>((_) async {
@@ -219,6 +220,13 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ),
                 ],
+                _Header(tr('Help to make it better')),
+                SwitchListTile(
+                  title: Text(tr('Count what is used')),
+                  subtitle: Text(tr('Once a day the app sends how often things like stickers, calls and games were used. Only the numbers: no names, no chats, nothing you write.')),
+                  value: ref.watch(usageProvider),
+                  onChanged: ref.read(usageProvider.notifier).set,
+                ),
                 _Header(tr('Versions')),
                 if (ref.watch(appVersionProvider).value ?? '' case final version)
                   _Version(tr('App'), version, latest: board?.appLatest, onTap: () => go(ChangesScreen(Part.app, version: version.split(' ').first))),

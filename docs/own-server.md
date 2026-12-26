@@ -35,3 +35,7 @@ The notification only says "New message". A call shows up as one too: it doesn't
 ## GIFs
 
 They come from GIPHY and need a key. Make one at developers.giphy.com and enter it under Settings, GIFs.
+
+## What the app counts
+
+Once a day the app sends to `board.merlot.family` how often features were used (stickers, calls, games and so on), with the app's version and language and the kind of device. There are no names, addresses, chats, contents or ids in it, and nothing goes through your server. Everybody can turn it off in the settings, under "Count what is used".

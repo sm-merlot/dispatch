@@ -4,6 +4,7 @@ import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import '../xmpp/link.dart';
 import 'client.dart';
 import 'state.dart';
+import '../usage/usage.dart';
 import '../words/tr.dart';
 
 const accountsNs = 'urn:merlot:accounts:0';
@@ -59,11 +60,17 @@ class AccountsAdmin {
   }
 
   /// The address of a page where one person makes an account.
-  Future<String> invite() => _link('invite');
+  Future<String> invite() {
+    used(Feature.invite);
+    return _link('invite');
+  }
 
   /// The address of a page where [most] people make an account and are in
   /// [group]. Whoever has an account can join there too, and doesn't count.
-  Future<String> inviteGroup(String group, int most) => _link('invite', {'group': group, 'most': '$most'});
+  Future<String> inviteGroup(String group, int most) {
+    used(Feature.invite);
+    return _link('invite', {'group': group, 'most': '$most'});
+  }
 
   /// Changes for how many people a group's link is.
   Future<void> allow(String token, int most) => _ask('set', 'allow', {'token': token, 'most': '$most'});

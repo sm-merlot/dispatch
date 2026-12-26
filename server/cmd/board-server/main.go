@@ -31,6 +31,7 @@ import (
 	"github.com/sm-merlot/dispatch/server/internal/board"
 	"github.com/sm-merlot/dispatch/server/internal/push"
 	"github.com/sm-merlot/dispatch/server/internal/tiles"
+	"github.com/sm-merlot/dispatch/server/internal/usage"
 )
 
 // version is set by the build (.github/workflows/server-image.yml).
@@ -169,6 +170,14 @@ func addPush(ctx context.Context, hub *board.Hub, mux, inside *http.ServeMux, to
 		return err
 	}
 	svc.Version = version
+	// What is used in the apps, kept beside it. Without a token: it is for
+	// everybody's app, also on other chat servers.
+	used := &usage.Server{File: filepath.Join(filepath.Dir(file), "usage.json"), Log: log}
+	if err := used.Start(); err != nil {
+		return err
+	}
+	mux.Handle("POST /v1/usage", used)
+	svc.Extra = used.Metrics
 	hub.OnAlerts = func(_ context.Context, alerts []board.Alert) {
 		firing := make([]push.Firing, len(alerts))
 		for i, a := range alerts {

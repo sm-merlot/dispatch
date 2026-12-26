@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -143,6 +144,9 @@ type state struct {
 
 // Service knows the devices and sends them notes.
 type Service struct {
+	// Extra adds what others measure to the metrics.
+	Extra func(io.Writer)
+
 	senders map[Platform]Sender
 	log     *slog.Logger
 	file    string

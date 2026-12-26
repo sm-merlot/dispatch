@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../usage/usage.dart';
 import '../words/tr.dart';
 
 class SearchNotifier extends Notifier<String> {
   @override
   String build() => '';
-  void set(String text) => state = text;
+  void set(String text) {
+    if (state.isEmpty && text.isNotEmpty) used(Feature.search);
+    state = text;
+  }
 }
 
 /// Filters the list it is in, as one types.

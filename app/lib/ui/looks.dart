@@ -11,6 +11,7 @@ import '../chat/state.dart';
 import '../emoji/emoji.dart';
 import 'code.dart' show codeStyle;
 import 'motifs.dart';
+import '../usage/usage.dart';
 import '../words/tr.dart';
 
 /// Whose colours bubbles can have: a theme's, or some of their own.
@@ -763,6 +764,7 @@ class ChosenLook extends AsyncNotifier<Chosen> {
   /// For [chat], or for all without one of their own. A chat goes back to that
   /// with null.
   Future<void> set(Style? style, {String? chat}) async {
+    used(Feature.theme);
     final was = await future;
     await _keep(_with(was, style, chat));
   }

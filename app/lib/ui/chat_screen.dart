@@ -82,6 +82,7 @@ import 'search_screen.dart' show jumpProvider;
 import 'theme_card.dart';
 import 'theme.dart';
 import 'words.dart';
+import '../usage/usage.dart';
 import '../words/tr.dart';
 
 /// Opens a chat, after the account's sign-in where there is none.
@@ -2056,15 +2057,20 @@ class _ComposerState extends ConsumerState<_Composer> {
     final picked = await pickLocation(context, to: widget.session, live: !widget.agent);
     if (picked == null) return;
     if (picked.time case final time?) {
+      used(Feature.liveLocation);
       live.start(chat, picked.place, time);
     } else {
+      used(Feature.location);
       client.send(chat, picked.place.message);
     }
   }
 
   Future<void> _poll() async {
     final (client, chat) = (widget.client, widget.chat);
-    if (await askPoll(context) case final poll?) client.send(chat, poll.message);
+    if (await askPoll(context) case final poll?) {
+      used(Feature.poll);
+      client.send(chat, poll.message);
+    }
   }
 
   Future<void> _game() async {
@@ -2342,7 +2348,10 @@ class _ComposerState extends ConsumerState<_Composer> {
               onKeyboard: _switch,
               // An agent gets text typed in, a picture bot a prompt.
               onHeld: widget.agent || widget.client.takesOptions(widget.chat) ? null : _held,
-              onGif: widget.agent || widget.client.takesOptions(widget.chat) ? null : (gif) => widget.client.send(widget.chat, gif.url),
+              onGif: widget.agent || widget.client.takesOptions(widget.chat) ? null : (gif) {
+                used(Feature.gif);
+                widget.client.send(widget.chat, gif.url);
+              },
               onSticker: widget.agent || widget.client.takesOptions(widget.chat) ? null : _sticker,
             ),
           ),
