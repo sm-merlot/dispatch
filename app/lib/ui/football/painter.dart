@@ -7,6 +7,7 @@ import '../../games/fast.dart';
 import '../../games/football.dart';
 import '../brawl/painter.dart';
 import '../fast/sparks.dart';
+import 'duel.dart';
 
 /// The colors of the teams are those of these seats.
 const teamSeats = [0, 4];
@@ -37,6 +38,7 @@ class PitchView extends Sparks {
   double get _eye => _far - 430 * _near;
 
   void watch(Football g, int me, List<Bang> bangs) {
+    if (g.duel != null) return;
     final p = g.players[max(0, g.at[me])], w = Football.way(p.team), b = g.ball;
     for (final bang in bangs) {
       final before = all.length;
@@ -49,7 +51,7 @@ class PitchView extends Sparks {
     final far = p.x * w / Football.one, right = p.y * w / Football.one, ahead = b.x * w / Football.one - far, side = b.y * w / Football.one - right;
     // Never without who holds the phone, and further up the pitch than behind.
     final toFar = (far + (ahead * 0.5).clamp(-190, 210)).clamp(-560.0, 420.0), toRight = (right + (side * 0.5).clamp(-230, 230)) * 0.8;
-    final toNear = b.magic != null || g.cheer > 0 ? 0.74 : p.charge > 0 ? 0.86 : 1.0;
+    final toNear = g.cheer > 0 ? 0.74 : p.charge > 0 ? 0.86 : 1.0;
     final step = _began ? 0.08 : 1.0;
     _began = true;
     _far += (toFar - _far) * step;
@@ -95,6 +97,7 @@ class PitchPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (game.duel case final duel?) return paintDuel(canvas, size, game, duel, me);
     view._size = size;
     canvas
       ..drawRect(Offset.zero & size, Paint()..color = _dark)
@@ -254,20 +257,11 @@ class PitchPainter extends CustomPainter {
 
   void _ball(Canvas canvas) {
     final b = game.ball, far = _far(b.x), right = _right(b.y), high = b.high > 0 ? min(b.high, 24) * 3.2 : 0.0;
-    if (b.magic case final magic?) {
-      final color = brawlColors[magic.index];
-      for (var i = 7; i > 0; i--) {
-        final f = far - _far(b.vx) * i * 1.6;
-        if (f < view.nearest) continue;
-        canvas.drawCircle(view.at(f, right - _right(b.vy) * i * 1.6, high + 16), (30 - i * 2.6) * view.scale(f), Paint()..color = (i.isEven ? color : Colors.white).withValues(alpha: 0.55 - i * 0.06));
-      }
-    }
     _there(canvas, far, right, () {
       canvas
         ..drawOval(Rect.fromCenter(center: Offset.zero, width: 30, height: 12), Paint()..color = Colors.black26)
         ..translate(0, -15 - high)
         ..rotate((b.x + b.y) / Football.one / 16);
-      if (b.magic case final magic?) canvas.drawCircle(Offset.zero, 27, Paint()..color = brawlColors[magic.index].withValues(alpha: 0.6));
       canvas
         ..drawCircle(Offset.zero, 16, Paint()..color = Colors.white)
         ..drawCircle(Offset.zero, 16, Paint()..color = const Color(0xff30363b)..style = PaintingStyle.stroke..strokeWidth = 2.5);

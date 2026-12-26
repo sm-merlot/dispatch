@@ -25,20 +25,20 @@ class FootballMeeting extends Meeting {
   int get most => Football.most;
 
   @override
-  String get about => tr('Four against four, and no referee. Alone in a team you play all of it. Hold the shot until it is full, with a full star it becomes a super shot');
+  String get about => tr('Four against four, and no referee. Alone in a team you play all of it. With a full star hold the shot for a super goal, and let go when the needle is in the middle');
 
   @override
   Guest get mine => {'as': Fighter.dot.name, 'team': 0};
 
   static String _shot(Fighter f) => switch (f) {
-        Fighter.dot => tr('A cannonball that knocks everybody over'),
-        Fighter.spike => tr('The fastest shot of all'),
-        Fighter.brick => tr('So heavy that it takes the keeper with it'),
-        Fighter.plank => tr('Always into the corner where the keeper isn\'t'),
-        Fighter.whirl => tr('A shot that swerves like mad'),
-        Fighter.hoop => tr('When it misses, it comes back'),
-        Fighter.twinkle => tr('High over everybody\'s heads'),
-        Fighter.blob => tr('So wide that nobody gets out of its way'),
+        Fighter.dot => tr('The needle is easier to stop in the middle'),
+        Fighter.spike => tr('Its balls are the fastest'),
+        Fighter.brick => tr('So hard that there is less time to save them'),
+        Fighter.plank => tr('Two at a time, right behind each other'),
+        Fighter.whirl => tr('Its balls swerve like mad'),
+        Fighter.hoop => tr('The first one that is saved comes back'),
+        Fighter.twinkle => tr('Nobody sees its balls on the last bit'),
+        Fighter.blob => tr('Who grabs too early sticks to the slime'),
       };
 
   static String _trick(Fighter f) => switch (f) {
@@ -55,7 +55,7 @@ class FootballMeeting extends Meeting {
   @override
   Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
         FighterChoice(_of(mine), (f) => onChange({...mine, 'as': f.name}), moves: false),
-        Text('${tr('Skill: {0}', [_trick(_of(mine))])}\n${tr('Super shot: {0}', [_shot(_of(mine))])}', textAlign: TextAlign.center),
+        Text('${tr('Skill: {0}', [_trick(_of(mine))])}\n${tr('Super goal: {0}', [_shot(_of(mine))])}', textAlign: TextAlign.center),
         Choice(tr('Which team'), [(0, tr('Reds')), (1, tr('Blues'))], _team(mine), (t) => onChange({...mine, 'team': t})),
       ]);
 
