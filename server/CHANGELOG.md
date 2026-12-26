@@ -1,5 +1,11 @@
 # board-server
 
+## 0.19.0
+
+### Minor Changes
+
+- 0dd0246: An app can now get notifications for more than one account. Each notification says which account it is for.
+
 ## 0.18.1
 
 ### Patch Changes
