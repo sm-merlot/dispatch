@@ -66,7 +66,7 @@ void main() {
 
   testWidgets('with three others in a room', (t) async {
     final s = await meet(t, FastKind.party, ana: {'as': 'brick'}, others: 3);
-    s.says({'you': 0, 'players': [for (var i = 0; i < 4; i++) {'who': i == 0 ? 'me@example.org' : 'p$i@example.net', 'rules': 1, 'as': 'blob'}]});
+    s.says({'you': 0, 'players': [for (var i = 0; i < 4; i++) {'who': i == 0 ? 'me@example.org' : 'p$i@example.net', 'rules': FastKind.party.rules, 'as': 'blob'}]});
     await t.pump();
     await t.pump();
     expect(find.text('How good the computer is'), findsNothing);

@@ -285,21 +285,30 @@ class Party implements Fast {
         ..vy = g.vy * 235 ~/ 256;
     } else if (g.lunge > 0) {
       g.lunge--;
+      if (g.fighter == Fighter.twinkle && (wx != 0 || wy != 0) && (wx != g.fx || wy != g.fy)) {
+        final v = _root(g.vx * g.vx + g.vy * g.vy), d = wx != 0 && wy != 0 ? 181 : 256;
+        g
+          ..fx = wx
+          ..fy = wy
+          ..vx = wx * v * d ~/ 256
+          ..vy = wy * v * d ~/ 256;
+      }
     } else {
       if (wx != 0 || wy != 0) {
         g
           ..fx = wx
           ..fy = wy;
       }
-      final v = switch (game) { Mini.light => 480, Mini.potato when guys[holder] == g => 1080, _ => 920 }, d = wx != 0 && wy != 0 ? 181 : 256, k = slides ? 22 : 5;
+      // The sticky one hardly slides.
+      final v = switch (game) { Mini.light => 480, Mini.potato when guys[holder] == g => 1080, _ => 920 }, d = wx != 0 && wy != 0 ? 181 : 256, k = !slides ? 5 : g.fighter == Fighter.blob ? 9 : 22;
       g
         ..vx = (g.vx * k + wx * v * d ~/ 256 * 2) ~/ (k + 2)
         ..vy = (g.vy * k + wy * v * d ~/ 256 * 2) ~/ (k + 2);
       if (fresh & 32 != 0 && g.rest == 0) {
         final d = g.fx != 0 && g.fy != 0 ? 181 : 256, v = switch (game) { Mini.shove => 1500, Mini.light => 1300, Mini.ice => 3000, _ => 2000 };
         g
-          ..lunge = 11
-          ..rest = 60
+          ..lunge = g.fighter == Fighter.dot ? 14 : 11
+          ..rest = g.fighter == Fighter.spike ? 44 : 60
           ..vx = g.fx * v * d ~/ 256
           ..vy = g.fy * v * d ~/ 256;
       }
@@ -320,18 +329,31 @@ class Party implements Fast {
         final a = guys[i], b = guys[j];
         if (a.out > 0 || b.out > 0) continue;
         final far = _far(a.x, a.y, b.x, b.y);
-        if (far >= body * 2) continue;
+        // Long arms, and a dash that goes right through.
+        bool long(Guy g) => g.fighter == Fighter.plank && g.lunge > 0;
+        if (far >= body * 2 + (long(a) || long(b) ? 16 : 0)) continue;
+        if (far >= body * 2) {
+          final dx = (b.x - a.x) ~/ far, dy = (b.y - a.y) ~/ far;
+          if (long(a)) _hit(a, b, dx, dy);
+          if (long(b)) _hit(b, a, -dx, -dy);
+          continue;
+        }
+        bool slips(Guy g) => g.fighter == Fighter.hoop && g.lunge > 0;
+        final through = slips(a) || slips(b);
         final dx = far == 0 ? one : (b.x - a.x) ~/ far, dy = far == 0 ? 0 : (b.y - a.y) ~/ far, push = (body * 2 - far + 1) ~/ 2;
-        a
-          ..x -= dx * push
-          ..y -= dy * push;
-        b
-          ..x += dx * push
-          ..y += dy * push;
-        if (a.lunge > 0) _hit(b, dx, dy);
-        if (b.lunge > 0) _hit(a, -dx, -dy);
-        if (a.lunge > 0) a.lunge = 1;
-        if (b.lunge > 0) b.lunge = 1;
+        if (!through) {
+          a
+            ..x -= dx * push
+            ..y -= dy * push;
+          b
+            ..x += dx * push
+            ..y += dy * push;
+        }
+        final hitsB = a.lunge > 0 && b.dizzy == 0, hitsA = b.lunge > 0 && a.dizzy == 0;
+        if (hitsB) _hit(a, b, dx, dy);
+        if (hitsA) _hit(b, a, -dx, -dy);
+        if (a.lunge > 0 && !slips(a)) a.lunge = 1;
+        if (b.lunge > 0 && !slips(b)) b.lunge = 1;
         if (game == Mini.potato && (holder == i || holder == j) && _passed == 0) {
           _bang(guys[holder], 1500);
           _give(holder == i ? j : i, fuse: fuse);
@@ -340,14 +362,15 @@ class Party implements Fast {
     }
   }
 
-  void _hit(Guy g, int dx, int dy) {
+  void _hit(Guy by, Guy g, int dx, int dy) {
+    if (g.dizzy > 0) return;
     // Further on the slippery platform.
-    final v = game == Mini.shove ? 7 : 4;
+    final v = (game == Mini.shove ? 7 : 4) * (by.fighter == Fighter.whirl ? 4 : 3) ~/ (g.fighter == Fighter.brick ? 6 : 3);
     g
       ..vx = dx * v
       ..vy = dy * v
       ..lunge = 0
-      ..dizzy = game == Mini.shove ? 26 : 32;
+      ..dizzy = (game == Mini.shove ? 26 : 32) ~/ (g.fighter == Fighter.brick ? 2 : 1);
     if (game == Mini.coins && g.score > 0) g.score--;
     _bang(g, 1600);
   }

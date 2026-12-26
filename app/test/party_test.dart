@@ -113,6 +113,36 @@ void main() {
     }
   });
 
+  test('each dashes in its own way', () {
+    /// How it goes when [who] dashes at somebody [far] ahead, who is [hit].
+    Guy dash(Fighter who, {Fighter hit = Fighter.dot, int far = 100, int then = 0}) {
+      for (var seed = 1; ; seed++) {
+        final p = Party([who, hit, Fighter.blob, Fighter.blob], rounds: 1, skill: 1, seed: seed);
+        if (p.game != Mini.paint) continue;
+        while (p.phase == Phase.intro) {
+          p.step([0, 0, 0, 0]);
+        }
+        for (final (i, g) in p.guys.indexed) {
+          g
+            ..x = (i == 0 ? 300 : i == 1 ? 300 + far : 60) * Party.one
+            ..y = (i < 2 ? 300 : 100 + i * 100) * Party.one;
+        }
+        for (var i = 0; i < 24; i++) {
+          p.step([i == 0 ? 34 : i > 4 ? then : 0, 0, 0, 0]);
+        }
+        return p.guys[then == 0 ? 1 : 0];
+      }
+    }
+
+    final usual = dash(Fighter.spike).x;
+    expect(usual, greaterThan(410 * Party.one));
+    expect(dash(Fighter.whirl).x, greaterThan(usual));
+    expect(dash(Fighter.spike, hit: Fighter.brick).x, lessThan(usual));
+    expect(dash(Fighter.spike, far: 155).dizzy, 0);
+    expect(dash(Fighter.plank, far: 155).dizzy, greaterThan(0));
+    expect(dash(Fighter.twinkle, far: 400, then: 8).y, greaterThan(dash(Fighter.hoop, far: 400, then: 8).y));
+  });
+
   test('seen at red: back', () {
     final p = at(Mini.light), g = p.guys[0]..x = 700 * Party.one;
     p

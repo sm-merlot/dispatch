@@ -108,7 +108,7 @@ void main() {
       expect(after(Fighter.dot, below, 60).bodies[1].harm, harm(Fighter.dot.below, Fighter.dot));
       expect(after(Fighter.spike, below, 60, far: 40).bodies[1].harm, harm(Fighter.spike.below, Fighter.spike));
       expect(after(Fighter.plank, Press.special, 30, far: 150).bodies[1].harm, harm(Fighter.plank.special, Fighter.plank));
-      expect(after(Fighter.plank, Press.hit, 12, far: 110).bodies[1].harm, harm(Attack.jab, Fighter.plank));
+      expect(after(Fighter.plank, Press.hit, 12, far: 110).bodies[1].harm, harm(Fighter.plank.jab, Fighter.plank));
       expect(after(Fighter.dot, Press.hit, 12, far: 110).bodies[1].harm, 0);
       expect(after(Fighter.whirl, Press.special, 30).bodies[1].harm, harm(Fighter.whirl.special, Fighter.whirl));
       // Sucked in from far.
@@ -170,6 +170,111 @@ void main() {
     });
   });
 
+  test('each has its own four hits, and all of them hit', () {
+    expect({for (final f in Fighter.values) ...[f.jab, f.side, f.up, f.down]}, hasLength(32));
+    for (final f in Fighter.values) {
+      for (final (attack, press, x, y) in [(f.jab, Press.hit, 55, 0), (f.side, Press.right | Press.hit, 75, 0), (f.up, Press.up | Press.hit, 10, -95), (f.down, Press.down | Press.hit, 20, 80)]) {
+        final g = Brawl([f, Fighter.dot], seed: 5);
+        // In the air, where there is room below.
+        g.bodies[0]
+          ..x = 0
+          ..y = -500 * one
+          ..facing = 1
+          ..ground = false;
+        run(g, 1, press);
+        for (var i = 0; i < 40 && g.bodies[1].harm == 0; i++) {
+          final a = g.bodies[0];
+          g.bodies[1]
+            ..x = a.x + x * one
+            ..y = a.y + y * one
+            ..vx = 0
+            ..vy = 0;
+          run(g, 1);
+        }
+        expect(g.bodies[1].harm, harm(attack, f), reason: '${f.title} ${attack.name}');
+      }
+    }
+  });
+
+  test('a special that is held gets stronger, and waits for that', () {
+    for (final f in Fighter.values) {
+      final harms = <int>[];
+      for (final held in [1, 30, 200]) {
+        final g = Brawl([f, Fighter.brick], seed: 5);
+        g.bodies[0]
+          ..x = 0
+          ..facing = 1;
+        g.bodies[1].x = 70 * one;
+        for (var i = 0; i < 260 && g.bodies[1].harm == 0; i++) {
+          g.step([i < held ? Press.special : 0, 0]);
+          if (held == 200 && i < 40) expect((g.bodies[0].loads, g.bodies[1].harm), (i > 3, 0), reason: '${f.title} $i');
+        }
+        harms.add(g.bodies[1].harm);
+      }
+      expect(harms[0], greaterThan(0), reason: f.title);
+      expect(harms[1], greaterThan(harms[0]), reason: f.title);
+      expect(harms[2], greaterThan(harms[1]), reason: f.title);
+    }
+  });
+
+  test('everybody gets back from far out, each in its own way', () {
+    expect({for (final f in Fighter.values) f.rise}, hasLength(8));
+    for (final f in Fighter.values) {
+      final g = two(f, Fighter.dot), b = g.bodies[0]
+        ..x = 700 * one
+        ..y = 60 * one
+        ..facing = -1
+        ..jumps = 1
+        ..ground = false;
+      for (var i = 0; i < 260 && !b.ground; i++) {
+        final press = b.hang > 0 ? (i.isEven ? Press.jump : 0) : Press.left | (i == 2 ? Press.jump : i == 26 ? Press.up | Press.special : i > 26 && i < 90 ? Press.up : 0);
+        g.step([press, 0]);
+      }
+      expect((b.lives, b.ground), (Brawl.livesAtStart, true), reason: f.title);
+    }
+  });
+
+  test('the edge: holds who falls past it, and lets go', () {
+    Brawl there() {
+      final g = two(), b = g.bodies[0]
+        ..x = 545 * one
+        ..y = -60 * one
+        ..jumps = 0
+        ..ground = false;
+      for (var i = 0; i < 60 && b.hang == 0; i++) {
+        run(g, 1);
+      }
+      expect((b.hang > 0, b.jumps, b.facing), (true, 2, -1));
+      return g;
+    }
+
+    var g = there();
+    run(g, 1, Press.left);
+    expect((g.bodies[0].ground, g.bodies[0].x < 520 * one), (true, true));
+    g = there();
+    run(g, 1, Press.jump);
+    expect((g.bodies[0].hang, g.bodies[0].vy < 0), (0, true));
+    g = there();
+    run(g, 1, Press.hit);
+    expect(g.bodies[0].attack, Fighter.dot.side);
+    g = there();
+    run(g, 1, Press.down);
+    run(g, 20);
+    expect(g.bodies[0].y, greaterThan(80 * one));
+    // Not for ever, and a hit gets it off.
+    g = there();
+    run(g, 150);
+    expect(g.bodies[0].hang, 0);
+    g = there();
+    g.bodies[0].safe = 0;
+    g.bodies[1]
+      ..x = 480 * one
+      ..facing = 1;
+    run(g, 1, 0, Press.down | Press.hit);
+    run(g, 10);
+    expect((g.bodies[0].hang, g.bodies[0].harm > 0), (0, true));
+  });
+
   group('alone', () {
     test('long shot: the bag stays near for ten seconds, then flies', () {
       final g = Brawl.alone(Contest.longShot, Fighter.dot, seed: 1), me = g.bodies[0], bag = g.bodies[1];
@@ -224,7 +329,7 @@ void main() {
           var got = false;
           // From some places on the stage, with some ways to jump and hit.
           for (final from in [-510, -400, -285, -100, 0, 100, 285, 400, 510]) {
-            for (final (jump, again, hit) in [for (final j in [0, 1]) for (final a in [10, 18, 26]) for (final h in [4, 14, 24, 34, 46, 60]) (j, a, h)]) {
+            for (final (jump, again, hit) in [for (final j in [0, 1, 2]) for (final a in [10, 18, 26]) for (final h in [4, 14, 24, 34, 46, 60]) (j, a, h)]) {
               if (got) break;
               final g = Brawl.alone(Contest.targets, f, seed: 1), me = g.bodies[0], way = target.$1 > from ? Press.right : Press.left;
               me.x = from * one;
@@ -233,6 +338,8 @@ void main() {
                 if (jump == 1 && (i == 1 || i == 1 + again)) p |= Press.jump;
                 if (i == hit) p = Press.up | Press.special;
                 if (i > hit + 14 && i % 12 == 0) p |= Press.hit;
+                // Past the edge without getting hold of it.
+                if (jump == 2 && me.x.abs() > 520 * one) p |= Press.down;
                 g.step([p]);
                 got = !g.targets.contains(target);
               }

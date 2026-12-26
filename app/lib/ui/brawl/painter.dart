@@ -90,14 +90,14 @@ class BrawlPainter extends CustomPainter {
       final at = Offset(s.x / Brawl.one, s.y / Brawl.one), color = brawlColors[s.by % brawlColors.length];
       if (s.hoop) {
         canvas
-          ..drawOval(Rect.fromCenter(center: at, width: 48, height: 48 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = Color.lerp(color, Colors.black, 0.35)!..style = PaintingStyle.stroke..strokeWidth = 13)
-          ..drawOval(Rect.fromCenter(center: at, width: 48, height: 48 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 8);
+          ..drawOval(Rect.fromCenter(center: at, width: s.size * 2, height: s.size * 2 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = Color.lerp(color, Colors.black, 0.35)!..style = PaintingStyle.stroke..strokeWidth = 13)
+          ..drawOval(Rect.fromCenter(center: at, width: s.size * 2, height: s.size * 2 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 8);
         continue;
       }
       canvas
-        ..drawLine(at, at - Offset(s.vx.sign * 38, 0), Paint()..color = color.withValues(alpha: 0.4)..strokeWidth = 14..strokeCap = StrokeCap.round)
-        ..drawCircle(at, 14, Paint()..color = color)
-        ..drawCircle(at, 7, Paint()..color = Colors.white);
+        ..drawLine(at, at - Offset(s.vx.sign * 38, 0), Paint()..color = color.withValues(alpha: 0.4)..strokeWidth = s.size * 1.0..strokeCap = StrokeCap.round)
+        ..drawCircle(at, s.size * 1.0, Paint()..color = color)
+        ..drawCircle(at, s.size / 2, Paint()..color = Colors.white);
     }
     for (final (i, b) in game.bodies.indexed) {
       if (b.here) _body(canvas, b, i);
@@ -223,6 +223,13 @@ class BrawlPainter extends CustomPainter {
                 ? game.time * 0.4 * b.facing
             : (b.vx / 1500 * 0.13).clamp(-0.25, 0.25));
     canvas.scale(1 - fast, 1 + fast);
+    if (b.loads) {
+      // The stronger it gets the more it shakes.
+      final n = b.load / Brawl.loaded;
+      canvas
+        ..translate(sin(game.time * 2.6) * 5 * n, 0)
+        ..drawCircle(Offset.zero, r * (1.3 + n * 0.7 + sin(game.time * 0.7) * 0.08), Paint()..color = Color.lerp(const Color(0xffffe066), const Color(0xffff5a36), n)!.withValues(alpha: 0.35 + n * 0.3));
+    }
     switch (b.attack) {
       case Attack.topple:
         // Falls over its foot, lies there, and gets up again.
@@ -241,7 +248,16 @@ class BrawlPainter extends CustomPainter {
           ..translate(0, tall)
           ..scale(b.hits ? 0.8 : 1.5, b.hits ? 1.7 : 0.22)
           ..translate(0, -tall);
-      case Attack.spin || Attack.tornado:
+      case Attack.balloon when b.hits:
+        canvas.scale(1.4, 1.3);
+      case Attack.portal when b.frame < Attack.portal.before + 4:
+        canvas.scale(0.4 + (b.frame - Attack.portal.before).abs() / 9, 1.2);
+      case Attack.flip || Attack.cartwheel || Attack.soar when b.hits:
+        canvas.rotate(game.time * 0.4 * b.facing);
+      case Attack.haymaker || Attack.swing || Attack.stretch when b.frame < b.attack!.before:
+        // Takes a swing.
+        canvas.rotate(-b.facing * 0.35 * b.frame / b.attack!.before);
+      case Attack.spin || Attack.tornado || Attack.copter || Attack.buzz || Attack.blades || Attack.corkscrew:
         canvas.scale(cos(game.time * 0.9), 1);
       case Attack.drill when b.hits:
         canvas.scale(1, -1);
@@ -346,10 +362,15 @@ class BrawlPainter extends CustomPainter {
   void _swing(Canvas canvas, Body b, Offset at, Color color) {
     final a = b.attack!, done = (b.frame - a.before) / a.on;
     if (a.size == 0) return;
-    final to = at + Offset(b.facing * (a.x + (a.x > 20 ? b.fighter.reach : 0)).toDouble(), a.y.toDouble()), size = a.size.toDouble();
+    final to = at + Offset(b.facing * (a.x + (a.x > 20 ? b.fighter.reach : 0)).toDouble(), a.y.toDouble()), size = a.size + b.load / 3;
     final glow = Paint()..color = Color.lerp(color, Colors.white, 0.55)!.withValues(alpha: 0.75 * (1 - done * 0.6));
     switch (a) {
-      case Attack.jab || Attack.side || Attack.up || Attack.down:
+      case _ when a.normal && a.around:
+        // All around it.
+        canvas
+          ..drawCircle(to, size * (0.9 + done * 0.15), glow..style = PaintingStyle.stroke..strokeWidth = 14)
+          ..drawCircle(to, size * 0.8, Paint()..color = Color.lerp(color, Colors.white, 0.4)!.withValues(alpha: 0.35));
+      case _ when a.normal:
         canvas
           ..drawLine(at, to, Paint()..color = Color.lerp(color, Colors.black, 0.35)!..strokeWidth = 12..strokeCap = StrokeCap.round)
           ..drawCircle(to, size * (0.8 + done * 0.3), glow)
