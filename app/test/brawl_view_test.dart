@@ -114,13 +114,13 @@ void main() {
 
   testWidgets('all fighters, and what their specials look like', (t) async {
     t.view
-      ..physicalSize = const Size(1200, 720)
+      ..physicalSize = const Size(1200, 1260)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
     // Each in the middle of their two specials.
     final games = [
       for (final f in Fighter.values)
-        for (final (press, frames) in [(Press.special, f.special.before + (f == Fighter.blob ? -8 : 3)), (Press.special | Press.down, f.below.before + (f == Fighter.whirl ? -6 : 3))])
+        for (final (press, frames) in [(Press.special, f.special.before + (f == Fighter.blob ? -8 : 3)), (Press.special | Press.down, f.below.before + (f == Fighter.whirl ? -6 : f == Fighter.kip ? 30 : f == Fighter.digger ? -4 : 3))])
           () {
             final g = Brawl([f, Fighter.dot], seed: 3);
             g.bodies[0].x = -60 * Brawl.one;
@@ -143,6 +143,54 @@ void main() {
       ),
     ));
     await ui.picture(t, 'brawl-specials');
+    expect(t.takeException(), null);
+  });
+
+  testWidgets('the places, by day and by night', (t) async {
+    t.view
+      ..physicalSize = const Size(1688, 1560)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final games = [
+      for (final (place, frames) in const [(Place.outback, 860), (Place.roofs, 330)])
+        for (final dark in const [false, true])
+          (
+            () {
+              final g = Brawl(const [Fighter.gruyere, Fighter.baton, Fighter.roo, Fighter.kip], seed: 3, place: place);
+              for (var i = 0; i < frames; i++) {
+                g.step(const [0, 0, 0, 0]);
+              }
+              g.bodies[0]
+                ..x = 150 * Brawl.one
+                ..y = -Fighter.gruyere.foot * Brawl.one;
+              g.bodies[1]
+                ..x = 235 * Brawl.one
+                ..harm = 70
+                ..y = -Fighter.baton.foot * Brawl.one;
+              if (place == Place.roofs) {
+                g.bodies[2]
+                  ..x = g.balloon.$1 * Brawl.one
+                  ..y = (g.balloon.$2 - Fighter.roo.foot) * Brawl.one;
+              }
+              for (var i = 0; i < 14; i++) {
+                g.step([0, i > 1 && i < 4 ? Press.left | Press.hit : 0, 0, 0]);
+              }
+              return g;
+            }(),
+            dark
+          ),
+    ];
+    await t.pumpWidget(RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: GridView.count(
+          crossAxisCount: 2,
+          childAspectRatio: 844 / 780,
+          children: [for (final (g, dark) in games) CustomPaint(painter: BrawlPainter(g, Show()..camera = const Rect.fromLTWH(-620, -640, 1240, 1146), dark: dark, me: -1))],
+        ),
+      ),
+    ));
+    await ui.picture(t, 'brawl-places');
     expect(t.takeException(), null);
   });
 

@@ -35,7 +35,7 @@ class BrawlScreen extends StatefulWidget {
 
 class _BrawlScreenState extends State<BrawlScreen> with Sideways {
   Fighter _me = Fighter.dot;
-  int _others = 1, _skill = 1, _round = 0;
+  int _others = 1, _skill = 1, _round = 0, _place = -1;
   late Contest _contest = widget.contest;
   Map<Fighter, int> _bests = const {};
   bool _on = false;
@@ -74,6 +74,7 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
         onShare: _share,
         fighters: [_me, if (_contest == Contest.fight) for (var i = 0; i < _others; i++) Fighter.values[chance.nextInt(Fighter.values.length)]],
         skill: _skill,
+        place: PlaceChoice.of(_place, seed),
         seed: seed,
         onAgain: () => setState(() => _round++),
         onEnd: () => setState(() => _on = false),
@@ -125,6 +126,7 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
                       children: [
                         Choice(tr('Against how many'), [for (final n in const [1, 2, 3, 7]) (n, '$n')], _others, (n) => setState(() => _others = n)),
                         Choice(tr('How good they are'), skills, _skill, (n) => setState(() => _skill = n)),
+                        PlaceChoice(_place, (n) => setState(() => _place = n)),
                       ],
                     ),
                     const FightHint(),
@@ -173,6 +175,18 @@ class Choice extends StatelessWidget {
       );
 }
 
+/// Where to fight: by the number of the place, or -1 for any.
+class PlaceChoice extends StatelessWidget {
+  const PlaceChoice(this.now, this.onChange, {super.key});
+  final int now;
+  final void Function(int) onChange;
+
+  static Place of(int place, int seed) => Place.values[place < 0 ? seed % Place.values.length : place];
+
+  @override
+  Widget build(BuildContext context) => Choice(tr('Where'), [(-1, tr('Surprise me')), for (final p in Place.values) (p.index, p.title)], now, onChange);
+}
+
 /// What one should know about the buttons.
 class FightHint extends StatelessWidget {
   const FightHint({super.key});
@@ -193,23 +207,32 @@ class FighterChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    (String, String) about(Fighter f) => switch (f) {
-          Fighter.dot => (tr('Boxes quickly, rolls into you, bounces on you'), tr('Best at nothing')),
-          Fighter.spike => (tr('A fencer: thin, quick stabs from afar, shoots, dives point first'), tr('Light, so it flies far')),
-          Fighter.brick => (tr('Slow punches that hurt, drops on you, turns to stone'), tr('Slow, and jumps badly')),
-          Fighter.plank => (tr('Arms like beams, topples onto you like a tree, vaults back up'), tr('Easy to hit, and helpless after toppling')),
-          Fighter.whirl => (tr('Hits again and again while it turns, sends shots back, flies home like a helicopter'), tr('Slides about on its tip, and gets dizzy for longer')),
-          Fighter.hoop => (tr('Pulls you near with its hook, turns your hits against you, jumps through its own hole'), tr('Short arms')),
-          Fighter.twinkle => (tr('Turns over in the air, four jumps, falls like a shooting star'), tr('The lightest of all')),
-          Fighter.blob => (tr('Stretches very far, hides as a puddle, floats home like a balloon'), tr('Hits softly')),
+    (String, String, String) about(Fighter f) => switch (f) {
+          Fighter.dot => (tr('A tennis ball that boxes'), tr('Quick fists, rolls into you, bounces on you'), tr('Best at nothing')),
+          Fighter.spike => (tr('A slice of pizza with a rapier'), tr('Reaches far with the blade, lunges, dives point first'), tr('Light, so it flies far')),
+          Fighter.brick => (tr('A brick, and a grumpy builder'), tr('Slow fists that hurt, charges like a bull, turns to stone'), tr('Slow, and jumps badly')),
+          Fighter.plank => (tr('A plank, and a sleepy lumberjack'), tr('Throws the axe, falls on you like a tree, vaults back up'), tr('Easy to hit, and helpless after toppling')),
+          Fighter.whirl => (tr('A spinning top that has to dance'), tr('Kicks while it turns, sends shots back, flies home like a helicopter'), tr('Slides about on its tip, and gets dizzy for longer')),
+          Fighter.hoop => (tr('A donut, and the ringmaster'), tr('Pulls you near with the lasso, turns your hits against you, jumps through its own hole'), tr('Short arms')),
+          Fighter.twinkle => (tr('A tree-top star that sings pop'), tr('High notes that hit, four jumps, falls like a shooting star'), tr('The lightest of all')),
+          Fighter.blob => (tr('Jelly out of a laboratory'), tr('Throws flasks, hides as a puddle, floats home like a balloon'), tr('Hits softly')),
+          Fighter.roo => (tr('A kangaroo with a boomerang'), tr('Jumps higher than anybody, kicks with both feet, throws what comes back'), tr('Has to wait for the boomerang')),
+          Fighter.kip => (tr('A koala who would rather sleep'), tr('Drops on you from above, clings to you, naps until it feels better'), tr('Slow, and sleeps when it matters')),
+          Fighter.gruyere => (tr('A cheese that thinks it is an emperor'), tr('Smells so bad that all near it can hardly run, leaves a cloud of it, rises like a soufflé'), tr('Heavy in the air')),
+          Fighter.baton => (tr('A baguette, and very proud of it'), tr('Hits with its crusty tip, that others love to eat first. Throws croissants'), tr('Light, and breaks easily')),
+          Fighter.digger => (tr('A wombat, and what it leaves behind is square'), tr('Turns its back on you and fires cubes. They lie around, because cubes don’t roll. Digs itself in'), tr('Short arms, and hardly jumps')),
+          Fighter.shiraz => (tr('A glass of red: Shiraz in Australia, Syrah in France'), tr('Whoever gets a splash mixes up left and right'), tr('Made of glass')),
         };
+    // All in one row where that is possible.
+    final all = Fighter.values.length, room = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 40;
+    final wide = ((room - 5 * (all - 1)) / all).clamp(44.0, 84.0);
     return Column(
-      spacing: 14,
+      spacing: 8,
       children: [
         Wrap(
                   alignment: WrapAlignment.center,
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: 5,
+                  runSpacing: 5,
                   children: [
                     for (final f in Fighter.values)
                       Semantics(
@@ -221,10 +244,10 @@ class FighterChoice extends StatelessWidget {
                           child: InkWell(
                             onTap: () => onChange(f),
                             child: SizedBox(
-                              width: 86,
+                              width: wide,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 6),
-                                child: Column(children: [FighterView(f, f.index, size: 58), Text(f.title, style: theme.textTheme.titleSmall)]),
+                                child: Column(children: [FighterView(f, f.index, size: wide - 8), Text(f.title, softWrap: false, overflow: TextOverflow.visible, style: wide < 60 ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)]),
                               ),
                             ),
                           ),
@@ -232,15 +255,13 @@ class FighterChoice extends StatelessWidget {
                       ),
                   ],
                 ),
+                Text(about(now).$1, textAlign: TextAlign.center, style: theme.textTheme.titleSmall),
                 if (moves)
-                // As high for all where there is room, so that nothing jumps.
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(about(now).$1, textAlign: TextAlign.center),
-                    Text(tr('Weak: {0}', [about(now).$2]), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-                  ]),
-                ),
+                  // As high for all where there is room, so that nothing jumps.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    child: Text('${about(now).$2}. ${tr('Weak: {0}', [about(now).$3])}', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                  ),
       ],
     );
   }
@@ -253,7 +274,7 @@ List<ArenaButton> brawlButtons() => [
     ];
 
 class BrawlFight extends StatefulWidget {
-  const BrawlFight({super.key, required this.contest, required this.fighters, required this.skill, required this.seed, required this.best, required this.onBest, required this.onShare, required this.onAgain, required this.onEnd});
+  const BrawlFight({super.key, required this.contest, required this.fighters, required this.skill, required this.seed, this.place = Place.meadow, required this.best, required this.onBest, required this.onShare, required this.onAgain, required this.onEnd});
   final Contest contest;
 
   /// With this fighter until now.
@@ -264,6 +285,7 @@ class BrawlFight extends StatefulWidget {
   /// The user is the first.
   final List<Fighter> fighters;
   final int skill, seed;
+  final Place place;
   final VoidCallback onAgain, onEnd;
 
   @override
@@ -271,7 +293,7 @@ class BrawlFight extends StatefulWidget {
 }
 
 class BrawlFightState extends State<BrawlFight> {
-  late final game = _alone ? Brawl.alone(widget.contest, widget.fighters.first, seed: widget.seed) : Brawl(widget.fighters, seed: widget.seed);
+  late final game = _alone ? Brawl.alone(widget.contest, widget.fighters.first, seed: widget.seed) : Brawl(widget.fighters, seed: widget.seed, place: widget.place);
   late final _rivals = [
     // The later ones of the horde are better.
     for (final (i, skill) in (_alone ? const [0, 1, 1, 2, 2] : [for (final _ in widget.fighters.skip(1)) widget.skill]).indexed) Rival(i + 1, skill: skill, seed: widget.seed + i + 1),

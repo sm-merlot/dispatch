@@ -1,0 +1,39 @@
+name: Store pictures
+
+# Makes the pictures for the App Store and Google Play out of the app as it is
+# (app/test/store/store_shots.dart): every device, every language, in the sizes
+# that the stores want. Started by hand; they are at the bottom of the run's page.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pictures:
+    runs-on: homelab-2gb
+    container: ghcr.io/sm-merlot/flutter:3.47.2
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - name: A font with emoji
+        run: apt-get update -qq && apt-get install -qqy fonts-noto-color-emoji
+      - run: flutter pub get --enforce-lockfile
+      - name: Make them
+        env:
+          STORE: ${{ github.workspace }}/store
+          EMOJI: /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf
+        run: flutter test --dart-define='EMOJI_FONT=Noto Color Emoji' test/store/store_shots.dart
+      - uses: actions/upload-artifact@v7
+        with:
+          name: store-pictures
+          path: store
+          if-no-files-found: error

@@ -1370,12 +1370,14 @@ void main() {
     expect(hint, findsNothing);
     await say('over');
     await say('dropped', [{'path': file.path, 'mime': 'text/plain'}]);
-    for (var i = 0; i < 5; i++) {
+    // Reading the file takes real time, on a busy machine more of it.
+    final added = find.byTooltip('Remove plan.txt');
+    for (var i = 0; i < 250 && added.evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await t.pumpAndSettle();
     }
     expect(hint, findsNothing);
-    expect(find.byTooltip('Remove plan.txt'), findsOneWidget);
+    expect(added, findsOneWidget);
     await close(t);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 

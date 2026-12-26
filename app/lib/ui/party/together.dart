@@ -40,6 +40,12 @@ class PartyMeeting extends Meeting {
         Fighter.hoop => tr('right through everybody'),
         Fighter.twinkle => tr('can turn on the way'),
         Fighter.blob => tr('and it hardly ever slips'),
+        Fighter.roo => tr('nobody can hit it on the way'),
+        Fighter.kip => tr('whoever it hits needs a long rest'),
+        Fighter.gruyere => tr('whoever it hits is too disgusted to dash'),
+        Fighter.baton => tr('the fastest of all'),
+        Fighter.digger => tr('and stops where it wants to'),
+        Fighter.shiraz => tr('whoever it hits mixes up left and right'),
       };
 
   @override

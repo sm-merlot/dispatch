@@ -11,7 +11,7 @@ import 'painter.dart';
 
 /// Dust-up against each other, and against the computer if there is room.
 class BrawlMeeting extends Meeting {
-  int _computers = 0, _skill = 1;
+  int _computers = 0, _skill = 1, _place = -1;
 
   static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
 
@@ -32,7 +32,7 @@ class BrawlMeeting extends Meeting {
   Widget sign(Guest guest, int seat) => FighterView(_of(guest), seat, size: 26);
 
   @override
-  Map<String, Object?> get rules => {'computers': _computers, 'skill': _skill};
+  Map<String, Object?> get rules => {'computers': _computers, 'skill': _skill, 'place': _place};
 
   @override
   Widget rulesView(BuildContext context, int people, VoidCallback onChange) {
@@ -52,16 +52,20 @@ class BrawlMeeting extends Meeting {
             _skill = n;
             onChange();
           }),
+        PlaceChoice(_place, (n) {
+          _place = n;
+          onChange();
+        }),
       ],
     );
   }
 
   @override
   Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd}) {
-    final (computers, skill) = (rules['computers'], rules['skill']);
-    if (computers is! int || skill is! int || computers < 0 || computers + guests.length > Brawl.most || skill < 0 || skill > 2) return null;
+    final (computers, skill, place) = (rules['computers'], rules['skill'], rules['place']);
+    if (computers is! int || skill is! int || computers < 0 || computers + guests.length > Brawl.most || skill < 0 || skill > 2 || place is! int || place < -1 || place >= Place.values.length) return null;
     final play = Netplay(
-      BrawlTogether([for (final g in guests) _of(g)], [for (var i = 0; i < computers; i++) Fighter.values[(seed + i * 3) % Fighter.values.length]], skill: skill, seed: seed),
+      BrawlTogether([for (final g in guests) _of(g)], [for (var i = 0; i < computers; i++) Fighter.values[(seed + i * 3) % Fighter.values.length]], skill: skill, seed: seed, place: PlaceChoice.of(place, seed)),
       me: room.me,
       seats: guests.length,
       ready: 120,

@@ -39,6 +39,12 @@ class FootballMeeting extends Meeting {
         Fighter.hoop => tr('The first one that is saved comes back'),
         Fighter.twinkle => tr('Nobody sees its balls on the last bit'),
         Fighter.blob => tr('Who grabs too early sticks to the slime'),
+        Fighter.roo => tr('Its balls come hopping'),
+        Fighter.kip => tr('Its balls doze off, and then wake up'),
+        Fighter.gruyere => tr('Full of holes: its balls are hard to see'),
+        Fighter.baton => tr('Always one ball more'),
+        Fighter.digger => tr('Cubes, that tumble from side to side'),
+        Fighter.shiraz => tr('One sees them double'),
       };
 
   static String _trick(Fighter f) => switch (f) {
@@ -50,6 +56,12 @@ class FootballMeeting extends Meeting {
         Fighter.hoop => tr('Ties up the nearest one with its ring'),
         Fighter.twinkle => tr('Floats away over everybody'),
         Fighter.blob => tr('Leaves slime behind that they get stuck in'),
+        Fighter.roo => tr('One huge leap over everybody'),
+        Fighter.kip => tr('Clings to the nearest one, who can hardly walk then'),
+        Fighter.gruyere => tr('Smells so bad that all around drop the ball'),
+        Fighter.baton => tr('Fences the ball away from their feet'),
+        Fighter.digger => tr('Leaves a cube behind that others trip over'),
+        Fighter.shiraz => tr('Staggers past everybody: nobody knows where to'),
       };
 
   @override

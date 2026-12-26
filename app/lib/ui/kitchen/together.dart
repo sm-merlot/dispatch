@@ -42,6 +42,12 @@ class KitchenMeeting extends Meeting {
         Fighter.hoop => tr('Its soup never burns'),
         Fighter.twinkle => tr('Gets better tips from the guests'),
         Fighter.blob => tr('Sticks to the floor: no ice, belt, sea or rocking ship moves it'),
+        Fighter.roo => tr('Is quicker on its feet than the others'),
+        Fighter.kip => tr('So cute that the guests wait longer'),
+        Fighter.gruyere => tr('Cheese thickens the soup: one vegetable less'),
+        Fighter.baton => tr('Talks to the guests: who waits in vain costs nothing'),
+        Fighter.digger => tr('Digs itself out quickly after an accident'),
+        Fighter.shiraz => tr('A drop of wine in every soup: guests pay more for it'),
       };
 
   static String _kitchen(int level) => switch (level) {
@@ -52,7 +58,9 @@ class KitchenMeeting extends Meeting {
         4 => tr('The ice rink'),
         5 => tr('The conveyor belts'),
         6 => tr('The volcano'),
-        _ => tr('The madhouse'),
+        7 => tr('The madhouse'),
+        8 => tr('The barbecue, with a thief'),
+        _ => tr('The boulangerie'),
       };
 
   @override

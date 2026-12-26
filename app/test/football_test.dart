@@ -13,6 +13,8 @@ void main() {
     expect(f.players, hasLength(8));
     for (final team in [0, 1]) {
       expect({for (final p in f.players) if (p.team == team) p.role}, {0, 1, 2, 3});
+      // The keeper is nobody that one can choose.
+      expect([for (final p in f.players) if (p.team == team && p.fighter == null) p.role], [0]);
     }
     expect([for (final p in f.players.take(5)) p.team], [0, 0, 0, 1, 1]);
     f.step(List.filled(5, 0));
@@ -145,11 +147,11 @@ void main() {
           final inside = d.shots.where((s) => s.inside).length;
           expect(f.goals, [inside, 0]);
           expect(f.time, time);
-          expect(d.shots, hasLength(who == Fighter.hoop && how != 'never' && inside < d.shots.length ? 7 : 6));
+          expect(d.shots, hasLength(who == Fighter.hoop && how != 'never' && inside < d.shots.length || who == Fighter.baton ? 7 : 6));
           if (how == 'well') {
             expect((inside, f.cheer, f.players[f.ball.by].role, f.players[f.ball.by].team), (0, 0, 0, 1), reason: who.title);
           } else if (how == 'never') {
-            expect((inside, f.cheer > 0, f.scorer), (6, true, 0));
+            expect((inside, f.cheer > 0, f.scorer), (who == Fighter.baton ? 7 : 6, true, 0));
           } else {
             hammered += inside;
             all += d.shots.length;
@@ -176,7 +178,7 @@ void main() {
   });
 
   test('every gift does something', () {
-    for (final g in Gift.values.where((g) => g != Gift.slime)) {
+    for (final g in Gift.values.where((g) => g.index < Gift.slime.index)) {
       final f = alone(), me = f.players[0];
       f.ball.by = -1;
       f.ball.x = 600 * Football.one;
@@ -270,9 +272,10 @@ void main() {
       f.ball.by = f.players.indexOf(o);
       f.step([0]);
       expect(f.at, [0], reason: who.title);
+      f.ball.by = f.players.indexOf(o);
       f.step([64]);
       expect(me.cool, Football.rest);
-      var got = false;
+      var got = f.ball.by == 0;
       for (var i = 0; i < 14; i++) {
         f.step([i.isEven ? 64 : 0]);
         got = got || f.ball.by == 0;
@@ -282,7 +285,11 @@ void main() {
         Fighter.spike => me.x > 150 * Football.one,
         Fighter.whirl => got,
         Fighter.hoop => o.ring > 0,
-        Fighter.twinkle => me.safe,
+        Fighter.twinkle || Fighter.roo || Fighter.shiraz => me.safe,
+        Fighter.digger => f.traps.single.gift == Gift.cube,
+        Fighter.kip => o.slow > 0,
+        Fighter.gruyere => o.slow > 0 && f.ball.by != f.players.indexOf(o),
+        Fighter.baton => got,
         Fighter.blob => f.traps.single.gift == Gift.slime && o.slow > 0,
       };
       expect(did, true, reason: who.title);

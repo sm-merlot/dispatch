@@ -6,7 +6,7 @@ import '../../games/brawl.dart';
 import '../fast/sparks.dart';
 import 'character.dart';
 
-export 'character.dart' show Pose, Mood;
+export 'character.dart' show Pose, Mood, keeperRadius, keeperFoot, paintCube;
 
 const brawlColors = [
   Color(0xffe5533a), Color(0xff18a294), Color(0xffd68c00), Color(0xff8a5ad8), //
@@ -71,18 +71,31 @@ class BrawlPainter extends CustomPainter {
             ..shader = LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: dark ? const [Color(0xff15183a), Color(0xff4a2c66), Color(0xff94506e)] : const [Color(0xff79c5ee), Color(0xffc4e6f2), Color(0xffffe6bf)],
+              colors: switch (game.place) {
+                Place.meadow => dark ? const [Color(0xff15183a), Color(0xff4a2c66), Color(0xff94506e)] : const [Color(0xff79c5ee), Color(0xffc4e6f2), Color(0xffffe6bf)],
+                Place.outback => dark ? const [Color(0xff1a1030), Color(0xff5b2440), Color(0xffb5502f)] : const [Color(0xff58b4e0), Color(0xffffd9a0), Color(0xffff9d5c)],
+                Place.roofs => dark ? const [Color(0xff10142e), Color(0xff2f3566), Color(0xff7a5a8c)] : const [Color(0xff9cb8e8), Color(0xfff3cfe0), Color(0xffffe2c4)],
+              },
             ).createShader(sky));
     final camera = show.camera;
     if (camera == null) return;
     final scale = size.width / camera.width;
-    _hills(canvas, size, camera, scale);
+    switch (game.place) {
+      case Place.meadow:
+        _hills(canvas, size, camera, scale);
+      case Place.outback:
+        _desert(canvas, size, camera, scale);
+      case Place.roofs:
+        _city(canvas, size, camera, scale);
+    }
     canvas
       ..save()
       ..translate(size.width / 2 + sin(game.time * 1.9) * show.shake, size.height / 2 + cos(game.time * 2.3) * show.shake)
       ..scale(scale)
       ..translate(-camera.center.dx, -camera.center.dy);
+    if (game.place == Place.roofs) _balloon(canvas);
     game.contest == Contest.longShot ? _field(canvas, camera) : _stage(canvas);
+    if (game.devil case (final x, final way)?) _devil(canvas, x.toDouble(), way);
     for (final (x, y) in game.targets) {
       final at = Offset(x.toDouble(), y.toDouble());
       for (final (r, color) in const [(26.0, Colors.white), (20.0, Color(0xffe5533a)), (13.0, Colors.white), (7.0, Color(0xffe5533a))]) {
@@ -91,7 +104,11 @@ class BrawlPainter extends CustomPainter {
     }
     for (final s in game.shots) {
       final at = Offset(s.x / Brawl.one, s.y / Brawl.one), color = brawlColors[s.by % brawlColors.length];
-      if (s.hoop) {
+      if (s.what == Attack.boomerang) {
+        paintBoomerang(canvas, at, s.size * 1.1, game.time * 0.55 * s.vx.sign, color);
+        continue;
+      }
+      if (s.what == Attack.hoop) {
         canvas
           ..drawOval(Rect.fromCenter(center: at, width: s.size * 2, height: s.size * 2 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = Color.lerp(color, Colors.black, 0.35)!..style = PaintingStyle.stroke..strokeWidth = 13)
           ..drawOval(Rect.fromCenter(center: at, width: s.size * 2, height: s.size * 2 * (0.55 + 0.45 * cos(game.time * 0.5).abs())), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 8);
@@ -124,10 +141,55 @@ class BrawlPainter extends CustomPainter {
       }
       return emoji(canvas, '🎵', at, 28);
     }
+    if (s.what == Attack.cube) {
+      final lies = s.vx == 0 && s.vy == 0;
+      paintCube(canvas, at - Offset(0, lies ? r * 0.9 : 0), r, lies ? 0 : game.time * 0.25 * s.vx.sign);
+      if (lies) {
+        for (final x in const [-7.0, 7.0]) {
+          final y = at.dy - r * 2.2 - (game.time * 0.3 + x) % 8;
+          canvas.drawPath(Path()..moveTo(at.dx + x, y)..cubicTo(at.dx + x - 5, y - 5, at.dx + x + 5, y - 9, at.dx + x, y - 14), Paint()..color = const Color(0xaa8fbf3f)..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round);
+        }
+      }
+      return;
+    }
+    if (s.what == Attack.splash) {
+      for (final (dx, dy, k) in const [(0.0, 0.0, 1.0), (-1.1, 0.3, 0.6), (-1.9, -0.2, 0.4), (0.6, -0.9, 0.4)]) {
+        final drop = at + Offset(dx * s.vx.sign, dy) * r;
+        canvas
+          ..drawCircle(drop, r * k, Paint()..color = const Color(0xffa6203f))
+          ..drawCircle(drop, r * k, edge);
+      }
+      canvas.drawCircle(at + Offset(-r * 0.3, -r * 0.35), r * 0.25, Paint()..color = Colors.white70);
+      return;
+    }
+    if (s.what == Attack.stink) {
+      // It hangs in the air, and gets thinner.
+      final fade = min(1.0, s.left / 30);
+      for (var i = 0; i < 7; i++) {
+        canvas.drawCircle(at + Offset(cos(i * 2.4 + game.time * 0.05) * r * 0.62, sin(i * 1.9 + game.time * 0.07) * r * 0.5), r * (0.42 + i % 3 * 0.1), Paint()..color = (i.isEven ? const Color(0xff9ccc3c) : const Color(0xffc6d94f)).withValues(alpha: 0.5 * fade));
+      }
+      return emoji(canvas, '🤢', at, 26);
+    }
     canvas
       ..save()
       ..translate(at.dx, at.dy)
       ..rotate(game.time * 0.4 * s.vx.sign);
+    if (s.what == Attack.croissant) {
+      final bow = Path()
+        ..moveTo(-r * 1.2, r * 0.5)
+        ..cubicTo(-r * 1.1, -r * 1.0, r * 1.1, -r * 1.0, r * 1.2, r * 0.5)
+        ..quadraticBezierTo(r * 0.8, r * 0.3, r * 0.5, r * 0.25)
+        ..quadraticBezierTo(0, -r * 0.05, -r * 0.5, r * 0.25)
+        ..quadraticBezierTo(-r * 0.8, r * 0.3, -r * 1.2, r * 0.5);
+      canvas.drawPath(bow, Paint()..color = const Color(0xffe3a24e));
+      for (final x in const [-0.6, -0.2, 0.2, 0.6]) {
+        canvas.drawLine(Offset(x * r, -r * 0.55 + x.abs() * r * 0.3), Offset(x * r * 0.75, r * 0.12), Paint()..color = const Color(0xffa86a25)..strokeWidth = 2.5);
+      }
+      canvas
+        ..drawPath(bow, edge)
+        ..restore();
+      return;
+    }
     if (s.what == Attack.axe) {
       final blade = Path()
         ..moveTo(-4, -r)
@@ -185,11 +247,18 @@ class BrawlPainter extends CustomPainter {
   }
 
   void _stage(Canvas canvas) {
-    final grass = Paint()..color = dark ? const Color(0xff5fae6b) : const Color(0xff62b35a);
-    final earth = Paint()..color = dark ? const Color(0xff5b4152) : const Color(0xff9a6f4e);
-    final deep = Paint()..color = dark ? const Color(0xff432f42) : const Color(0xff7d573c);
+    final (top, side, under) = switch (game.place) {
+      Place.meadow => dark ? (const Color(0xff5fae6b), const Color(0xff5b4152), const Color(0xff432f42)) : (const Color(0xff62b35a), const Color(0xff9a6f4e), const Color(0xff7d573c)),
+      Place.outback => dark ? (const Color(0xffc9743c), const Color(0xff7a3226), const Color(0xff57221f)) : (const Color(0xfff0a04b), const Color(0xffc2512b), const Color(0xff9a3a20)),
+      Place.roofs => dark ? (const Color(0xff8794b0), const Color(0xff56607e), const Color(0xff454e6a)) : (const Color(0xffa9b8cc), const Color(0xff7c8ca6), const Color(0xff64738e)),
+    };
+    final grass = Paint()..color = top, earth = Paint()..color = side, deep = Paint()..color = under;
     for (final l in game.ledges) {
       final at = Rect.fromLTRB(l.left.toDouble(), l.y.toDouble(), l.right.toDouble(), l.y + (l.solid ? 70 : 18));
+      if (game.place == Place.roofs) {
+        l.solid ? _house(canvas, at, grass, earth, deep) : l == game.ledges.last ? _basket(canvas, at) : _dormer(canvas, at, grass, earth);
+        continue;
+      }
       if (l.solid) {
         final below = Path()
           ..moveTo(at.left, at.top + 20)
@@ -209,7 +278,204 @@ class BrawlPainter extends CustomPainter {
         canvas.drawRRect(RRect.fromRectAndRadius(at, const Radius.circular(9)), earth);
       }
       canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(at.left - 4, at.top, at.right + 4, at.top + (l.solid ? 18 : 10)), const Radius.circular(9)), grass);
+      if (game.place == Place.outback && l.solid) {
+        // Dry grass, at the back where nobody stands on it.
+        final blade = Paint()..color = dark ? const Color(0xff9a8a4a) : const Color(0xffc7b45a)..strokeWidth = 4..strokeCap = StrokeCap.round;
+        for (final x in const [-455.0, -250.0, 90.0, 330.0, 480.0]) {
+          for (var i = -3; i < 4; i++) {
+            canvas.drawLine(Offset(x + i * 2, 2), Offset(x + i * 6 + sin(game.time * 0.04 + x) * 2, -20.0 + i.abs() * 4), blade);
+          }
+        }
+      }
     }
+  }
+
+  static const _ink = Color(0xff2a2430);
+
+  /// Far away, so they move less.
+  double _far(Rect camera, double far, double scale) => camera.center.dx * far * scale;
+
+  /// The red rock in the evening sun, and sand as far as one can see.
+  void _desert(Canvas canvas, Size size, Rect camera, double scale) {
+    final w = size.width, h = size.height, down = camera.center.dy * scale * 0.06;
+    final sun = Offset(w * 0.76 - _far(camera, 0.03, scale), h * 0.3 - down);
+    if (dark) {
+      for (var i = 0; i < 40; i++) {
+        canvas.drawCircle(Offset(i * 97 % 101 / 101 * w, i * 61 % 53 / 53 * h * 0.5), i % 3 * 0.5 + 0.8, Paint()..color = Colors.white70);
+      }
+      canvas.drawCircle(sun, h * 0.06, Paint()..color = const Color(0xfffdf3d0));
+    } else {
+      canvas
+        ..drawCircle(sun, h * 0.13, Paint()..color = const Color(0x55fff0b0))
+        ..drawCircle(sun, h * 0.09, Paint()..color = const Color(0xfffff0b0));
+    }
+    final x = w * 0.36 - _far(camera, 0.08, scale), y = h * 0.62 - down, r = h * 0.62;
+    final rock = Path()
+      ..moveTo(x - r, y)
+      ..quadraticBezierTo(x - r * 0.93, y - r * 0.36, x - r * 0.68, y - r * 0.4)
+      ..quadraticBezierTo(x - r * 0.1, y - r * 0.5, x + r * 0.5, y - r * 0.38)
+      ..quadraticBezierTo(x + r * 0.85, y - r * 0.33, x + r, y)
+      ..close();
+    canvas.drawPath(rock, Paint()..color = dark ? const Color(0xff6e2a2c) : const Color(0xffd1593a));
+    for (final d in const [-0.62, -0.34, -0.1, 0.18, 0.44, 0.68]) {
+      canvas.drawLine(Offset(x + r * d, y - r * 0.36 + d.abs() * r * 0.1), Offset(x + r * (d * 1.08), y - r * 0.05), Paint()..color = dark ? const Color(0xff52202a) : const Color(0xffb3452e)..strokeWidth = r * 0.022..strokeCap = StrokeCap.round);
+    }
+    for (final (far, color, height) in [
+      (0.12, dark ? const Color(0xff7d3a2c) : const Color(0xfff0a860), 0.6),
+      (0.25, dark ? const Color(0xff5c2a28) : const Color(0xffe58a48), 0.72),
+    ]) {
+      final path = Path()..moveTo(0, h);
+      for (var px = 0.0; px <= w + 12; px += 12) {
+        final at = px + _far(camera, far, scale);
+        path.lineTo(px, h * height + sin(at / 130 + far * 30) * 12 - down);
+      }
+      canvas.drawPath(path..lineTo(w, h), Paint()..color = color);
+    }
+  }
+
+  /// Dust that dances. Nothing to be afraid of, but it takes you along.
+  void _devil(Canvas canvas, double x, int way) {
+    for (var i = 0; i < 13; i++) {
+      final up = i / 12, wide = 26 + up * 78, sway = sin(game.time * 0.16 + i * 0.6) * (6 + up * 12);
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset(x + sway - way * up * 26, -6 - up * Brawl.devilHigh), width: wide * 2 * 0.62, height: 12 + up * 18),
+        game.time * 0.4 * way + i * 0.9,
+        pi * 1.45,
+        false,
+        Paint()..color = (dark ? const Color(0xffe0a070) : const Color(0xffb5613a)).withValues(alpha: 0.75 - up * 0.35)..style = PaintingStyle.stroke..strokeWidth = 7 - up * 2..strokeCap = StrokeCap.round,
+      );
+    }
+    for (var i = 0; i < 6; i++) {
+      final up = (game.time * 0.02 + i / 6) % 1;
+      canvas.drawCircle(Offset(x + cos(game.time * 0.25 + i * 2) * (20 + up * 40), -up * Brawl.devilHigh), 4, Paint()..color = const Color(0xff9a3a20));
+    }
+  }
+
+  /// Roofs behind roofs, and what everybody looks for.
+  void _city(Canvas canvas, Size size, Rect camera, double scale) {
+    final w = size.width, h = size.height, down = camera.center.dy * scale * 0.06;
+    final x = w * 0.68 - _far(camera, 0.06, scale), foot = h * 0.78 - down, r = h * 0.66;
+    final iron = Paint()..color = dark ? const Color(0xffd9a441) : const Color(0xff8b7fa6);
+    final tower = Path()..moveTo(x - r * 0.21, foot);
+    for (final (dx, dy) in const [(-0.1, 0.34), (-0.045, 0.62), (-0.012, 0.95), (0.0, 1.04), (0.012, 0.95), (0.045, 0.62), (0.1, 0.34), (0.21, 0.0), (0.12, 0.0)]) {
+      tower.lineTo(x + r * dx, foot - r * dy);
+    }
+    tower
+      ..quadraticBezierTo(x, foot - r * 0.3, x - r * 0.12, foot)
+      ..close();
+    canvas.drawPath(tower, iron);
+    for (final (dx, dy) in const [(0.115, 0.33), (0.058, 0.61)]) {
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, foot - r * dy), width: r * dx * 2.3, height: r * 0.035), const Radius.circular(2)), iron);
+    }
+    if (dark) {
+      // It glitters at night.
+      for (var i = 0; i < 16; i++) {
+        final up = (i * 37 % 100) / 100, half = 0.2 * (1 - up) * (1 - up);
+        if ((game.time ~/ 9 + i) % 3 == 0) canvas.drawCircle(Offset(x + r * half * (i % 5 - 2) / 2, foot - r * up), 2, Paint()..color = Colors.white);
+      }
+    }
+    for (final (far, height, color, seed) in [
+      (0.13, 0.66, dark ? const Color(0xff2c3158) : const Color(0xffb9b2d2), 3),
+      (0.25, 0.77, dark ? const Color(0xff1f2444) : const Color(0xff9a96bd), 7),
+    ]) {
+      final wide = h * 0.24, shift = _far(camera, far, scale), first = (shift / wide).floor() - 1;
+      for (var i = first; i * wide - shift < w; i++) {
+        final left = i * wide - shift, tall = h * (height + ((i * seed) % 5) * 0.018) - down;
+        // The slope of the roof, a chimney, and some light.
+        canvas
+          ..drawPath(Path()..addPolygon([Offset(left, h), Offset(left, tall + h * 0.07), Offset(left + wide * 0.12, tall), Offset(left + wide * 0.88, tall), Offset(left + wide, tall + h * 0.07), Offset(left + wide, h)], true), Paint()..color = color)
+          ..drawRect(Rect.fromLTWH(left + wide * (0.2 + (i * seed) % 3 * 0.2), tall - h * 0.045, wide * 0.16, h * 0.05), Paint()..color = color);
+        for (var n = 0; n < 3; n++) {
+          final lit = dark && (i * 5 + n * seed) % 3 == 0;
+          canvas.drawRect(Rect.fromLTWH(left + wide * (0.2 + n * 0.25), tall + h * 0.09, wide * 0.1, h * 0.045), Paint()..color = lit ? const Color(0xffffd98a) : Colors.black.withValues(alpha: 0.13));
+        }
+      }
+    }
+  }
+
+  /// A top floor in the clouds.
+  void _house(Canvas canvas, Rect at, Paint light, Paint zinc, Paint seams) {
+    final wall = Rect.fromLTRB(at.left + 26, at.bottom - 4, at.right - 26, at.bottom + 130);
+    canvas
+      ..drawRect(wall, Paint()..color = dark ? const Color(0xff9c8f94) : const Color(0xfff2e4cc))
+      ..drawRect(Rect.fromLTRB(wall.left - 8, wall.top, wall.right + 8, wall.top + 12), Paint()..color = dark ? const Color(0xff84787f) : const Color(0xffddc9a8));
+    for (var x = wall.left + 48; x < wall.right - 50; x += 97) {
+      final window = Rect.fromLTWH(x, wall.top + 30, 46, 74);
+      canvas
+        ..drawRect(window.inflate(5), Paint()..color = Colors.white70)
+        ..drawRect(window, Paint()..color = dark ? const Color(0xffffd98a) : const Color(0xff7fa3bd))
+        ..drawLine(window.topCenter, window.bottomCenter, Paint()..color = Colors.white..strokeWidth = 4);
+      final rail = Paint()..color = _ink..strokeWidth = 3;
+      canvas.drawLine(window.bottomLeft + const Offset(-10, -26), window.bottomRight + const Offset(10, -26), rail);
+      for (var i = 0; i < 7; i++) {
+        canvas.drawLine(window.bottomLeft + Offset(-8.0 + i * 10.3, -26), window.bottomLeft + Offset(-8.0 + i * 10.3, 2), rail);
+      }
+      // Somebody takes care of them.
+      for (var i = 0; i < 4; i++) {
+        canvas.drawCircle(window.bottomLeft + Offset(4.0 + i * 13, -28), 6, Paint()..color = i.isEven ? const Color(0xffe5533a) : const Color(0xff4c9a5b));
+      }
+    }
+    for (var i = 0; i < 15; i++) {
+      canvas.drawCircle(Offset(at.left + i * 74, wall.bottom + 14 + sin(i * 2.1 + game.time * 0.012) * 7), 52 + i % 3 * 9, Paint()..color = dark ? const Color(0xff555a86) : const Color(0xfffdf6fb));
+    }
+    canvas.drawPath(Path()..addPolygon([at.topLeft, at.topRight, at.bottomRight, at.bottomLeft], true), zinc);
+    for (var x = at.left + 40; x < at.right; x += 40) {
+      canvas.drawLine(Offset(x, at.top + 14), Offset(x, at.bottom), seams..strokeWidth = 4);
+    }
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(at.left - 6, at.top, at.right + 6, at.top + 15), const Radius.circular(7)), light);
+  }
+
+  /// A window in a roof, with chimney pots beside it.
+  void _dormer(Canvas canvas, Rect at, Paint light, Paint zinc) {
+    final wall = Rect.fromLTRB(at.left + 30, at.bottom - 4, at.right - 30, -2);
+    final window = Rect.fromCenter(center: wall.center + const Offset(0, 8), width: 54, height: 78);
+    canvas
+      ..drawRect(wall, Paint()..color = dark ? const Color(0xff7d7280) : const Color(0xffe3d2b6))
+      ..drawRect(window.inflate(5), Paint()..color = Colors.white60)
+      ..drawRect(window, Paint()..color = dark ? const Color(0xffffd98a) : const Color(0xff8fb2c9))
+      ..drawLine(window.topCenter, window.bottomCenter, Paint()..color = Colors.white..strokeWidth = 4)
+      ..drawLine(window.centerLeft, window.centerRight, Paint()..color = Colors.white..strokeWidth = 4)
+      ..drawRRect(RRect.fromRectAndRadius(at, const Radius.circular(5)), zinc)
+      ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(at.left - 4, at.top, at.right + 4, at.top + 10), const Radius.circular(5)), light);
+  }
+
+  /// Hangs over the basket, behind who stands in it.
+  void _balloon(Canvas canvas) {
+    final (bx, by) = game.balloon;
+    final at = Offset(bx.toDouble(), by - 215.0), r = 112.0;
+    final skin = Path()
+      ..moveTo(at.dx - 34, at.dy + r * 1.22)
+      ..cubicTo(at.dx - r * 1.35, at.dy + r * 0.4, at.dx - r * 1.1, at.dy - r, at.dx, at.dy - r)
+      ..cubicTo(at.dx + r * 1.1, at.dy - r, at.dx + r * 1.35, at.dy + r * 0.4, at.dx + 34, at.dy + r * 1.22)
+      ..close();
+    final rope = Paint()..color = const Color(0xff7a6a58)..strokeWidth = 3;
+    for (final side in const [-1.0, 1.0]) {
+      canvas.drawLine(at + Offset(side * 32, r * 1.2), Offset(bx + side * 68, by.toDouble()), rope);
+    }
+    canvas
+      ..save()
+      ..clipPath(skin);
+    const colors = [Color(0xff3d5fb8), Color(0xfffaf3e6), Color(0xffe5533a)];
+    canvas.drawRect(Rect.fromCircle(center: at, radius: r * 1.4), Paint()..color = colors[1]);
+    canvas
+      ..drawOval(Rect.fromLTRB(at.dx - r * 1.5, at.dy - r * 1.3, at.dx - r * 0.3, at.dy + r * 1.7), Paint()..color = colors[0])
+      ..drawOval(Rect.fromLTRB(at.dx + r * 0.3, at.dy - r * 1.3, at.dx + r * 1.5, at.dy + r * 1.7), Paint()..color = colors[2])
+      ..drawRect(Rect.fromLTRB(at.dx - r * 1.4, at.dy + r * 0.12, at.dx + r * 1.4, at.dy + r * 0.24), Paint()..color = const Color(0xffffc93c))
+      ..restore()
+      ..drawPath(skin, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 4);
+  }
+
+  void _basket(Canvas canvas, Rect at) {
+    final basket = Path()..addPolygon([at.topLeft, at.topRight, Offset(at.right - 14, at.top + 40), Offset(at.left + 14, at.top + 40)], true);
+    canvas.drawPath(basket, Paint()..color = const Color(0xffb07a43));
+    final weave = Paint()..color = const Color(0xff8a5a2f)..strokeWidth = 3;
+    for (var i = 1; i < 8; i++) {
+      canvas.drawLine(Offset(at.left + i * 18.7, at.top + 6), Offset(at.left + 12 + i * 15.7, at.top + 39), weave);
+    }
+    canvas
+      ..drawLine(Offset(at.left + 8, at.top + 22), Offset(at.right - 8, at.top + 22), weave)
+      ..drawPath(basket, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 3)
+      ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(at.left - 4, at.top - 1, at.right + 4, at.top + 9), const Radius.circular(5)), Paint()..color = const Color(0xffd9a566));
   }
 
   void _bag(Canvas canvas, Body b) {
@@ -256,10 +522,11 @@ class BrawlPainter extends CustomPainter {
         Fighter.hoop => (-1.25, 26),
         Fighter.twinkle => (-1.8, 20),
         Fighter.blob => (-1.35, 18),
+        Fighter.roo || Fighter.kip || Fighter.digger => (-1.2, 14),
         _ => (0, 6),
       };
 
-  static const _throws = {Attack.axe, Attack.flask};
+  static const _throws = {Attack.axe, Attack.flask, Attack.croissant, Attack.boomerang, Attack.splash};
 
   Pose _pose(Body b, double t) {
     final f = b.fighter, a = b.attack;
@@ -267,6 +534,11 @@ class BrawlPainter extends CustomPainter {
     if (b.hang > 0) return Pose(reach: Offset(f.radius + 4, -22), other: const Offset(1.4, -1.5), front: Offset(-0.1, sin(t * 0.1) * 0.12), back: Offset(0.1, -sin(t * 0.1) * 0.12));
     if (a == null) return !b.ground ? Pose.air(-b.vy.toDouble(), t) : b.vx.abs() > 200 ? Pose.run(t) : Pose.stand(t);
     final k = _through(b), out = max(0.0, k);
+    if (a == Attack.rump) return Pose(front: Offset(0.3 * k, 0), back: Offset(-0.3 * k, 0), lead: const Offset(-0.2, -0.3), other: const Offset(0.2, -0.3), lean: 0.6 * k.abs(), mood: Mood.wild);
+    // It hits with its tip, and has the hands on its back.
+    if (f == Fighter.baton && a.normal && !a.around && a != f.down) {
+      return const Pose(lead: Offset(-0.5, -1.2), other: Offset(-0.4, -1.2), front: Offset(0.3, 0), back: Offset(-0.4, 0), mood: Mood.wild);
+    }
     if (_throws.contains(a)) {
       final arm = Pose.smash(k);
       return Pose(lead: arm.lead, other: arm.other, front: arm.front, back: arm.back, lean: arm.lean, swing: arm.swing, mood: Mood.wild, empty: k > 0);
@@ -275,7 +547,7 @@ class BrawlPainter extends CustomPainter {
     final to = Offset((a.x + (a.x > 20 ? f.reach : 0)).toDouble(), a.y.toDouble()), way = to.distance < 1 ? 0.0 : to.direction;
     // The hand is there where it hits, with what it holds at the end of it.
     final hand = to - Offset.fromDirection(way, long);
-    if (a == f.smashDown || a == f.down && b.ground || f == Fighter.whirl && (a == f.side || a == f.smashSide)) {
+    if (a == f.smashDown || a == f.down && b.ground || (f == Fighter.whirl || f == Fighter.roo) && (a == f.side || a == f.smashSide)) {
       final foot = a.around ? Offset(f.radius * 1.7, f.foot - 8.0) : to;
       return Pose(
         kick: k > 0 ? Offset.lerp(Offset(f.radius * 0.4, f.foot - 5.0), foot, out) : null,
@@ -321,6 +593,15 @@ class BrawlPainter extends CustomPainter {
       Attack.ram => Pose(lead: const Offset(-0.4, 0.1), other: const Offset(0.2, 0.1), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.75, mood: Mood.wild),
       Attack.flurry => Pose(lead: Offset(0.6 + sin(t * 1.3) * 0.7, -0.25), other: Offset(1.6 - sin(t * 1.3) * 0.8, -0.3), front: const Offset(0.35, 0), back: const Offset(-0.45, 0), lean: 0.25, mood: Mood.wild),
       Attack.shot || Attack.hoop || Attack.note || Attack.thrust || Attack.burst => Pose(lead: Offset(0.9 * k, -0.3 * k.abs()), other: Offset(-0.5 * k, -0.1), front: Offset(0.4 * k, 0), back: Offset(-0.4 * k, 0), lean: 0.25 * k, swing: -rest * out, mood: Mood.wild),
+      Attack.dropKick => const Pose(front: Offset(1.2, -0.9), back: Offset(1.5, -0.6), lead: Offset(-0.7, -0.4), other: Offset(-0.5, -0.6), lean: -0.7, mood: Mood.wild),
+      Attack.cube => Pose(front: Offset(0.3 * k, 0), back: Offset(-0.3 * k, 0), lead: const Offset(-0.2, -0.3), other: const Offset(0.2, -0.3), lean: 0.55 * k.abs(), squash: 0.12 * k, mood: Mood.wild),
+      Attack.bulldoze => Pose(lead: const Offset(-0.3, 0.2), other: const Offset(0.4, 0.2), front: Pose.run(t).front, back: Pose.run(t).back, lean: 0.65, mood: Mood.wild),
+      Attack.stagger => Pose(lead: Offset(sin(t * 0.5) * 0.8, -0.8), other: Offset(-sin(t * 0.5) * 0.8, -0.8), front: Pose.run(t).front, back: Pose.run(t).back, lean: sin(t * 0.35) * 0.7, mood: Mood.wild),
+      Attack.slide => const Pose(front: Offset(1.2, 0), back: Offset(0.9, -0.1), lead: Offset(-0.3, -0.8), other: Offset(-0.5, -0.8), lean: -0.45, mood: Mood.wild),
+      Attack.cling => Pose(lead: Offset(0.9 + sin(t * 1.2) * 0.3, -0.5), other: Offset(1.7 - sin(t * 1.2) * 0.3, -0.6), front: const Offset(0.4, -0.3), back: const Offset(-0.3, -0.2), lean: 0.4, mood: Mood.wild),
+      Attack.fleche => const Pose(lead: Offset(-0.4, -1.4), other: Offset(-0.3, -1.4), front: Offset(-0.2, 0), back: Offset(0.2, 0), mood: Mood.wild),
+      Attack.nap => Pose(lead: const Offset(-0.5, -0.6), other: const Offset(0.7, -0.6), squash: sin(t * 0.09) * 0.07),
+      Attack.stink => Pose(lead: Offset(0.3 * k, -0.9), other: Offset(-0.3 * k, -0.9), squash: 0.12 * k, mood: Mood.wild),
       Attack.mirror || Attack.stone => const Pose(lead: Offset(-0.5, -0.3), other: Offset(0.6, -0.3), squash: 0.06, mood: Mood.wild),
       _ => const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.15, -0.3), back: Offset(-0.15, -0.3), mood: Mood.wild),
     };
@@ -364,6 +645,36 @@ class BrawlPainter extends CustomPainter {
           ..translate(b.facing * r, tall)
           ..rotate(b.facing * lies.clamp(-0.2, 1) * pi / 2)
           ..translate(-b.facing * r, -tall);
+      case Attack.nap:
+        final lies = (b.frame < Attack.nap.before ? b.frame / Attack.nap.before : min(1.0, (Attack.nap.frames - b.frame) / Attack.nap.after)).clamp(0.0, 1.0);
+        canvas
+          ..translate(0, (tall - r * 1.15) * lies)
+          ..rotate(-b.facing * lies * pi / 2);
+      case Attack.salute || Attack.eiffel when b.hits:
+        canvas
+          ..translate(0, -tall * 0.3)
+          ..scale(0.88, 1.3);
+      case Attack.tap || Attack.rap when b.frame >= b.attack!.before - 3:
+        canvas.rotate(b.facing * (b.attack == Attack.tap ? 0.9 : 1.35) * max(0.0, _through(b)));
+      case Attack.burrow when b.frame < Attack.burrow.before:
+        // Only the earth moves.
+        for (var i = 0; i < 5; i++) {
+          canvas.drawCircle(Offset((i - 2) * r * 0.42, tall - 3 - (i == 2 ? 5 : 0) + sin(game.time * 0.7 + i * 2) * 3), 11, Paint()..color = switch (game.place) { Place.outback => const Color(0xffc2512b), Place.roofs => const Color(0xff7c8ca6), _ => const Color(0xff9a6f4e) });
+        }
+        canvas
+          ..clipRect(Rect.fromLTRB(-300, -400, 300, tall))
+          ..translate(0, tall * 2.4 * min(1.0, b.frame / 8));
+      case Attack.fleche || Attack.estoc when b.frame >= b.attack!.before - 3:
+        // The whole of it is the sword.
+        canvas.rotate(b.facing * (b.hits || b.frame < b.attack!.before ? 1.0 : max(0.0, _through(b))) * pi * 0.46);
+      case Attack.moulinet || Attack.tailSpin || Attack.tantrum || Attack.spill when b.hits:
+        canvas.scale(cos(game.time * 0.9), 1);
+      case Attack.souffle when b.hits:
+        canvas.scale(1.3, 1.2);
+      case Attack.leaven when b.hits:
+        canvas.scale(0.85, 1.3);
+      case Attack.wheel when b.hits:
+        canvas.rotate(game.time * 0.7 * b.facing);
       case Attack.pole when b.hits:
         canvas
           ..translate(0, tall)
@@ -393,7 +704,33 @@ class BrawlPainter extends CustomPainter {
     }
     final stone = b.attack == Attack.stone && b.hits;
     if (stone) canvas.saveLayer(null, Paint()..colorFilter = _grey);
-    paintCharacter(canvas, b.fighter, color, _pose(b, game.time.toDouble()), facing: b.facing, time: game.time.toDouble());
+    paintCharacter(canvas, b.fighter, color, _pose(b, game.time.toDouble()), facing: const {Attack.cube, Attack.rump}.contains(b.attack) ? -b.facing : b.facing, time: game.time.toDouble(), armed: b.fighter != Fighter.roo || !game.shots.any((s) => s.by == seat && s.what == Attack.boomerang), bites: b.harm ~/ 50);
+    if (b.tipsy > 0) {
+      // Left is right, and the other way round.
+      for (var i = 0; i < 4; i++) {
+        final a = game.time * 0.12 + i * pi / 2;
+        canvas.drawCircle(Offset(cos(a) * r * 0.95, -tall - 16 + sin(a) * 7), 5, Paint()..color = i.isEven ? const Color(0xffa6203f) : const Color(0xffff8fa3));
+      }
+    }
+    if (b.stinks > 0) {
+      // One sees that it smells.
+      final wave = Paint()..color = const Color(0xff8fbf3f).withValues(alpha: min(1.0, b.stinks / 30) * 0.85)..style = PaintingStyle.stroke..strokeWidth = 4..strokeCap = StrokeCap.round;
+      for (var i = -1; i < 2; i++) {
+        final x = i * r * 0.7, y = -tall * 0.75 - (game.time * 0.5 + i * 7) % 16;
+        canvas.drawPath(Path()..moveTo(x, y)..cubicTo(x - 9, y - 8, x + 9, y - 16, x, y - 24), wave);
+      }
+      for (var i = 0; i < 3; i++) {
+        final a = game.time * 0.17 + i * 2.1;
+        canvas.drawCircle(Offset(cos(a) * r * 1.4, sin(a * 1.7) * tall * 0.6 - 8), 3.2, Paint()..color = _ink);
+      }
+    }
+    if (b.attack == Attack.nap && b.hits) {
+      // Above it, and upright, although it lies.
+      canvas
+        ..translate(b.facing * r * 1.6, -tall * 0.5)
+        ..rotate(b.facing * pi / 2);
+      emoji(canvas, '💤', Offset.zero, 30);
+    }
     if (stone) canvas.restore();
     canvas.restore();
     if (b.hits && _over(b.attack!)) _swing(canvas, b, at, color);
@@ -468,8 +805,8 @@ class BrawlPainter extends CustomPainter {
 }
 
 /// A fighter by itself, with its middle at the middle.
-void paintFighter(Canvas canvas, Fighter fighter, int seat, {int facing = 1, Pose? pose, double time = 0, bool armed = false, bool hat = true, bool gloves = false}) =>
-    paintCharacter(canvas, fighter, brawlColors[seat % brawlColors.length], pose ?? Pose.stand(time), facing: facing, time: time, armed: armed, hat: hat, gloves: gloves);
+void paintFighter(Canvas canvas, Fighter? fighter, int seat, {int facing = 1, Pose? pose, double time = 0, bool armed = false, bool hat = true}) =>
+    paintCharacter(canvas, fighter, brawlColors[seat % brawlColors.length], pose ?? Pose.stand(time), facing: facing, time: time, armed: armed, hat: hat);
 
 /// A fighter by itself, to choose one.
 class FighterView extends StatelessWidget {

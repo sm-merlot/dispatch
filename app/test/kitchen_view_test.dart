@@ -68,8 +68,8 @@ void main() {
       ..devicePixelRatio = 2;
     addTearDown(t.view.reset);
     for (var level = 3; level < Kitchen.levels; level++) {
-      final k = Kitchen(level, Fighter.values, seed: 5), robots = [for (var i = 0; i < 8; i++) Robot(i)];
-      while (k.time < (level == 3 ? 135 : 900)) {
+      final k = Kitchen(level, Fighter.values.skip(6).take(8).toList(), seed: 5), robots = [for (var i = 0; i < 8; i++) Robot(i)];
+      while (k.time < (level == 3 ? 135 : level == Kitchen.bakery ? Kitchen.rush * 2 + 90 : 900) || level == Kitchen.barbecue && !k.over && (k.prey == null || k.swoop < 90)) {
         k.step([for (final r in robots) r.press(k)]);
       }
       await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: CustomPaint(size: Size.infinite, painter: KitchenPainter(k, Sparks(), names: const [], me: 0)))));

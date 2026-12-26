@@ -110,7 +110,7 @@ class PitchPainter extends CustomPainter {
       for (final far in const [_long, -_long]) (far, () => _goal(canvas, far)),
       for (final (x, y) in game.crates) (x * _way * 1.0, () => _crate(canvas, x, y)),
       for (final t in game.traps)
-        if (t.gift == Gift.slime) (9999, () => _slime(canvas, t)) else (_far(t.x), () => _sign(canvas, t.gift.sign, _far(t.x), _right(t.y), 40, t.gift == Gift.bomb ? sin(pi * t.left / 40) * 70 : 0)),
+        if (t.gift == Gift.slime) (9999, () => _slime(canvas, t)) else if (t.gift == Gift.cube) (_far(t.x), () => _there(canvas, _far(t.x), _right(t.y), () => paintCube(canvas, const Offset(0, -20), 22, 0))) else (_far(t.x), () => _sign(canvas, t.gift.sign, _far(t.x), _right(t.y), 40, t.gift == Gift.bomb ? sin(pi * t.left / 40) * 70 : 0)),
       for (var i = 0; i < game.players.length; i++) (_far(game.players[i].x), () => _player(canvas, i)),
       (_far(game.ball.x), () => _ball(canvas)),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
@@ -273,8 +273,8 @@ class PitchPainter extends CustomPainter {
   }
 
   void _player(Canvas canvas, int i) => _there(canvas, _far(game.players[i].x), _right(game.players[i].y), () {
-        final p = game.players[i], seat = teamSeats[p.team], color = brawlColors[seat], runs = p.vx.abs() + p.vy.abs() > 120, side = p.fy * _way, up = p.fx * _way;
-        final foot = p.fighter.foot * 0.85, middle = -foot - 2;
+        final p = game.players[i], round = p.fighter?.radius ?? keeperRadius, tall = p.fighter?.foot ?? keeperFoot, seat = teamSeats[p.team], color = brawlColors[seat], runs = p.vx.abs() + p.vy.abs() > 120, side = p.fy * _way, up = p.fx * _way;
+        final foot = tall * 0.85, middle = -foot - 2;
         canvas
           ..drawOval(Rect.fromCenter(center: Offset.zero, width: 60, height: 22), Paint()..color = Colors.black26)
           // Whose side it is on.
@@ -286,7 +286,7 @@ class PitchPainter extends CustomPainter {
             canvas.drawLine(Offset(n * 18.0 - side * 22, up * 12.0), Offset(n * 18.0 - side * 46, up * 34.0), Paint()..color = const Color(0xffffe066)..strokeWidth = 5..strokeCap = StrokeCap.round);
           }
         }
-        final floats = p.trick > 0 && p.fighter == Fighter.twinkle ? sin(pi * p.trick / 65) * 75 : 0.0;
+        final floats = p.trick > 0 && p.fighter == Fighter.twinkle ? sin(pi * p.trick / 65) * 75 : p.trick > 0 && p.fighter == Fighter.roo ? sin(pi * p.trick / 26) * 95 : 0.0;
         if (p.trick > 0 && p.fighter == Fighter.whirl) {
           for (var n = 0; n < 4; n++) {
             canvas.drawOval(Rect.fromCenter(center: Offset(sin(game.time * 0.5 + n) * 8, -n * 22.0), width: 70 + n * 34, height: 24 + n * 9), Paint()..color = Colors.white60..style = PaintingStyle.stroke..strokeWidth = 4);
@@ -307,6 +307,8 @@ class PitchPainter extends CustomPainter {
         } else if (p.lunge > 0) {
           canvas.rotate(side == 0 ? 0.3 * up : side * 0.75);
         }
+        // Nobody knows where to, not even itself.
+        if (p.trick > 0 && p.fighter == Fighter.shiraz) canvas.rotate(sin(p.trick * 0.45) * 0.5);
         canvas.scale(0.85);
         final t = game.time.toDouble(), cheers = game.cheer > 0 && p.team == game.players[game.scorer].team;
         final pose = p.down > 0 || p.ice > 0 || p.ring > 0
@@ -322,13 +324,13 @@ class PitchPainter extends CustomPainter {
                             : p.role == 0
                                 ? const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.2, 0), back: Offset(-0.2, 0), squash: 0.05)
                                 : Pose.stand(t + i * 20);
-        paintFighter(canvas, p.fighter, seat, facing: side < 0 ? -1 : 1, pose: pose, time: t, gloves: p.role == 0);
+        paintFighter(canvas, p.fighter, seat, facing: side < 0 ? -1 : 1, pose: pose, time: t);
         if (p.ice > 0) {
-          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: p.fighter.radius * 2 + 26, height: p.fighter.foot * 2 + 24), const Radius.circular(12)), Paint()..color = const Color(0xaab8e6ff));
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: round * 2 + 26, height: tall * 2 + 24), const Radius.circular(12)), Paint()..color = const Color(0xaab8e6ff));
         }
         if (p.ring > 0) {
           for (final y in const [-12.0, 14.0]) {
-            canvas.drawOval(Rect.fromCenter(center: Offset(0, y), width: p.fighter.radius * 2 + 34, height: 26), Paint()..color = brawlColors[teamSeats[1 - p.team]]..style = PaintingStyle.stroke..strokeWidth = 9);
+            canvas.drawOval(Rect.fromCenter(center: Offset(0, y), width: round * 2 + 34, height: 26), Paint()..color = brawlColors[teamSeats[1 - p.team]]..style = PaintingStyle.stroke..strokeWidth = 9);
           }
         }
         canvas.restore();

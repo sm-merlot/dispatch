@@ -29,7 +29,7 @@ enum Phase { intro, play, result }
 class Guy {
   Guy(this.fighter, {this.person = false});
   Guy._of(Guy o)
-      : fighter = o.fighter, person = o.person, x = o.x, y = o.y, vx = o.vx, vy = o.vy, fx = o.fx, fy = o.fy, lunge = o.lunge, rest = o.rest,
+      : fighter = o.fighter, person = o.person, x = o.x, y = o.y, vx = o.vx, vy = o.vy, fx = o.fx, fy = o.fy, lunge = o.lunge, rest = o.rest, tipsy = o.tipsy,
         dizzy = o.dizzy, out = o.out, score = o.score, points = o.points, won = o.won, before = o.before, wait = o.wait, wish = o.wish;
   final Fighter fighter;
 
@@ -39,6 +39,9 @@ class Guy {
 
   /// Frames: in a dash, until the next one, and seeing stars.
   int lunge = 0, rest = 0, dizzy = 0;
+
+  /// Frames that left is right, and up is down.
+  int tipsy = 0;
 
   /// In which frame of this game it was out, or 0.
   int out = 0;
@@ -201,6 +204,7 @@ class Party implements Fast {
         ..fy = 0
         ..lunge = 0
         ..rest = 0
+        ..tipsy = 0
         ..dizzy = 0
         ..out = 0
         ..score = 0
@@ -274,6 +278,10 @@ class Party implements Fast {
   }
 
   void _act(Guy g, int press) {
+    if (g.tipsy > 0) {
+      g.tipsy--;
+      press = press & ~15 | (press & 5) << 1 | (press & 10) >> 1;
+    }
     final fresh = press & ~g.before, slides = game == Mini.shove;
     g.before = press;
     if (g.rest > 0) g.rest--;
@@ -285,6 +293,12 @@ class Party implements Fast {
         ..vy = g.vy * 235 ~/ 256;
     } else if (g.lunge > 0) {
       g.lunge--;
+      // A square one stops where it wants.
+      if (g.lunge == 0 && g.fighter == Fighter.digger) {
+        g
+          ..vx = 0
+          ..vy = 0;
+      }
       if (g.fighter == Fighter.twinkle && (wx != 0 || wy != 0) && (wx != g.fx || wy != g.fy)) {
         final v = _root(g.vx * g.vx + g.vy * g.vy), d = wx != 0 && wy != 0 ? 181 : 256;
         g
@@ -305,7 +319,7 @@ class Party implements Fast {
         ..vx = (g.vx * k + wx * v * d ~/ 256 * 2) ~/ (k + 2)
         ..vy = (g.vy * k + wy * v * d ~/ 256 * 2) ~/ (k + 2);
       if (fresh & 32 != 0 && g.rest == 0) {
-        final d = g.fx != 0 && g.fy != 0 ? 181 : 256, v = switch (game) { Mini.shove => 1500, Mini.light => 1300, Mini.ice => 3000, _ => 2000 };
+        final d = g.fx != 0 && g.fy != 0 ? 181 : 256, v = switch (game) { Mini.shove => 1500, Mini.light => 1300, Mini.ice => 3000, _ => 2000 } * (g.fighter == Fighter.baton ? 5 : 4) ~/ 4;
         g
           ..lunge = g.fighter == Fighter.dot ? 14 : 11
           ..rest = g.fighter == Fighter.spike ? 44 : 60
@@ -363,14 +377,18 @@ class Party implements Fast {
   }
 
   void _hit(Guy by, Guy g, int dx, int dy) {
-    if (g.dizzy > 0) return;
+    // In the air nobody gets at it.
+    if (g.dizzy > 0 || g.fighter == Fighter.roo && g.lunge > 0) return;
     // Further on the slippery platform.
     final v = (game == Mini.shove ? 7 : 4) * (by.fighter == Fighter.whirl ? 4 : 3) ~/ (g.fighter == Fighter.brick ? 6 : 3);
     g
       ..vx = dx * v
       ..vy = dy * v
       ..lunge = 0
-      ..dizzy = (game == Mini.shove ? 26 : 32) ~/ (g.fighter == Fighter.brick ? 2 : 1);
+      ..dizzy = (game == Mini.shove ? 26 : 32) * (by.fighter == Fighter.kip ? 3 : 2) ~/ (g.fighter == Fighter.brick ? 4 : 2);
+    // Too disgusted to dash.
+    if (by.fighter == Fighter.gruyere) g.rest = 150;
+    if (by.fighter == Fighter.shiraz) g.tipsy = 150;
     if (game == Mini.coins && g.score > 0) g.score--;
     _bang(g, 1600);
   }
