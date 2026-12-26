@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../words/tr.dart';
 import 'fast.dart';
 import 'table.dart' show Dice;
 
@@ -344,7 +345,7 @@ class Body {
   Body._of(Body o)
       : fighter = o.fighter, x = o.x, y = o.y, facing = o.facing, vx = o.vx, vy = o.vy, harm = o.harm, lives = o.lives, jumps = o.jumps,
         ground = o.ground, attack = o.attack, frame = o.frame, struck = o.struck, stun = o.stun, hold = o.hold, safe = o.safe, away = o.away,
-        risen = o.risen, flung = o.flung, bag = o.bag, before = o.before, by = o.by, drop = o.drop, load = o.load, hang = o.hang, slips = o.slips, clung = o.clung, flick = o.flick, rushed = o.rushed;
+        risen = o.risen, flung = o.flung, bag = o.bag, before = o.before, by = o.by, drop = o.drop, load = o.load, hang = o.hang, slips = o.slips, clung = o.clung, flick = o.flick, rushed = o.rushed, stinks = o.stinks;
 
   final Fighter fighter;
 
@@ -397,6 +398,9 @@ class Body {
   /// What was pressed the frame before.
   int before = 0;
 
+  /// Frames that the cheese still sticks to it: it can hardly run for disgust.
+  int stinks = 0;
+
   /// Who hit last.
   int by = -1;
 
@@ -424,20 +428,33 @@ class Shot {
   int struck;
 }
 
+/// Where a fight is. All have the same big one in the middle, or the way back
+/// would be another one everywhere.
+enum Place {
+  meadow('The meadow'),
+  outback('The outback'),
+  roofs('The roofs of Paris');
+
+  const Place(this._title);
+  final String _title;
+  String get title => tr(_title);
+}
+
 /// A fight for up to eight.
 class Brawl implements Fast {
-  Brawl(List<Fighter> fighters, {required int seed})
+  Brawl(List<Fighter> fighters, {required int seed, this.place = Place.meadow})
       : contest = Contest.fight,
         _dice = Dice(seed),
         bodies = [
           for (final (i, f) in fighters.indexed)
             Body(f, _startOf(i, fighters.length), -f.foot * one, _startOf(i, fighters.length) <= 0 ? 1 : -1)..ground = true,
         ];
-  Brawl._(this.contest, this.bodies, this.shots, this.time, this._dice);
+  Brawl._(this.contest, this.place, this.bodies, this.shots, this.time, this._dice);
 
   /// Alone, or against the many of the horde.
   Brawl.alone(this.contest, Fighter me, {required int seed})
-      : _dice = Dice(seed),
+      : place = Place.meadow,
+        _dice = Dice(seed),
         bodies = [
           Body(me, contest == Contest.longShot ? -120 * one : 0, -me.foot * one, 1)..ground = true,
           if (contest == Contest.longShot) Body(Fighter.brick, 0, -Fighter.brick.foot * one, -1, bag: true)..ground = true,
@@ -464,7 +481,72 @@ class Brawl implements Fast {
   static const beating = 10 * perSecond, last = 6 * perSecond;
 
   final Contest contest;
-  List<Ledge> get ledges => contest == Contest.longShot ? _field : _stage;
+  final Place place;
+  List<Ledge> get ledges => contest == Contest.longShot
+      ? _field
+      : switch (place) {
+          Place.meadow => _stage,
+          Place.outback => _rocks,
+          Place.roofs => [..._roofs, (left: balloon.$1 - 75, right: balloon.$1 + 75, y: balloon.$2, solid: false)],
+        };
+
+  /// The basket of the one over Paris: to and fro, up and down.
+  (int, int) get balloon => (_swing(time, 1500, 230), -330 + _swing(time + 200, 1000, 75));
+
+  /// From -[far] to [far] and back, in [frames].
+  static int _swing(int t, int frames, int far) => (t % frames * 2 - frames).abs() * 2 * far ~/ frames - far;
+
+  /// The whirlwind of the outback: where it is now, and to which side it goes.
+  /// Null while there is none.
+  static const _calm = 11 * perSecond, _blows = 6 * perSecond, devilHigh = 300;
+  (int, int)? get devil {
+    if (place != Place.outback) return null;
+    final t = time % (_calm + _blows) - _calm, way = (time ~/ (_calm + _blows)).isEven ? 1 : -1;
+    return t < 0 ? null : (way * (t * 1300 ~/ _blows - 650), way);
+  }
+
+  /// Who comes near the cheese smells of it, for a while.
+  static const smelly = 3 * perSecond, _smells = 95;
+  void _smell() {
+    for (final b in bodies) {
+      if (b.stinks > 0) b.stinks--;
+    }
+    for (final (i, c) in bodies.indexed) {
+      if (!c.here || c.fighter != Fighter.gruyere) continue;
+      for (final (j, o) in bodies.indexed) {
+        if (i == j || !o.here || o.bag || o.fighter == Fighter.gruyere || _friends(i, j) || !_touch(c.x, c.y, _smells, o)) continue;
+        o.stinks = max(o.stinks, perSecond);
+      }
+    }
+  }
+
+  void _blow() {
+    final d = devil;
+    if (d == null) return;
+    for (final b in bodies) {
+      if (!b.here || b.hang > 0 || (b.x ~/ one - d.$1).abs() > 48 || b.y < -devilHigh * one || b.y > 0 || b.vy < -3400) continue;
+      // Up it goes, and round. Nobody gets hurt.
+      b
+        ..vy = -3400
+        ..vx = d.$2 * max(500, b.vx * d.$2)
+        ..ground = false;
+    }
+  }
+
+  /// Who stands in the basket goes along.
+  void _carry() {
+    if (place != Place.roofs) return;
+    final (x, y) = balloon;
+    time--;
+    final (wasX, wasY) = balloon;
+    time++;
+    for (final b in bodies) {
+      if (!b.here || !b.ground || b.y + b.fighter.foot * one != wasY * one || (b.x - wasX * one).abs() > 75 * one) continue;
+      b
+        ..x += (x - wasX) * one
+        ..y += (y - wasY) * one;
+    }
+  }
 
   /// Long enough for the longest shot.
   static const _field = <Ledge>[(left: -90000, right: 90000, y: 0, solid: true)];
@@ -473,6 +555,18 @@ class Brawl implements Fast {
     (left: -400, right: -170, y: -165, solid: false),
     (left: 170, right: 400, y: -165, solid: false),
     (left: -120, right: 120, y: -320, solid: false),
+  ];
+
+  static const _rocks = <Ledge>[
+    (left: -520, right: 520, y: 0, solid: true),
+    (left: -190, right: 190, y: -170, solid: false),
+    (left: -470, right: -300, y: -310, solid: false),
+    (left: 300, right: 470, y: -310, solid: false),
+  ];
+  static const _roofs = <Ledge>[
+    (left: -520, right: 520, y: 0, solid: true),
+    (left: -450, right: -270, y: -150, solid: false),
+    (left: 270, right: 450, y: -150, solid: false),
   ];
 
   /// Beyond it one is out.
@@ -506,7 +600,7 @@ class Brawl implements Fast {
   final bangs = <Bang>[];
 
   @override
-  Brawl copy() => Brawl._(contest, [for (final b in bodies) Body._of(b)], [for (final s in shots) Shot(s.by, s.what, s.x, s.y, s.vx, s.left, vy: s.vy, struck: s.struck, load: s.load)], time, Dice(_dice.state))
+  Brawl copy() => Brawl._(contest, place, [for (final b in bodies) Body._of(b)], [for (final s in shots) Shot(s.by, s.what, s.x, s.y, s.vx, s.left, vy: s.vy, struck: s.struck, load: s.load)], time, Dice(_dice.state))
     ..targets = [...targets]
     ..knocked = knocked
     ..from = from;
@@ -516,7 +610,7 @@ class Brawl implements Fast {
     var n = time;
     void add(int v) => n = (n * 31 + v) & 0x3fffffff;
     for (final b in bodies) {
-      [b.x, b.y, b.vx, b.vy, b.harm, b.lives, b.stun, b.frame, b.load, b.hang, b.flick].forEach(add);
+      [b.x, b.y, b.vx, b.vy, b.harm, b.lives, b.stun, b.frame, b.load, b.hang, b.flick, b.stinks].forEach(add);
     }
     for (final s in shots) {
       [s.x, s.y].forEach(add);
@@ -542,10 +636,13 @@ class Brawl implements Fast {
     bangs.clear();
     if (over) return;
     time++;
+    _carry();
     for (final (i, b) in bodies.indexed) {
       if (presses[i] == Fast.gone) b.lives = 0;
       _act(i, b, presses[i]);
     }
+    _blow();
+    _smell();
     _shoot();
     for (final (i, b) in bodies.indexed) {
       if (b.here && b.hits && b.hold == 0) _strike(i, b);
@@ -749,7 +846,8 @@ class Brawl implements Fast {
 
   void _move(Body b, int way, Fighter f) {
     if (way == 0) return;
-    final most = b.ground ? f.run : f.air, by = b.ground ? 260 : 110;
+    // Hard to breathe.
+    final most = (b.ground ? f.run : f.air) * (b.stinks > 0 ? 3 : 4) ~/ 4, by = b.ground ? 260 : 110;
     // Who flies faster than they can run isn't held back.
     if (b.vx * way < most) b.vx = way * min(b.vx * way + by, most);
   }
@@ -1043,6 +1141,7 @@ class Brawl implements Fast {
       ..by = by;
     // From the floor one can't be sent into it.
     if (o.vy > 0 && ledges.any((l) => (o.y + o.fighter.foot * one - l.y * one).abs() < one * 2 && o.x.abs() < l.right * one)) o.vy = -o.vy * 3 ~/ 4;
+    if (a == Attack.stink || a == Attack.fondue) o.stinks = smelly;
     bangs.add((x: o.x ~/ one, y: o.y ~/ one, power: power, out: false, seat: seat));
     return true;
   }
@@ -1052,6 +1151,7 @@ class Brawl implements Fast {
     b
       ..lives -= contest == Contest.targets ? 0 : 1
       ..harm = 0
+      ..stinks = 0
       ..stun = 0
       ..hold = 0
       ..hang = 0
@@ -1072,8 +1172,8 @@ class Brawl implements Fast {
 /// A fight of people on several devices, and with [rivals] of the computer. They
 /// are in all devices the same.
 class BrawlTogether implements Fast {
-  BrawlTogether(List<Fighter> people, List<Fighter> computers, {required int skill, required int seed})
-      : fight = Brawl([...people, ...computers], seed: seed),
+  BrawlTogether(List<Fighter> people, List<Fighter> computers, {required int skill, required int seed, Place place = Place.meadow})
+      : fight = Brawl([...people, ...computers], seed: seed, place: place),
         rivals = [for (var i = 0; i < computers.length; i++) Rival(people.length + i, skill: skill, seed: seed ~/ 2 + i + 1)];
   BrawlTogether._(this.fight, this.rivals);
   final Brawl fight;

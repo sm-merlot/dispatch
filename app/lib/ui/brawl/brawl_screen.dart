@@ -35,7 +35,7 @@ class BrawlScreen extends StatefulWidget {
 
 class _BrawlScreenState extends State<BrawlScreen> with Sideways {
   Fighter _me = Fighter.dot;
-  int _others = 1, _skill = 1, _round = 0;
+  int _others = 1, _skill = 1, _round = 0, _place = -1;
   late Contest _contest = widget.contest;
   Map<Fighter, int> _bests = const {};
   bool _on = false;
@@ -74,6 +74,7 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
         onShare: _share,
         fighters: [_me, if (_contest == Contest.fight) for (var i = 0; i < _others; i++) Fighter.values[chance.nextInt(Fighter.values.length)]],
         skill: _skill,
+        place: PlaceChoice.of(_place, seed),
         seed: seed,
         onAgain: () => setState(() => _round++),
         onEnd: () => setState(() => _on = false),
@@ -125,6 +126,7 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
                       children: [
                         Choice(tr('Against how many'), [for (final n in const [1, 2, 3, 7]) (n, '$n')], _others, (n) => setState(() => _others = n)),
                         Choice(tr('How good they are'), skills, _skill, (n) => setState(() => _skill = n)),
+                        PlaceChoice(_place, (n) => setState(() => _place = n)),
                       ],
                     ),
                     const FightHint(),
@@ -173,6 +175,18 @@ class Choice extends StatelessWidget {
       );
 }
 
+/// Where to fight: by the number of the place, or -1 for any.
+class PlaceChoice extends StatelessWidget {
+  const PlaceChoice(this.now, this.onChange, {super.key});
+  final int now;
+  final void Function(int) onChange;
+
+  static Place of(int place, int seed) => Place.values[place < 0 ? seed % Place.values.length : place];
+
+  @override
+  Widget build(BuildContext context) => Choice(tr('Where'), [(-1, tr('Surprise me')), for (final p in Place.values) (p.index, p.title)], now, onChange);
+}
+
 /// What one should know about the buttons.
 class FightHint extends StatelessWidget {
   const FightHint({super.key});
@@ -204,8 +218,8 @@ class FighterChoice extends StatelessWidget {
           Fighter.blob => (tr('Jelly out of a laboratory'), tr('Throws flasks, hides as a puddle, floats home like a balloon'), tr('Hits softly')),
           Fighter.roo => (tr('A kangaroo with a boomerang'), tr('Jumps higher than anybody, kicks with both feet, throws what comes back'), tr('Has to wait for the boomerang')),
           Fighter.kip => (tr('A koala who would rather sleep'), tr('Drops on you from above, clings to you, naps until it feels better'), tr('Slow, and sleeps when it matters')),
-          Fighter.gruyere => (tr('A cheese that thinks it is an emperor'), tr('Leaves a smell hanging in the air, slides into you, rises like a soufflé'), tr('Heavy in the air')),
-          Fighter.baton => (tr('A baguette, and very proud of it'), tr('Is its own sword, throws croissants, leaves crumbs everywhere'), tr('Light, and breaks easily')),
+          Fighter.gruyere => (tr('A cheese that thinks it is an emperor'), tr('Smells so bad that all near it can hardly run, leaves a cloud of it, rises like a soufflé'), tr('Heavy in the air')),
+          Fighter.baton => (tr('A baguette, and very proud of it'), tr('Hits with its crusty tip, that others love to eat first. Throws croissants'), tr('Light, and breaks easily')),
         };
     return Column(
       spacing: 8,
@@ -255,7 +269,7 @@ List<ArenaButton> brawlButtons() => [
     ];
 
 class BrawlFight extends StatefulWidget {
-  const BrawlFight({super.key, required this.contest, required this.fighters, required this.skill, required this.seed, required this.best, required this.onBest, required this.onShare, required this.onAgain, required this.onEnd});
+  const BrawlFight({super.key, required this.contest, required this.fighters, required this.skill, required this.seed, this.place = Place.meadow, required this.best, required this.onBest, required this.onShare, required this.onAgain, required this.onEnd});
   final Contest contest;
 
   /// With this fighter until now.
@@ -266,6 +280,7 @@ class BrawlFight extends StatefulWidget {
   /// The user is the first.
   final List<Fighter> fighters;
   final int skill, seed;
+  final Place place;
   final VoidCallback onAgain, onEnd;
 
   @override
@@ -273,7 +288,7 @@ class BrawlFight extends StatefulWidget {
 }
 
 class BrawlFightState extends State<BrawlFight> {
-  late final game = _alone ? Brawl.alone(widget.contest, widget.fighters.first, seed: widget.seed) : Brawl(widget.fighters, seed: widget.seed);
+  late final game = _alone ? Brawl.alone(widget.contest, widget.fighters.first, seed: widget.seed) : Brawl(widget.fighters, seed: widget.seed, place: widget.place);
   late final _rivals = [
     // The later ones of the horde are better.
     for (final (i, skill) in (_alone ? const [0, 1, 1, 2, 2] : [for (final _ in widget.fighters.skip(1)) widget.skill]).indexed) Rival(i + 1, skill: skill, seed: widget.seed + i + 1),

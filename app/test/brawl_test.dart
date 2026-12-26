@@ -486,6 +486,73 @@ void main() {
     expect(Score.parse('🏆 Fight\ndust-up: fight, with: dot, result: 3'), null);
   });
 
+  group('places', () {
+    Brawl at(Place place, [Fighter a = Fighter.dot]) => Brawl([a, Fighter.dot], seed: 5, place: place);
+
+    test('the basket over Paris carries who stands in it', () {
+      final g = at(Place.roofs), b = g.bodies[0];
+      b
+        ..x = g.balloon.$1 * one
+        ..y = (g.balloon.$2 - Fighter.dot.foot - 30) * one
+        ..ground = false;
+      run(g, 30);
+      final from = g.balloon;
+      expect(b.ground, true);
+      for (var i = 0; i < 1600; i++) {
+        run(g, 1);
+        expect((b.ground, b.y ~/ one + Fighter.dot.foot), (true, g.balloon.$2), reason: '$i');
+      }
+      run(g, 300);
+      expect(g.balloon, isNot(from));
+      expect((b.x ~/ one - g.balloon.$1).abs(), lessThan(76));
+    });
+
+    test('the whirlwind takes everybody up, and hurts nobody', () {
+      final g = at(Place.outback);
+      var top = 0;
+      expect(g.devil, null);
+      for (var i = 0; i < 17 * 60; i++) {
+        run(g, 1);
+        top = min(top, g.bodies[0].y);
+      }
+      expect(top, lessThan(-350 * one));
+      expect([for (final b in g.bodies) (b.harm, b.lives)], [(0, 3), (0, 3)]);
+    });
+
+    test('a copy goes on the same in every place, with the computer', () {
+      for (final place in Place.values) {
+        BrawlTogether a = BrawlTogether([Fighter.gruyere, Fighter.kip], [Fighter.roo, Fighter.baton], skill: 2, seed: 4, place: place), b = a;
+        for (var i = 0; i < 2500; i++) {
+          if (i == 700) b = a.copy();
+          a.step([i * 7 % 128, i * 5 % 128]);
+          if (i >= 700) b.step([i * 7 % 128, i * 5 % 128]);
+        }
+        expect(b.check, a.check, reason: place.name);
+      }
+    });
+  });
+
+  test('who is near the cheese can hardly run, and smells for a while', () {
+    int ran(Fighter other) {
+      final g = close(other);
+      run(g, 30, 0, Press.right);
+      return g.bodies[1].x;
+    }
+
+    expect(ran(Fighter.gruyere), lessThan(ran(Fighter.brick)));
+    final g = close(Fighter.gruyere)..bodies[1].x = 400 * one;
+    run(g, 5);
+    expect(g.bodies[1].stinks, 0);
+    g.bodies[1].x = 80 * one;
+    run(g, 1);
+    g.bodies[1].x = 400 * one;
+    run(g, 30);
+    expect(g.bodies[1].stinks, greaterThan(0));
+    expect(g.bodies[0].stinks, 0);
+    run(g, 40);
+    expect(g.bodies[1].stinks, 0);
+  });
+
   test('nobody is far too strong', () {
     final won = {for (final f in Fighter.values) f: 0}, played = {for (final f in Fighter.values) f: 0};
     for (final a in Fighter.values) {

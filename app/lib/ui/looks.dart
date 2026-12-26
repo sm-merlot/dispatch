@@ -82,14 +82,20 @@ enum Scene implements Backdrop {
   stripes('Linen', [0xFFF4F1EC], [0xFF23211F], Pattern.stripes),
   zigzag('Lilac', [0xFFF1EBFF, 0xFFE9E0FC], [0xFF211A33, 0xFF1A1529], Pattern.zigzag),
   dawn('Dawn', [0xFFFFF0E0, 0xFFFFE3EC, 0xFFE8E4FF], [0xFF2E1D18, 0xFF2A1826, 0xFF1A1833], Pattern.none),
-  northern('Northern lights', [0xFFE0F8EC, 0xFFE0F0FF, 0xFFF0E6FF], [0xFF0C2A22, 0xFF0F2036, 0xFF20153A], Pattern.none);
+  northern('Northern lights', [0xFFE0F8EC, 0xFFE0F0FF, 0xFFF0E6FF], [0xFF0C2A22, 0xFF0F2036, 0xFF20153A], Pattern.none),
+  outback('Outback', [0xFFFFE9CF, 0xFFFFD6BA], [0xFF331712, 0xFF241024], Pattern.none, emojis: ['🦘', '🐨', '🪃']),
+  paris('Paris', [0xFFE6ECFF, 0xFFFBE6EE], [0xFF151B36, 0xFF2A1B33], Pattern.none, emojis: ['🥐', '🥖', '🧀', '🗼']);
 
-  const Scene(this._title, this.light, this.dark, this.pattern);
+  const Scene(this._title, this.light, this.dark, this._pattern, {this.emojis});
   final String _title;
   @override
   String get title => tr(_title);
   final List<int> light, dark;
-  final Pattern pattern;
+  final Pattern _pattern;
+
+  /// In place of a pattern.
+  final List<String>? emojis;
+  Motif get pattern => emojis == null ? _pattern : Emojis(emojis!);
 }
 
 /// What messages are written in. Kept by name.

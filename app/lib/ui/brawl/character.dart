@@ -73,11 +73,11 @@ const _ink = Color(0xff2a2430), _white = Color(0xfffffdf5), _gold = Color(0xffff
 /// Not everywhere they are [armed], or have their own [hat] on.
 ///
 /// Without a [fighter] it is the keeper, whom nobody can choose: a fridge.
-void paintCharacter(Canvas canvas, Fighter? fighter, Color color, Pose pose, {int facing = 1, double time = 0, bool armed = true, bool hat = true}) {
+void paintCharacter(Canvas canvas, Fighter? fighter, Color color, Pose pose, {int facing = 1, double time = 0, bool armed = true, bool hat = true, int bites = 0}) {
   canvas
     ..save()
     ..scale(facing.toDouble(), 1);
-  _Character(canvas, fighter, color, pose, time, armed: armed && !pose.empty, hat: hat).paint();
+  _Character(canvas, fighter, color, pose, time, armed: armed && !pose.empty, hat: hat, bites: bites).paint();
   canvas.restore();
 }
 
@@ -107,8 +107,11 @@ void paintBoomerang(Canvas canvas, Offset at, double r, double turn, Color color
 }
 
 class _Character {
-  _Character(this.canvas, this.f, this.color, this.pose, this.time, {required this.armed, required this.hat});
+  _Character(this.canvas, this.f, this.color, this.pose, this.time, {required this.armed, required this.hat, required this.bites});
   final bool armed, hat;
+
+  /// How often somebody had a bite of it.
+  final int bites;
   final Canvas canvas;
   final Fighter? f;
   final Color color;
@@ -219,7 +222,14 @@ class _Character {
       Fighter.dot || Fighter.kip => Path()..addOval(Rect.fromCenter(center: Offset(0, middle), width: w * 2, height: h * 2)),
       Fighter.brick || null => Path()..addRRect(RRect.fromLTRBR(-w, top, w, low, Radius.circular(w * 0.2))),
       Fighter.plank => Path()..addRRect(RRect.fromLTRBR(-w, top, w, low, Radius.circular(w * 0.38))),
-      Fighter.baton => Path()..addRRect(RRect.fromLTRBR(-w, top - 2, w, low, Radius.circular(w))),
+      Fighter.baton => Path()
+        ..moveTo(0, top - 16)
+        ..cubicTo(w * 0.5, top - 4, w, top + h * 0.1, w, top + h * 0.5)
+        ..lineTo(w, low - h * 0.4)
+        ..cubicTo(w, low - 6, w * 0.5, low + 2, 0, low + 6)
+        ..cubicTo(-w * 0.5, low + 2, -w, low - 6, -w, low - h * 0.4)
+        ..lineTo(-w, top + h * 0.5)
+        ..cubicTo(-w, top + h * 0.1, -w * 0.5, top - 4, 0, top - 16),
       Fighter.roo => Path()
         ..moveTo(0, top)
         ..cubicTo(w * 0.8, top, w * 0.62, middle - h * 0.1, w * 0.86, middle + h * 0.3)
@@ -914,8 +924,24 @@ class _Character {
         _round(const Offset(0, -9), 2.6, _white, edge: 1);
         canvas.restore();
       case Fighter.baton:
-        // A beret, and nobody may touch it.
-        _line(Path()..moveTo(-1, top - 12)..lineTo(2, top - 19), _ink, 4);
+        // A beret, and nobody may touch it. The crusty tip sticks out, and gets
+        // eaten first: everybody does that on the way home.
+        final tip = Path()..moveTo(-w * 0.62, top - 6)..quadraticBezierTo(-w * 0.35, top - 27, w * 0.1, top - 40)..quadraticBezierTo(w * 0.5, top - 25, w * 0.62, top - 6)..close();
+        if (bites < 3) {
+          canvas.save();
+          if (bites > 0) canvas.clipRect(Rect.fromLTRB(-w * 2, top - (bites == 1 ? 27 : 19), w * 2, top + 20));
+          _shape(tip, skin);
+          canvas
+            ..drawLine(Offset(-w * 0.3, top - 14), Offset(w * 0.3, top - 22), Paint()..color = const Color(0xfffbe3b0)..strokeWidth = 4..strokeCap = StrokeCap.round)
+            ..restore();
+        }
+        if (bites > 0) {
+          // Where the teeth were.
+          final y = top - (bites == 1 ? 27 : bites == 2 ? 19 : 12), half = w * (bites == 1 ? 0.3 : 0.48);
+          for (var i = -1; i < 2; i++) {
+            _round(Offset(i * half * 0.7, y), half * 0.42, const Color(0xfffbe9c6), edge: 2.4);
+          }
+        }
         _shape(Path()..moveTo(-w * 1.25, top + 5)..cubicTo(-w * 1.5, top - 14, w * 0.7, top - 21, w * 1.12, top + 3)..quadraticBezierTo(0, top + 14, -w * 1.25, top + 5)..close(), color);
       case Fighter.whirl:
         // Never without music.

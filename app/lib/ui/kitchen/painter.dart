@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../games/kitchen.dart';
+import '../../words/tr.dart';
 import '../brawl/painter.dart';
 import '../fast/sparks.dart';
 
@@ -51,7 +52,60 @@ class KitchenPainter extends CustomPainter {
     for (final i in order) {
       _cook(canvas, i);
     }
+    if (game.prey case final at?) _bird(canvas, at);
+    if (game.rushes) _rush(canvas, all);
     sparks.paint(canvas);
+  }
+
+  /// The one that eats out of every bin over there.
+  void _bird(Canvas canvas, int prey) {
+    final t = game.time * 1.0, down = min(1.0, game.swoop / Kitchen.circles), goal = Offset((prey % Kitchen.wide + 0.5) * _steps, (prey ~/ Kitchen.wide + 0.5) * _steps);
+    final at = goal + Offset(cos(t * 0.06) * 90 * (1 - down), sin(t * 0.06) * 34 * (1 - down) - 26 - (1 - down) * 70);
+    final ink = Paint()..color = const Color(0xff2a2430)..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
+    canvas
+      ..drawOval(Rect.fromCenter(center: goal, width: 24 + down * 26, height: 12 + down * 12), Paint()..color = Colors.black.withValues(alpha: 0.12 + down * 0.2))
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..scale(sin(t * 0.06) > 0 ? -1 : 1, 1);
+    for (final side in const [-1.0, 1.0]) {
+      final flap = sin(t * 0.45) * 20;
+      final wing = Path()
+        ..moveTo(-6, -4)
+        ..quadraticBezierTo(-8 + side * 14, -30 - flap, -14 + side * 30, -22 - flap)
+        ..quadraticBezierTo(-6 + side * 16, -8, 8, 0)
+        ..close();
+      canvas
+        ..drawPath(wing, Paint()..color = side < 0 ? const Color(0xffdcdfe4) : Colors.white)
+        ..drawPath(wing, ink);
+    }
+    final body = Rect.fromCenter(center: Offset.zero, width: 46, height: 26);
+    canvas
+      ..drawOval(body, Paint()..color = Colors.white)
+      ..drawOval(body, ink)
+      ..drawLine(const Offset(18, -6), const Offset(28, -20), Paint()..color = const Color(0xff2a2430)..strokeWidth = 9..strokeCap = StrokeCap.round)
+      ..drawCircle(const Offset(30, -22), 8, Paint()..color = const Color(0xff2a2430))
+      ..drawPath(Path()..moveTo(35, -24)..quadraticBezierTo(54, -20, 55, -1), ink..strokeWidth = 5)
+      ..drawCircle(const Offset(32, -24), 2.4, Paint()..color = Colors.white)
+      ..restore();
+  }
+
+  /// Bells ring, and the whole street stands in line.
+  void _rush(Canvas canvas, Size all) {
+    final swing = sin(game.time * 0.3) * 4;
+    emoji(canvas, '🔔', Offset(all.width - _steps / 2 + swing, 2 * _steps - 8), 30);
+    // Only at first, or one doesn't see what is below it.
+    if (game.time % Kitchen.rush > 240) return;
+    final words = TextPainter(
+      text: TextSpan(text: tr('Rush hour! Bigger tips'), style: const TextStyle(color: Color(0xff2a2430), fontSize: 24, fontWeight: FontWeight.w800, fontFamily: 'Roboto')),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final at = Rect.fromCenter(center: Offset(all.width / 2, 26 + swing * 0.4), width: words.width + 100, height: 40);
+    canvas
+      ..drawRRect(RRect.fromRectAndRadius(at, const Radius.circular(20)), Paint()..color = const Color(0xffffd166))
+      ..drawRRect(RRect.fromRectAndRadius(at, const Radius.circular(20)), Paint()..color = const Color(0xff2a2430)..style = PaintingStyle.stroke..strokeWidth = 3);
+    words.paint(canvas, at.topLeft + const Offset(50, 6));
+    emoji(canvas, '🥖', at.centerLeft + const Offset(26, 0), 24);
+    emoji(canvas, '🥐', at.centerRight - const Offset(26, 0), 24);
   }
 
   void _floor(Canvas canvas, int x, int y) {
@@ -61,6 +115,8 @@ class KitchenPainter extends CustomPainter {
       '~' => (const Color(0xffe3f5ff), const Color(0xffd0ecfb)),
       'w' => (const Color(0xff3f9bd1), const Color(0xff3a92c6)),
       '<' || '>' || '^' || 'v' => (const Color(0xff5a6169), const Color(0xff535a62)),
+      _ when game.level == Kitchen.barbecue => (const Color(0xffe39a5c), const Color(0xffdc9051)),
+      _ when game.level == Kitchen.bakery => (const Color(0xfffbf3e4), const Color(0xffb7cbe0)),
       _ when game.level == Kitchen.ship => (const Color(0xffd9a86c), const Color(0xffcf9c5f)),
       _ => (const Color(0xfff3e6d0), const Color(0xffe8d5b5)),
     };
@@ -109,9 +165,14 @@ class KitchenPainter extends CustomPainter {
       canvas.drawRRect(RRect.fromRectAndRadius(shut ? at.deflate(8) : Rect.fromLTWH(at.left + 4, at.top + 4, 10, _steps - 8), const Radius.circular(8)), Paint()..color = color.withValues(alpha: faint));
       return;
     }
+    final (front, board) = switch (game.level) {
+      Kitchen.barbecue => (const Color(0xff6d6a5c), const Color(0xffa8a48c)),
+      Kitchen.bakery => (const Color(0xff3d5a80), const Color(0xfff0e6da)),
+      _ => (const Color(0xff8a5a3b), const Color(0xffc58a5c)),
+    };
     canvas
-      ..drawRect(at, Paint()..color = const Color(0xff8a5a3b))
-      ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(at.left + 1, at.top + 1, at.right - 1, at.bottom - 9), const Radius.circular(6)), Paint()..color = const Color(0xffc58a5c));
+      ..drawRect(at, Paint()..color = front)
+      ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(at.left + 1, at.top + 1, at.right - 1, at.bottom - 9), const Radius.circular(6)), Paint()..color = board);
     final top = middle - const Offset(0, 4), index = y * Kitchen.wide + x;
     switch (kind) {
       case 't' || 'o' || 'm' || 'l':

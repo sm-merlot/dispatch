@@ -56,7 +56,9 @@ class KitchenMeeting extends Meeting {
         4 => tr('The ice rink'),
         5 => tr('The conveyor belts'),
         6 => tr('The volcano'),
-        _ => tr('The madhouse'),
+        7 => tr('The madhouse'),
+        8 => tr('The barbecue, with a thief'),
+        _ => tr('The boulangerie'),
       };
 
   @override

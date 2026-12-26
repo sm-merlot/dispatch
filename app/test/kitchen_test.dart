@@ -178,6 +178,43 @@ void main() {
     }
   });
 
+  test('the bird takes what lies around, unless somebody is near', () {
+    for (final near in [false, true]) {
+      final k = Kitchen(Kitchen.barbecue, [Fighter.dot], seed: 1), at = 2 * Kitchen.wide, c = k.cooks[0];
+      k.things[at] = Thing.raw(Food.onion);
+      k.things[at + 2 * Kitchen.wide] = Thing.plate;
+      while (k.time < Kitchen.visits + Kitchen.circles + 5) {
+        c
+          ..x = ((near ? 1 : 10) * 64 + 32) * 256
+          ..y = (2 * 64 + 32) * 256;
+        k.step([0]);
+      }
+      expect(k.things.containsKey(at), near);
+      // Plates are too heavy.
+      expect(k.things.containsKey(at + 2 * Kitchen.wide), true);
+    }
+  });
+
+  test('rush hour in the boulangerie: more guests', () {
+    int asked(int level) {
+      final k = Kitchen(level, [Fighter.dot], seed: 3);
+      while (k.time < Kitchen.rush * 2) {
+        k.step([0]);
+      }
+      expect(k.rushes, level == Kitchen.bakery);
+      k.orders.clear();
+      var n = 0;
+      while (k.time < Kitchen.rush * 3 - 1) {
+        k.step([0]);
+        n += k.orders.length;
+        k.orders.clear();
+      }
+      return n;
+    }
+
+    expect(asked(Kitchen.bakery), greaterThan(asked(0)));
+  });
+
   test('each cook is good at something', () {
     int chops(Fighter f) {
       final k = Kitchen(0, [f], seed: 1), c = k.cooks[0]

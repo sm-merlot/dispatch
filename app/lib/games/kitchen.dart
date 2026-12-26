@@ -109,7 +109,7 @@ class Kitchen implements Fast {
   Kitchen._(this.level, this.people, this._map, this._dice);
 
   static const one = 256, tile = 64, _half = tile * one ~/ 2;
-  static const wide = 13, high = 7, levels = 8;
+  static const wide = 13, high = 7, levels = 10;
   static const inPot = 3, cooking = 8 * Fast.perSecond, burning = 14 * Fast.perSecond, chopping = 80;
   static const lasts = 180 * Fast.perSecond, _radius = 21 * one;
 
@@ -195,12 +195,66 @@ class Kitchen implements Fast {
       '#~~~~.|<<<<<#',
       '#C#P#P##P#B##',
     ],
+    // The barbecue.
+    [
+      '##t#o##l#m###',
+      '#...........#',
+      'C.s...#...s.H',
+      '#....#P#....H',
+      'C.s..#P#..s.D',
+      '#...........#',
+      '##C##P#B##C##',
+    ],
+    // The boulangerie.
+    [
+      '#t#o#l#m#C#C#',
+      '#...........#',
+      'C.s.>>>>>.s.H',
+      '#...##P##...H',
+      'C.s.<<<<<.s.D',
+      '#...........#',
+      '##P#P##B##C##',
+    ],
   ];
-  static const turns = 7 * Fast.perSecond, ship = 3, madhouse = 7;
+  static const turns = 7 * Fast.perSecond, ship = 3, madhouse = 7, barbecue = 8, bakery = 9;
 
   /// How often the crates of the madhouse trade places, and a volcano spits:
   /// from the first to the last of so many frames.
   static const market = 20 * Fast.perSecond, spits = 5 * Fast.perSecond, hot = 80;
+
+  /// A bird is after what lies around at the barbecue: how often it comes, and
+  /// how long it circles before it takes it. Somebody near it scares it away.
+  static const visits = 11 * Fast.perSecond, circles = 3 * Fast.perSecond;
+
+  /// The tile it is after.
+  int? prey;
+
+  /// How far it has come down, up to [circles].
+  int get swoop => time % visits;
+
+  void _steal() {
+    if (level != barbecue) return;
+    if (swoop == 0) {
+      final lying = [for (final at in things.keys) if (!Thing.isPlate(things[at]!)) at]..sort();
+      prey = lying.isEmpty ? null : lying[_dice.next(lying.length)];
+    }
+    final at = prey;
+    if (at == null) return;
+    final x = (at % wide * 2 + 1) * _half, y = (at ~/ wide * 2 + 1) * _half;
+    if (cooks.any((c) => !c.gone && c.away == 0 && (c.x - x).abs() < tile * one * 3 ~/ 2 && (c.y - y).abs() < tile * one * 3 ~/ 2)) {
+      if (swoop > circles ~/ 3) prey = null;
+    } else if (swoop >= circles) {
+      if (things.containsKey(at)) {
+        _put(at, Thing.none);
+        _bang(x ~/ one, y ~/ one, 3500, 0);
+      }
+      prey = null;
+    }
+  }
+
+  /// Everybody comes for bread at the same time, twice.
+  static const rush = 30 * Fast.perSecond;
+  bool get rushes => level == bakery && (time ~/ rush == 2 || time ~/ rush == 4);
 
   final int level, people;
   final List<String> _map;
@@ -231,6 +285,7 @@ class Kitchen implements Fast {
       ..points = points
       ..served = served
       ..missed = missed
+      ..prey = prey
       .._next = _next;
     pots.forEach((at, p) => k.pots[at] = Pot._of(p));
     return k;
@@ -250,7 +305,7 @@ class Kitchen implements Fast {
       add(things[at] ?? 0);
       add(cut[at] ?? 0);
     }
-    [points, orders.length, _dice.state].forEach(add);
+    [points, orders.length, prey ?? -1, _dice.state].forEach(add);
     return n;
   }
 
@@ -298,6 +353,11 @@ class Kitchen implements Fast {
       if (!c.gone) _act(i, c, presses[i]);
     }
     _shove();
+    _steal();
+    if (rushes && time % rush == 0) {
+      _next = 0;
+      _bang(wide * tile ~/ 2, 40, 5000, 0, out: true);
+    }
     for (final p in pots.values) {
       if (p.full && !p.burnt && !(p.calm && p.time >= cooking)) p.time += p.quick && p.time < cooking ? 2 : 1;
     }
@@ -319,7 +379,7 @@ class Kitchen implements Fast {
       ..add(Order(Dish.values[_dice.next(Dish.values.length)], (cooks.any((c) => c.fighter == Fighter.kip) ? 95 : 75) * Fast.perSecond))
       ..sort((a, b) => a.left.compareTo(b.left));
     // More cooks, more guests.
-    _next = Fast.perSecond * (26 * 10 ~/ (6 + people * 4)) + _dice.next(180);
+    _next = (Fast.perSecond * (26 * 10 ~/ (6 + people * 4)) + _dice.next(180)) * (rushes ? 1 : 2) ~/ 2;
   }
 
   void _bang(int x, int y, int power, int seat, {bool out = false}) => bangs.add((x: x, y: y, power: power, out: out, seat: seat));
@@ -509,7 +569,7 @@ class Kitchen implements Fast {
         final dish = Thing.dish(c.holds), i = orders.indexWhere((o) => o.dish == dish);
         if (dish == null || i < 0) break;
         // The sooner the more.
-        points += 20 + orders[i].left * 10 ~/ (75 * Fast.perSecond) + (c.fighter == Fighter.twinkle ? 6 : 0);
+        points += 20 + orders[i].left * 10 ~/ (75 * Fast.perSecond) + (c.fighter == Fighter.twinkle ? 6 : 0) + (rushes ? 8 : 0);
         served++;
         orders.removeAt(i);
         c.holds = Thing.none;
