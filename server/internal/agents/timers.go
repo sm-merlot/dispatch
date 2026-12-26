@@ -367,35 +367,32 @@ func (t *Timers) typeWanted(ctx context.Context, name string, c claude) error {
 func (t *Timers) wrapupPrompt(name string, wanted bool) string {
 	why := "this session is idle, so it is being wrapped up to free its context."
 	outcome := fmt.Sprintf("the window closes; the next message for %s starts a fresh Claude from state.md", name)
-	tell := "Scott only learns how it ended from step 4's message, so send it even though the task did not come from his phone."
-	report := fmt.Sprintf("4. Unless you are about to answer `busy`: tell Scott, plain text, a few short lines: `%s \"<message>\"`. "+
-		"First line \"%s wrapping up (waiting)\" or \"(done)\"; then what it got to (result of the last task, PRs merged or open); "+
-		"then what it waits for and on whom, or \"nothing left\".\n5", filepath.Join(t.Reader.Config, "skills/notify/scripts/notify-send.sh"), name)
+	// He reads it when he needs the agent again: no message, no notification.
+	tell := "Do not send Scott a message about the wrap-up: the note in step 4 is in your chat when he needs you again. " +
+		"Message him only if something is wrong, or for an answer you need and have not asked for yet."
+	note, about := " \"<note>\"", "The note is one or two short lines of plain text for Scott, without backticks: what you got to (result of the last task, PRs merged or open), "+
+		"then what you wait for and on whom, or what still runs. "
 	if wanted {
 		why = "Scott asked for it in the app, so do it now."
-		tell = "Scott waits for step 4's message."
-		report = fmt.Sprintf("4. Tell Scott, plain text, a few short lines: `%s \"<message>\"`. "+
-			"First line \"%s wrapping up (waiting)\", \"(done)\", or \"%[2]s stays open\" when you are about to answer `busy`; then what it got to (result of the last task, PRs merged or open); "+
-			"then what it waits for and on whom, or what still runs, or \"nothing left\".\n5", filepath.Join(t.Reader.Config, "skills/notify/scripts/notify-send.sh"), name)
 	}
 	if name == "general" {
-		// It is cleared after every dispatch: a message each time is noise.
+		// It is cleared after every dispatch: a note each time is noise.
 		outcome = "the window stays, your context is cleared (/clear), and the notes come back with the next message"
 		if !wanted {
-			tell, report = "Do not message Scott about it.", "4"
+			tell, note, about = "Do not message Scott about it.", "", ""
 		}
 	}
-	return fmt.Sprintf(wrapupMark+": %[7]s %[1]s]\n"+
+	return fmt.Sprintf(wrapupMark+": %[6]s %[1]s]\n"+
 		"1. Write %[2]s/state.md (replace it): what you were doing, what you are waiting for and on whom, branch, worktree and open PRs, and the next step. "+
 		"A fresh Claude starts from only this file, so make it enough to pick up from.\n"+
 		"2. Work in progress: commit and push it to its branch; if that is not right, say in state.md that the worktree is dirty, and where.\n"+
 		"3. Save to memory anything that should outlast this session.\n"+
-		"%[3]s. Last, run exactly one: `%[4]s wrapped %[5]s waiting` (something is still pending: %[6]s), "+
-		"`%[4]s wrapped %[5]s done` (nothing left: state.md is deleted too), or `%[4]s wrapped %[5]s busy` "+
-		"(background work you started is still running: you stay as you are and get asked again later). "+
+		"4. Last, run exactly one: `%[3]s wrapped %[4]s waiting%[7]s` (something is still pending: %[5]s), "+
+		"`%[3]s wrapped %[4]s done%[7]s` (nothing left: state.md is deleted too), or `%[3]s wrapped %[4]s busy%[7]s` "+
+		"(background work you started is still running: you stay as you are and get asked again later). %[8]s"+
 		"Check first: any sub-agent, workflow, Monitor or background shell of yours still running means `busy`, since closing the window kills them. "+
-		"If Scott sends you a message at any point during this wrap-up, answer it and run `%[4]s wrapped %[5]s busy`: he is here, so you stay.",
-		tell, filepath.Join(t.Reader.Dir, "sessions", name), report, t.script(), name, outcome, why)
+		"If Scott sends you a message at any point during this wrap-up, answer it and run `%[3]s wrapped %[4]s busy`: he is here, so you stay.",
+		tell, filepath.Join(t.Reader.Dir, "sessions", name), t.script(), name, outcome, why, note, about)
 }
 
 // ---- usage limits

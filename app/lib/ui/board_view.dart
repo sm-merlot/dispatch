@@ -45,9 +45,9 @@ class PickedNotifier extends Notifier<Set<String>> {
   void clear() => state = const {};
 }
 
-/// Every word is in the name or the last message.
+/// Every word is in the name, the last message or what it said when it closed.
 bool _matches(Session s, String search) {
-  final text = '${s.title} ${s.name} ${s.status}'.toLowerCase();
+  final text = '${s.title} ${s.name} ${s.status} ${s.closingNote ?? ''}'.toLowerCase();
   return search.toLowerCase().split(RegExp(r'\s+')).every(text.contains);
 }
 
@@ -423,7 +423,16 @@ class _OfflineRow extends StatelessWidget {
           children: [
             icon,
             const SizedBox(width: 12),
-            Expanded(child: Text(session.title)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(session.title),
+                  if (session.closingNote case final note?)
+                    Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted)),
+                ],
+              ),
+            ),
             if (unread > 0) Padding(padding: const EdgeInsets.only(right: 12), child: Unread(unread)),
             if (session.since != null)
               Text(span(now.difference(session.since!)),

@@ -5323,6 +5323,50 @@ void main() {
     await close(t);
   });
 
+  testWidgets('what an agent said when it wrapped up is in its chat and in the list', (t) async {
+    if (shots != null) await _fonts(t);
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    Future<void> now(String outcome) => send(t, feed, Board.fromJson({
+          'now': ago(0).toIso8601String(),
+          'chat_domain': 'agents.example.org',
+          'sessions_source': {'at': ago(0).toIso8601String()},
+          'alerts_source': {'at': ago(0).toIso8601String()},
+          'sessions': [
+            {
+              'name': 'cooking', 'title': 'Cooking', 'since': ago(9).millisecondsSinceEpoch ~/ 1000,
+              'state': outcome == 'busy' ? 'busy' : 'offline',
+              'wrapped': {'at': ago(10).millisecondsSinceEpoch ~/ 1000, 'outcome': outcome, 'note': 'The menu is merged. Waits for your pick of a dessert.'},
+            },
+          ],
+          'alerts': <Object>[],
+        }));
+    await now('waiting');
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    expect(find.text('The menu is merged. Waits for your pick of a dessert.'), findsOneWidget);
+    if (shots != null) await _shoot(t, 'wrapped-list');
+    void says(String text, int minutes) => link.receive("<message from='cooking@agents.example.org/x' to='me@example.org' type='chat' id='c$minutes'>"
+        "<body>$text</body><delay xmlns='urn:xmpp:delay' stamp='${ago(minutes).toUtc().toIso8601String()}'/></message>");
+    says('Here are three desserts', 20);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cooking'));
+    await t.pumpAndSettle();
+    final line = find.textContaining(RegExp('^Wrapped up .* · The menu is merged'), findRichText: true);
+    double y(Finder f) => t.getCenter(f).dy;
+    expect(y(find.text('Here are three desserts')), lessThan(y(line)));
+    // It stays where it happened.
+    says('Tiramisu it is', 2);
+    await t.pumpAndSettle();
+    expect(y(line), lessThan(y(find.text('Tiramisu it is'))));
+    if (shots != null) await _shoot(t, 'wrapped-chat');
+    await now('busy');
+    await t.pumpAndSettle();
+    expect(find.textContaining(RegExp('^Stays open'), findRichText: true), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('a chat has a look of its own, made of parts', (t) async {
     if (shots != null) await _fonts(t);
     // From before there were parts.

@@ -20,6 +20,8 @@ type Leaving struct {
 	Pane    string `json:"pane"`
 	Name    string `json:"name"`
 	Outcome string `json:"outcome"`
+	// Note is how it ended, in a line or two for Scott.
+	Note string `json:"note"`
 }
 
 const (
@@ -74,6 +76,7 @@ func (t *Timers) Wrapped(ctx context.Context, l Leaving) (string, error) {
 		if err := r.set(ctx, name, unasked); err != nil {
 			return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 		}
+		t.note(ctx, name, l)
 		t.Log.Info("wrap-up: stays open", "agent", name)
 		return "ok: staying open, asked again when idle", nil
 	}
@@ -98,12 +101,25 @@ func (t *Timers) Wrapped(ctx context.Context, l Leaving) (string, error) {
 	}); err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNotRun, err)
 	}
+	t.note(ctx, name, l)
 	t.Log.Info("wrapped up", "agent", name, "outcome", l.Outcome)
 	t.finishLater(ctx, name)
 	if isGeneral(name, e) {
 		return "ok: your context is cleared once this turn ends", nil
 	}
 	return "ok: the window closes once this turn ends", nil
+}
+
+// note keeps what an agent says about its wrap-up, for the app. Without it the
+// wrap-up goes on all the same.
+func (t *Timers) note(ctx context.Context, name string, l Leaving) {
+	said := cut(strings.Join(strings.Fields(l.Note), " "), 500)
+	if said == "" {
+		return
+	}
+	if err := t.Reader.setLine(ctx, name, map[string]any{"wrapped": Wrapped{t.Reader.Now().Unix(), l.Outcome, said}}); err != nil {
+		t.Log.Warn("wrap-up: note not kept", "agent", name, "err", err)
+	}
 }
 
 func isGeneral(name string, e entry) bool { return name == "general" || e.Role == "general" }

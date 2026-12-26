@@ -581,6 +581,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
                                 if (rows[i].length == 1 && client.canRepeat(chat, m)) _Repeats((how) => client.repeat(chat, m, how)),
+                                if (peer case AgentPeer(session: Session(:final wrapped?)))
+                                  if (!wrapped.at.isBefore(m.at) && (after == null || wrapped.at.isBefore(after.at))) _WrappedLine(wrapped),
                                 if (i == 0)
                                   if (added.where((a) => !a.isBefore(m.at)).length case final n when n > 0)
                                     _Added((peer as PersonPeer).contact, n),
@@ -841,6 +843,45 @@ class _CallLine extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where an agent packed up, and what it said about it.
+class _WrappedLine extends StatelessWidget {
+  const _WrappedLine(this.wrapped);
+  final Wrapped wrapped;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    final time = MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(wrapped.at.toLocal()), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        // Only to be seen on a background: it is no message.
+        decoration: BoxDecoration(color: theme.colorScheme.surface.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(16)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Icon(Icons.inventory_2_outlined, size: 16, color: color),
+            Flexible(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: '${wrapped.stays ? 'Stays open' : 'Wrapped up'} $time', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  TextSpan(text: ' · ${wrapped.note}'),
+                ]),
+                style: theme.textTheme.bodySmall?.copyWith(color: color),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -59,11 +59,12 @@ type entry struct {
 // line is what topic-map.json keeps per agent, also for ones that left the
 // registry: its title, what it said last, and when it closed.
 type line struct {
-	Title    string `json:"title"`
-	Status   string `json:"status"`
-	StatusAt text   `json:"status_at"`
-	Before   string `json:"status_before"` // what a permission question replaced
-	ClosedAt text   `json:"closed_at"`
+	Title    string   `json:"title"`
+	Status   string   `json:"status"`
+	StatusAt text     `json:"status_at"`
+	Before   string   `json:"status_before"` // what a permission question replaced
+	ClosedAt text     `json:"closed_at"`
+	Wrapped  *Wrapped `json:"wrapped"`
 }
 
 // claude is what a running Claude writes about itself:
