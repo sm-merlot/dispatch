@@ -67,6 +67,13 @@ abstract class Round {
 
   int get turn;
 
+  /// All do something at the same time, so what they do is not numbered. Then it
+  /// may not matter in which order it arrives.
+  bool get together => false;
+
+  /// Whether this one has something to do now.
+  bool canAct(int seat) => end == null && seat == turn;
+
   /// Null while it goes on. No winner: a draw.
   ({int? winner})? get end;
 
@@ -81,6 +88,14 @@ abstract class Round {
 
   /// The game goes on without this one. At least two others are still in it.
   Round leave(int seat);
+}
+
+/// Who of those still in it has the most. Null when it is more than one.
+int? leader(List<int> scores, Set<int> out) {
+  final all = [for (var i = 0; i < scores.length; i++) if (!out.contains(i)) i];
+  final most = all.map((i) => scores[i]).reduce(max);
+  final first = all.where((i) => scores[i] == most);
+  return first.length == 1 ? first.single : null;
 }
 
 /// Who sits at it, and the game once it has begun.
@@ -108,6 +123,9 @@ class GameTable {
 
   /// Whose turn it is.
   String? get next => round == null || round!.end != null ? null : seated[round!.turn];
+
+  /// Who the game waits for.
+  List<String> get waitsFor => [if (round case final round?) for (final (i, who) in seated.indexed) if (round.canAct(i)) who];
 
   /// Null when it can't be done.
   GameTable? take(String who, String play) {

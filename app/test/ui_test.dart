@@ -2453,6 +2453,33 @@ void main() {
     await close(t);
   });
 
+  testWidgets('rock, paper, scissors: both throw at once, in a chat', (t) async {
+    final link = await withAna(t);
+    await t.tap(find.byTooltip('Attach'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Game'));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Rock, paper, scissors'), 200, scrollable: find.byType(Scrollable).last);
+    await t.ensureVisible(find.text('Rock, paper, scissors'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Rock, paper, scissors'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('1'));
+    await t.tap(find.text('Start'));
+    await t.pumpAndSettle();
+    Game game() => clientOf(t).games('ana@example.net').values.single;
+    expect((game().turnOf('me@example.org'), game().turnOf('ana@example.net')), (true, true));
+    await t.ensureVisible(find.text('rock'));
+    await t.tap(find.text('rock'));
+    await t.pumpAndSettle();
+    expect((find.text('Ana\'s turn').evaluate().isNotEmpty, game().turnOf('me@example.org')), (true, false));
+    // She threw before she heard of it: it has the same number.
+    link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='s1'><body>${GameMessage(kind: GameKind.signs, id: game().id, move: 1, play: hideWord('1-scissors')).text()}</body></message>");
+    await t.pumpAndSettle();
+    expect((game().ending?.winner, find.text('You won').evaluate().isNotEmpty, find.text('Rematch').evaluate().isNotEmpty), ('me@example.org', true, true));
+    await close(t);
+  });
+
   testWidgets('battleships: placed, shot at, and won', (t) async {
     final link = await withAna(t);
     final store = clientOf(t).store;

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/client.dart';
+import '../../games/dots.dart';
 import '../../games/game.dart';
 import '../../games/last_card.dart';
 import '../../games/play.dart';
@@ -13,6 +14,8 @@ import '../../games/table.dart';
 import '../../games/word_by_word.dart';
 import '../group_screen.dart' show nameOf;
 import 'boards.dart';
+import 'dots_view.dart';
+import 'game_sign.dart';
 import 'guess_views.dart';
 import 'know_view.dart';
 import 'last_card_view.dart';
@@ -408,6 +411,8 @@ class GameCard extends ConsumerWidget {
                       Game(kind: GameKind.gin) => const SizedBox(width: 150, child: Row(spacing: 6, children: [Expanded(child: PlayingCard(0)), Expanded(child: PlayingCard(13))])),
                       Game(table: GameTable(:final LastCard round)) => SizedBox(width: 90, child: ColorCard(round.pile.last)),
                       Game(kind: GameKind.lastCard) => const SizedBox(width: 90, child: ColorCard('wW')),
+                      Game(table: GameTable(:final Dots round)) => DotsView(round),
+                      Game(kind: GameKind.dots || GameKind.duel || GameKind.signs) => SizedBox.square(dimension: 110, child: GameSign(game.kind)),
                       Game(table: _?) => const SizedBox.square(dimension: 72, child: WordTile('W', worth: 4)),
                       Game(know: _?) => Icon(Icons.favorite_outline, size: 72, color: color),
                       _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),

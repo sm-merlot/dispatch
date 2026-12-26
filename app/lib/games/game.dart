@@ -2,14 +2,17 @@ import 'dart:math';
 
 import 'battleships.dart';
 import 'chess.dart';
+import 'dots.dart';
 import 'gin.dart';
 import 'guessing.dart';
 import 'know.dart';
 import 'last_card.dart';
 import 'position.dart';
 import 'rows.dart';
+import 'signs.dart';
 import 'table.dart';
 import 'word_by_word.dart';
+import 'word_duel.dart';
 import '../words/tr.dart';
 
 enum GameKind {
@@ -22,7 +25,10 @@ enum GameKind {
   know('know', 'How well do you know me?'),
   words('words', 'Word by word'),
   gin('gin', 'Gin rummy'),
-  lastCard('last', 'Last card');
+  lastCard('last', 'Last card'),
+  dots('dots', 'Connect the dots'),
+  duel('duel', 'Word duel'),
+  signs('signs', 'Rock, paper, scissors');
 
   const GameKind(this.id, this.english);
   final String id, english;
@@ -36,11 +42,14 @@ enum GameKind {
 
   /// For two or more, with rules that are chosen at the start.
   bool get atTable => mostSeats > 0;
-  int get mostSeats => switch (this) { words => 4, gin => 2, lastCard => 6, _ => 0 };
+  int get mostSeats => switch (this) { words || dots => 4, gin => 2, lastCard || duel || signs => 6, _ => 0 };
 
   Round _deal(Setup setup, int players) => switch (this) {
         words => WordByWord.deal(setup, players),
         gin => GinRummy.deal(setup, players),
+        dots => Dots.deal(setup, players),
+        duel => WordDuel.deal(setup, players),
+        signs => Signs.deal(setup, players),
         _ => LastCard.deal(setup, players),
       };
 
@@ -50,7 +59,7 @@ enum GameKind {
         fourInARow => FourInARow(),
         chess => Chess(),
         battleships => Battleships(Fleet.read(first.word!)!),
-        hangman || drawing || know || words || gin || lastCard => null,
+        hangman || drawing || know || words || gin || lastCard || dots || duel || signs => null,
       };
 }
 
@@ -201,7 +210,7 @@ class Game {
   bool turnOf(String who) {
     if (over) return false;
     if (kind.guessing) return who != by;
-    if (table case final now?) return now.round == null ? now.canJoin(who) : now.next == who;
+    if (table case final now?) return now.round == null ? now.canJoin(who) : now.waitsFor.contains(who);
     if (know case final now?) return (sideOf(who) != null || other == null) && !now.said.containsKey(sideOf(who) ?? 0);
     return position!.turn == 0 ? who == other || other == null && who != by : who == by;
   }
@@ -252,7 +261,7 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
         GameKind.battleships => Fleet.read(m.word ?? '') != null,
         GameKind.drawing => (showWord(m.word ?? '')?.trim() ?? '').isNotEmpty && Sketch.parse(m.sketch ?? '') != null,
         GameKind.know => Know.start(m.word) != null,
-        GameKind.words || GameKind.gin || GameKind.lastCard => switch (Setup.read(showWord(m.word ?? '') ?? '')) { final s? => s.seats <= m.kind.mostSeats, null => false },
+        final kind when kind.atTable => switch (Setup.read(showWord(m.word ?? '') ?? '')) { final s? => s.seats <= kind.mostSeats, null => false },
         _ => true,
       };
 
@@ -350,7 +359,7 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
       if (last != null || now.round == null && who == by) ending = (winner: last, how: 'gave up');
     } else {
       // Several can sit down at the same time, so that goes without counting.
-      if (now.round != null && m.move != moves + 1) return false;
+      if (now.round case final round? when !round.together && m.move != moves + 1) return false;
       final next = now.take(who, m.play!);
       if (next == null) return false;
       table = next;

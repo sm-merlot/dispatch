@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../../games/game.dart';
+import '../../games/dots.dart';
 import '../../games/gin.dart';
 import '../../games/last_card.dart';
+import '../../games/signs.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
+import '../../games/word_duel.dart';
 import '../../words/tr.dart';
 import 'choices.dart';
+import 'dots_view.dart';
+import 'duel_view.dart';
 import 'gin_view.dart';
 import 'last_card_view.dart';
+import 'signs_view.dart';
+import 'tokens.dart';
 import 'word_view.dart';
 
 /// A game for two or more: who plays, and the game. Before it begins, who is
@@ -30,6 +37,7 @@ class TableView extends StatelessWidget {
     final table = game.table!, theme = Theme.of(context), scheme = theme.colorScheme;
     String name(String who) => who == me ? tr('You') : nameOf(who);
     if (table.round case final round?) {
+      final names = [for (final who in table.seated) name(who)];
       return Column(
         mainAxisSize: MainAxisSize.min,
         spacing: 8,
@@ -39,28 +47,41 @@ class TableView extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final (seat, who) in table.seated.indexed)
+              for (final (seat, name) in names.indexed)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(
-                    color: !game.over && seat == round.turn ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+                    color: !game.over && round.canAct(seat) ? scheme.primaryContainer : scheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Text(
-                    '${name(who)} ${round.scores[seat]}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: !game.over && seat == round.turn ? scheme.onPrimaryContainer : scheme.onSurface,
-                      decoration: round.out.contains(seat) ? TextDecoration.lineThrough : null,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      // Whose lines and boxes are whose.
+                      if (round is Dots) ShapeMark(colorOfSeat(seat), 14),
+                      Flexible(
+                        child: Text(
+                          '$name ${round.scores[seat]}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: !game.over && round.canAct(seat) ? scheme.onPrimaryContainer : scheme.onSurface,
+                            decoration: round.out.contains(seat) ? TextDecoration.lineThrough : null,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
             ],
           ),
           switch (round) {
             final WordByWord r => WordView(r, key: ValueKey(game.id), seat: table.seatOf(me), onPlay: onPlay),
-            final GinRummy r => GinView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: [for (final who in table.seated) name(who)], onPlay: onPlay),
-            final LastCard r => LastCardView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: [for (final who in table.seated) name(who)], onPlay: onPlay, onAny: onAny),
+            final GinRummy r => GinView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
+            final LastCard r => LastCardView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay, onAny: onAny),
+            final Dots r => DotsView(r, key: ValueKey(game.id), names: names, onPlay: onPlay),
+            final WordDuel r => DuelView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
+            final Signs r => SignsView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
             _ => const SizedBox(),
           },
         ],
