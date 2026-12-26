@@ -5,6 +5,7 @@ import 'chess.dart';
 import 'gin.dart';
 import 'guessing.dart';
 import 'know.dart';
+import 'last_card.dart';
 import 'position.dart';
 import 'rows.dart';
 import 'table.dart';
@@ -20,7 +21,8 @@ enum GameKind {
   drawing('draw', 'Draw and guess'),
   know('know', 'How well do you know me?'),
   words('words', 'Word by word'),
-  gin('gin', 'Gin rummy');
+  gin('gin', 'Gin rummy'),
+  lastCard('last', 'Last card');
 
   const GameKind(this.id, this.english);
   final String id, english;
@@ -33,10 +35,14 @@ enum GameKind {
   bool get guessing => this == hangman || this == drawing;
 
   /// For two or more, with rules that are chosen at the start.
-  bool get atTable => this == words || this == gin;
-  int get mostSeats => this == words ? 4 : 2;
+  bool get atTable => mostSeats > 0;
+  int get mostSeats => switch (this) { words => 4, gin => 2, lastCard => 6, _ => 0 };
 
-  Round _deal(Setup setup, int players) => this == words ? WordByWord.deal(setup, players) : GinRummy.deal(setup, players);
+  Round _deal(Setup setup, int players) => switch (this) {
+        words => WordByWord.deal(setup, players),
+        gin => GinRummy.deal(setup, players),
+        _ => LastCard.deal(setup, players),
+      };
 
   /// How one on a board begins. Null for the others.
   Position? start(GameMessage first) => switch (this) {
@@ -44,7 +50,7 @@ enum GameKind {
         fourInARow => FourInARow(),
         chess => Chess(),
         battleships => Battleships(Fleet.read(first.word!)!),
-        hangman || drawing || know || words || gin => null,
+        hangman || drawing || know || words || gin || lastCard => null,
       };
 }
 
@@ -246,7 +252,7 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
         GameKind.battleships => Fleet.read(m.word ?? '') != null,
         GameKind.drawing => (showWord(m.word ?? '')?.trim() ?? '').isNotEmpty && Sketch.parse(m.sketch ?? '') != null,
         GameKind.know => Know.start(m.word) != null,
-        GameKind.words || GameKind.gin => switch (Setup.read(showWord(m.word ?? '') ?? '')) { final s? => s.seats <= m.kind.mostSeats, null => false },
+        GameKind.words || GameKind.gin || GameKind.lastCard => switch (Setup.read(showWord(m.word ?? '') ?? '')) { final s? => s.seats <= m.kind.mostSeats, null => false },
         _ => true,
       };
 

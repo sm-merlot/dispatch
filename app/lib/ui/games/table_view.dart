@@ -2,23 +2,28 @@ import 'package:flutter/material.dart';
 
 import '../../games/game.dart';
 import '../../games/gin.dart';
+import '../../games/last_card.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
 import '../../words/tr.dart';
 import 'choices.dart';
 import 'gin_view.dart';
+import 'last_card_view.dart';
 import 'word_view.dart';
 
 /// A game for two or more: who plays, and the game. Before it begins, who is
 /// there and the rules.
 class TableView extends StatelessWidget {
-  const TableView(this.game, {super.key, required this.me, required this.nameOf, this.onPlay});
+  const TableView(this.game, {super.key, required this.me, required this.nameOf, this.onPlay, this.onAny});
   final Game game;
   final String me;
   final String Function(String address) nameOf;
 
   /// Null when it isn't the user's turn.
   final void Function(String move)? onPlay;
+
+  /// For what can be done out of turn too. Null for who only looks on.
+  final void Function(String move)? onAny;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +60,7 @@ class TableView extends StatelessWidget {
           switch (round) {
             final WordByWord r => WordView(r, key: ValueKey(game.id), seat: table.seatOf(me), onPlay: onPlay),
             final GinRummy r => GinView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: [for (final who in table.seated) name(who)], onPlay: onPlay),
+            final LastCard r => LastCardView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: [for (final who in table.seated) name(who)], onPlay: onPlay, onAny: onAny),
             _ => const SizedBox(),
           },
         ],

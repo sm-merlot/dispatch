@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/client.dart';
 import '../../games/game.dart';
+import '../../games/last_card.dart';
 import '../../games/play.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
@@ -14,6 +15,7 @@ import '../group_screen.dart' show nameOf;
 import 'boards.dart';
 import 'guess_views.dart';
 import 'know_view.dart';
+import 'last_card_view.dart';
 import 'question_sets.dart';
 import 'new_game.dart';
 import 'sea.dart';
@@ -164,7 +166,7 @@ class GamePanel extends ConsumerWidget {
                   else if (game.table case final table?) ...[
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
-                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null),
+                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over ? play : null),
                     ),
                     if (!game.over && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Begin'))),
                   ] else
@@ -404,6 +406,8 @@ class GameCard extends ConsumerWidget {
                       Game(:final drawing?) => AspectRatio(aspectRatio: 1, child: SketchView(drawing.sketch)),
                       Game(table: GameTable(:final WordByWord round)) => WordBoard(round),
                       Game(kind: GameKind.gin) => const SizedBox(width: 150, child: Row(spacing: 6, children: [Expanded(child: PlayingCard(0)), Expanded(child: PlayingCard(13))])),
+                      Game(table: GameTable(:final LastCard round)) => SizedBox(width: 90, child: ColorCard(round.pile.last)),
+                      Game(kind: GameKind.lastCard) => const SizedBox(width: 90, child: ColorCard('wW')),
                       Game(table: _?) => const SizedBox.square(dimension: 72, child: WordTile('W', worth: 4)),
                       Game(know: _?) => Icon(Icons.favorite_outline, size: 72, color: color),
                       _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),

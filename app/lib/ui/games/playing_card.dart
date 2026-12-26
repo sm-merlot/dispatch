@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../games/cards.dart';
@@ -115,4 +117,56 @@ class _CardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CardPainter old) => (old.card, old.mark, old.back, old.font) != (card, mark, back, font);
+}
+
+/// Cards of this [width] beside each other, on top of each other as far as
+/// needed.
+Widget cardFan(List<Widget> cards, double width) => LayoutBuilder(
+      builder: (context, box) {
+        final step = cards.length < 2 ? 0.0 : min(width + 4, (box.maxWidth - width) / (cards.length - 1));
+        return SizedBox(
+          width: width + step * max(0, cards.length - 1),
+          height: width / PlayingCard.ratio,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [for (final (i, c) in cards.indexed) Positioned(left: i * step, width: width, height: width / PlayingCard.ratio, child: c)],
+          ),
+        );
+      },
+    );
+
+/// Cards on a pile, with a line around it when one can be taken.
+class CardPile extends StatelessWidget {
+  const CardPile({super.key, required this.what, required this.child, this.onTap, this.under});
+
+  /// What a tap does.
+  final String what;
+  final Widget? child;
+  final VoidCallback? onTap;
+  final String? under;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          Semantics(
+            button: onTap != null,
+            hint: onTap == null ? null : what,
+            child: GestureDetector(
+              onTap: onTap,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(width: 2.5, color: onTap == null ? Colors.transparent : Theme.of(context).colorScheme.primary),
+                ),
+                child: SizedBox(width: 62, height: 62 / PlayingCard.ratio, child: child),
+              ),
+            ),
+          ),
+          if (under case final under?) Text(under, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      );
 }

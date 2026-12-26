@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../games/game.dart';
 import '../../games/gin.dart';
+import '../../games/last_card.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
 import '../../words/tr.dart';
@@ -41,6 +42,24 @@ List<Choice> _choicesOf(GameKind kind) {
         (key: GinRummy.bonus, ask: tr('Gin brings'), options: [
           option(25, '25', tr('Gin brings {0} points more', [25])),
           option(20, '20', tr('Gin brings {0} points more', [20])),
+        ]),
+      ],
+    GameKind.lastCard => [
+        (key: LastCard.stacking, ask: tr('Draw two and draw four'), options: [
+          option(1, tr('Can be passed on'), tr('Whoever has to draw can pass it on with the same sign, and it adds up')),
+          option(0, tr('Drawn at once'), tr('Whoever has to draw does so at once, and is skipped')),
+        ]),
+        (key: LastCard.calling, ask: tr('With one card left'), options: [
+          option(1, tr('Say “Last card!”'), tr('Say “Last card!” with one left, or who notices makes you draw 2')),
+          option(0, tr('Say nothing'), tr('Nobody has to say that it is their last card')),
+        ]),
+        (key: LastCard.until, ask: tr('When nothing fits'), options: [
+          option(0, tr('Draw one'), tr('Draw one card when nothing fits')),
+          option(1, tr('Draw until it fits'), tr('Draw until a card fits')),
+        ]),
+        (key: LastCard.target, ask: tr('Play to'), options: [
+          option(0, tr('One hand'), tr('Whoever wins the hand wins')),
+          for (final n in const [200, 500]) option(n, '$n', tr('The first with {0} points wins', [n])),
         ]),
       ],
     _ => const [],
