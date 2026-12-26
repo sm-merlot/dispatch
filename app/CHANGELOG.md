@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.60.1
+
+### Patch Changes
+
+- 3505bc6: Editing a theme is easy to find again. The Theme page has an Edit button for whichever theme is chosen, also in a chat with a theme of its own, and "Manage" has one for each of your themes.
+
 ## 0.60.0
 
 ### Minor Changes
