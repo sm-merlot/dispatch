@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.63.0
+
+### Minor Changes
+
+- e15c7dc: Any theme can be shared, also one that is not in your list, and from a chat it goes straight to that person. Eight new motifs: recycling, charts, brass, documents, folders, popcorn, speech bubbles and servers. Or choose any emojis as the motif, up to five, drawn in one colour. The other motifs have more different drawings, in different sizes.
+
+### Patch Changes
+
+- 639d868: Calling one of your own accounts from another works when both are on the device you call from.
+
 ## 0.62.0
 
 ### Minor Changes
