@@ -1,0 +1,270 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+
+import '../../games/fast.dart';
+import '../../games/netplay.dart';
+import '../../games/room.dart';
+import '../../words/tr.dart';
+import 'controls.dart';
+
+const _outline = [Shadow(blurRadius: 6), Shadow(blurRadius: 2)];
+
+/// Words over a game.
+const arenaStyle = TextStyle(color: Colors.white, fontSize: 44, fontWeight: FontWeight.w900, shadows: _outline, fontFeatures: [FontFeature.tabularFigures()]);
+
+/// Keeps the screen on its side and to itself, for fast games.
+mixin Sideways<W extends StatefulWidget> on State<W> {
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  @override
+  void dispose() {
+    SystemChrome.setPreferredOrientations(const []);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+}
+
+/// Where a fast game is played: stick, buttons, the clock, and the end.
+/// Either on this device only, or with others in a [room].
+class Arena<G extends Fast> extends StatefulWidget {
+  const Arena.alone({
+    super.key,
+    required G this.game,
+    required List<int> Function(G game, int mine) this.presses,
+    required this.painter,
+    required this.follow,
+    required this.hud,
+    required this.buttons,
+    required this.go,
+    required this.ending,
+    this.more = const [],
+    this.onOver,
+    required VoidCallback this.onAgain,
+    required this.onEnd,
+  })  : play = null,
+        room = null;
+
+  const Arena.together({
+    super.key,
+    required Netplay<G> this.play,
+    required Room this.room,
+    required this.painter,
+    required this.follow,
+    required this.hud,
+    required this.buttons,
+    required this.go,
+    required this.ending,
+    this.onOver,
+    required this.onEnd,
+  })  : game = null,
+        presses = null,
+        more = const [],
+        onAgain = null;
+
+  final G? game;
+
+  /// What all press, given what the user does.
+  final List<int> Function(G game, int mine)? presses;
+  final Netplay<G>? play;
+  final Room? room;
+
+  final CustomPainter Function(G game, Listenable frame) painter;
+
+  /// Once for each frame: moves the camera, and shows what happened. The last is
+  /// the shape of the screen.
+  final void Function(G game, List<Bang> bangs, double shape) follow;
+  final List<Widget> Function(G game) hud;
+  final List<ArenaButton> buttons;
+
+  /// Said when it begins.
+  final String go;
+
+  /// How it ended, and a line below that.
+  final (String, String?) Function(G game) ending;
+
+  /// Buttons for the end.
+  final List<Widget> more;
+  final void Function(G game)? onOver;
+  final VoidCallback? onAgain;
+  final VoidCallback onEnd;
+
+  @override
+  State<Arena<G>> createState() => _ArenaState<G>();
+}
+
+class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProviderStateMixin {
+  final _pressed = Pressed(), _keys = FocusNode(), _frame = ValueNotifier(0);
+  late final Ticker _ticker = createTicker(_tick);
+  late final AppLifecycleListener _life;
+  static const _step = 1000000 ~/ Fast.perSecond;
+  Duration _last = Duration.zero;
+  int _owed = 0, _count = 90, _since = 0;
+  bool _paused = false, _over = false;
+  double _shape = 16 / 9;
+
+  Netplay<G>? get _play => widget.play;
+  G get _game => _over && _play != null ? _play!.ended : _play?.shown ?? widget.game!;
+  int get _me => _play?.me ?? 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker.start();
+    _life = AppLifecycleListener(onInactive: () {
+      _pressed.clear();
+      if (_play == null) _pause(true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    _ticker.dispose();
+    _frame.dispose();
+    _keys.dispose();
+    super.dispose();
+  }
+
+  void _pause(bool on) {
+    if (!mounted || _over || on == _paused) return;
+    setState(() => _paused = on);
+  }
+
+  void _end() {
+    setState(() => _over = true);
+    widget.room?.stop();
+    widget.onOver?.call(_game);
+  }
+
+  /// It goes at the same speed on every screen.
+  void _tick(Duration now) {
+    // After a hiccup it doesn't race to catch up.
+    _owed = min(_owed + (now - _last).inMicroseconds, _step * 4);
+    _last = now;
+    if (_paused && _play == null) {
+      _owed = 0;
+      return;
+    }
+    while (_owed >= _step) {
+      _owed -= _step;
+      var bangs = const <Bang>[];
+      if (_over) {
+        // Only the sparks fly on.
+      } else if (_play case final play?) {
+        if (play.tick(_pressed.all) case final told?) widget.room!.press(told.frame, told.press);
+        bangs = [...play.bangs];
+        play.bangs.clear();
+        _count = max(0, play.ready - play.frame);
+        if (_count == 0) _since++;
+      } else if (_count > 0) {
+        _count--;
+      } else {
+        _since++;
+        widget.game!.step(widget.presses!(widget.game!, _pressed.all));
+        bangs = widget.game!.bangs;
+      }
+      for (final b in bangs) {
+        if (b.seat == _me) b.out ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
+      }
+      if (!_over && (_play?.over ?? widget.game!.over)) _end();
+      widget.follow(_game, bangs, _shape);
+    }
+    _frame.value++;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, below) = _over ? widget.ending(_game) : ('', null);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (gone, _) => gone ? null : widget.onEnd(),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Focus(
+          focusNode: _keys,
+          autofocus: true,
+          onKeyEvent: (_, e) {
+            if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+              _pause(!_paused);
+              return KeyEventResult.handled;
+            }
+            return _pressed.key(e) ? KeyEventResult.handled : KeyEventResult.ignored;
+          },
+          child: LayoutBuilder(builder: (context, box) {
+            _shape = box.maxWidth / box.maxHeight;
+            return Stack(
+              children: [
+                // Which game is on the screen changes when it was guessed wrong.
+                Positioned.fill(child: ValueListenableBuilder(valueListenable: _frame, builder: (_, _, _) => CustomPaint(painter: widget.painter(_game, _frame)))),
+                Positioned.fill(right: box.maxWidth * 0.52, child: Stick(_pressed)),
+                Positioned(right: 14 + MediaQuery.paddingOf(context).right, bottom: 14, child: Buttons(_pressed, widget.buttons)),
+                Positioned(
+                  left: 60,
+                  right: 60,
+                  top: 6,
+                  child: IgnorePointer(
+                    child: ValueListenableBuilder(
+                      valueListenable: _frame,
+                      builder: (_, _, _) => Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 4, children: widget.hud(_game)),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 8 + MediaQuery.paddingOf(context).right,
+                  top: 4,
+                  child: IconButton(
+                    tooltip: _play == null ? tr('Pause') : tr('Leave'),
+                    color: Colors.white,
+                    icon: Icon(_play == null ? Icons.pause : Icons.logout),
+                    onPressed: () => _pause(true),
+                  ),
+                ),
+                if (!_paused && !_over)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: ValueListenableBuilder(
+                          valueListenable: _frame,
+                          builder: (_, _, _) => Text(_count > 0 ? '${(_count / 30).ceil()}' : _since < 40 ? widget.go : '', style: arenaStyle),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_paused || _over)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: Colors.black45,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        spacing: 16,
+                        children: [
+                          Text(_over ? title : _play == null ? tr('Pause') : tr('Leave?'), style: arenaStyle, textAlign: TextAlign.center),
+                          if (below != null) Text(below, style: arenaStyle.copyWith(fontSize: 18), textAlign: TextAlign.center),
+                          Wrap(spacing: 12, children: [
+                            if (_over) ...widget.more,
+                            if (!_over)
+                              FilledButton(autofocus: true, onPressed: () => _pause(false), child: Text(tr('Go on')))
+                            else if (widget.onAgain case final again?)
+                              FilledButton(autofocus: true, onPressed: again, child: Text(tr('Once more'))),
+                            FilledButton.tonal(onPressed: widget.onEnd, child: Text(_play == null ? tr('Stop') : _over ? tr('Back to the room') : tr('Leave'))),
+                          ]),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          }),
+        ),
+      ),
+    );
+  }
+}

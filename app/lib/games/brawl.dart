@@ -1,6 +1,9 @@
 import 'dart:math';
 
+import 'fast.dart';
 import 'table.dart' show Dice;
+
+export 'fast.dart';
 
 /// What is pressed, as bits. All that a device tells another about a fight.
 abstract final class Press {
@@ -188,13 +191,8 @@ class Shot {
   int struck;
 }
 
-/// For the eyes and ears only: a hit and how hard, or that somebody is out.
-typedef Bang = ({int x, int y, int power, bool out, int seat});
-
-/// A fight for up to eight. Only whole numbers, and everything follows from what
-/// is pressed: so two devices that know the same presses see the same fight, and
-/// one can go back to a [copy] when a press arrives late.
-class Brawl {
+/// A fight for up to eight.
+class Brawl implements Fast {
   Brawl(List<Fighter> fighters, {required int seed})
       : contest = Contest.fight,
         _dice = Dice(seed),
@@ -220,7 +218,7 @@ class Brawl {
 
   /// In steps, for the long shot.
   static const metre = 12;
-  static const one = 256, perSecond = 60, livesAtStart = 3, most = 8;
+  static const one = 256, perSecond = Fast.perSecond, livesAtStart = 3, most = 8;
   static const _targets = [
     (-285, -215), (285, -215), (0, -380), (0, -560), (-470, -40),
     (640, -120), (-650, -260), (610, 90), (-300, -470), (440, -400),
@@ -268,15 +266,16 @@ class Brawl {
         Contest.horde => knocked,
       };
 
-  /// What the last frame did.
+  @override
   final bangs = <Bang>[];
 
+  @override
   Brawl copy() => Brawl._(contest, [for (final b in bodies) Body._of(b)], [for (final s in shots) Shot(s.by, s.x, s.y, s.vx, s.left, hoop: s.hoop, struck: s.struck)], time, Dice(_dice.state))
     ..targets = [...targets]
     ..knocked = knocked
     ..from = from;
 
-  /// To see whether two devices still agree.
+  @override
   int get check {
     var n = time;
     void add(int v) => n = (n * 31 + v) & 0x3fffffff;
@@ -291,6 +290,7 @@ class Brawl {
   }
 
   List<int> get standing => [for (final (i, b) in bodies.indexed) if (!b.gone) i];
+  @override
   bool get over => switch (contest) {
         Contest.fight => standing.length < (bodies.length == 1 ? 1 : 2),
         Contest.longShot => from == null ? time >= beating + last : bodies[1].hold == 0 && bodies[1].ground && bodies[1].vx.abs() < 40,
@@ -301,12 +301,13 @@ class Brawl {
   /// Null while it goes on, or when the last ones went at the same time.
   int? get winner => over ? standing.firstOrNull : null;
 
-  /// One frame, with what each presses.
+  @override
   void step(List<int> presses) {
     bangs.clear();
     if (over) return;
     time++;
     for (final (i, b) in bodies.indexed) {
+      if (presses[i] == Fast.gone) b.lives = 0;
       _act(i, b, presses[i]);
     }
     _shoot();
@@ -669,6 +670,28 @@ class Brawl {
   }
 }
 
+/// A fight of people on several devices, and with [rivals] of the computer. They
+/// are in all devices the same.
+class BrawlTogether implements Fast {
+  BrawlTogether(List<Fighter> people, List<Fighter> computers, {required int skill, required int seed})
+      : fight = Brawl([...people, ...computers], seed: seed),
+        rivals = [for (var i = 0; i < computers.length; i++) Rival(people.length + i, skill: skill, seed: seed ~/ 2 + i + 1)];
+  BrawlTogether._(this.fight, this.rivals);
+  final Brawl fight;
+  final List<Rival> rivals;
+
+  @override
+  List<Bang> get bangs => fight.bangs;
+  @override
+  bool get over => fight.over;
+  @override
+  int get check => rivals.fold(fight.check, (n, r) => (n * 31 + r._dice.state) & 0x3fffffff);
+  @override
+  void step(List<int> presses) => fight.step([...presses, for (final r in rivals) r.press(fight)]);
+  @override
+  BrawlTogether copy() => BrawlTogether._(fight.copy(), [for (final r in rivals) r._copy()]);
+}
+
 /// Plays against somebody. [skill] from 0 to 2: how fast it notices, and how
 /// often it does the right thing.
 class Rival {
@@ -676,6 +699,9 @@ class Rival {
   final int seat, skill;
   final Dice _dice;
   int _press = 0, _wait = 0;
+
+  Rival._(this.seat, this.skill, this._dice, this._press, this._wait);
+  Rival _copy() => Rival._(seat, skill, Dice(_dice.state), _press, _wait);
 
   int press(Brawl g) {
     // Buttons are let go again, or they count only once.
