@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.78.0
+
+### Minor Changes
+
+- 0373392: A new game for two to six: Rent day. Buy streets, build houses, trade with each other, and have the others pay. The rules are yours to choose: how long it goes on, the money at the start, auctions, whether fines wait in the park, and double for landing right on the start line.
+- fe55879: The app counts how often things like stickers, calls and games are used, and sends the numbers once a day: only the numbers, with no names, no chats and nothing that was written. In the settings it can be turned off.
+
 ## 0.77.0
 
 ### Minor Changes
