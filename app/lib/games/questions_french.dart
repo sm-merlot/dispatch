@@ -4,7 +4,7 @@ import 'questions.dart';
 /// A question of a set that comes with the app, an answer or a set's name in
 /// the user's language. Messages have them in English, so each of the two reads
 /// their own. What people wrote themselves stays as it is.
-String trQuestion(String text) => language == Language.french ? _french[text] ?? text : text;
+String trQuestion(String text) => language.frenchToo ? _french[text] ?? text : text;
 
 /// Line by line as [questionTexts], and each answer in its place.
 final Map<String, String> _french = {

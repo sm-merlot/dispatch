@@ -8,6 +8,7 @@ import '../../words/tr.dart';
 import '../brawl/brawl_screen.dart';
 import '../brawl/painter.dart';
 import '../fast/arena.dart';
+import '../fast/nicknames.dart';
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
 import '../fast/sparks.dart';
@@ -86,7 +87,7 @@ class KitchenMeeting extends Meeting {
     return Arena.alone(
       game: Kitchen(_level < 0 ? seed % Kitchen.levels : _level, [_of(mine)], seed: seed),
       presses: (_, press) => [press],
-      painter: (g, frame) => KitchenPainter(g, sparks, names: const [], me: 0, repaint: frame),
+      painter: (g, frame) => KitchenPainter(g, sparks, names: [nicknames.of(_of(mine))], me: 0, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: _hud,
       buttons: _buttons,

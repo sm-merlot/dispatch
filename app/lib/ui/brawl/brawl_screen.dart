@@ -11,6 +11,7 @@ import '../../games/table.dart';
 import '../../words/tr.dart';
 import '../fast/arena.dart';
 import '../fast/controls.dart';
+import '../fast/nicknames.dart';
 import '../fast/room_screen.dart';
 import 'painter.dart';
 import 'score_view.dart';
@@ -264,7 +265,12 @@ class FighterChoice extends StatelessWidget {
                   ],
                 ),
         ),
-                Text(about(now).$1, textAlign: TextAlign.center, style: theme.textTheme.titleSmall),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [Text(about(now).$1, textAlign: TextAlign.center, style: theme.textTheme.titleSmall), NicknameButton(now)],
+                ),
                 if (moves)
                   // As high for all where there is room, so that nothing jumps.
                   ConstrainedBox(
@@ -341,7 +347,7 @@ class BrawlFightState extends State<BrawlFight> {
     return Arena.alone(
       game: game,
       presses: (_, mine) => [mine, for (final (i, b) in game.bodies.indexed.skip(1)) b.bag ? 0 : _rivals[i - 1].press(game)],
-      painter: (g, frame) => BrawlPainter(g, _show, dark: dark, me: 0, repaint: frame),
+      painter: (g, frame) => BrawlPainter(g, _show, dark: dark, me: 0, names: [nicknames.of(widget.fighters[0])], repaint: frame),
       follow: (g, bangs, shape) => _show.watch(g, shape, bangs),
       hud: (_) => [
         if (_alone)

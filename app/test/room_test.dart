@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:client/games/brawl.dart' show Fighter;
 import 'package:client/games/fast.dart';
 import 'package:client/games/invite.dart';
 import 'package:client/games/room.dart';
+import 'package:client/ui/brawl/painter.dart' show BrawlPainter;
 import 'package:client/ui/fast/room_screen.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
@@ -15,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moxxmpp/moxxmpp.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:client/ui/fast/nicknames.dart';
 import 'fake_link.dart';
 import 'ui_test.dart' as ui;
 
@@ -103,6 +106,46 @@ Future<void> frames(WidgetTester t, int n) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('a nickname for a character: kept, told to the others, and above its head', (t) async {
+    addTearDown(() => nicknames.value = const {});
+    final s = await meet(t, FastKind.dustUp, ana: {'as': 'whirl', 'nick': '  Dizzy\nLizzy the Magnificent '});
+    // There are pings in between.
+    Map<String, Object?> about() => s.said.lastWhere((w) => w['about'] != null)['about']! as Map<String, Object?>;
+    // Short, and on one line, whatever they send.
+    expect(find.text('Ana “Dizzy Lizzy th”'), findsOneWidget);
+    await t.ensureVisible(find.text('Give Dot a nickname'));
+    await t.tap(find.text('Give Dot a nickname'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), ' Knuckles ');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    expect(about()['nick'], 'Knuckles');
+    expect(find.text('“Knuckles”'), findsOneWidget);
+    // Each has their own.
+    await t.ensureVisible(find.text('Plank'));
+    await t.tap(find.text('Plank'));
+    await t.pumpAndSettle();
+    expect(about()['nick'], '');
+    await t.ensureVisible(find.text('Dot'));
+    await t.tap(find.text('Dot'));
+    await t.pumpAndSettle();
+    nicknames.value = const {};
+    await nicknames.load();
+    expect(nicknames.of(Fighter.dot), 'Knuckles');
+    s.says({'you': 0, 'players': [about(), {'who': 'ana@example.net', 'rules': FastKind.dustUp.rules, 'as': 'whirl', 'nick': 'Lizzy'}]});
+    await t.pumpAndSettle();
+    await ui.look(t, 'nickname-room');
+    await t.tap(find.text('Go!'));
+    s.says({'start': s.said.lastWhere((w) => w['start'] != null)['start'], 'seed': 5, 'seats': 2});
+    await t.pump();
+    await t.pump();
+    s.ticks(0, List.filled(120, [0, 0]));
+    await frames(t, 110);
+    final painter = t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<BrawlPainter>().single;
+    expect(painter.names, ['Knuckles', 'Lizzy']);
+    await ui.picture(t, 'nickname');
+  });
 
   testWidgets('Dust-up against each other: the room, the fight, and back', (t) async {
     final s = await meet(t, FastKind.dustUp, ana: {'as': 'whirl'});

@@ -301,7 +301,7 @@ class KitchenPainter extends CustomPainter {
         ..restore();
     }
     canvas.restore();
-    if (i != me && i < names.length && names[i].isNotEmpty) nameTag(canvas, names[i], at + Offset(0, -0.72 * c.fighter.foot - 48), 15, color);
+    if (i < names.length && names[i].isNotEmpty) nameTag(canvas, names[i], at + Offset(0, -0.72 * c.fighter.foot - 48), 15, color);
   }
 
   void _hat(Canvas canvas, Offset at) {

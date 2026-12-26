@@ -141,7 +141,7 @@ class PartyPainter extends CustomPainter {
       final n = game.fuse;
       emoji(canvas, '💣', top - const Offset(0, 14), 46 + sin(n < 120 ? n * 0.7 : n * 0.25) * (n < 120 ? 9 : 4));
     }
-    if (i < names.length && i != me && names[i].isNotEmpty) nameTag(canvas, names[i], top - const Offset(0, 28), 22, brawlColors[i]);
+    if (i < names.length && names[i].isNotEmpty) nameTag(canvas, names[i], top - const Offset(0, 28), 22, brawlColors[i]);
   }
 
   @override

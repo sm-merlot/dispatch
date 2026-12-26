@@ -82,7 +82,7 @@ void main() {
     return;
   }
   for (final device in Device.values.where((d) => _asked('ONLY')?.contains(d.name) ?? true)) {
-    for (final speaks in Language.values.where((l) => _asked('SPEAK')?.contains(l.code) ?? true)) {
+    for (final speaks in said.keys.where((l) => _asked('SPEAK')?.contains(l.code) ?? true)) {
       testWidgets('${device.name} ${speaks.code}', (t) async {
         debugDefaultTargetPlatformOverride = device.system;
         debugDisableShadows = false;
