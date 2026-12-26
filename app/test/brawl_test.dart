@@ -51,6 +51,102 @@ void main() {
     expect(b.y + b.fighter.radius * one, 0);
   });
 
+  test('a bubble keeps hits out, gets smaller, and bursts', () {
+    final g = close(), b = g.bodies[1];
+    run(g, 2, 0, Press.block);
+    run(g, 1, Press.hit, Press.block);
+    run(g, 12, 0, Press.block);
+    expect((b.guard, b.harm, b.shield < Brawl.bubble - 15 - 8), (true, 0, true));
+    // Let go it comes back.
+    final left = b.shield;
+    run(g, 40);
+    expect((b.guard, b.shield > left), (false, true));
+    run(g, Brawl.bubble + 20, 0, Press.block);
+    expect((b.guard, b.dizzy > 0, b.stun > 0), (false, true, true));
+    run(g, 1, Press.hit);
+    g.bodies[0].x = b.x - 70 * one;
+    run(g, 10);
+    expect(b.harm, greaterThan(0));
+  });
+
+  test('block and a side rolls out of the way, not over the edge, and once in the air', () {
+    final g = close(), b = g.bodies[1];
+    run(g, 1, 0, Press.block | Press.left);
+    run(g, 1, Press.hit);
+    run(g, 30);
+    // Past the other one, unhurt, and looking back at it.
+    expect((b.harm, b.x < g.bodies[0].x, b.facing), (0, true, 1));
+    b.x = 520 * one;
+    while (!b.ground) {
+      run(g, 1);
+    }
+    for (var i = 0; i < 6; i++) {
+      run(g, 1, 0, Press.block | Press.right);
+      run(g, 30);
+    }
+    expect((b.ground, b.lives), (true, 3));
+    run(g, 1, 0, Press.jump);
+    run(g, 5);
+    run(g, 1, 0, Press.block);
+    expect((b.dodged, b.safe > 0), (true, true));
+  });
+
+  test('what nobody is told: sliding out of the air, and a bubble just in time', () {
+    final g = close(), b = g.bodies[0]..x = -200 * one;
+    while (!b.ground) {
+      run(g, 1);
+    }
+    final from = b.x;
+    run(g, 1, Press.jump);
+    run(g, 3);
+    run(g, 1, Press.block | Press.right | Press.down);
+    run(g, 9);
+    // On the ground again, still sliding, and free to hit.
+    expect((b.ground, b.vx > 800, b.x > from + 40 * one), (true, true, true));
+    run(g, 1, Press.hit);
+    expect(b.attack, Fighter.dot.jab);
+
+    final f = close(), o = f.bodies[1];
+    run(f, 1, Press.hit);
+    run(f, 1);
+    run(f, 6, 0, Press.block);
+    expect((o.harm, o.shield >= Brawl.bubble - 6, f.bodies[0].stun > 0), (0, true, true));
+  });
+
+  test('grabbed through the bubble, and thrown where the stick says', () {
+    for (final (press, check) in <(int, bool Function(Body, Body))>[
+      (Press.right, (a, o) => o.vx > 0),
+      (Press.left, (a, o) => o.vx < 0),
+      (Press.up, (a, o) => o.vy < -1000),
+      (0, (a, o) => o.vx > 0),
+    ]) {
+      final g = close(), a = g.bodies[0], o = g.bodies[1];
+      run(g, 1, Press.block, Press.block);
+      run(g, 1, Press.block | Press.hit, Press.block);
+      run(g, 9, Press.block, Press.block);
+      expect((a.grips, o.harm, o.guard), (1, 0, false), reason: '$press');
+      run(g, press == 0 ? 45 : 1, press, 0);
+      expect((a.grips, o.harm > 0, check(a, o)), (-1, true, true), reason: '$press');
+    }
+    // Who is hit lets go.
+    final g = Brawl([Fighter.dot, Fighter.dot, Fighter.dot], seed: 5);
+    for (final (i, x) in const [0, 70, -70].indexed) {
+      g.bodies[i].x = x * one;
+    }
+    g.step([Press.block, 0, 0]);
+    g.step([Press.block | Press.hit, 0, 0]);
+    for (var i = 0; i < 9; i++) {
+      g.step([0, 0, 0]);
+    }
+    expect(g.bodies[0].grips, 1);
+    g.bodies[2].facing = 1;
+    g.step([0, 0, Press.hit]);
+    for (var i = 0; i < 12; i++) {
+      g.step([0, 0, 0]);
+    }
+    expect(g.bodies[0].grips, -1);
+  });
+
   test('a hit hurts, and sends further the more somebody is hurt', () {
     int flown(int harm, [Fighter who = Fighter.dot]) {
       final g = close(Fighter.dot, who);

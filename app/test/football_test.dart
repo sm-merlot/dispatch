@@ -272,7 +272,9 @@ void main() {
       f.ball.by = f.players.indexOf(o);
       f.step([0]);
       expect(f.at, [0], reason: who.title);
-      f.ball.by = f.players.indexOf(o);
+      f.ball
+        ..by = f.players.indexOf(o)
+        ..age = 99;
       f.step([64]);
       expect(me.cool, me.knack == Knack.clever ? Football.rest * 2 ~/ 3 : Football.rest);
       var got = f.ball.by == 0;
@@ -313,7 +315,9 @@ void main() {
     o
       ..x = far * Football.one
       ..y = 0;
-    f.ball.by = ball ? 0 : f.players.indexOf(o);
+    f.ball
+      ..by = ball ? 0 : f.players.indexOf(o)
+      ..age = 99;
     return (f, me, o);
   }
 
@@ -419,7 +423,9 @@ void main() {
       captain
         ..x = 100 * Football.one
         ..y = 200 * Football.one;
-      f.ball.by = f.players.indexOf(me);
+      f.ball
+        ..by = f.players.indexOf(me)
+        ..age = 99;
       f.at[0] = f.ball.by;
       return (f, me, captain, o);
     }
@@ -468,6 +474,72 @@ void main() {
       ..y = 0;
     g.step([0]);
     expect((me.x, o.x > 20 * Football.one), (0, true));
+  });
+
+  test('the stick decides who gets the ball, also from the keeper', () {
+    for (final from in const [0, 1]) {
+      final (f, me, _) = two(Fighter.dot);
+      final keeper = f.players.indexWhere((p) => p.team == 0 && p.role == 0), mates = [for (final (i, p) in f.players.indexed) if (p.team == 0 && p.role != 0 && (from == 0 || i != 0)) i];
+      final by = from == 0 ? keeper : 0;
+      if (from == 0) {
+        me
+          ..x = 100 * Football.one
+          ..y = -200 * Football.one;
+      }
+      final places = from == 0 ? [(100, -250), (-300, 0), (100, 250)] : [(200, -200), (200, 200)];
+      for (final (n, i) in mates.indexed) {
+        f.players[i]
+          ..x = places[n].$1 * Football.one
+          ..y = places[n].$2 * Football.one;
+      }
+      f.players[by]
+        ..x = (from == 0 ? -650 : 0) * Football.one
+        ..y = 0
+        // Where it ran before says nothing.
+        ..fx = 0
+        ..fy = 1;
+      f.ball.by = by;
+      f.at[0] = by;
+      for (final (press, n) in from == 0 ? const [(2 | 4, 0), (2, 1), (2 | 8, 2)] : const [(2 | 4, 0), (4, 0), (8, 1)]) {
+        f.players[by].before = press;
+        expect(f.target(by), mates[n], reason: '$from $press');
+      }
+      f.players[by].before = 0;
+      expect(f.target(by), isNotNull);
+      // And that is who gets it.
+      f.players[by].before = 2 | 8;
+      f.step([2 | 8 | 16]);
+      expect((f.ball.by, f.at[0], f.ball.vy > 0), (-1, mates.last, true));
+    }
+  });
+
+  test('the others let the keeper play it out, and who has just got the ball is left alone', () {
+    final f = alone(), keeper = f.players.indexWhere((p) => p.team == 0 && p.role == 0);
+    final foes = f.players.where((p) => p.team == 1 && p.role != 0);
+    for (final (n, p) in foes.indexed) {
+      p
+        ..x = -480 * Football.one
+        ..y = (n - 1) * 120 * Football.one;
+    }
+    f.ball
+      ..by = keeper
+      ..age = 0;
+    for (var i = 0; i < 200; i++) {
+      f.step([0]);
+    }
+    expect(f.ball.by, keeper);
+    expect(foes.every((p) => p.x > -250 * Football.one), true);
+    for (final (age, falls) in const [(0, false), (60, true)]) {
+      final (f, me, o) = two(Fighter.dot);
+      o
+        ..x = 50 * Football.one
+        ..vx = -1900
+        ..fx = -1
+        ..lunge = 3;
+      f.ball.age = age;
+      f.step([0]);
+      expect(me.down > 0, falls, reason: '$age');
+    }
   });
 
   test('from the same presses the same, also from a copy, and quick', () {

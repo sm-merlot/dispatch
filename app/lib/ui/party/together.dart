@@ -106,7 +106,7 @@ class PartyMeeting extends Meeting {
       painter: (g, frame) => PartyPainter(g, sparks, names: [nicknames.of(_of(mine))], me: 0, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: (g) => _hud(g, const []),
-      buttons: _buttons,
+      buttons: (_) => _buttons,
       go: tr('Let\'s party!'),
       ending: (g) => _ending(g, const []),
       onAgain: onAgain,
@@ -127,14 +127,14 @@ class PartyMeeting extends Meeting {
       painter: (g, frame) => PartyPainter(g, sparks, names: names, me: play.me, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: (g) => _hud(g, names),
-      buttons: _buttons,
+      buttons: (_) => _buttons,
       go: tr('Let\'s party!'),
       ending: (g) => _ending(g, names),
       onEnd: onEnd,
     );
   }
 
-  static List<ArenaButton> get _buttons => [(bit: 32, icon: Icons.double_arrow, label: tr('Dash'))];
+  static List<ArenaButton> get _buttons => [(bit: 32, icon: Icons.double_arrow, label: tr('Dash'), on: true)];
 
   static String _name(Party g, List<String> names, int i) => i < names.length && names[i].isNotEmpty ? names[i] : g.guys[i].fighter.title;
 

@@ -180,7 +180,7 @@ class FootballMeeting extends Meeting {
       painter: (g, frame) => PitchPainter(g, view, names: [nicknames.of(me.fighter!)], me: 0, repaint: frame),
       follow: (g, bangs, _) => view.watch(g, 0, bangs),
       hud: (g) => _hud(g, 0),
-      buttons: _buttons,
+      buttons: (g) => _buttons(g, 0),
       steer: (g, press) => steer(press, me.team),
       go: tr('Kick-off!'),
       ending: _ending,
@@ -204,7 +204,7 @@ class FootballMeeting extends Meeting {
       painter: (g, frame) => PitchPainter(g, view, names: names, me: play.me, repaint: frame),
       follow: (g, bangs, _) => view.watch(g, play.me, bangs),
       hud: (g) => _hud(g, play.me),
-      buttons: _buttons,
+      buttons: (g) => _buttons(g, play.me),
       steer: (g, press) => steer(press, g.players[play.me].team),
       go: tr('Kick-off!'),
       ending: _ending,
@@ -212,12 +212,20 @@ class FootballMeeting extends Meeting {
     );
   }
 
-  static List<ArenaButton> get _buttons => [
-        (bit: 32, icon: Icons.sports_soccer, label: tr('Shoot or tackle')),
-        (bit: 16, icon: Icons.double_arrow, label: tr('Pass, or switch player')),
-        (bit: 64, icon: Icons.auto_awesome, label: tr('Skill, or pass to the captain')),
-        (bit: 128, icon: Icons.card_giftcard, label: tr('Out of the crate')),
-      ];
+  /// They say what they do right now.
+  static List<ArenaButton> _buttons(Football g, int me) {
+    final i = max(0, g.at[me]), p = g.players[i], has = g.ball.by == i;
+    final (icon, label) = switch (g.duel) {
+      final d? => d.by == i ? (Icons.sports_soccer, tr('Let go!')) : (Icons.back_hand, tr('Save!')),
+      _ => has ? (Icons.sports_soccer, tr('Shoot')) : (Icons.sports_martial_arts, tr('Tackle')),
+    };
+    return [
+      (bit: 32, icon: icon, label: label, on: g.duel != null || has || p.rest == 0),
+      (bit: 16, icon: has ? Icons.double_arrow : Icons.swap_horiz, label: has ? tr('Pass') : tr('Switch'), on: g.duel == null),
+      (bit: 64, icon: p.fighter == null ? Icons.person_search : Icons.auto_awesome, label: p.fighter == null ? tr('Captain') : tr('Skill'), on: g.duel == null && (p.fighter == null ? has && p.role != 0 : p.cool == 0)),
+      if (p.gift != null) (bit: 128, icon: Icons.card_giftcard, label: tr('Use it'), on: g.duel == null),
+    ];
+  }
 
   static (String, String?) _ending(Football g) => (
         '${g.goals[0]} : ${g.goals[1]}',
@@ -230,7 +238,8 @@ class FootballMeeting extends Meeting {
       for (final team in const [0, 1]) ...[
         if (team == 1)
           _Chip(color: Colors.black45, child: Text(left > 0 ? '${left ~/ 60}:${'${left % 60}'.padLeft(2, '0')}' : tr('Golden goal'), style: arenaStyle.copyWith(fontSize: 18))),
-        _Chip(color: brawlColors[teamSeats[team]], child: Text('${g.goals[team]}', style: arenaStyle.copyWith(fontSize: 22))),
+        // A frame around who has the ball.
+        _Chip(color: brawlColors[teamSeats[team]], frame: g.ball.by >= 0 && g.players[g.ball.by].team == team, child: Text('${g.goals[team]}', style: arenaStyle.copyWith(fontSize: 22))),
       ],
       _Chip(
         color: power >= 1 ? const Color(0xffffb300) : Colors.black45,
@@ -241,6 +250,8 @@ class FootballMeeting extends Meeting {
           Text(p.gift?.sign ?? '–', style: const TextStyle(fontSize: 19, color: Colors.white)),
         ]),
       ),
+      if (g.duel == null && g.ball.by >= 0 && g.ball.by == g.at[me] && p.role == 0)
+        SizedBox(width: double.infinity, child: Text(tr('Your keeper has it: aim with the stick, then pass'), textAlign: TextAlign.center, style: arenaStyle.copyWith(fontSize: 20))),
       if (g.cheer > 0) SizedBox(width: double.infinity, child: Text(tr('GOAL!'), textAlign: TextAlign.center, style: arenaStyle)),
     ];
   }
@@ -289,7 +300,8 @@ class _Mates extends StatelessWidget {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.child, required this.color});
+  const _Chip({required this.child, required this.color, this.frame = false});
+  final bool frame;
   final Widget child;
   final Color color;
 
@@ -297,7 +309,7 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         height: 34,
         padding: const EdgeInsets.symmetric(horizontal: 11),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(17)),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(17), border: frame ? Border.all(color: Colors.white, width: 3) : null),
         child: Center(widthFactor: 1, child: child),
       );
 }

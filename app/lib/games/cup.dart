@@ -9,14 +9,14 @@ import 'table.dart' show Dice;
 
 /// Each is harder than the one before, and opens when that one is won.
 enum Cup {
-  wood(skill: 0, pace: 96),
-  bronze(skill: 1, pace: 78),
-  silver(skill: 1, pace: 98),
-  gold(skill: 1, pace: 113),
-  diamond(skill: 2, pace: 95),
+  wood(skill: 0, pace: 80),
+  bronze(skill: 0, pace: 94),
+  silver(skill: 1, pace: 80),
+  gold(skill: 1, pace: 95),
+  diamond(skill: 2, pace: 90),
 
   /// Meant to be lost a few times.
-  dispatch(skill: 3, pace: 90);
+  dispatch(skill: 3, pace: 95);
 
   const Cup({required this.skill, required this.pace});
 

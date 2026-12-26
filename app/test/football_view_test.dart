@@ -73,7 +73,7 @@ void main() {
       ..y = -80 * Football.one
       ..power = Football.full;
     await frames(t, 2);
-    final shot = await t.startGesture(t.getCenter(find.bySemanticsLabel('Shoot or tackle')));
+    final shot = await t.startGesture(t.getCenter(find.bySemanticsLabel('Shoot')));
     await frames(t, 48);
     final d = g.duel!;
     await frames(t, 25);
@@ -100,11 +100,31 @@ void main() {
     while (theirs.shots.isEmpty || theirs.age < theirs.shots.first.at - 4) {
       await frames(t, 1);
     }
-    await t.tap(find.bySemanticsLabel('Shoot or tackle'));
+    await t.tap(find.bySemanticsLabel('Save!'));
     await frames(t, 5);
     await ui.picture(t, 'football-save');
     expect(theirs.shots.first.inside, false);
     g.duel = null;
+    // The keeper has it: who gets it is shown, and it is the one the stick points at.
+    final keeper = g.players.indexWhere((p) => p.team == 0 && p.role == 0);
+    for (final (n, i) in [for (final (i, p) in g.players.indexed) if (p.team == 0 && p.role != 0) i].indexed) {
+      g.players[i]
+        ..down = 0
+        ..ice = 0
+        ..x = const [-330, -430, -380][n] * Football.one
+        ..y = const [20, -190, 200][n] * Football.one;
+    }
+    g.ball
+      ..by = keeper
+      ..last = keeper
+      ..age = 0;
+    final stick = await t.startGesture(const Offset(110, 300));
+    await stick.moveBy(const Offset(45, -45));
+    await frames(t, 12);
+    expect((g.ball.by, g.at[0], g.target(keeper) != null), (keeper, keeper, true));
+    expect(find.bySemanticsLabel('Pass'), findsOneWidget);
+    await ui.picture(t, 'football-aim');
+    await stick.up();
     g.goals[0] = 3;
     g.time = Football.lasts - 2;
     g.cheer = 0;

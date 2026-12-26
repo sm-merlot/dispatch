@@ -1039,6 +1039,9 @@ class BrawlPainter extends CustomPainter {
   Pose _pose(Body b, double t) {
     final f = b.fighter, a = b.attack;
     if (b.bound && game.bodies[b.by].fighter == Fighter.medusa) return const Pose(lead: Offset(0.6, -1.3), other: Offset(-0.5, -1.2), front: Offset(0.2, 0), back: Offset(-0.2, 0));
+    if (b.guard) return const Pose(lead: Offset(-0.1, -0.7), other: Offset(0.5, -0.6), squash: 0.08);
+    if (_held(b)) return Pose(lead: const Offset(0.7, -0.9), other: const Offset(-0.7, -0.9), lean: sin(game.time * 0.8) * 0.1, mood: Mood.hurt);
+    if (b.grips >= 0) return const Pose(lead: Offset(0.6, -0.6), other: Offset(1.4, -0.4), mood: Mood.wild);
     if (b.bound) return Pose(lead: const Offset(-0.9, 0), other: const Offset(0.8, 0), lean: sin(t * 0.8) * 0.12, mood: Mood.hurt);
     if (b.stun > 0) return Pose.hurt(t);
     if (b.hang > 0) return Pose(reach: Offset(f.radius + 4, -22), other: const Offset(1.4, -1.5), front: Offset(-0.1, sin(t * 0.1) * 0.12), back: Offset(0.1, -sin(t * 0.1) * 0.12));
@@ -1134,6 +1137,31 @@ class BrawlPainter extends CustomPainter {
   static const _grey = ColorFilter.matrix([0.3, 0.45, 0.1, 0, 14, 0.3, 0.45, 0.1, 0, 14, 0.3, 0.45, 0.1, 0, 20, 0, 0, 0, 1, 0]);
 
   void _body(Canvas canvas, Body b, int seat) {
+    _figure(canvas, b, seat);
+    _shell(canvas, b, seat);
+  }
+
+  /// Somebody has got hold of it.
+  bool _held(Body b) => game.bodies.any((o) => o.grips >= 0 && identical(game.bodies[o.grips], b));
+
+  /// What keeps hits out, and what is left when it has burst.
+  void _shell(Canvas canvas, Body b, int seat) {
+    final at = Offset(b.x / Brawl.one, b.y / Brawl.one), tall = b.fighter.foot.toDouble();
+    if (b.dizzy > 0) {
+      for (var i = 0; i < 3; i++) {
+        final a = game.time * 0.1 + i * pi * 2 / 3;
+        emoji(canvas, '⭐', at + Offset(cos(a) * 34, -tall - 20 + sin(a) * 9), 18);
+      }
+    }
+    if (!b.guard) return;
+    final left = b.shield / Brawl.bubble, r = max(b.fighter.radius + 12.0, tall + 14) * (0.62 + left * 0.45), color = Color.lerp(const Color(0xffff4f3a), brawlColors[seat % brawlColors.length], min(1, left * 2))!;
+    canvas
+      ..drawCircle(at, r, Paint()..color = color.withValues(alpha: 0.32))
+      ..drawCircle(at, r, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 5)
+      ..drawArc(Rect.fromCircle(center: at, radius: r * 0.8), -2.6, 0.9, false, Paint()..color = Colors.white70..style = PaintingStyle.stroke..strokeWidth = 6..strokeCap = StrokeCap.round);
+  }
+
+  void _figure(Canvas canvas, Body b, int seat) {
     if (b.bag) return _bag(canvas, b);
     final at = Offset(b.x / Brawl.one, b.y / Brawl.one), r = b.fighter.radius.toDouble(), tall = b.fighter.foot.toDouble(), color = brawlColors[seat % brawlColors.length];
     if (b.hits && !_over(b.attack!)) _swing(canvas, b, at, color);
@@ -1143,7 +1171,11 @@ class BrawlPainter extends CustomPainter {
     canvas
       ..save()
       ..translate(at.dx + (b.hold > 0 && b.stun > 0 ? sin(game.time * 3.0) * 4 : 0), at.dy)
-      ..rotate(b.stun > 0
+      ..rotate(b.roll > 0 && b.rolls.abs() == 1
+          ? b.rolls * (1 - b.roll / 26) * pi * 2
+          : b.dizzy > 0 && b.ground
+              ? sin(game.time * 0.12) * 0.12
+              : b.stun > 0 && !_held(b)
           ? game.time * 0.32 * (b.vx < 0 ? -1 : 1)
           : b.attack == Attack.dash
               ? game.time * 0.6 * b.facing

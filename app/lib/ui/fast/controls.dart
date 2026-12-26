@@ -142,8 +142,9 @@ class _StickPainter extends CustomPainter {
   bool shouldRepaint(_StickPainter old) => (old.from, old.at) != (from, at);
 }
 
-/// One of up to four, the first for the thumb where it rests.
-typedef ArenaButton = ({int bit, IconData icon, String label});
+/// One of up to four, the first for the thumb where it rests. Pale while it
+/// isn't [on].
+typedef ArenaButton = ({int bit, IconData icon, String label, bool on});
 
 /// A thumb can slide from one to the other.
 class Buttons extends StatefulWidget {
@@ -158,8 +159,8 @@ class Buttons extends StatefulWidget {
 class _ButtonsState extends State<Buttons> {
   static const _size = Size(210, 170);
   static const _places = [(at: Offset(108, 118), r: 42.0), (at: Offset(162, 52), r: 38.0), (at: Offset(66, 42), r: 34.0), (at: Offset(34, 106), r: 28.0)];
-  List<({int bit, Offset at, double r, IconData icon, String label})> get _all =>
-      [for (final (i, b) in widget.all.indexed) (bit: b.bit, at: _places[i].at, r: _places[i].r, icon: b.icon, label: b.label)];
+  List<({int bit, Offset at, double r, IconData icon, String label, bool on})> get _all =>
+      [for (final (i, b) in widget.all.indexed) (bit: b.bit, at: _places[i].at, r: _places[i].r, icon: b.icon, label: b.label, on: b.on)];
   static const _keys = {Press.hit: 'J', Press.special: 'K', 128: 'L'};
   final _fingers = <int, int>{};
 
@@ -199,13 +200,22 @@ class _ButtonsState extends State<Buttons> {
                         color: Colors.white.withValues(alpha: widget.pressed.buttons & b.bit != 0 ? 0.6 : 0.26),
                         border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 2.5),
                       ),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Icon(b.icon, color: Colors.white, size: _computer ? b.r * 0.75 : b.r),
+                      child: ExcludeSemantics(
+                        child: Opacity(
+                          opacity: b.on ? 1 : 0.35,
+                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(b.icon, color: Colors.white, size: b.r * (_computer ? 0.62 : 0.8)),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: b.r * 0.2),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(b.label, style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.1, fontWeight: FontWeight.w800))),
+                        ),
                         if (_computer)
                           _keys[b.bit] == null
                               ? const Icon(Icons.space_bar, color: Colors.white, size: 18)
                               : Text(_keys[b.bit]!, style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.1, fontWeight: FontWeight.w900)),
-                      ]),
+                          ]),
+                        ),
+                      ),
                     ),
                   ),
                 ),

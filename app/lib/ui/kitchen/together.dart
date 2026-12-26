@@ -113,7 +113,7 @@ class KitchenMeeting extends Meeting {
       painter: (g, frame) => KitchenPainter(g, sparks, names: [nicknames.of(_of(mine))], me: 0, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: _hud,
-      buttons: _buttons,
+      buttons: (_) => _buttons,
       go: tr('Cook!'),
       ending: _ending,
       onAgain: onAgain,
@@ -134,7 +134,7 @@ class KitchenMeeting extends Meeting {
       painter: (g, frame) => KitchenPainter(g, sparks, names: names, me: play.me, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: _hud,
-      buttons: _buttons,
+      buttons: (_) => _buttons,
       go: tr('Cook!'),
       ending: _ending,
       onEnd: onEnd,
@@ -142,9 +142,9 @@ class KitchenMeeting extends Meeting {
   }
 
   static List<ArenaButton> get _buttons => [
-        (bit: 32, icon: Icons.back_hand, label: tr('Take or put')),
-        (bit: 16, icon: Icons.double_arrow, label: tr('Dash')),
-        (bit: 64, icon: Icons.restaurant, label: tr('Chop')),
+        (bit: 32, icon: Icons.back_hand, label: tr('Take or put'), on: true),
+        (bit: 16, icon: Icons.double_arrow, label: tr('Dash'), on: true),
+        (bit: 64, icon: Icons.restaurant, label: tr('Chop'), on: true),
       ];
 
   static (String, String?) _ending(Kitchen g) => (

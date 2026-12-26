@@ -8,7 +8,7 @@ export 'fast.dart';
 
 /// What is pressed, as bits. All that a device tells another about a fight.
 abstract final class Press {
-  static const left = 1, right = 2, up = 4, down = 8, jump = 16, hit = 32, special = 64;
+  static const left = 1, right = 2, up = 4, down = 8, jump = 16, hit = 32, special = 64, block = 128;
 }
 
 /// Who one can fight as. Speeds are in 1/256 of a step for each frame, and a
@@ -199,6 +199,13 @@ enum Fighter {
 /// [push] where it sends somebody, in 1/256. With [around] that is away from
 /// the middle.
 enum Attack {
+  // For everybody: takes hold of who is right ahead, also through a bubble, and
+  // then throws them where the stick says.
+  grab(before: 6, on: 4, after: 20, x: 46, y: 0, size: 28, harm: 0, base: 0, growth: 0, push: (0, 0)),
+  tossOut(before: 1, on: 5, after: 9, x: 40, y: 0, size: 0, harm: 7, base: 1900, growth: 17, push: (215, -140)),
+  tossUp(before: 1, on: 5, after: 9, x: 0, y: -40, size: 0, harm: 6, base: 2000, growth: 16, push: (30, -254)),
+  tossDown(before: 1, on: 5, after: 9, x: 30, y: 20, size: 0, harm: 9, base: 1700, growth: 9, push: (100, -235)),
+
   jab(before: 3, on: 4, after: 9, x: 44, y: 0, size: 30, harm: 4, base: 900, growth: 13, push: (225, -120), normal: true),
   side(before: 8, on: 5, after: 16, x: 58, y: 0, size: 36, harm: 9, base: 1500, growth: 23, push: (215, -140), normal: true),
   up(before: 6, on: 6, after: 14, x: 8, y: -52, size: 38, harm: 8, base: 1500, growth: 20, push: (40, -253), normal: true),
@@ -837,7 +844,8 @@ class Body {
   Body._of(Body o)
       : fighter = o.fighter, x = o.x, y = o.y, facing = o.facing, vx = o.vx, vy = o.vy, harm = o.harm, lives = o.lives, jumps = o.jumps,
         ground = o.ground, attack = o.attack, frame = o.frame, struck = o.struck, stun = o.stun, hold = o.hold, safe = o.safe, away = o.away,
-        risen = o.risen, flung = o.flung, bag = o.bag, before = o.before, by = o.by, drop = o.drop, load = o.load, hang = o.hang, slips = o.slips, clung = o.clung, flick = o.flick, rushed = o.rushed, stinks = o.stinks, tipsy = o.tipsy, tied = o.tied;
+        risen = o.risen, flung = o.flung, bag = o.bag, before = o.before, by = o.by, drop = o.drop, load = o.load, hang = o.hang, slips = o.slips, clung = o.clung, flick = o.flick, rushed = o.rushed, stinks = o.stinks, tipsy = o.tipsy, tied = o.tied,
+        guard = o.guard, raised = o.raised, shield = o.shield, roll = o.roll, rolls = o.rolls, dodged = o.dodged, dizzy = o.dizzy, grips = o.grips, grip = o.grip;
 
   final Fighter fighter;
 
@@ -900,6 +908,24 @@ class Body {
   /// can do it again for a while.
   int tied = 0;
   bool get bound => tied > Brawl.loose;
+
+  /// In its bubble, and how much of that is left, up to [Brawl.bubble].
+  bool guard = false;
+  int shield = Brawl.bubble;
+
+  /// For how many frames it is up. Nobody is told what the first few are worth.
+  int raised = 0;
+
+  /// Frames of getting out of the way, to which side if any or 2 in the air,
+  /// and whether it did that up there already.
+  int roll = 0, rolls = 0;
+  bool dodged = false;
+
+  /// Frames, since its bubble burst.
+  int dizzy = 0;
+
+  /// Whom it has got hold of, or -1, and for how many frames yet.
+  int grips = -1, grip = 0;
 
   /// Who hit last.
   int by = -1;
@@ -971,6 +997,9 @@ class Brawl implements Fast {
 
   /// Frames for a special to get as strong as it can, and where it waits.
   static const loaded = 54, holdAt = 3;
+
+  /// Four seconds of holding it, or a few hard hits.
+  static const bubble = 240;
 
   /// For how long somebody can't be tied up again.
   static const loose = 150;
@@ -1113,7 +1142,7 @@ class Brawl implements Fast {
     var n = time;
     void add(int v) => n = (n * 31 + v) & 0x3fffffff;
     for (final b in bodies) {
-      [b.x, b.y, b.vx, b.vy, b.harm, b.lives, b.stun, b.frame, b.load, b.hang, b.flick, b.stinks, b.tipsy, b.tied].forEach(add);
+      [b.x, b.y, b.vx, b.vy, b.harm, b.lives, b.stun, b.frame, b.load, b.hang, b.flick, b.stinks, b.tipsy, b.tied, b.shield, b.roll, b.dizzy, b.grips].forEach(add);
     }
     for (final s in shots) {
       [s.x, s.y].forEach(add);
@@ -1232,9 +1261,17 @@ class Brawl implements Fast {
     if (b.slips > 0) b.slips--;
     if (b.hang > 0) return _hang(b, press, fresh);
     final f = b.fighter, way = (press & Press.right != 0 ? 1 : 0) - (press & Press.left != 0 ? 1 : 0);
+    if (b.ground) b.dodged = false;
+    if (b.dizzy > 0) b.dizzy--;
+    if (!b.guard && b.shield < bubble && time.isEven) b.shield++;
+    if (!b.guard) b.raised = 0;
+    b.guard = false;
     if (b.stun > 0) {
-      b.stun--;
-    } else {
+      b
+        ..stun -= 1
+        ..roll = 0;
+      _letGo(b);
+    } else if (!_blocks(seat, b, press, fresh, way)) {
       if (b.attack case final attack?) {
         if (b._loadable && b.frame == holdAt && press & (attack.smash ? Press.hit : Press.special) != 0 && b.load < loaded) {
           b.load++;
@@ -1249,7 +1286,7 @@ class Brawl implements Fast {
       if (!b.loads) _during(seat, b);
     }
     // Slower by itself: quickly on the ground, hardly in the air.
-    if (b.ground && (way == 0 || b.attack != null) && (b.attack?.rush ?? 0) == 0 && b.attack != Attack.spin) {
+    if (b.ground && (way == 0 || b.attack != null || b.guard) && (b.attack?.rush ?? 0) == 0 && b.attack != Attack.spin) {
       b.vx = b.vx * (b.bag ? 247 : b.fighter.grip) ~/ 256;
     } else if (b.stun > 0) {
       b.vx = b.vx * 251 ~/ 256;
@@ -1258,6 +1295,107 @@ class Brawl implements Fast {
     if (!b.ground) b.vy = min(b.vy + (b.stun > 0 ? 190 : f.fall), b.attack != null && b.attack!.falls && b.hits ? 6400 : max(b.vy, press & Press.down != 0 && b.stun == 0 ? 4300 : 3000));
     _fly(b);
     if (press & Press.down == 0) _cling(b);
+  }
+
+  /// The bubble, getting out of the way, and holding somebody. Whether it does
+  /// one of these, and so nothing else.
+  bool _blocks(int seat, Body b, int press, int fresh, int way) {
+    if (b.grips >= 0) {
+      _hold(seat, b, fresh, way);
+      return true;
+    }
+    if (b.roll > 0) {
+      b.roll--;
+      if (b.ground && b.rolls == 2) {
+        // Down at a slant it slides on, and has its hands free. Who finds that
+        // out may keep it.
+        b
+          ..roll = 0
+          ..rolls = 0;
+        return false;
+      }
+      if (b.ground) {
+        b.vx = b.rolls * (b.roll > 5 ? 2500 : 500);
+        // Not over the edge.
+        final foot = b.y + b.fighter.foot * one;
+        final on = ledges.where((l) => (l.y * one - foot).abs() < one * 2 && b.x > l.left * one && b.x < l.right * one).firstOrNull;
+        if (on != null && ((b.x + b.vx) <= (on.left + 4) * one || (b.x + b.vx) >= (on.right - 4) * one)) b.vx = 0;
+      }
+      return true;
+    }
+    if (press & Press.block == 0 || b.attack != null || b.bag) return false;
+    if (!b.ground) {
+      if (fresh & Press.block == 0 || b.dodged) return false;
+      b
+        ..dodged = true
+        ..roll = 28
+        ..rolls = 2
+        ..safe = max(b.safe, 20)
+        ..flung = false;
+      final down = (press & Press.down != 0 ? 1 : 0) - (press & Press.up != 0 ? 1 : 0);
+      if (way != 0 || down != 0) {
+        b
+          ..vx = way * 2900
+          ..vy = down * 2600;
+      }
+      return true;
+    }
+    if (fresh & Press.jump != 0) return false;
+    if (fresh & Press.hit != 0) {
+      if (way != 0) b.facing = way;
+      _begin(b, Attack.grab);
+      return true;
+    }
+    if (way != 0 && fresh & (Press.left | Press.right | Press.block) != 0 || press & Press.down != 0 && fresh & (Press.down | Press.block) != 0) {
+      // To the side, or on the spot. It comes out of it looking back.
+      b
+        ..roll = way == 0 ? 24 : 26
+        ..rolls = way
+        ..safe = max(b.safe, 18);
+      if (way != 0) b.facing = -way;
+      return true;
+    }
+    b
+      ..guard = true
+      ..raised += 1;
+    _wear(seat, b, 1);
+    return true;
+  }
+
+  /// The bubble gets smaller, and bursts.
+  void _wear(int seat, Body b, int by) {
+    b.shield -= by;
+    if (b.shield > 0) return;
+    b
+      ..guard = false
+      ..shield = bubble ~/ 2
+      ..vy = -2600
+      ..ground = false
+      ..stun = 130
+      ..dizzy = 130;
+    bangs.add((x: b.x ~/ one, y: b.y ~/ one, power: 5000, out: false, seat: seat));
+  }
+
+  void _letGo(Body b) => b
+    ..grips = -1
+    ..grip = 0;
+
+  void _hold(int seat, Body b, int fresh, int way) {
+    final i = b.grips, o = bodies[i];
+    if (!o.here || o.safe > 0) return _letGo(b);
+    o
+      ..x = b.x + b.facing * (b.fighter.radius + o.fighter.radius) * one
+      ..y = b.y + (b.fighter.foot - o.fighter.foot) * one
+      ..vx = 0
+      ..vy = 0
+      ..attack = null
+      ..stun = 3;
+    if (--b.grip > 0 && fresh & 15 == 0) return;
+    _letGo(b);
+    if (fresh & 3 != 0) b.facing = way;
+    final what = fresh & Press.up != 0 ? Attack.tossUp : fresh & Press.down != 0 ? Attack.tossDown : Attack.tossOut;
+    _begin(b, what);
+    _hurt(i, o, seat, what, b.facing);
   }
 
   /// Who falls past the edge gets hold of it.
@@ -1779,12 +1917,27 @@ class Brawl implements Fast {
         _hurt(seat, b, i, Attack.mirror, -way);
         return;
       }
+      if (a == Attack.grab) {
+        if (o.safe > 0 || o.flat || o.bag) continue;
+        b
+          ..attack = null
+          ..vx = 0
+          ..grips = i
+          ..grip = 40;
+        _letGo(o);
+        o
+          ..guard = false
+          ..roll = 0
+          ..stun = 3;
+        bangs.add((x: o.x ~/ one, y: o.y ~/ one, power: 500, out: false, seat: i));
+        return;
+      }
       if (_hurt(i, o, seat, a, way, load: b.load)) {
         b
           ..struck |= 1 << i
           ..hold = 5;
         // Whoever touches that is hurt too.
-        if (o.fighter == Fighter.durian) b.harm = min(b.harm + 2, 999);
+        if (o.fighter == Fighter.durian && !o.guard) b.harm = min(b.harm + 2, 999);
       }
     }
   }
@@ -2052,6 +2205,29 @@ class Brawl implements Fast {
       bangs.add((x: o.x ~/ one, y: o.y ~/ one, power: 600, out: false, seat: seat));
       return true;
     }
+    // The bubble takes it, but not somebody's rope.
+    if (o.guard && !const {Attack.lasso, Attack.angling, Attack.noodle}.contains(a)) {
+      final who = bodies[by];
+      if (o.raised <= 5) {
+        // Just in time: it costs nothing, and who hit is open for a moment.
+        o.hold = 2;
+        if ((who.x - o.x).abs() < 170 * one && who.here) {
+          who
+            ..attack = null
+            ..stun = 26
+            ..vx = -way * 900;
+        }
+        bangs.add((x: o.x ~/ one, y: o.y ~/ one, power: 3500, out: false, seat: seat));
+        return true;
+      }
+      o
+        ..vx = way * a.harm * 90
+        ..hold = 3;
+      _wear(seat, o, 8 + a.harm * might ~/ 100 * 5);
+      bangs.add((x: o.x ~/ one, y: o.y ~/ one, power: 300, out: false, seat: seat));
+      return true;
+    }
+    _letGo(o);
     o.harm = min(o.harm + max(1, a.harm * might ~/ 100), 999);
     var power = (a.base + a.growth * o.harm) * might ~/ o.fighter.weight;
     if (o.bag && from == null) {
@@ -2095,6 +2271,11 @@ class Brawl implements Fast {
       ..stinks = 0
       ..tipsy = 0
       ..tied = 0
+      ..shield = bubble
+      ..guard = false
+      ..roll = 0
+      ..dizzy = 0
+      ..grips = -1
       ..stun = 0
       ..hold = 0
       ..hang = 0
@@ -2159,6 +2340,10 @@ class Rival {
     _wait = const [16, 9, 5][skill] + _dice.next(6);
     _press = _think(g);
     final me = g.bodies[seat];
+    if (_press == Press.block) {
+      _load = 10 + _dice.next(22);
+      return _held = Press.block;
+    }
     if (_press & ~(Press.left | Press.right) == Press.special && me.ground && me.attack == null && _dice.next(5) <= skill + 1 && !g.bodies.any((o) => o != me && o.here && (o.x - me.x).abs() < 170 * Brawl.one)) {
       _load = 12 + _dice.next(40);
       _held = Press.special;
@@ -2210,6 +2395,11 @@ class Rival {
     if (f == Fighter.kip && me.ground && me.harm > 25 && dx.abs() > 330 && _dice.next(3) <= skill) return Press.down | Press.special;
     if ((f == Fighter.hoop || f == Fighter.brick) && near.attack != null && dx.abs() < 130 && dy.abs() < 70 && _dice.next(3) == 0) return Press.down | Press.special;
     if (f == Fighter.whirl && g.shots.any((s) => s.by != seat && (s.x - me.x).abs() < 160 * Brawl.one)) return Press.special;
+    // Who has somebody throws them out, by the shorter way.
+    if (me.grips >= 0) return _dice.next(3) == 0 ? Press.up : x > 0 ? Press.right : Press.left;
+    // A bubble keeps nothing out that takes hold of it.
+    if (near.guard && me.ground && dx.abs() < 85 && dy.abs() < 40 && _dice.next(3) <= skill) return to | Press.block | Press.hit;
+    if (me.ground && me.shield > 90 && near.attack != null && !near.hits && dx.abs() < 130 && dy.abs() < 70 && _dice.next(9) <= skill) return _dice.next(3) == 0 ? Press.block | to : Press.block;
     if (dx.abs() < 95 && dy.abs() < 60) {
       return switch (_dice.next(8)) {
         0 || 1 => Press.hit,

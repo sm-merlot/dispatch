@@ -86,7 +86,7 @@ class Arena<G extends Fast> extends StatefulWidget {
   /// the shape of the screen.
   final void Function(G game, List<Bang> bangs, double shape) follow;
   final List<Widget> Function(G game) hud;
-  final List<ArenaButton> buttons;
+  final List<ArenaButton> Function(G game) buttons;
 
   /// Said when it begins.
   final String go;
@@ -217,7 +217,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                 // Which game is on the screen changes when it was guessed wrong.
                 Positioned.fill(child: ValueListenableBuilder(valueListenable: _frame, builder: (_, _, _) => CustomPaint(painter: widget.painter(_game, _frame)))),
                 Positioned.fill(right: box.maxWidth * 0.52, child: Stick(_pressed)),
-                Positioned(right: 14 + MediaQuery.paddingOf(context).right, bottom: 14, child: Buttons(_pressed, widget.buttons)),
+                Positioned(right: 14 + MediaQuery.paddingOf(context).right, bottom: 14, child: ValueListenableBuilder(valueListenable: _frame, builder: (_, _, _) => Buttons(_pressed, widget.buttons(_game)))),
                 Positioned(
                   left: 60,
                   right: 60,
