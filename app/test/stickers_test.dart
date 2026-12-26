@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:client/stickers/cut.dart';
 import 'package:client/stickers/own.dart';
 import 'package:client/ui/stickers.dart';
 import 'package:client/voice/voice.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,8 +51,10 @@ void main() {
     addTearDown(t.view.reset);
     final scope = ProviderContainer(overrides: [stickerFolderProvider.overrideWithValue(() async => folder)]);
     addTearDown(scope.dispose);
-    Future<void> settle() async {
-      for (var i = 0; i < 25; i++) {
+    // Files and pictures take real time, on a busy machine more of it.
+    Future<void> settle([bool Function()? done]) async {
+      for (var i = 0; i < (done == null || done() ? 25 : 500); i++) {
+        if (i >= 25 && done!()) break;
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await t.pump(const Duration(milliseconds: 60));
       }
@@ -64,16 +66,16 @@ void main() {
         child: MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeData.dark(), home: StickerPage(Uint8List(0), sends: true, find: (_) async => found())),
       ),
     ));
-    await settle();
+    await settle(() => find.text('Tap to add or leave out').evaluate().isNotEmpty);
     expect(find.text('Tap to add or leave out'), findsOneWidget);
     await shoot(t, 'sticker-make');
     Uint8List shown() => ((t.widget<Image>(find.byWidgetPredicate((w) => w is Image && w.semanticLabel == 'The sticker')).image) as MemoryImage).bytes;
     final both = shown();
     await t.tap(find.bySemanticsLabel('Number 2'));
-    await settle();
+    await settle(() => !listEquals(shown(), both));
     expect(shown(), isNot(both));
     await t.tap(find.text('Keep'));
-    await settle();
+    await settle(() => scope.read(ownStickersProvider).value?.length == 1);
     final own = scope.read(ownStickersProvider).value!;
     expect(own, hasLength(1));
     final bytes = own.single.readAsBytesSync();
@@ -82,7 +84,7 @@ void main() {
     await settle();
     expect(scope.read(ownStickersProvider).value, hasLength(1));
     unawaited(stickers.remove(own.single));
-    await settle();
+    await settle(() => scope.read(ownStickersProvider).value!.isEmpty);
     expect(scope.read(ownStickersProvider).value, isEmpty);
   });
 }
