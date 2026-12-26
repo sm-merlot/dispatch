@@ -1,6 +1,6 @@
 {
   "name": "agent-server",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "description": "Knows the Claude agents in tmux. Versioned by changesets; agent-image.yml passes the version in at build time."
 }

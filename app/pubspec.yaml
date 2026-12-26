@@ -1,7 +1,7 @@
 name: client
 description: "Live board of Claude sessions and alerts, and chat."
 publish_to: 'none'
-version: 0.64.0
+version: 0.65.0
 
 environment:
   sdk: ^3.13.2
