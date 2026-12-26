@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
         Share.attach(flutterEngine.dartExecutor.binaryMessenger)
         Photos.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Video.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        Cutout.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         Update.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Lock.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Ring.attach(this, flutterEngine.dartExecutor.binaryMessenger)

@@ -15,7 +15,7 @@ import '../files/kept.dart';
 import '../games/game.dart' show GameMessage;
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
-import '../voice/voice.dart' show isPicture, isSound, isVideo;
+import '../voice/voice.dart' show isPicture, isSound, isVideo, stickerEnd;
 import '../xmpp/archive.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
@@ -1429,11 +1429,24 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
   }
 
+  /// Sends a sticker by itself. Throws [LinkError].
+  Future<void> sendSticker(String chat, Uint8List bytes) async {
+    if (!groups.has(chat)) await omemo.look(chat);
+    if (_closed) return;
+    final sealing = encryptsTo(chat);
+    final sticker = Attachment(name: 'cut$stickerEnd', bytes: bytes, mime: 'image/png');
+    final url = await (sealing ? _uploadSealed(sticker) : _link.upload('${_newId()}$stickerEnd', bytes, sticker.mime));
+    if (_closed) return;
+    store.addWaiting(chat, _newId(), url, _after(chat), urls: [url], encrypted: sealing);
+    _changed();
+    _flush();
+  }
+
   /// The server learns neither the name nor the kind of the file, except for
   /// how the name ends, which tells other apps to show a picture.
   Future<String> _uploadSealed(Attachment f) async {
     final sealed = await sealFile(f.bytes);
-    final end = RegExp(r'\.[A-Za-z0-9]{1,8}$').firstMatch(f.name)?[0]?.toLowerCase() ?? '';
+    final end = f.name.endsWith(stickerEnd) ? stickerEnd : RegExp(r'\.[A-Za-z0-9]{1,8}$').firstMatch(f.name)?[0]?.toLowerCase() ?? '';
     final url = await _link.upload('${_newId()}$end', sealed.bytes, 'application/octet-stream');
     unawaited(keptFiles.keep(sealedAddress(url, ''), sealed.bytes));
     return sealedAddress(url, sealed.key);

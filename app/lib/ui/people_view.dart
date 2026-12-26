@@ -330,6 +330,7 @@ String preview(ChatMessage m) {
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
   if (m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
+  if (m.urls.length == 1 && isSticker(m.urls.single)) return 'Sticker';
   if (m.urls.length == 1 && isPicture(m.urls.single)) return '📷 Photo';
   return m.urls.length == 1 ? 'A file' : '${m.urls.length} files';
 }

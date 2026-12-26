@@ -9,10 +9,12 @@ import 'package:http/http.dart' as http;
 import '../chat/store.dart';
 import '../gifs/gifs.dart';
 import '../omemo/files.dart';
-import '../voice/voice.dart' show isPicture;
+import '../voice/voice.dart' show isPicture, isSticker;
 import '../xmpp/message.dart' show Secrecy;
 import 'chat_screen.dart' show textWithoutFiles;
+import '../stickers/cut.dart';
 import 'sealed_file.dart';
+import 'stickers.dart';
 
 export '../voice/voice.dart' show isPicture;
 
@@ -39,6 +41,7 @@ bool isFromBefore(ChatMessage m, DateTime? since) =>
 bool _only(ChatMessage m) =>
     m.urls.isNotEmpty &&
     m.urls.every(isPicture) &&
+    !m.urls.any(isSticker) &&
     Gif.parse(m.body) == null &&
     !m.retracted &&
     m.delivery != Delivery.failed && // has a button of its own
@@ -168,6 +171,15 @@ class PictureView extends ConsumerWidget {
   }
 }
 
+/// A picture as it was sent. Throws [SealedFileError], or what kept it from
+/// being fetched.
+Future<Uint8List> pictureBytes(WidgetRef ref, String url) async {
+  if (isSealedFile(url)) return ref.read(sealedFileProvider(url).future);
+  final answer = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
+  if (answer.statusCode != 200) throw const SealedFileError('The picture can\'t be fetched.');
+  return answer.bodyBytes;
+}
+
 void showPictures(BuildContext context, List<String> urls, int first) => Navigator.of(context)
     .push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => PictureScreen(urls, first: first)));
 
@@ -217,20 +229,20 @@ class _PictureScreenState extends ConsumerState<PictureScreen> {
     unawaited(_pages.animateToPage(to, duration: const Duration(milliseconds: 200), curve: Curves.easeOut));
   }
 
-  Future<void> _share(BuildContext button) async {
+  Future<void> _share(BuildContext button) => _with((url, bytes) async {
+        if (button.mounted) await shareFile(button, Uri.parse(url).pathSegments.last, bytes);
+      });
+
+  Future<void> _sticker() => _with((_, bytes) async {
+        if (mounted) await Navigator.of(context).push(MaterialPageRoute<bool>(fullscreenDialog: true, builder: (_) => StickerPage(bytes, sends: false)));
+      });
+
+  Future<void> _with(Future<void> Function(String url, Uint8List bytes) act) async {
     final url = widget.urls[_at];
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _sharing = true);
     try {
-      final Uint8List bytes;
-      if (isSealedFile(url)) {
-        bytes = await ref.read(sealedFileProvider(url).future);
-      } else {
-        final answer = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
-        if (answer.statusCode != 200) throw const SealedFileError('The picture can\'t be fetched.');
-        bytes = answer.bodyBytes;
-      }
-      if (button.mounted) await shareFile(button, Uri.parse(url).pathSegments.last, bytes);
+      await act(url, await pictureBytes(ref, url));
     } on Exception catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e is SealedFileError ? e.message : 'The picture can\'t be fetched.')));
     } finally {
@@ -268,6 +280,12 @@ class _PictureScreenState extends ConsumerState<PictureScreen> {
             foregroundColor: Colors.white,
             title: count > 1 ? Text('${_at + 1} of $count') : null,
             actions: [
+              if (ref.watch(canCutProvider).value ?? false)
+                IconButton(
+                  onPressed: _sharing ? null : _sticker,
+                  tooltip: 'Make a sticker',
+                  icon: const Icon(Icons.content_cut),
+                ),
               Builder(
                 builder: (context) => IconButton(
                   onPressed: _sharing ? null : () => _share(context),
