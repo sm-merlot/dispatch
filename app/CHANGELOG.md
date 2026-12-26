@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.73.0
+
+### Minor Changes
+
+- 9038a82: A new game, Word by word: lay words that cross, for two to four people, in English or French. The rules are chosen at the start, and everyone sees them.
+
 ## 0.72.0
 
 ### Minor Changes
