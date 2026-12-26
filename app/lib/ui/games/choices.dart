@@ -4,11 +4,13 @@ import '../../games/dots.dart';
 import '../../games/game.dart';
 import '../../games/gin.dart';
 import '../../games/last_card.dart';
+import '../../games/rent.dart';
 import '../../games/signs.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
 import '../../games/word_duel.dart';
 import '../../words/tr.dart';
+import 'rent_view.dart';
 
 /// One rule that can be chosen when a game begins. Of the options the first is
 /// the usual one. [rule] says it to who plays.
@@ -95,6 +97,27 @@ List<Choice> _choicesOf(GameKind kind) {
         (key: Signs.five, ask: tr('What can be thrown'), options: [
           option(0, '✊ ✋ ✌️', tr('Rock beats scissors, scissors beat paper, paper beats rock')),
           option(1, '✊ ✋ ✌️ 🦎 👽', tr('Rock beats scissors and lizard, paper beats rock and alien, scissors beat paper and lizard, the lizard beats paper and alien, the alien beats rock and scissors')),
+        ]),
+      ],
+    GameKind.rent => [
+        (key: RentDay.rounds, ask: tr('How long'), options: [
+          for (final n in const [15, 10, 25]) option(n, tr('{0} rounds', [n]), tr('After {0} rounds whoever has the most wins: money, streets and houses', [n])),
+          option(0, tr('To the end'), tr('Until all but one are broke')),
+        ]),
+        (key: RentDay.money, ask: tr('Money at the start'), options: [
+          for (final n in const [1000, 700, 1500]) option(n, chestnuts(n), tr('Everyone starts with {0}', [chestnuts(n)])),
+        ]),
+        (key: RentDay.auction, ask: tr('A street that isn\'t bought'), options: [
+          option(1, tr('Is auctioned'), tr('A street that isn\'t bought is auctioned')),
+          option(0, tr('Stays free'), tr('A street that isn\'t bought stays free')),
+        ]),
+        (key: RentDay.pot, ask: tr('Fines and taxes'), options: [
+          option(0, tr('Go to the bank'), tr('Fines and taxes go to the bank')),
+          option(1, tr('Wait in the park'), tr('Fines and taxes are for whoever lands in the park')),
+        ]),
+        (key: RentDay.landing, ask: tr('Landing right on the start line'), options: [
+          option(0, tr('The usual {0}', [chestnuts(RentDay.salary)]), tr('{0} each time around', [chestnuts(RentDay.salary)])),
+          option(1, tr('Double'), tr('{0} each time around, and double for landing right on the start line', [chestnuts(RentDay.salary)])),
         ]),
       ],
     _ => const [],

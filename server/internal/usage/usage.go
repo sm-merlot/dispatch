@@ -36,7 +36,7 @@ var Features = func() []string {
 }()
 
 // Games by the ids they have in the app.
-var Games = []string{"ttt", "four", "chess", "ships", "hangman", "draw", "know", "words", "gin", "last", "dots", "duel", "signs"}
+var Games = []string{"ttt", "four", "chess", "ships", "hangman", "draw", "know", "words", "gin", "last", "dots", "duel", "signs", "rent"}
 
 var (
 	systems   = []string{"android", "ios", "macos"}

@@ -9,6 +9,7 @@ import 'know.dart';
 import 'last_card.dart';
 import 'position.dart';
 import 'rows.dart';
+import 'rent.dart';
 import 'signs.dart';
 import 'table.dart';
 import 'word_by_word.dart';
@@ -28,7 +29,8 @@ enum GameKind {
   lastCard('last', 'Last card'),
   dots('dots', 'Connect the dots'),
   duel('duel', 'Word duel'),
-  signs('signs', 'Rock, paper, scissors');
+  signs('signs', 'Rock, paper, scissors'),
+  rent('rent', 'Rent day');
 
   const GameKind(this.id, this.english);
   final String id, english;
@@ -41,13 +43,13 @@ enum GameKind {
   bool get guessing => this == hangman || this == drawing;
 
   static const quick = [ticTacToe, fourInARow, dots, signs];
-  static const boards = [chess, battleships];
+  static const boards = [rent, chess, battleships];
   static const cardsAndWords = [words, duel, gin, lastCard];
   static const guesses = [hangman, drawing, know];
 
   /// For two or more, with rules that are chosen at the start.
   bool get atTable => mostSeats > 0;
-  int get mostSeats => switch (this) { words || dots => 4, gin => 2, lastCard || duel || signs => 6, _ => 0 };
+  int get mostSeats => switch (this) { words || dots => 4, gin => 2, lastCard || duel || signs || rent => 6, _ => 0 };
 
   Round _deal(Setup setup, int players) => switch (this) {
         words => WordByWord.deal(setup, players),
@@ -55,6 +57,7 @@ enum GameKind {
         dots => Dots.deal(setup, players),
         duel => WordDuel.deal(setup, players),
         signs => Signs.deal(setup, players),
+        rent => RentDay.deal(setup, players),
         _ => LastCard.deal(setup, players),
       };
 
@@ -64,7 +67,7 @@ enum GameKind {
         fourInARow => FourInARow(),
         chess => Chess(),
         battleships => Battleships(Fleet.read(first.word!)!),
-        hangman || drawing || know || words || gin || lastCard || dots || duel || signs => null,
+        hangman || drawing || know || words || gin || lastCard || dots || duel || signs || rent => null,
       };
 }
 

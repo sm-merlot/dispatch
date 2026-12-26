@@ -115,7 +115,7 @@ String gameLine(GameMessage game, ChatMessage m) {
   if (game.play == GameMessage.draw) return '🕹 ${game.kind.title}: ${tr('a draw?')}';
   if (game.kind.guessing) return '🕹 ${game.kind.title}: ${tr('a guess')}';
   if (game.kind == GameKind.know) return '🕹 ${game.kind.title} ${m.mine ? tr('You have answered') : m.sender == null ? tr('They have answered') : tr('Somebody has answered')}';
-  // Then the turn doesn't go from one to the other.
-  if (m.sender != null || const [GameKind.duel, GameKind.signs].contains(game.kind)) return '🕹 ${game.kind.title}: ${tr('a move')}';
+  // Then the turn doesn't go from one to the other with each.
+  if (m.sender != null || const [GameKind.duel, GameKind.signs, GameKind.rent].contains(game.kind)) return '🕹 ${game.kind.title}: ${tr('a move')}';
   return '🕹 ${game.kind.title}: ${m.mine ? tr('their turn') : tr('your turn')}';
 }

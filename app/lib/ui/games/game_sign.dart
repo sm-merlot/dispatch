@@ -18,6 +18,7 @@ class GameSign extends StatelessWidget {
   Widget build(BuildContext context) => switch (kind) {
         GameKind.dots => DotsView(_dots),
         GameKind.duel => FittedBox(child: Padding(padding: const EdgeInsets.all(2), child: DuelGrid('GAMES', const ['TEAMS', 'GAMES'], size: 20, letters: false, rows: 2))),
+        GameKind.rent => const FittedBox(child: Text('🏠🌰')),
         _ => FittedBox(child: Text([for (final s in const [Sign.rock, Sign.paper, Sign.scissors]) s.emoji].join())),
       };
 }

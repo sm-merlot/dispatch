@@ -9,6 +9,7 @@ import 'package:client/games/game.dart';
 import 'package:client/games/guessing.dart';
 import 'package:client/games/questions.dart';
 import 'package:client/games/questions_french.dart';
+import 'package:client/games/rent.dart';
 import 'package:client/ui/changes_screen.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/words/french.dart';
@@ -57,6 +58,7 @@ void main() {
     [
       for (final k in GameKind.values) k.title,
       for (final k in ShipKind.values) k.title,
+      for (final s in RentDay.squares) tr(s.english),
       for (final a in Answer.values) a.label,
       for (final r in Repeat.values) r.label,
       for (final p in Part.values) p.title,
