@@ -42,12 +42,28 @@ class FakeSound extends CallMedia {
   Future<void> camera(bool on) async {
     if (on && blind) throw NoCamera();
     films = on;
+    shows = false;
+  }
+
+  /// The user lets it show the screen.
+  bool allows = true;
+  bool shows = false;
+  Screen? shown;
+  @override
+  Future<bool> askForScreen() async => allows;
+  @override
+  Future<List<Screen>> screens() async => const [Screen('1', 'Whole screen'), Screen('2', 'Holiday plans', window: true)];
+  @override
+  Future<void> show(Screen? what) async {
+    films = false;
+    shows = true;
+    shown = what;
   }
 
   @override
   Future<void> flip() async => flips++;
   @override
-  Widget picture({required bool mine}) => ColoredBox(color: mine ? const Color(0xFF557799) : const Color(0xFF997755), child: Center(child: Text(mine ? 'my picture' : 'their picture')));
+  Widget picture({required bool mine, bool whole = false}) => ColoredBox(color: mine ? const Color(0xFF557799) : const Color(0xFF997755), child: Center(child: Text(mine ? 'my picture' : 'their picture')));
   @override
   Future<void> close() async => closed = true;
 }
@@ -108,6 +124,12 @@ class FakeSystem implements CallSystem {
   Future<void> awake(bool on) async => did.add('awake $on');
   @override
   Future<void> talking(String name) async => did.add('talking $name');
+  @override
+  Future<bool> shows(bool on) async {
+    did.add('shows $on');
+    return true;
+  }
+
   @override
   Future<void> near(bool on) async => did.add('near $on');
   @override

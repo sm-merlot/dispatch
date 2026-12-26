@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -69,13 +70,16 @@ class Call {
   /// Our camera is on, and theirs.
   bool camera = false, theirCamera = false;
 
+  /// Our screen is shown in place of the camera, and what they show is theirs.
+  bool shows = false, theirScreen = false;
+
   /// False once it is known that their app shows no pictures.
   bool canVideo = true;
 
   /// What went wrong without ending the call.
   String? problem;
 
-  bool get _pictures => camera || theirCamera;
+  bool get _pictures => camera || theirCamera || shows;
 
   /// Nobody picked up: a message can be left instead.
   bool canLeave = false;
@@ -103,7 +107,7 @@ typedef CallAccounts = ({
 /// - `call` with an offer, by the one who calls
 /// - `ring`: this device rings
 /// - `answer`, by the device that picks up. The others stop ringing.
-/// - `camera`: it was turned `on` or off
+/// - `camera`: it was turned `on` or off, or shows the `screen`
 /// - `end` with the reason. With `for` it is meant for that device only.
 ///
 /// `by` is the device that writes. `sees` in a call or answer: it can show
@@ -184,6 +188,7 @@ class Calls extends ChangeNotifier {
   CallMedia _openSound(Call call) {
     final sound = _sound = _media()..relays = _client.relays();
     sound.onDevices = () => unawaited(_look(call));
+    sound.onShown = stopShowing;
     sound.onState = (state) {
       if (!_is(call)) return;
       switch (state) {
@@ -224,7 +229,7 @@ class Calls extends ChangeNotifier {
     unawaited(_system.awake(call._pictures));
     unawaited(_system.near(!call.speaker && !call._pictures));
     // Not from the lock screen.
-    unawaited(_system.floats(call._pictures && !call.locked));
+    unawaited(_system.floats((call.theirCamera || call.camera && !call.shows) && !call.locked));
   }
 
   Future<void> _look(Call call) async {
@@ -285,10 +290,62 @@ class Calls extends ChangeNotifier {
   void toggleCamera() {
     final call = _call;
     if (call == null || call.isOver || !call.canVideo) return;
+    if (call.shows) {
+      call.camera = true;
+      return stopShowing();
+    }
     unawaited(_setCamera(call, !call.camera));
   }
 
-  Widget picture({required bool mine}) => _sound?.picture(mine: mine) ?? const SizedBox();
+  /// An iPhone or iPad would need an extension of the app for it.
+  static bool get canShow => defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.android;
+
+  /// What a computer can show. Null when the user has to allow it first.
+  Future<List<Screen>?> screens() async {
+    final call = _call, sound = _sound;
+    if (call == null || sound == null) return const [];
+    if (await sound.askForScreen()) return sound.screens();
+    if (_is(call)) {
+      call.problem = 'Allow Dispatch in System Settings, under Privacy & Security, Screen & System Audio Recording. Then open Dispatch again.';
+      notifyListeners();
+    }
+    return null;
+  }
+
+  /// Shows [what], or all of a phone's screen, to the other side.
+  Future<void> show(Screen? what) async {
+    final call = _call, sound = _sound;
+    if (call == null || sound == null || call.phase != CallPhase.talking || !call.canVideo) return;
+    // Not wanting to after all is no problem.
+    if (what == null && !await sound.askForScreen() || !_is(call)) return;
+    call.problem = null;
+    try {
+      if (!await _system.shows(true)) throw NoScreen();
+      if (_is(call)) await sound.show(what);
+      if (!_is(call)) return;
+      call.shows = true;
+      _adapt(call);
+      notifyListeners();
+      _tellCamera(call);
+    } catch (_) {
+      if (!_is(call)) return;
+      call.problem = 'The screen can\'t be shown.';
+      stopShowing();
+    }
+  }
+
+  /// Back to the camera, if that was on.
+  void stopShowing() {
+    final call = _call;
+    if (call == null || !_is(call)) return;
+    call.shows = false;
+    unawaited(_system.shows(false));
+    _adapt(call);
+    notifyListeners();
+    unawaited(_film(call));
+  }
+
+  Widget picture({required bool mine, bool whole = false}) => _sound?.picture(mine: mine, whole: whole) ?? const SizedBox();
 
   void flip() => unawaited(_sound?.flip());
 
@@ -304,7 +361,7 @@ class Calls extends ChangeNotifier {
   /// Turns the camera on or off as the call has it, and tells the other side.
   Future<void> _film(Call call) async {
     final sound = _sound;
-    if (sound == null) return;
+    if (sound == null || call.shows) return;
     try {
       await sound.camera(call.camera && !_hidden);
     } catch (_) {
@@ -320,7 +377,7 @@ class Calls extends ChangeNotifier {
 
   void _tellCamera(Call call) {
     if (call.phase != CallPhase.connecting && call.phase != CallPhase.talking || !call.canVideo) return;
-    unawaited(_tell(call, 'camera', {'on': '${call.camera && !_hidden}', 'for': ?_peer}));
+    unawaited(_tell(call, 'camera', {'on': '${call.shows || call.camera && !_hidden}', if (call.shows) 'screen': 'true', 'for': ?_peer}));
   }
 
   /// With [video] the camera is on from the start.
@@ -591,7 +648,9 @@ class Calls extends ChangeNotifier {
         case ('answer', CallPhase.connecting || CallPhase.talking) when _sound != null && by != _peer && (!mine || toSelf):
           unawaited(_tell(call, 'end', {'why': 'elsewhere', 'for': by}));
         case ('camera', CallPhase.connecting || CallPhase.talking) when by == _peer && (said['for'] ?? _me) == _me:
-          call.theirCamera = said['on'] == 'true';
+          call
+            ..theirCamera = said['on'] == 'true'
+            ..theirScreen = said['screen'] == 'true';
           _adapt(call);
           notifyListeners();
         case ('answer', CallPhase.ringing):

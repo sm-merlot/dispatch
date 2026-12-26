@@ -91,6 +91,10 @@ class CallSystem {
   /// Picked up: the microphone is needed until it is over.
   Future<void> talking(String name) => _tell('talking', name);
 
+  /// Android wants to know before the screen is shown to anyone, and when that
+  /// is over. False when it won't have it.
+  Future<bool> shows(bool on) async => await _tell<bool>('shows', on) ?? true;
+
   /// Whether the screen goes off with the phone at the ear.
   Future<void> near(bool on) => _tell('near', on);
 

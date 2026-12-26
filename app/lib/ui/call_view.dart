@@ -190,8 +190,8 @@ class _Floating extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!call.isOver && (call.theirCamera || call.camera)) {
-      return ColoredBox(color: Colors.black, child: calls.picture(mine: !call.theirCamera));
+    if (!call.isOver && (call.theirCamera || call.camera && !call.shows)) {
+      return ColoredBox(color: Colors.black, child: calls.picture(mine: !call.theirCamera, whole: call.theirScreen));
     }
     return Material(
       child: Center(
@@ -240,10 +240,21 @@ class _CallScreenState extends State<_CallScreen> {
   Widget build(BuildContext context) => Stack(
         children: [
           Positioned.fill(child: _call(context)),
+          if (_screens case final screens? when !widget.call.isOver)
+            Positioned.fill(child: _Screens(screens, calls: widget.calls, onDone: () => setState(() => _screens = null))),
           if (_choosing && !widget.call.isOver)
             Positioned.fill(child: _Devices(widget.call, calls: widget.calls, onDone: () => setState(() => _choosing = false))),
         ],
       );
+
+  /// Those to choose from, on a computer.
+  List<Screen>? _screens;
+
+  Future<void> _show() async {
+    if (_phone) return widget.calls.show(null);
+    final screens = await widget.calls.screens();
+    if (mounted && screens != null) setState(() => _screens = screens);
+  }
 
   Widget _call(BuildContext context) {
     final call = widget.call, calls = widget.calls;
@@ -254,7 +265,7 @@ class _CallScreenState extends State<_CallScreen> {
       return Stack(
         children: [
           Positioned.fill(child: _panel(context, picture: false)),
-          if (call.camera && call.phase == CallPhase.talking) _ownPicture(calls),
+          if (call.camera && !call.shows && call.phase == CallPhase.talking) _ownPicture(calls),
         ],
       );
     }
@@ -270,7 +281,10 @@ class _CallScreenState extends State<_CallScreen> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => _bare = !_bare),
-                  child: calls.picture(mine: !theirs),
+                  // Small print on a screen can be brought closer.
+                  child: theirs && call.theirScreen
+                      ? InteractiveViewer(maxScale: 6, child: calls.picture(mine: false, whole: true))
+                      : calls.picture(mine: !theirs),
                 ),
               ),
               Positioned.fill(
@@ -279,7 +293,7 @@ class _CallScreenState extends State<_CallScreen> {
                   child: AnimatedOpacity(opacity: bare ? 0 : 1, duration: const Duration(milliseconds: 200), child: _panel(context, picture: true)),
                 ),
               ),
-              if (theirs && call.camera) _ownPicture(calls),
+              if (theirs && call.camera && !call.shows) _ownPicture(calls),
             ],
           ),
         ),
@@ -364,6 +378,11 @@ class _CallScreenState extends State<_CallScreen> {
                 padding: const EdgeInsets.fromLTRB(32, 4, 32, 0),
                 child: Text(client.account, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
               ),
+            if (call.shows && !call.isOver)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text('You are showing your screen', style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
+              ),
             if (call.problem case final problem? when !call.isOver)
               Padding(
                 padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
@@ -394,7 +413,9 @@ class _CallScreenState extends State<_CallScreen> {
                             ],
                           _ => [
                               _Round(call.muted ? Icons.mic_off : Icons.mic, 'Mute', on: call.muted, onPressed: calls.toggleMute),
-                              if (call.canVideo) _Round(Icons.videocam, 'Camera', on: call.camera, onPressed: calls.toggleCamera),
+                              if (call.canVideo) _Round(Icons.videocam, 'Camera', on: call.camera && !call.shows, onPressed: calls.toggleCamera),
+                              if (call.canVideo && Calls.canShow && call.phase == CallPhase.talking)
+                                _Round(Icons.screen_share, 'Screen', on: call.shows, onPressed: call.shows ? calls.stopShowing : _show),
                               if (_phone && call.devices.any((d) => d.place == SoundPlace.headset))
                                 _Round(_iconOf(calls.inUse(DeviceKind.output)), 'Sound', onPressed: () => setState(() => _choosing = true))
                               else if (_phone)
@@ -485,6 +506,86 @@ class _Devices extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What to show the other side: a whole screen, or only a window.
+class _Screens extends StatelessWidget {
+  const _Screens(this.screens, {required this.calls, required this.onDone});
+  final List<Screen> screens;
+  final Calls calls;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget group(String name, bool window) => SliverMainAxisGroup(slivers: [
+          SliverToBoxAdapter(
+            child: Semantics(
+              header: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(name, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary)),
+              ),
+            ),
+          ),
+          SliverGrid.extent(
+            maxCrossAxisExtent: 220,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.35,
+            children: [
+              for (final s in screens)
+                if (s.window == window)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      onDone();
+                      unawaited(calls.show(s));
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Column(
+                        spacing: 6,
+                        children: [
+                          Expanded(
+                            child: s.image == null || s.image!.isEmpty
+                                ? Icon(window ? Icons.web_asset : Icons.desktop_mac_outlined, size: 48, color: theme.colorScheme.outline)
+                                : Image.memory(s.image!, gaplessPlayback: true, excludeFromSemantics: true),
+                          ),
+                          Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ],
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ]);
+
+    return Material(
+      color: theme.colorScheme.surface,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('What do you want to show?', style: theme.textTheme.titleLarge)),
+                  IconButton(onPressed: onDone, icon: const Icon(Icons.close, semanticLabel: 'Close')),
+                ],
+              ),
+              Expanded(
+                child: CustomScrollView(slivers: [
+                  if (screens.any((s) => !s.window)) group('Screens', false),
+                  if (screens.any((s) => s.window)) group('Windows', true),
+                ]),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

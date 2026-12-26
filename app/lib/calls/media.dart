@@ -19,6 +19,19 @@ class NoMicrophone implements Exception {}
 /// The camera can't be used.
 class NoCamera implements Exception {}
 
+/// The screen can't be shown to the other side.
+class NoScreen implements Exception {}
+
+/// A screen, or a [window], that can be shown in a call.
+class Screen {
+  const Screen(this.id, this.name, {this.window = false, this.image});
+  final String id, name;
+  final bool window;
+
+  /// What it looks like now, in small.
+  final Uint8List? image;
+}
+
 enum DeviceKind { output, microphone, camera }
 
 /// Where sound comes out, on a phone.
@@ -118,8 +131,21 @@ abstract class CallMedia {
   /// To the other camera of this device.
   Future<void> flip();
 
-  /// Our picture, or theirs.
-  Widget picture({required bool mine});
+  /// Whether the user lets the app show the screen. Android asks each time.
+  Future<bool> askForScreen();
+
+  /// What there is to show, on a computer.
+  Future<List<Screen>> screens();
+
+  /// Shows a screen in place of the camera, until that goes on or off. A phone
+  /// has only one: null. Throws [NoScreen].
+  Future<void> show(Screen? what);
+
+  /// Called when the system stopped showing it.
+  void Function()? onShown;
+
+  /// Our picture, or theirs. [whole]: none of it may be cut off.
+  Widget picture({required bool mine, bool whole = false});
 
   /// At any moment, also while one of the above is still busy.
   Future<void> close();
@@ -136,6 +162,9 @@ class _WebRtc extends CallMedia {
   /// can be turned on later without a new offer.
   RTCRtpSender? _sender;
   MediaStream? _camera;
+
+  /// It is the screen, not the camera.
+  bool _shows = false;
   bool _front = true;
   final _mine = RTCVideoRenderer(), _theirs = RTCVideoRenderer();
 
@@ -317,7 +346,7 @@ class _WebRtc extends CallMedia {
     await _switchTo(device);
     chosen[device.kind] = device.id;
     await keepDevice(device);
-    if (device.kind == DeviceKind.camera && _camera != null) {
+    if (device.kind == DeviceKind.camera && _camera != null && !_shows) {
       await camera(false);
       await camera(true);
     }
@@ -331,6 +360,7 @@ class _WebRtc extends CallMedia {
   }
 
   Future<void> _film() async {
+    if (_shows) await _stopFilming();
     if (_closed || _camera != null) return;
     final sender = _sender;
     if (sender == null) throw NoCamera();
@@ -343,18 +373,69 @@ class _WebRtc extends CallMedia {
     } catch (_) {
       throw NoCamera();
     }
-    _camera = camera;
+    await _send(camera, sender);
+  }
+
+  Future<void> _send(MediaStream picture, RTCRtpSender sender) async {
+    _camera = picture;
     if (_closed) return _stopFilming();
     await _mine.initialize();
     if (_closed) return _stopFilming();
-    await _mine.setSrcObject(stream: camera);
-    await sender.replaceTrack(camera.getVideoTracks().first);
+    await _mine.setSrcObject(stream: picture);
+    await sender.replaceTrack(picture.getVideoTracks().first);
+  }
+
+  @override
+  Future<bool> askForScreen() async {
+    try {
+      return await Helper.requestCapturePermission();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<List<Screen>> screens() async => [
+        for (final s in await desktopCapturer.getSources(types: [SourceType.Screen, SourceType.Window], thumbnailSize: ThumbnailSize(320, 180)))
+          Screen(s.id, s.name, window: s.type == SourceType.Window, image: s.thumbnail),
+      ];
+
+  @override
+  Future<void> show(Screen? what) {
+    final done = _turning.then((_) async {
+      final sender = _sender;
+      if (_closed || sender == null) throw NoScreen();
+      final MediaStream screen;
+      try {
+        screen = await navigator.mediaDevices.getDisplayMedia({
+          'audio': false,
+          // Sharp counts for more than smooth.
+          'video': what == null
+              ? true
+              : {
+                  'deviceId': {'exact': what.id},
+                  'mandatory': {'frameRate': 15.0},
+                },
+        });
+      } catch (_) {
+        throw NoScreen();
+      }
+      await _stopFilming();
+      _shows = true;
+      screen.getVideoTracks().first.onEnded = () {
+        if (!_closed && _camera == screen) onShown?.call();
+      };
+      await _send(screen, sender);
+    });
+    _turning = done.catchError((_) {});
+    return done;
   }
 
   Future<void> _stopFilming() async {
     final camera = _camera;
     if (camera == null) return;
     _camera = null;
+    _shows = false;
     if (!_closed) {
       await _sender?.replaceTrack(null);
       await _mine.setSrcObject();
@@ -368,7 +449,7 @@ class _WebRtc extends CallMedia {
   @override
   Future<void> flip() => _turning = _turning.then((_) async {
         final track = _camera?.getVideoTracks().firstOrNull;
-        if (track == null || _closed) return;
+        if (track == null || _closed || _shows) return;
         try {
           await Helper.switchCamera(track);
           _front = !_front;
@@ -381,7 +462,7 @@ class _WebRtc extends CallMedia {
   final _flipped = ValueNotifier(0);
 
   @override
-  Widget picture({required bool mine}) {
+  Widget picture({required bool mine, bool whole = false}) {
     final from = mine ? _mine : _theirs;
     return ListenableBuilder(
       listenable: Listenable.merge([from, _flipped]),
@@ -391,7 +472,7 @@ class _WebRtc extends CallMedia {
         return RTCVideoView(
           from,
           mirror: mine && _front,
-          objectFit: mine || alike ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
+          objectFit: !whole && (mine || alike) ? RTCVideoViewObjectFit.RTCVideoViewObjectFitCover : RTCVideoViewObjectFit.RTCVideoViewObjectFitContain,
         );
       }),
     );
@@ -402,6 +483,7 @@ class _WebRtc extends CallMedia {
     if (_closed) return;
     _closed = true;
     onDevices = null;
+    onShown = null;
     await _release();
   }
 
