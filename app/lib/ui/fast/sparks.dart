@@ -13,14 +13,7 @@ class Sparks {
 
   /// Once for each frame.
   void follow(List<Bang> bangs) {
-    for (final b in bangs) {
-      final color = brawlColors[b.seat % brawlColors.length];
-      shake = max(shake, (b.power / 700).clamp(0, b.out ? 16 : 9).toDouble());
-      for (var i = 0; i < (b.out ? 46 : 5 + b.power ~/ 500); i++) {
-        final way = Offset.fromDirection(_chance.nextDouble() * 2 * pi, 2 + _chance.nextDouble() * (b.out ? 22 : 9));
-        all.add(Spark(Offset(b.x.toDouble(), b.y.toDouble()), way, i.isEven ? color : Colors.white, 4 + _chance.nextDouble() * 7));
-      }
-    }
+    bangs.forEach(burst);
     for (final s in all) {
       s
         ..at += s.speed
@@ -29,6 +22,15 @@ class Sparks {
     }
     all.removeWhere((s) => s.life <= 0);
     shake *= 0.86;
+  }
+
+  void burst(Bang b) {
+    final color = brawlColors[b.seat % brawlColors.length];
+    shake = max(shake, (b.power / 700).clamp(0, b.out ? 16 : 9).toDouble());
+    for (var i = 0; i < (b.out ? 46 : 5 + b.power ~/ 500); i++) {
+      final way = Offset.fromDirection(_chance.nextDouble() * 2 * pi, 2 + _chance.nextDouble() * (b.out ? 22 : 9));
+      all.add(Spark(Offset(b.x.toDouble(), b.y.toDouble()), way, i.isEven ? color : Colors.white, 4 + _chance.nextDouble() * 7));
+    }
   }
 
   void paint(Canvas canvas) {

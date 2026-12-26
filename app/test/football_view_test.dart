@@ -58,6 +58,13 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  test('up on the stick is towards the other goal, for both', () {
+    expect((steer(4, 0), steer(4, 1)), (2, 1));
+    // Right of a red one is down on the pitch, and of a blue one up.
+    expect((steer(2, 0), steer(2, 1)), (8, 4));
+    expect(steer(1 | 8 | 32, 0), 4 | 1 | 32);
+  });
+
   testWidgets('with Ana in the other team, and not more than six', (t) async {
     final s = await meet(t, FastKind.football, ana: {'as': 'brick', 'team': 1});
     s.says({'you': 0, 'players': [for (var i = 0; i < 7; i++) {'who': 'p$i@example.net', 'rules': 1}]});
