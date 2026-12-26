@@ -10,6 +10,7 @@ import '../push/muted.dart';
 import '../push/push.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
+import 'accounts_screen.dart';
 import 'own_picture.dart';
 import 'setup_screen.dart';
 
@@ -115,6 +116,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     Text('Signed in as ${account.address}. Signing out removes the messages from this device. '
                         'Encrypted ones can\'t be read again afterwards without a backup: Settings, Backup and storage.'),
                     const SizedBox(height: 24),
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PasswordScreen())),
+                      child: const Text('Change password'),
+                    ),
+                    const SizedBox(height: 12),
                     OutlinedButton(onPressed: _signOut, child: const Text('Sign out')),
                   ]
                 : [

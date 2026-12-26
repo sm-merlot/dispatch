@@ -1,0 +1,80 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
+
+import '../xmpp/link.dart';
+import 'client.dart';
+import 'state.dart';
+
+const accountsNs = 'urn:merlot:accounts:0';
+
+/// Someone with an account on the chat server.
+typedef ServerAccount = ({String user, DateTime? created, bool locked, bool fixed, int files});
+
+/// A link that still works: to make an account, or for [user] to choose a new
+/// password.
+typedef AccountLink = ({String token, String url, String? user, DateTime ends});
+
+typedef ServerAccounts = ({List<ServerAccount> all, List<AccountLink> links});
+
+/// What the server's mod_accounts does. Throws [LinkError].
+class AccountsAdmin {
+  const AccountsAdmin(this._client);
+  final ChatClient _client;
+
+  Future<XMLNode> _ask(String type, String what, [Map<String, String> about = const {}]) =>
+      _client.ask(Stanza.iq(type: type, children: [XMLNode.xmlns(tag: what, xmlns: accountsNs, attributes: about)]));
+
+  static DateTime? _time(Object? seconds) => switch (int.tryParse('$seconds')) {
+        null => null,
+        final s => DateTime.fromMillisecondsSinceEpoch(s * 1000),
+      };
+
+  Future<ServerAccounts> list() async {
+    final found = (await _ask('get', 'accounts')).firstTag('accounts', xmlns: accountsNs);
+    return (
+      all: [
+        for (final a in found?.findTags('account') ?? const <XMLNode>[])
+          (
+            user: '${a.attributes['user']}',
+            created: _time(a.attributes['created']),
+            locked: a.attributes['locked'] == 'true',
+            fixed: a.attributes['fixed'] == 'true',
+            files: int.tryParse('${a.attributes['files']}') ?? 0,
+          ),
+      ]..sort((a, b) => a.user.compareTo(b.user)),
+      links: [
+        for (final l in found?.findTags('link') ?? const <XMLNode>[])
+          if (_time(l.attributes['ends']) case final ends?)
+            (token: '${l.attributes['token']}', url: '${l.attributes['url']}', user: l.attributes['user'] as String?, ends: ends),
+      ]..sort((a, b) => a.ends.compareTo(b.ends)),
+    );
+  }
+
+  Future<String> _link(String what, [Map<String, String> about = const {}]) async {
+    final link = (await _ask('set', what, about)).firstTag('link', xmlns: accountsNs);
+    return link?.attributes['url'] as String? ?? (throw const LinkError('The server made no link.'));
+  }
+
+  /// The address of a page where one person makes an account.
+  Future<String> invite() => _link('invite');
+
+  /// The address of a page where [user] chooses a new password.
+  Future<String> reset(String user) => _link('reset', {'user': user});
+
+  Future<void> withdraw(String token) => _ask('set', 'withdraw', {'token': token});
+  Future<void> lock(String user, bool on) => _ask('set', on ? 'lock' : 'unlock', {'user': user});
+  Future<void> delete(String user) => _ask('set', 'delete', {'user': user});
+
+  /// One's own. The other devices are signed out.
+  Future<void> password(String old, String now) => _ask('set', 'password', {'old': old, 'new': now});
+}
+
+final accountsAdminProvider = Provider<AccountsAdmin?>((ref) => switch (ref.watch(chatProvider)) {
+      null => null,
+      final client => AccountsAdmin(client),
+    });
+
+/// Everyone on the chat server. An error for who doesn't manage it.
+final serverAccountsProvider = FutureProvider.autoDispose<ServerAccounts>(
+    (ref) => ref.watch(accountsAdminProvider)?.list() ?? (throw const LinkError('Not signed in.')),
+    retry: (_, _) => null);
