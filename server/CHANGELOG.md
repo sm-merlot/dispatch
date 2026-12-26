@@ -1,5 +1,11 @@
 # board-server
 
+## 0.25.0
+
+### Minor Changes
+
+- d7c20de: What somebody presses in a fast game says for which moment it is meant, so that their app can show it at once and is right.
+
 ## 0.24.0
 
 ### Minor Changes

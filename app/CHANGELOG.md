@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.81.0
+
+### Minor Changes
+
+- d7c20de: Dust-up against each other: up to eight people, each on their own phone. Tap "Against each other" and everybody in the chat can join.
+
 ## 0.80.0
 
 ### Minor Changes
