@@ -8,17 +8,19 @@ import '../../games/rows.dart';
 import 'pieces.dart';
 
 /// The board of a game for two. [side]: from whose place it is seen, 0 or 1.
-/// Without [onPlay] nothing can be done on it.
+/// Without [onPlay] nothing can be done on it. [still]: it was all there before,
+/// so nothing is drawn bit by bit.
 class Board extends StatelessWidget {
-  const Board(this.position, {super.key, this.side = 0, this.onPlay});
+  const Board(this.position, {super.key, this.side = 0, this.onPlay, this.still = false});
   final Position position;
   final int side;
   final void Function(String move)? onPlay;
+  final bool still;
 
   @override
   Widget build(BuildContext context) => switch (position) {
-        final TicTacToe p => AspectRatio(aspectRatio: 1, child: _TicTacToeBoard(p, onPlay)),
-        final FourInARow p => AspectRatio(aspectRatio: 7 / 6, child: _FourBoard(p, onPlay)),
+        final TicTacToe p => AspectRatio(aspectRatio: 1, child: _TicTacToeBoard(p, onPlay, still)),
+        final FourInARow p => AspectRatio(aspectRatio: 7 / 6, child: _FourBoard(p, onPlay, still)),
         final Chess p => AspectRatio(aspectRatio: 1, child: _ChessBoard(p, side, onPlay)),
         _ => const SizedBox(),
       };
@@ -30,9 +32,10 @@ class Board extends StatelessWidget {
     : (const Color(0xFFD63B3B), const Color(0xFFF2A900));
 
 class _TicTacToeBoard extends StatelessWidget {
-  const _TicTacToeBoard(this.position, this.onPlay);
+  const _TicTacToeBoard(this.position, this.onPlay, this.still);
   final TicTacToe position;
   final void Function(String)? onPlay;
+  final bool still;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +63,7 @@ class _TicTacToeBoard extends StatelessWidget {
                   child: who == null
                       ? const SizedBox.expand()
                       : TweenAnimationBuilder(
-                          tween: Tween(begin: 0.0, end: 1.0),
+                          tween: Tween(begin: still ? 1.0 : 0.0, end: 1.0),
                           duration: const Duration(milliseconds: 260),
                           builder: (_, done, _) => CustomPaint(size: Size.infinite, painter: _Mark(who == 0, who == 0 ? one : two, done)),
                         ),
@@ -105,9 +108,10 @@ class _Mark extends CustomPainter {
 }
 
 class _FourBoard extends StatelessWidget {
-  const _FourBoard(this.position, this.onPlay);
+  const _FourBoard(this.position, this.onPlay, this.still);
   final FourInARow position;
   final void Function(String)? onPlay;
+  final bool still;
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +125,7 @@ class _FourBoard extends StatelessWidget {
           // The last one falls into its place.
           TweenAnimationBuilder(
             key: ValueKey(position.cells.where((c) => c != null).length),
-            tween: Tween(begin: 0.0, end: 1.0),
+            tween: Tween(begin: still ? 1.0 : 0.0, end: 1.0),
             duration: Duration(milliseconds: last == null ? 1 : 160 + 60 * (last ~/ 7)),
             curve: Curves.easeIn,
             builder: (_, done, _) => CustomPaint(

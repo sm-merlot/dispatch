@@ -2304,6 +2304,12 @@ void main() {
     await t.pumpAndSettle(const Duration(seconds: 1));
     expect(find.text('You won'), findsWidgets);
     if (shots != null) await _shoot(t, 'game-won');
+    // A new message moves the board up. It isn't drawn anew.
+    final board = find.descendant(of: find.byType(GameCard), matching: find.byType(TweenAnimationBuilder<double>));
+    final before = t.element(board.last);
+    await play(t, link, 'You lucky one!');
+    expect(t.element(board.last), same(before));
+    expect(t.widget<TweenAnimationBuilder<double>>(board.last).tween.begin, 1);
     await t.tap(find.text('Rematch').first);
     await t.pumpAndSettle();
     expect(GameMessage.parse(store.messages(ana).first.body)!.after, id);
