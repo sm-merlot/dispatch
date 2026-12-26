@@ -79,7 +79,14 @@ func (s *Service) Internal() http.Handler {
 		w.WriteHeader(http.StatusAccepted)
 	}
 	mux.HandleFunc("POST /v1/push", push)
-	mux.HandleFunc("POST /v1/accounts/{account}/push", push)
+	mux.HandleFunc("POST /v1/accounts/{account}/push", func(w http.ResponseWriter, r *http.Request) {
+		// Another chat server then stops telling us (home's push-gate.lua).
+		if account := r.PathValue("account"); strings.HasPrefix(account, elsewhere) && !s.has(account) {
+			http.Error(w, "no such device", http.StatusNotFound)
+			return
+		}
+		push(w, r)
+	})
 	mux.HandleFunc("PUT /v1/accounts/{account}/devices/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var d Device
 		if !read(w, r, &d) {
@@ -89,6 +96,10 @@ func (s *Service) Internal() http.Handler {
 		d.Sessions, d.Alerts = false, false
 		if err := d.check(); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if strings.HasPrefix(d.Account, elsewhere) && !s.has(d.Account) && s.full() {
+			http.Error(w, "too many devices", http.StatusInsufficientStorage)
 			return
 		}
 		s.saved(w, s.Register(d))
