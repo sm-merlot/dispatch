@@ -82,62 +82,70 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Dust-up')), toolbarHeight: 48),
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Column(
-              spacing: 14,
-              children: [
-                Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
-                  for (final c in Contest.values)
-                    ChoiceChip(
-                      label: Text(c.title),
-                      selected: c == _contest,
-                      onSelected: (_) {
-                        setState(() {
-                          _contest = c;
-                          _bests = const {};
-                        });
-                        unawaited(_load());
-                      },
-                    ),
-                ]),
-                FighterChoice(_me, (f) => setState(() => _me = f)),
-                if (_contest != Contest.fight) ...[
-                  Text(
-                    [
-                      switch (_contest) {
-                        Contest.longShot => tr('Beat up the sandbag for ten seconds. Then hit it once more, as far as you can'),
-                        Contest.targets => tr('Break all ten targets, as fast as you can'),
-                        _ => tr('They keep coming, and you have one life. How many can you knock out?'),
-                      },
-                      if (_bests[_me] case final best?) tr('Your best with {0}: {1}', [_me.title, Score.numberOf(_contest, best)]),
-                    ].join('\n'),
-                    textAlign: TextAlign.center,
-                  ),
-                  if (_share != null) SizedBox(width: 320, child: ScoreTable(widget.client!, widget.chat!, _contest)),
-                ] else Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 32,
-                  runSpacing: 12,
+        child: Column(children: [
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Column(
+                  spacing: 14,
                   children: [
-                    Choice(tr('Against how many'), [for (final n in const [1, 2, 3, 7]) (n, '$n')], _others, (n) => setState(() => _others = n)),
-                    Choice(tr('How good they are'), skills, _skill, (n) => setState(() => _skill = n)),
+                    Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+                      for (final c in Contest.values)
+                        ChoiceChip(
+                          label: Text(c.title),
+                          selected: c == _contest,
+                          onSelected: (_) {
+                            setState(() {
+                              _contest = c;
+                              _bests = const {};
+                            });
+                            unawaited(_load());
+                          },
+                        ),
+                    ]),
+                    FighterChoice(_me, (f) => setState(() => _me = f)),
+                    if (_contest != Contest.fight) ...[
+                      Text(
+                        [
+                          switch (_contest) {
+                            Contest.longShot => tr('Beat up the sandbag for ten seconds. Then hit it once more, as far as you can'),
+                            Contest.targets => tr('Break all ten targets, as fast as you can'),
+                            _ => tr('They keep coming, and you have one life. How many can you knock out?'),
+                          },
+                          if (_bests[_me] case final best?) tr('Your best with {0}: {1}', [_me.title, Score.numberOf(_contest, best)]),
+                        ].join('\n'),
+                        textAlign: TextAlign.center,
+                      ),
+                      if (_share != null) SizedBox(width: 320, child: ScoreTable(widget.client!, widget.chat!, _contest)),
+                    ] else Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 32,
+                      runSpacing: 12,
+                      children: [
+                        Choice(tr('Against how many'), [for (final n in const [1, 2, 3, 7]) (n, '$n')], _others, (n) => setState(() => _others = n)),
+                        Choice(tr('How good they are'), skills, _skill, (n) => setState(() => _skill = n)),
+                      ],
+                    ),
                   ],
                 ),
-                Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
-                  FilledButton(onPressed: () => setState(() => _on = true), child: Text(_contest == Contest.fight ? tr('Fight!') : tr('Go!'))),
-                  if (_contest == Contest.fight && _share != null && widget.chat != widget.client!.account)
-                    FilledButton.tonalIcon(
-                      onPressed: () => inviteToPlay(context, widget.client!, widget.chat!, FastKind.dustUp),
-                      icon: const Icon(Icons.group),
-                      label: Text(tr('Against each other')),
-                    ),
-                ]),
-              ],
+              ),
             ),
           ),
-        ),
+          // Always in sight, also on a low screen.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
+              FilledButton(onPressed: () => setState(() => _on = true), child: Text(_contest == Contest.fight ? tr('Fight!') : tr('Go!'))),
+              if (_contest == Contest.fight && _share != null && widget.chat != widget.client!.account)
+                FilledButton.tonalIcon(
+                  onPressed: () => inviteToPlay(context, widget.client!, widget.chat!, FastKind.dustUp),
+                  icon: const Icon(Icons.group),
+                  label: Text(tr('Against each other')),
+                ),
+            ]),
+          ),
+        ]),
       ),
     );
   }
@@ -177,14 +185,14 @@ class FighterChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     (String, String) about(Fighter f) => switch (f) {
-          Fighter.dot => (tr('Rolls into you, or bounces on you'), tr('Best at nothing')),
-          Fighter.spike => (tr('Shoots, or dives down point first'), tr('Light, so it flies far')),
-          Fighter.brick => (tr('Drops on you, or turns to stone for a moment'), tr('Slow, and jumps badly')),
-          Fighter.plank => (tr('Topples onto you like a tree, or stretches up. The longest arms'), tr('Easy to hit, and helpless after toppling')),
-          Fighter.whirl => (tr('Spins and sends shots back, or sucks you in like a tornado'), tr('Slides about on its tip, and gets dizzy for longer')),
-          Fighter.hoop => (tr('Throws a ring that comes back, or turns your hit against you. Shots fly through it'), tr('Short arms')),
-          Fighter.twinkle => (tr('Falls on you like a shooting star, or bursts. Jumps four times'), tr('The lightest of all')),
-          Fighter.blob => (tr('Melts into a puddle and pops up under you, or shoots up like a spring'), tr('Hits softly')),
+          Fighter.dot => (tr('Boxes quickly, rolls into you, bounces on you'), tr('Best at nothing')),
+          Fighter.spike => (tr('A fencer: thin, quick stabs from afar, shoots, dives point first'), tr('Light, so it flies far')),
+          Fighter.brick => (tr('Slow punches that hurt, drops on you, turns to stone'), tr('Slow, and jumps badly')),
+          Fighter.plank => (tr('Arms like beams, topples onto you like a tree, vaults back up'), tr('Easy to hit, and helpless after toppling')),
+          Fighter.whirl => (tr('Hits again and again while it turns, sends shots back, flies home like a helicopter'), tr('Slides about on its tip, and gets dizzy for longer')),
+          Fighter.hoop => (tr('Pulls you near with its hook, turns your hits against you, jumps through its own hole'), tr('Short arms')),
+          Fighter.twinkle => (tr('Turns over in the air, four jumps, falls like a shooting star'), tr('The lightest of all')),
+          Fighter.blob => (tr('Stretches very far, hides as a puddle, floats home like a balloon'), tr('Hits softly')),
         };
     return Column(
       spacing: 14,
@@ -222,6 +230,8 @@ class FighterChoice extends StatelessWidget {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Text(about(now).$1, textAlign: TextAlign.center),
                     Text(tr('Weak: {0}', [about(now).$2]), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                    const SizedBox(height: 6),
+                    Text(tr('Hold the special to charge it. Jump again in the air, and special with up saves you from falling'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
                   ]),
                 ),
       ],

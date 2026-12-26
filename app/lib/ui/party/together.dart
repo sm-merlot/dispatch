@@ -26,7 +26,21 @@ class PartyMeeting extends Meeting {
   Guest get mine => {'as': Fighter.dot.name};
 
   @override
-  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => FighterChoice(_of(mine), (f) => onChange({'as': f.name}), moves: false);
+  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
+        FighterChoice(_of(mine), (f) => onChange({'as': f.name}), moves: false),
+        Text(tr('Dash: {0}', [_dash(_of(mine))]), textAlign: TextAlign.center),
+      ]);
+
+  static String _dash(Fighter f) => switch (f) {
+        Fighter.dot => tr('the furthest of all'),
+        Fighter.spike => tr('ready again sooner'),
+        Fighter.brick => tr('and nobody can knock it about'),
+        Fighter.plank => tr('hits whoever is only near it'),
+        Fighter.whirl => tr('sends them flying further'),
+        Fighter.hoop => tr('right through everybody'),
+        Fighter.twinkle => tr('can turn on the way'),
+        Fighter.blob => tr('and it hardly ever slips'),
+      };
 
   @override
   Widget sign(Guest guest, int seat) => FighterView(_of(guest), seat, size: 26);

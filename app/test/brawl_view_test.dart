@@ -146,6 +146,61 @@ void main() {
     expect(t.takeException(), null);
   });
 
+  testWidgets('hits, ways back, charging and the edge', (t) async {
+    t.view
+      ..physicalSize = const Size(1200, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Brawl after(Fighter f, int press, int frames, {int then = 0, int x = -60}) {
+      final g = Brawl([f, Fighter.dot], seed: 3);
+      g.bodies[0]
+        ..x = x * Brawl.one
+        ..facing = 1;
+      g.bodies[1].x = 330 * Brawl.one;
+      g.step([press, 0]);
+      for (var i = 0; i < frames; i++) {
+        g.step([then, 0]);
+      }
+      return g;
+    }
+
+    Brawl hangs(Fighter f) {
+      final g = Brawl([f, Fighter.dot], seed: 3);
+      g.bodies[0]
+        ..x = 550 * Brawl.one
+        ..y = -60 * Brawl.one
+        ..ground = false;
+      while (g.bodies[0].hang == 0 && g.time < 90) {
+        g.step([0, 0]);
+      }
+      expect(g.bodies[0].hang, greaterThan(0));
+      return g;
+    }
+
+    final games = [
+      for (final f in Fighter.values) ...[
+        after(f, Press.hit | Press.right, f.side.before + 2),
+        after(f, Press.special | Press.up, f.rise.before + 6),
+      ],
+      after(Fighter.spike, Press.special, 20, then: Press.special),
+      after(Fighter.brick, Press.special, 80, then: Press.special),
+      hangs(Fighter.dot),
+      hangs(Fighter.plank),
+    ];
+    await t.pumpWidget(RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: GridView.count(
+          crossAxisCount: 4,
+          childAspectRatio: 300 / 180,
+          children: [for (final g in games) CustomPaint(painter: BrawlPainter(g, Show()..camera = Rect.fromLTWH(g.bodies[0].hang > 0 ? 290 : -260, -230, 520, 312), dark: false, me: -1))],
+        ),
+      ),
+    ));
+    await ui.picture(t, 'brawl-hits');
+    expect(t.takeException(), null);
+  });
+
   testWidgets('alone: a record is kept, and shared once', (t) async {
     await open(t);
     await t.tap(find.text('Targets'));
