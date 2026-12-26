@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../games/chess.dart';
 import '../../games/position.dart';
 import '../../games/rows.dart';
+import '../looks.dart';
 import 'pieces.dart';
 
 /// The board of a game for two. [side]: from whose place it is seen, 0 or 1.
@@ -26,10 +27,36 @@ class Board extends StatelessWidget {
       };
 }
 
-/// The colours of who begins and of the other one.
-(Color, Color) sides(BuildContext context) => Theme.of(context).brightness == Brightness.dark
-    ? (const Color(0xFFFF7B72), const Color(0xFFFFD257))
-    : (const Color(0xFFD63B3B), const Color(0xFFF2A900));
+/// The colours of a game, from the chat's theme. [one] begins, [two] is the
+/// other one: from across the colour wheel, and lighter or darker as well, for
+/// who can't tell the two apart by colour. [light] and [dark] are the squares
+/// of a chessboard, whose pieces stay white and black.
+typedef GameColors = ({Color one, Color two, Color cell, Color rack, Color light, Color dark, Color mark});
+
+GameColors gameColors(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  final accent = ChatLook.of(context).accent;
+  final own = HSLColor.fromColor(accent);
+  final grey = own.saturation < 0.12;
+  final across = (own.hue + 165) % 360;
+  final cell = scheme.surfaceContainerHighest;
+  final rack = Color.lerp(cell, accent, 0.28)!;
+  // As light as sets it off best from the first colour and from the boards.
+  double apart(Color c) => [contrast(c, accent), contrast(c, cell), contrast(c, rack)].reduce(min);
+  final two = [
+    for (var i = 35; i <= 75; i++) HSLColor.fromAHSL(1, across, grey ? 0 : max(own.saturation, 0.6), i / 100).toColor(),
+  ].reduce((a, b) => apart(b) > apart(a) ? b : a);
+  final tint = grey ? 0.0 : min(own.saturation, 0.45);
+  return (
+    one: accent,
+    two: two,
+    cell: cell,
+    rack: rack,
+    light: HSLColor.fromAHSL(1, own.hue, tint, 0.9).toColor(),
+    dark: HSLColor.fromAHSL(1, own.hue, tint, 0.58).toColor(),
+    mark: HSLColor.fromAHSL(1, grey ? 45 : across, 0.8, 0.62).toColor(),
+  );
+}
 
 class _TicTacToeBoard extends StatelessWidget {
   const _TicTacToeBoard(this.position, this.onPlay, this.still);
@@ -39,8 +66,7 @@ class _TicTacToeBoard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (one, two) = sides(context);
+    final colors = gameColors(context);
     return LayoutBuilder(builder: (context, box) {
       final gap = box.maxWidth * 0.025;
       return GridView.count(
@@ -55,7 +81,7 @@ class _TicTacToeBoard extends StatelessWidget {
               button: onPlay != null && who == null,
               label: 'Row ${i ~/ 3 + 1}, column ${i % 3 + 1}: ${const {0: 'cross', 1: 'nought'}[who] ?? 'empty'}',
               child: Material(
-                color: position.won.contains(i) ? (who == 0 ? one : two).withValues(alpha: 0.3) : scheme.surfaceContainerHighest,
+                color: position.won.contains(i) ? (who == 0 ? colors.one : colors.two).withValues(alpha: 0.3) : colors.cell,
                 borderRadius: BorderRadius.circular(gap * 3),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
@@ -65,7 +91,7 @@ class _TicTacToeBoard extends StatelessWidget {
                       : TweenAnimationBuilder(
                           tween: Tween(begin: still ? 1.0 : 0.0, end: 1.0),
                           duration: const Duration(milliseconds: 260),
-                          builder: (_, done, _) => CustomPaint(size: Size.infinite, painter: _Mark(who == 0, who == 0 ? one : two, done)),
+                          builder: (_, done, _) => CustomPaint(size: Size.infinite, painter: _Mark(who == 0, who == 0 ? colors.one : colors.two, done)),
                         ),
                 ),
               ),
@@ -115,8 +141,7 @@ class _FourBoard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final (one, two) = sides(context);
+    final colors = gameColors(context);
     final last = position.last;
     return LayoutBuilder(builder: (context, box) {
       final cell = box.maxWidth / 7;
@@ -130,7 +155,7 @@ class _FourBoard extends StatelessWidget {
             curve: Curves.easeIn,
             builder: (_, done, _) => CustomPaint(
               size: Size(box.maxWidth, cell * 6),
-              painter: _FourPainter(position, one, two, dark ? const Color(0xFF2B4C9B) : const Color(0xFF3F6FD8), done),
+              painter: _FourPainter(position, colors, done),
             ),
           ),
           Row(
@@ -139,7 +164,7 @@ class _FourBoard extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     button: onPlay != null,
-                    label: 'Column ${x + 1}: ${[for (var y = 5; y >= 0; y--) if (position.at(x, y) case final who?) who == 0 ? 'red' : 'yellow'].join(', ').ifEmpty('empty')}',
+                    label: 'Column ${x + 1}: ${[for (var y = 5; y >= 0; y--) if (position.at(x, y) case final who?) who == 0 ? 'first' : 'second'].join(', ').ifEmpty('empty')}',
                     child: InkWell(
                       borderRadius: BorderRadius.circular(8),
                       onTap: onPlay == null || position.at(x, 0) != null ? null : () => onPlay!(String.fromCharCode(97 + x)),
@@ -160,9 +185,9 @@ extension on String {
 }
 
 class _FourPainter extends CustomPainter {
-  const _FourPainter(this.position, this.one, this.two, this.frame, this.done);
+  const _FourPainter(this.position, this.colors, this.done);
   final FourInARow position;
-  final Color one, two, frame;
+  final GameColors colors;
   final double done;
 
   @override
@@ -171,7 +196,7 @@ class _FourPainter extends CustomPainter {
     Offset centre(int i) => Offset((i % 7 + 0.5) * cell, (i ~/ 7 + 0.5) * cell);
     for (final (i, who) in position.cells.indexed) {
       if (who == null) continue;
-      final color = who == 0 ? one : two;
+      final color = who == 0 ? colors.one : colors.two;
       final at = i == position.last ? Offset.lerp(centre(i % 7) - Offset(0, cell), centre(i), done)! : centre(i);
       canvas
         ..drawCircle(at, r * 1.06, Paint()..color = color)
@@ -191,11 +216,11 @@ class _FourPainter extends CustomPainter {
     for (var i = 0; i < 42; i++) {
       holes.addOval(Rect.fromCircle(center: centre(i), radius: r));
     }
-    canvas.drawPath(holes, Paint()..color = frame);
+    canvas.drawPath(holes, Paint()..color = colors.rack);
   }
 
   @override
-  bool shouldRepaint(_FourPainter old) => old.position != position || old.done != done || old.frame != frame;
+  bool shouldRepaint(_FourPainter old) => old.position != position || old.done != done || old.colors != colors;
 }
 
 const _names = {'p': 'pawn', 'n': 'knight', 'b': 'bishop', 'r': 'rook', 'q': 'queen', 'k': 'king'};
@@ -257,8 +282,7 @@ class _ChessBoardState extends State<_ChessBoard> {
   @override
   Widget build(BuildContext context) {
     final p = widget.position;
-    final base = Theme.of(context).colorScheme.primary;
-    final light = Color.lerp(const Color(0xFFF1ECE4), base, 0.08)!, dark = Color.lerp(const Color(0xFFA08F80), base, 0.3)!;
+    final colors = gameColors(context);
     final targets = _from == null ? const <int>[] : p.movesFrom(_from!);
     final king = p.check ? p.board.indexOf(p.turn == 0 ? 'K' : 'k') : null;
     return ClipRRect(
@@ -270,7 +294,7 @@ class _ChessBoardState extends State<_ChessBoard> {
               child: Row(
                 children: [
                   for (var column = 0; column < 8; column++)
-                    Expanded(child: _square(widget.side == 0 ? row * 8 + column : 63 - row * 8 - column, light, dark, targets, king)),
+                    Expanded(child: _square(widget.side == 0 ? row * 8 + column : 63 - row * 8 - column, colors, targets, king)),
                 ],
               ),
             ),
@@ -279,9 +303,9 @@ class _ChessBoardState extends State<_ChessBoard> {
     );
   }
 
-  Widget _square(int i, Color light, Color dark, List<int> targets, int? king) {
+  Widget _square(int i, GameColors colors, List<int> targets, int? king) {
     final p = widget.position, piece = p.board[i];
-    final isDark = (i % 8 + i ~/ 8).isOdd;
+    final plain = (i % 8 + i ~/ 8).isOdd ? colors.dark : colors.light;
     final marked = i == _from || i == p.last?.from || i == p.last?.to;
     final target = targets.contains(i);
     return Semantics(
@@ -297,8 +321,8 @@ class _ChessBoardState extends State<_ChessBoard> {
           color: i == king
               ? const Color(0xFFE06C5F)
               : marked
-                  ? Color.lerp(isDark ? dark : light, const Color(0xFFF2C230), i == _from ? 0.65 : 0.4)!
-                  : isDark ? dark : light,
+                  ? Color.lerp(plain, colors.mark, i == _from ? 0.75 : 0.5)!
+                  : plain,
           child: CustomPaint(
             size: Size.infinite,
             painter: piece.isEmpty ? null : PiecePainter(piece),

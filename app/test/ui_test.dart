@@ -14,8 +14,12 @@ import 'package:client/calls/system.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/peer.dart';
 import 'package:client/chat/poll.dart';
+import 'package:client/games/chess.dart';
 import 'package:client/games/game.dart';
 import 'package:client/games/guessing.dart';
+import 'package:client/games/position.dart';
+import 'package:client/games/rows.dart';
+import 'package:client/ui/games/boards.dart' as games;
 import 'package:client/ui/games/game_panel.dart';
 import 'package:client/ui/games/guess_views.dart';
 import 'package:client/chat/state.dart';
@@ -5597,6 +5601,57 @@ void main() {
       await _shoot(t, 'parts-$i');
     }, skip: shots == null);
   }
+
+  testWidgets('games have the colours of the chat, and two sides that differ', (t) async {
+    for (final bubbles in <BubbleColours>[...Look.values, ...Tint.values]) {
+      for (final b in Brightness.values) {
+        await t.pumpWidget(Theme(
+          data: appTheme(bubbles is Look ? Style(look: bubbles) : Style(bubbles: bubbles), b),
+          child: Builder(builder: (context) {
+            final c = games.gameColors(context);
+            final where = '$bubbles $b';
+            expect(c.one, ChatLook.of(context).accent);
+            for (final (a, b) in [(c.one, c.two), (c.one, c.cell), (c.two, c.cell), (c.one, c.rack), (c.two, c.rack)]) {
+              expect(contrast(a, b), greaterThan(1.4), reason: where);
+            }
+            return const SizedBox();
+          }),
+        ));
+      }
+    }
+  });
+
+  testWidgets('pictures: games', (t) async {
+    await _fonts(t);
+    t.view
+      ..physicalSize = const Size(2200, 1840)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Position after(Position p, String moves) => moves.split(' ').fold(p, (p, m) => p.play(m)!);
+    Widget card(Look look, Brightness b) => Theme(
+          data: appTheme(Style(look: look), b),
+          child: Builder(builder: (context) => Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  Text(look.title),
+                  SizedBox(width: 170, child: games.Board(after(TicTacToe(), '5 1 3 7 4'), still: true)),
+                  SizedBox(width: 200, child: games.Board(after(FourInARow(), 'd d c e e c b d f a'), still: true)),
+                  SizedBox(width: 200, child: games.Board(after(Chess(), 'e2e4 e7e5 g1f3'), still: true)),
+                ]),
+              )),
+        );
+    await t.pumpWidget(RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Column(children: [
+          for (final b in Brightness.values)
+            Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final l in Look.values) Expanded(child: card(l, b))])),
+        ]),
+      ),
+    ));
+    await t.pumpAndSettle();
+    await _shoot(t, 'game-colours');
+  }, skip: shots == null);
 
   testWidgets('pictures: motifs', (t) async {
     await _fonts(t);
