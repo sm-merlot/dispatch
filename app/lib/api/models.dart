@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 typedef Json = Map<String, dynamic>;
 
 DateTime? _time(Object? epoch) =>
@@ -186,9 +189,22 @@ class Steps {
 
 /// All of one step.
 class StepDetail {
-  const StepDetail({this.input = '', this.output = ''});
-  factory StepDetail.fromJson(Json j) => StepDetail(input: j['input'] as String? ?? '', output: j['output'] as String? ?? '');
+  const StepDetail({this.input = '', this.output = '', this.images = const []});
+  factory StepDetail.fromJson(Json j) {
+    final images = [
+      for (final i in j['images'] as List? ?? const [])
+        if (i case {'data': final String data}) base64Decode(data),
+    ];
+    final output = j['output'] as String? ?? '';
+    return StepDetail(
+      input: j['input'] as String? ?? '',
+      // Each has this in its place in the text.
+      output: images.isEmpty ? output : output.split('\n').where((l) => l != '[image]').join('\n'),
+      images: images,
+    );
+  }
   final String input, output;
+  final List<Uint8List> images;
 }
 
 class Alert {

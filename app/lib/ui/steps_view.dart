@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -436,7 +437,28 @@ class _AllState extends ConsumerState<_All> {
               children: [
                 if (detail.input.isNotEmpty) box(detail.input),
                 if (detail.output.isNotEmpty) box(detail.output, code: widget.step.kind == StepKind.did),
-                if (detail.output.isEmpty)
+                for (final image in detail.images)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Semantics(
+                        button: true,
+                        label: tr('Picture'),
+                        child: GestureDetector(
+                          onTap: () => showDialog<void>(context: context, useSafeArea: false, builder: (_) => _Whole(image)),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 320),
+                              child: Image.memory(image, gaplessPlayback: true, errorBuilder: (_, _, _) => Text(tr('This picture can\'t be shown'))),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (detail.output.isEmpty && detail.images.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(widget.step.running ? tr('No output yet.') : tr('No output.'), style: theme.textTheme.bodySmall),
@@ -445,4 +467,17 @@ class _AllState extends ConsumerState<_All> {
             ),
     );
   }
+}
+
+/// A picture on all of the screen, to look closer.
+class _Whole extends StatelessWidget {
+  const _Whole(this.image);
+  final Uint8List image;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, leading: const CloseButton()),
+        body: SafeArea(child: InteractiveViewer(maxScale: 8, child: Center(child: Image.memory(image)))),
+      );
 }

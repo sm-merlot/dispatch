@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -42,19 +44,34 @@ func watched(t *testing.T) *Reader {
 			uses(10, "quote", "Bash", `{"command":"cat log","description":"Read a log"}`) +
 			gives(11, "quote", "<tool-use-id>bg</tool-use-id> API_TOKEN=abcdef123456 then sk-ant-aaaabbbbccccdddd", true) +
 			`{"type":"api-request-blob","message":{"content":[{"type":"tool_use","id":"copy","name":"Bash","input":{}}]}}` + "\n" +
+			uses(11, "bg3", "Bash", `{"command":"sleep 99","run_in_background":true}`) +
+			gives(11, "bg3", "Command running in background with ID: b3x. Output", false) +
+			uses(12, "stop0", "TaskStop", `{"task_id":"b4x"}`) +
+			gives(12, "stop0", "no such task", true) +
+			uses(12, "stop", "TaskStop", `{"task_id":"b3x"}`) +
+			gives(13, "stop", "Successfully stopped task: b3x", false) +
+			uses(13, "look", "Read", `{"file_path":"/a/shot.png"}`) +
+			`{"type":"user","uuid":"r-look","timestamp":"` + at(13) + `","message":{"content":[{"type":"tool_result","tool_use_id":"look","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"aGk="}}]}]}}` + "\n" +
 			`{"type":"last-prompt","lastPrompt":"<tool-use-id>bg2</tool-use-id>"}` + "\n" +
 			uses(12, "now", "mcp__mail__get_all", `{"query":"x"}`) +
 			`{"type":"attachment","uuid":"p3","timestamp":"` + at(13) + `","attachment":{"type":"queued_command","origin":{"kind":"human"},"prompt":"and this"}}` + "\n" +
 			`{"type":"assistant","half`,
-		dir + "/subagents/agent-a1.meta.json": `{"agentType":"Explore","description":"Look around"}`,
-		dir + "/subagents/agent-a1.jsonl":     uses(20, "s1", "Grep", `{"pattern":"foo"}`),
-		dir + "/subagents/agent-a2.meta.json": `{"agentType":"Plan","description":"Think","finished":true}`,
-		dir + "/subagents/agent-a2.jsonl":     uses(20, "s2", "Grep", `{"pattern":"foo"}`),
+		dir + "/subagents/agent-a1.meta.json":  `{"agentType":"Explore","description":"Look around"}`,
+		dir + "/subagents/agent-a1.jsonl":      uses(20, "s1", "Grep", `{"pattern":"foo"}`),
+		dir + "/subagents/agent-a2.meta.json":  `{"agentType":"Plan","description":"Think","finished":true}`,
+		dir + "/subagents/agent-a2.jsonl":      uses(20, "s2", "Grep", `{"pattern":"foo"}`),
+		dir + "/subagents/agent-old.meta.json": `{"agentType":"Plan","description":"Long ago","finished":true}`,
+		dir + "/subagents/agent-old.jsonl":     uses(20, "s3", "Grep", `{"pattern":"foo"}`),
 	})
 }
 
 func TestSteps(t *testing.T) {
 	r, ctx := watched(t), context.Background()
+	// This one ended too long ago to be listed.
+	old := filepath.Join(r.Config, "projects", "-x", "s-busy", "subagents", "agent-old.jsonl")
+	if err := os.Chtimes(old, time.Time{}, time.Unix(now-subsStay-1, 0)); err != nil {
+		t.Fatal(err)
+	}
 	got, err := r.Steps(ctx, "busy", "")
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +91,7 @@ func TestSteps(t *testing.T) {
 		lines = append(lines, l)
 	}
 	want := []string{"p1 asked [From home] hi 0", "lost did Read b.go", "p2 asked do it 0", "t1 said Fine. I start. 0", "bg did Release the app running",
-		"bg2 did true 2", "quote did Read a log failed 1", "now did get all: x running", "p3 asked and this 0"}
+		"bg2 did true 2", "quote did Read a log failed 1", "bg3 did sleep 99 2", "stop0 did TaskStop failed 0", "stop did TaskStop 1", "look did Read shot.png 0", "now did get all: x running", "p3 asked and this 0"}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Errorf("steps:\n%s", strings.Join(lines, "\n"))
 	}
@@ -111,6 +128,9 @@ func TestStep(t *testing.T) {
 	}
 	if d, err := r.Step(ctx, "busy", "", "t1"); err != nil || d.Output != "Fine.\nI start." {
 		t.Errorf("a text: %+v, %v", d, err)
+	}
+	if d, err := r.Step(ctx, "busy", "", "look"); err != nil || d.Output != "[image]" || len(d.Images) != 1 || d.Images[0] != (Image{"image/png", "aGk="}) {
+		t.Errorf("a picture: %+v, %v", d, err)
 	}
 	if d, err := r.Step(ctx, "busy", "a1", "s1"); err != nil || !strings.Contains(d.Input, `"pattern": "foo"`) {
 		t.Errorf("a subagent's: %+v, %v", d, err)
