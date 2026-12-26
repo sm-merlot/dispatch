@@ -1397,7 +1397,6 @@ const inPlatt = {
   'Saved!': 'Gehall!',
   '{0} balls': '{0} Bälle',
   'Pass, or switch player': 'Abgìnn odder Schbieler wèckselle',
-  'Skill': 'Talènt',
   'Skill: {0}': 'Talènt: {0}',
   'Out of the crate': 'Uss der Kìscht',
   'Rolls right over everybody in its way': 'Rollt iwwer jééder, wù ìm Wèè schdéht',

@@ -3,6 +3,8 @@ import 'package:client/games/fast.dart';
 import 'package:client/games/football.dart';
 import 'package:client/games/invite.dart';
 import 'package:client/ui/fast/start_screen.dart';
+import 'package:client/ui/brawl/painter.dart' show Mood, Pose;
+import 'package:client/ui/football/mate.dart';
 import 'package:client/ui/football/painter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,16 @@ import 'room_test.dart' show frames, meet;
 import 'ui_test.dart' as ui;
 
 void main() {
+  testWidgets('the mates', (t) async {
+    await ui.fonts(t);
+    t.view
+      ..physicalSize = const Size(1800, 1000)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(RepaintBoundary(child: ColoredBox(color: const Color(0xfff3ecdc), child: CustomPaint(size: const Size(1800, 1000), painter: _Sheet()))));
+    await ui.picture(t, 'mates');
+  });
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Football game(WidgetTester t) => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<PitchPainter>().first.game;
@@ -28,8 +40,19 @@ void main() {
     await t.tap(find.text('Hoop'));
     await t.pump();
     expect(find.textContaining('is saved comes back'), findsOneWidget);
+    // The last two that were tapped.
+    for (final name in const ['Cone', 'Cactus']) {
+      await t.ensureVisible(find.text(name));
+      await t.pump();
+      await t.tap(find.text(name));
+      await t.pump();
+    }
+    await ui.picture(t, 'football-mates');
+    await t.ensureVisible(find.text('Alone'));
+    await t.pump();
     await t.tap(find.text('Alone'));
     await frames(t, 95);
+    expect({for (final p in game(t).players) if (p.team == 0) p.mate}, {null, Mate.cone, Mate.cactus});
     await frames(t, 240);
     final g = game(t);
     g.players[1].ice = 100;
@@ -123,4 +146,33 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
+}
+
+class _Sheet extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final m in Mate.values) {
+      final at = Offset(150 + m.index * 300, 260);
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy)
+        ..scale(3);
+      paintMate(canvas, m, m.index % 2 == 0 ? 0 : 1);
+      canvas.restore();
+      for (final (i, pose) in [Pose.run(3), const Pose(front: Offset(1.1, 0), back: Offset(-0.2, -0.1), lead: Offset(-0.3, -0.7), other: Offset(-0.5, -0.5), mood: Mood.wild), Pose.hurt(5)].indexed) {
+        canvas
+          ..save()
+          ..translate(at.dx - 90 + i * 90, 780)
+          ..scale(1.05);
+        paintMate(canvas, m, m.index % 2 == 0 ? 0 : 1, pose: pose);
+        canvas.restore();
+      }
+      TextPainter(text: TextSpan(text: m.title, style: const TextStyle(fontFamily: 'Roboto', fontSize: 40, fontWeight: FontWeight.w700, color: Color(0xff2a2430))), textDirection: TextDirection.ltr)
+        ..layout()
+        ..paint(canvas, Offset(at.dx - 50, 470));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Sheet old) => false;
 }

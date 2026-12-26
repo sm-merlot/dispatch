@@ -14,7 +14,7 @@ void main() {
     for (final team in [0, 1]) {
       expect({for (final p in f.players) if (p.team == team) p.role}, {0, 1, 2, 3});
       // The keeper is nobody that one can choose.
-      expect([for (final p in f.players) if (p.team == team && p.fighter == null) p.role], [0]);
+      expect([for (final p in f.players) if (p.team == team && p.fighter == null && p.mate == null) p.role], [0]);
     }
     expect([for (final p in f.players.take(5)) p.team], [0, 0, 0, 1, 1]);
     f.step(List.filled(5, 0));
@@ -24,7 +24,7 @@ void main() {
   test('the computer plays football: goals, but not too many, and neither side is better', () {
     final goals = [0, 0], all = <String>[];
     for (var seed = 1; seed <= 24; seed++) {
-      final f = Football([(fighter: Fighter.dot, team: 0)], skill: seed % 3, seed: seed);
+      final f = Football([(fighter: Fighter.dot, team: seed % 2)], skill: seed % 3, seed: seed * 7919);
       while (!f.over && f.time < Football.lasts * 2) {
         // Nobody holds the phone.
         f.step([Fast.gone]);
@@ -393,6 +393,81 @@ void main() {
     blob.gold = 500;
     g.step([64]);
     expect(g.traps.single.size, 260);
+  });
+
+  test('a captain and two mates, each with something odd', () {
+    final f = Football([(fighter: Fighter.dot, team: 1)], mates: const [[], [Mate.duck, Mate.duck]], skill: 1, seed: 1);
+    for (final team in const [0, 1]) {
+      final all = f.players.where((p) => p.team == team && p.role != 0);
+      expect((all.where((p) => p.fighter != null).length, all.where((p) => p.mate != null).length), (1, 2));
+    }
+    expect(f.players.where((p) => p.team == 1 && p.mate == Mate.duck), hasLength(2));
+
+    // A mate at the ball, the captain further on, and one who tackles.
+    (Football, Player, Player, Player) with_(Mate mate, {Fighter foe = Fighter.dot}) {
+      final f = Football([(fighter: Fighter.dot, team: 0)], mates: [[mate, mate], []], skill: 1, seed: 7919);
+      for (final p in f.players) {
+        p
+          ..x = -500 * Football.one
+          ..y = -300 * Football.one
+          ..wait = 999;
+      }
+      final me = f.players.firstWhere((p) => p.mate == mate && p.team == 0), captain = f.players[0], o = f.captain(1);
+      me
+        ..x = 0
+        ..y = 0;
+      captain
+        ..x = 100 * Football.one
+        ..y = 200 * Football.one;
+      f.ball.by = f.players.indexOf(me);
+      f.at[0] = f.ball.by;
+      return (f, me, captain, o);
+    }
+
+    // To the captain, and no super goal.
+    var (g, me, captain, o) = with_(Mate.sock);
+    g.step([64]);
+    expect(g.ball.by, -1);
+    for (var i = 0; i < 90 && g.ball.by < 0; i++) {
+      g.step([0]);
+    }
+    expect(g.ball.by, g.players.indexOf(captain));
+    (g, me, captain, o) = with_(Mate.sock);
+    captain.power = Football.full;
+    for (var i = 0; i < Football.charged + 5; i++) {
+      g.step([32]);
+    }
+    expect((g.duel, me.charge), (null, Football.charged));
+    // Over their heads, where others pass along the ground.
+    for (final (mate, high) in const [(Mate.spring, true), (Mate.duck, false)]) {
+      (g, me, captain, o) = with_(mate);
+      g.step([64]);
+      expect(g.ball.high > 0, high, reason: mate.title);
+    }
+    // Tackled: who falls, for how long, and where the ball goes.
+    (int, int, int) tackled(Mate mate) {
+      (g, me, captain, o) = with_(mate);
+      o
+        ..x = 60 * Football.one
+        ..y = 0
+        ..vx = -1900
+        ..fx = -1
+        ..lunge = 15;
+      while (me.down == 0) {
+        g.step([0]);
+      }
+      return (me.down, o.down, g.ball.vx.abs() + g.ball.vy.abs());
+    }
+
+    final sock = tackled(Mate.sock), cone = tackled(Mate.cone), cactus = tackled(Mate.cactus), duck = tackled(Mate.duck);
+    expect((sock.$1 > cone.$1 * 3 ~/ 2, cone.$2, cactus.$2 > 0, duck.$3 > cone.$3), (true, 0, true, true));
+    // It stays, and the other one makes room.
+    (g, me, captain, o) = with_(Mate.cone);
+    o
+      ..x = 20 * Football.one
+      ..y = 0;
+    g.step([0]);
+    expect((me.x, o.x > 20 * Football.one), (0, true));
   });
 
   test('from the same presses the same, also from a copy, and quick', () {

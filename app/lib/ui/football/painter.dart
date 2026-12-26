@@ -8,6 +8,7 @@ import '../../games/football.dart';
 import '../brawl/painter.dart';
 import '../fast/sparks.dart';
 import 'duel.dart';
+import 'mate.dart';
 
 /// The colors of the teams are those of these seats.
 const teamSeats = [0, 4];
@@ -282,7 +283,7 @@ class PitchPainter extends CustomPainter {
   }
 
   void _player(Canvas canvas, int i) => _there(canvas, _far(game.players[i].x), _right(game.players[i].y), () {
-        final p = game.players[i], round = p.fighter?.radius ?? keeperRadius, tall = p.fighter?.foot ?? keeperFoot, seat = teamSeats[p.team], color = brawlColors[seat], runs = p.vx.abs() + p.vy.abs() > 120, side = p.fy * _way, up = p.fx * _way;
+        final p = game.players[i], round = p.fighter?.radius ?? p.mate?.radius ?? keeperRadius, tall = p.fighter?.foot ?? p.mate?.foot ?? keeperFoot, seat = teamSeats[p.team], color = brawlColors[seat], runs = p.vx.abs() + p.vy.abs() > 120, side = p.fy * _way, up = p.fx * _way;
         final foot = tall * 0.85, middle = -foot - 2;
         canvas
           ..drawOval(Rect.fromCenter(center: Offset.zero, width: 60, height: 22), Paint()..color = Colors.black26)
@@ -342,7 +343,11 @@ class PitchPainter extends CustomPainter {
                             : p.role == 0
                                 ? const Pose(lead: Offset(0.4, -0.9), other: Offset(-0.4, -0.9), front: Offset(0.2, 0), back: Offset(-0.2, 0), squash: 0.05)
                                 : Pose.stand(t + i * 20);
-        paintFighter(canvas, p.fighter, seat, facing: side < 0 ? -1 : 1, pose: pose, time: t);
+        if (p.mate case final mate?) {
+          paintMate(canvas, mate, seat, facing: side < 0 ? -1 : 1, pose: pose, time: t);
+        } else {
+          paintFighter(canvas, p.fighter, seat, facing: side < 0 ? -1 : 1, pose: pose, time: t);
+        }
         if (p.ice > 0) {
           canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: round * 2 + 26, height: tall * 2 + 24), const Radius.circular(12)), Paint()..color = const Color(0xaab8e6ff));
         }
