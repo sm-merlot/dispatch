@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../games/brawl.dart';
+import '../fast/sparks.dart';
 
 const brawlColors = [
   Color(0xffe5533a), Color(0xff18a294), Color(0xffd68c00), Color(0xff8a5ad8), //
@@ -19,31 +20,12 @@ class Spark {
 }
 
 /// What is only there for the eyes: where the camera is, sparks and shaking.
-class Show {
+class Show extends Sparks {
   Rect? camera;
-  final sparks = <Spark>[];
-  double shake = 0;
-  final _chance = Random();
 
   /// Once for each frame of the fight.
-  void follow(Brawl g, double shape, List<Bang> bangs) {
-    for (final b in bangs) {
-      final color = brawlColors[b.seat % brawlColors.length];
-      shake = max(shake, (b.power / 700).clamp(0, b.out ? 16 : 9).toDouble());
-      for (var i = 0; i < (b.out ? 46 : 5 + b.power ~/ 500); i++) {
-        final way = Offset.fromDirection(_chance.nextDouble() * 2 * pi, 2 + _chance.nextDouble() * (b.out ? 22 : 9));
-        sparks.add(Spark(Offset(b.x.toDouble(), b.y.toDouble()), way, i.isEven ? color : Colors.white, 4 + _chance.nextDouble() * 7));
-      }
-    }
-    for (final s in sparks) {
-      s
-        ..at += s.speed
-        ..speed = s.speed * 0.94 + const Offset(0, 0.25)
-        ..life -= 0.028;
-    }
-    sparks.removeWhere((s) => s.life <= 0);
-    shake *= 0.86;
-
+  void watch(Brawl g, double shape, List<Bang> bangs) {
+    follow(bangs);
     final all = [
       for (final b in g.bodies)
         // Whose shot it is doesn't matter any more once it flies.
@@ -120,9 +102,7 @@ class BrawlPainter extends CustomPainter {
     for (final (i, b) in game.bodies.indexed) {
       if (b.here) _body(canvas, b, i);
     }
-    for (final s in show.sparks) {
-      canvas.drawCircle(s.at, s.size * s.life, Paint()..color = s.color.withValues(alpha: s.life.clamp(0, 1)));
-    }
+    show.paint(canvas);
     canvas.restore();
     _outside(canvas, size, camera, scale);
   }
@@ -304,11 +284,7 @@ class BrawlPainter extends CustomPainter {
     canvas.restore();
     final name = seat < names.length && seat != me ? names[seat] : '';
     if (name.isNotEmpty) {
-      final words = TextPainter(
-        text: TextSpan(text: name.length > 14 ? '${name.substring(0, 13)}…' : name, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 5)])),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      words.paint(canvas, at + Offset(-words.width / 2, -tall - 38));
+      nameTag(canvas, name, at + Offset(0, -tall - 38), 19);
     }
     if (seat == me) {
       final top = at + Offset(0, -tall - 26);
@@ -400,6 +376,12 @@ class BrawlPainter extends CustomPainter {
   bool shouldRepaint(BrawlPainter old) => true;
 }
 
+/// A fighter by itself, with its middle at the middle.
+void paintFighter(Canvas canvas, Fighter fighter, int seat, {int facing = 1}) {
+  final game = Brawl([fighter], seed: 1);
+  BrawlPainter(game, Show(), dark: false, me: -1)._body(canvas, game.bodies.single..x = 0..y = 0..facing = facing, seat);
+}
+
 /// A fighter by itself, to choose one.
 class FighterView extends StatelessWidget {
   const FighterView(this.fighter, this.seat, {super.key, this.size = 72});
@@ -421,8 +403,7 @@ class _FighterPainter extends CustomPainter {
     canvas
       ..translate(size.width / 2, size.height / 2)
       ..scale(size.width / (fighter.foot > 45 ? 128 : 100));
-    final game = Brawl([fighter], seed: 1);
-    BrawlPainter(game, Show(), dark: false, me: -1)._body(canvas, game.bodies.single..x = 0..y = 0, seat);
+    paintFighter(canvas, fighter, seat);
   }
 
   @override

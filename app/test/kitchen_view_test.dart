@@ -1,0 +1,87 @@
+import 'package:client/games/fast.dart';
+import 'package:client/games/invite.dart';
+import 'package:client/games/kitchen.dart';
+import 'package:client/ui/fast/start_screen.dart';
+import 'package:client/ui/kitchen/painter.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_link.dart';
+import 'kitchen_test.dart' show Robot;
+import 'room_test.dart' show frames, meet;
+import 'ui_test.dart' as ui;
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('a kitchen for one, from the first cut to the stars', (t) async {
+    final link = FakeLink();
+    await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
+    link.online();
+    await t.pumpAndSettle();
+    final client = ui.clientOf(t);
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.kitchen, client: client, chat: client.account, seed: 1))));
+    await t.pump();
+    // Alone with oneself nobody can come.
+    expect(find.text('Together'), findsNothing);
+    await t.tap(find.text('Twinkle'));
+    await t.pumpAndSettle();
+    await ui.look(t, 'kitchen-choose');
+    await t.tap(find.text('Alone'));
+    await frames(t, 95);
+    Kitchen game() => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<KitchenPainter>().first.game;
+    final g = game(), robot = Robot(0), keys = {1: LogicalKeyboardKey.arrowLeft, 2: LogicalKeyboardKey.arrowRight, 4: LogicalKeyboardKey.arrowUp, 8: LogicalKeyboardKey.arrowDown, 32: LogicalKeyboardKey.keyX, 64: LogicalKeyboardKey.keyC};
+    var held = 0;
+    for (var i = 0; g.served < 1 && i < 4000; i++) {
+      final now = robot.press(g);
+      for (final MapEntry(:key, :value) in keys.entries) {
+        if (now & key != 0 && held & key == 0) await t.sendKeyDownEvent(value);
+        if (now & key == 0 && held & key != 0) await t.sendKeyUpEvent(value);
+      }
+      held = now;
+      await frames(t, 1);
+    }
+    expect(g.served, 1);
+    for (final MapEntry(:key, :value) in keys.entries) {
+      if (held & key != 0) await t.sendKeyUpEvent(value);
+    }
+    g.time = Kitchen.lasts - 3;
+    await frames(t, 8);
+    expect(find.textContaining('1 served'), findsOneWidget);
+    await ui.picture(t, 'kitchen-end');
+    await t.tap(find.text('Once more'));
+    await frames(t, 3);
+    expect(game().served, 0);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('four in a kitchen, with their names', (t) async {
+    final s = await meet(t, FastKind.kitchen, ana: {'as': 'brick'}, others: 3);
+    await t.tap(find.text('Two rooms'));
+    await t.pump();
+    await t.tap(find.text('Go!'));
+    expect((s.said.last['start']! as Map)['level'], 1);
+    s.says({'start': s.said.last['start'], 'seed': 12, 'seats': 4});
+    await t.pump();
+    await t.pump();
+    s.ticks(0, List.filled(120, [0, 0, 0, 0]));
+    // Robots at the other end.
+    final there = Kitchen(1, 4, seed: 12), robots = [for (var i = 0; i < 4; i++) Robot(i)];
+    var at = 120;
+    for (var i = 0; i < 900; i++) {
+      final p = [for (final r in robots) r.press(there)];
+      there.step(p);
+      s.ticks(at++, [p]);
+      if (i.isOdd) await frames(t, 2);
+    }
+    await frames(t, 5);
+    await ui.picture(t, 'kitchen-four');
+    expect(find.textContaining('🍲'), findsWidgets);
+    s.ticks(at, [List.filled(4, Fast.gone)]);
+    await frames(t, 2);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+}

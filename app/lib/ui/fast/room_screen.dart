@@ -8,6 +8,7 @@ import '../../games/room.dart';
 import '../../words/tr.dart';
 import '../brawl/together.dart';
 import '../group_screen.dart' show nameOf;
+import '../kitchen/together.dart';
 import 'arena.dart';
 
 /// What a fast game brings to a [RoomScreen].
@@ -23,10 +24,15 @@ abstract class Meeting {
   Map<String, Object?> get rules;
   Widget? rulesView(BuildContext context, int people, VoidCallback onChange) => null;
 
+  /// In a line or two, what it is about.
+  String get about;
+
+  Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd});
+
   /// Null when what the others say makes no sense.
   Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd});
 
-  static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting() };
+  static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting(), FastKind.kitchen => KitchenMeeting() };
 }
 
 /// Makes a room, invites the chat to it, and goes there.
