@@ -4,6 +4,7 @@ import '../../games/game.dart';
 import '../../games/dots.dart';
 import '../../games/gin.dart';
 import '../../games/last_card.dart';
+import '../../games/rent.dart';
 import '../../games/signs.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
@@ -14,6 +15,7 @@ import 'dots_view.dart';
 import 'duel_view.dart';
 import 'gin_view.dart';
 import 'last_card_view.dart';
+import 'rent_view.dart';
 import 'signs_view.dart';
 import 'tokens.dart';
 import 'word_view.dart';
@@ -60,9 +62,10 @@ class TableView extends StatelessWidget {
                     children: [
                       // Whose lines and boxes are whose.
                       if (round is Dots) ShapeMark(colorOfSeat(seat), 14),
+                      if (round is RentDay) RentToken(seat, 18),
                       Flexible(
                         child: Text(
-                          '$name ${round.scores[seat]}',
+                          round is RentDay ? '$name ${chestnuts(round.cash[seat])}' : '$name ${round.scores[seat]}',
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             color: !game.over && round.canAct(seat) ? scheme.onPrimaryContainer : scheme.onSurface,
@@ -81,6 +84,7 @@ class TableView extends StatelessWidget {
             final LastCard r => LastCardView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay, onAny: onAny),
             final Dots r => DotsView(r, key: ValueKey(game.id), names: names, onPlay: onPlay),
             final WordDuel r => DuelView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
+            final RentDay r => RentView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
             final Signs r => SignsView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
             _ => const SizedBox(),
           },

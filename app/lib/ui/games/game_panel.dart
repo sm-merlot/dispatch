@@ -434,7 +434,7 @@ class GameCard extends ConsumerWidget {
                       Game(table: GameTable(:final LastCard round)) => SizedBox(width: 90, child: ColorCard(round.pile.last)),
                       Game(kind: GameKind.lastCard) => const SizedBox(width: 90, child: ColorCard('wW')),
                       Game(table: GameTable(:final Dots round)) => DotsView(round),
-                      Game(kind: GameKind.dots || GameKind.duel || GameKind.signs) => SizedBox.square(dimension: 110, child: GameSign(game.kind)),
+                      Game(kind: GameKind.dots || GameKind.duel || GameKind.signs || GameKind.rent) => SizedBox.square(dimension: 110, child: GameSign(game.kind)),
                       Game(table: _?) => const SizedBox.square(dimension: 72, child: WordTile('W', worth: 4)),
                       Game(know: _?) => Icon(Icons.favorite_outline, size: 72, color: color),
                       _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),

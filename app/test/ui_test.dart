@@ -477,6 +477,10 @@ Future<void> _fonts(WidgetTester t) async {
       }
       await font.load();
     }
+    // EMOJI=<a .ttf with colours>, or they are missing.
+    if (Platform.environment['EMOJI'] case final emoji?) {
+      await (FontLoader('Noto Color Emoji')..addFont(File(emoji).readAsBytes().then(ByteData.sublistView))).load();
+    }
     // MONO=<a fixed-width .ttf>, or code shows as bars.
     if (Platform.environment['MONO'] case final mono?) {
       await (FontLoader('Menlo')..addFont(File(mono).readAsBytes().then(ByteData.sublistView))).load();
@@ -492,7 +496,9 @@ Future<void> _fonts(WidgetTester t) async {
 
 /// In the list of games, which is longer than the screen.
 Future<void> pickGame(WidgetTester t, String title) async {
-  await t.scrollUntilVisible(find.text(title), 150, scrollable: find.byType(Scrollable).last);
+  // Those that don't move are samples in it.
+  final list = find.byWidgetPredicate((w) => w is Scrollable && w.physics is! NeverScrollableScrollPhysics).last;
+  await t.scrollUntilVisible(find.text(title), 150, scrollable: list);
   await t.ensureVisible(find.text(title));
   await t.pumpAndSettle();
   await t.tap(find.text(title));

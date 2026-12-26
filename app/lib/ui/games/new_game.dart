@@ -70,6 +70,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
                     GameKind.dots => tr('Draw lines, close boxes, steal them from each other'),
                     GameKind.duel => tr('The same word for all: who needs the fewest tries?'),
                     GameKind.signs => tr('All at the same time, over in a minute'),
+                    GameKind.rent => tr('Buy streets, build houses, and have the others pay'),
                     GameKind.lastCard => tr('Match the colour or the sign, and get rid of all cards'),
                     GameKind.gin => tr('Collect cards that go together, and knock first'),
                     GameKind.words => tr('Lay words that cross, with the tiles you draw'),
@@ -124,7 +125,7 @@ class _Sample extends StatelessWidget {
       GameKind.hangman => CustomPaint(painter: GallowsPainter(5, scheme.onSurface, scheme.error)),
       GameKind.drawing => Icon(Icons.draw_outlined, size: 34, color: scheme.primary),
       GameKind.know => Icon(Icons.favorite_outline, size: 34, color: scheme.primary),
-      GameKind.dots || GameKind.duel || GameKind.signs => GameSign(kind),
+      GameKind.dots || GameKind.duel || GameKind.signs || GameKind.rent => GameSign(kind),
       GameKind.lastCard => const Row(children: [Expanded(child: ColorCard('c7')), Expanded(child: ColorCard('tR'))]),
       GameKind.gin => const Row(children: [Expanded(child: PlayingCard(0)), Expanded(child: PlayingCard(13))]),
       GameKind.words => GridView.count(
