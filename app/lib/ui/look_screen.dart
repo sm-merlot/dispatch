@@ -37,6 +37,24 @@ class LookScreen extends ConsumerWidget {
               name: ChosenLook.freeName(chosen?.own ?? const []),
               save: (now) => ref.read(lookProvider.notifier).add(now, chat: chat?.key),
             )));
+    void set(Style? style) => ref.read(lookProvider.notifier).set(style, chat: chat?.key);
+    // Only here, and not on the list. One can be put there later.
+    void edit() => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ThemeEditor.here(style: style, title: chat == null ? 'Theme' : 'Theme with ${chat.title}', save: (now) async => set(now.style))));
+    // One that was made here and isn't on the list would be lost.
+    void change(Style? now) {
+      set(now);
+      if (style.ready || mine != null || now == style) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          behavior: SnackBarBehavior.floating,
+          persist: false,
+          content: const Text('Theme changed'),
+          action: SnackBarAction(label: 'Undo', onPressed: () => set(style)),
+        ));
+    }
+
     // Any can be sent, also one that is not on the list.
     Widget share(String name) => switch (ref.watch(chatProvider)) {
           final client? => IconButton(
@@ -46,7 +64,6 @@ class LookScreen extends ConsumerWidget {
             ),
           _ => const SizedBox.shrink(),
         };
-    void set(Style? style) => ref.read(lookProvider.notifier).set(style, chat: chat?.key);
     return Scaffold(
       appBar: AppBar(title: Text(chat == null ? 'Theme' : 'Theme with ${chat.title}')),
       body: SafeArea(
@@ -66,7 +83,7 @@ class LookScreen extends ConsumerWidget {
                         share(mine.name),
                         IconButton(onPressed: () => unawaited(removeThemes(context, ref, {mine})), tooltip: 'Delete', icon: const Icon(Icons.delete_outlined)),
                         const SizedBox(width: 4),
-                        FilledButton.tonalIcon(onPressed: () => editTheme(context, ref, mine), icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
+                        FilledButton.tonalIcon(onPressed: chat == null ? () => editTheme(context, ref, mine) : edit, icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
                       ],
                     ),
                   )
@@ -80,15 +97,12 @@ class LookScreen extends ConsumerWidget {
                       children: [
                         if (!style.ready)
                           TextButton.icon(
-                            onPressed: () => ref
-                                .read(lookProvider.notifier)
-                                .add((name: ChosenLook.freeName(chosen?.own ?? const []), style: style), choose: false),
+                            onPressed: () => unawaited(_keep(context, ref, style)),
                             icon: const Icon(Icons.bookmark_add_outlined),
                             label: const Text('Add to my themes'),
                           ),
                         share(style.look.title),
-                        // The ready ones stay as they are.
-                        FilledButton.tonalIcon(onPressed: make, icon: const Icon(Icons.edit_outlined), label: Text(style.ready ? 'Edit a copy' : 'Edit')),
+                        FilledButton.tonalIcon(onPressed: edit, icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
                       ],
                     ),
                   ),
@@ -117,11 +131,11 @@ class LookScreen extends ConsumerWidget {
                           title: const Text('A theme of its own'),
                           subtitle: const Text('When it is off, this chat has the same theme as all others.'),
                           value: own != null,
-                          onChanged: (on) => set(on ? style : null),
+                          onChanged: (on) => on ? set(style) : change(null),
                         ),
                       _Grid(title: 'Ready themes', [
                         for (final look in Look.values)
-                          _Tile(look.title, chosen: style == Style(look: look), onTap: () => set(Style(look: look)), child: _Mini(Style(look: look), b)),
+                          _Tile(look.title, chosen: style == Style(look: look), onTap: () => change(Style(look: look)), child: _Mini(Style(look: look), b)),
                       ]),
                       _Grid(
                         title: 'My themes',
@@ -135,7 +149,7 @@ class LookScreen extends ConsumerWidget {
                           _Tile('New', chosen: false, onTap: make, child: const Center(child: Icon(Icons.add))),
                           if (mine == null && !style.ready) _Tile('This one', chosen: true, onTap: () {}, child: _Mini(style, b)),
                           for (final o in chosen?.own ?? const <OwnTheme>[])
-                            _Tile(o.name, chosen: style == o.style, onTap: () => set(o.style), child: _Mini(o.style, b)),
+                            _Tile(o.name, chosen: style == o.style, onTap: () => change(o.style), child: _Mini(o.style, b)),
                         ],
                       ),
                     ],
@@ -147,6 +161,33 @@ class LookScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Puts it on the user's list, under a name they choose.
+  static Future<void> _keep(BuildContext context, WidgetRef ref, Style style) async {
+    final free = ChosenLook.freeName(ref.read(lookProvider).value?.own ?? const []);
+    var name = free;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add to my themes'),
+        content: TextFormField(
+          initialValue: free,
+          autofocus: true,
+          maxLength: SharedTheme.longestName,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Name', counterText: ''),
+          onChanged: (now) => name = now.trim(),
+          onFieldSubmitted: (_) => Navigator.of(context).pop(true),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Add')),
+        ],
+      ),
+    );
+    if (sure != true || !context.mounted) return;
+    await ref.read(lookProvider.notifier).add((name: name.isEmpty ? free : name, style: style), choose: false);
   }
 
   /// [here]: whose chat this is about, if a person's or a group's.
@@ -289,7 +330,11 @@ class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
 
 /// A theme of the user's own, put together from parts.
 class ThemeEditor extends StatefulWidget {
-  const ThemeEditor({super.key, required this.style, required this.name, required this.save});
+  const ThemeEditor({super.key, required this.style, required this.name, required this.save}) : title = null;
+
+  /// One without a name, for where it was opened.
+  const ThemeEditor.here({super.key, required this.style, required String this.title, required this.save}) : name = '';
+  final String? title;
 
   /// What to begin with.
   final Style style;
@@ -341,7 +386,8 @@ class _ThemeEditorState extends State<ThemeEditor> {
 
   void _save() {
     final name = _name.text.trim();
-    widget.save((name: name.isEmpty ? widget.name : name, style: _style));
+    // Untouched, it is still the one it was.
+    widget.save((name: name.isEmpty ? widget.name : name, style: _style == _whole(widget.style) ? widget.style : _style));
     Navigator.of(context).pop();
   }
 
@@ -373,7 +419,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
     };
     return Scaffold(
       appBar: AppBar(
-        title: TextField(
+        title: widget.title != null ? Text(widget.title!) : TextField(
           controller: _name,
           maxLength: SharedTheme.longestName,
           textCapitalization: TextCapitalization.sentences,
@@ -386,7 +432,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
             suffixIcon: Icon(Icons.edit_outlined, size: 18),
           ),
         ),
-        actions: [Padding(padding: const EdgeInsets.only(right: 12), child: FilledButton(onPressed: _save, child: const Text('Save')))],
+        actions: [Padding(padding: const EdgeInsets.only(right: 12), child: FilledButton(onPressed: _save, child: Text(widget.title == null ? 'Save' : 'Set')))],
       ),
       body: SafeArea(
         child: Center(
@@ -585,7 +631,7 @@ class _Letters extends StatelessWidget {
       );
 }
 
-/// A few messages as they look with [style].
+/// A chat as it looks with [style]: a bar, some messages, buttons, and where to write.
 class ThemePreview extends StatelessWidget {
   const ThemePreview(this.style, {super.key});
   final Style style;
@@ -605,6 +651,11 @@ class ThemePreview extends StatelessWidget {
                   child: Text(text, style: chat.text(chat.ink(mine: mine))),
                 ),
               );
+          Widget pill(String text, Color color, Color ink) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
+                child: Text(text, style: theme.textTheme.labelMedium?.copyWith(color: ink)),
+              );
           return Material(
             color: theme.colorScheme.surface,
             clipBehavior: Clip.antiAlias,
@@ -614,16 +665,58 @@ class ThemePreview extends StatelessWidget {
             ),
             child: ExcludeSemantics(
               child: ChatBackground(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                  child: Column(
+                child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Container(
+                        color: theme.colorScheme.surfaceContainer,
+                        padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            CircleAvatar(
+                              radius: 12,
+                              backgroundColor: theme.colorScheme.primaryContainer,
+                              child: Icon(Icons.person, size: 16, color: theme.colorScheme.onPrimaryContainer),
+                            ),
+                            Expanded(child: Text('Ana', style: theme.textTheme.titleSmall)),
+                            pill('Look', theme.colorScheme.secondaryContainer, theme.colorScheme.onSecondaryContainer),
+                            pill('Play', theme.colorScheme.primary, theme.colorScheme.onPrimary),
+                          ],
+                        ),
+                      ),
+                      Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       said('The build is ready', last: false),
                       said('Shall I send it?'),
                       said('Yes please 🎉', mine: true),
+                      ])),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Expanded(
+                              child: Container(
+                                height: 32,
+                                alignment: Alignment.centerLeft,
+                                padding: const EdgeInsets.symmetric(horizontal: 14),
+                                decoration: BoxDecoration(
+                                  color: chat.background.isEmpty ? null : theme.colorScheme.surface,
+                                  border: Border.all(color: theme.colorScheme.outline),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Text('Message', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                              ),
+                            ),
+                            CircleAvatar(
+                              radius: 16,
+                              backgroundColor: theme.colorScheme.primary,
+                              child: Icon(Icons.arrow_upward, size: 18, color: theme.colorScheme.onPrimary),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
-                  ),
                 ),
               ),
             ),

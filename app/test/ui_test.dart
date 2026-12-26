@@ -5192,6 +5192,10 @@ void main() {
     if (shots != null) await _shoot(t, 'themes-unsaved');
     await t.tap(find.text('Add to my themes'));
     await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextFormField, 'Name'), ' ');
+    if (shots != null) await _shoot(t, 'themes-name');
+    await t.tap(find.text('Add'));
+    await t.pumpAndSettle();
     expect((find.text('This one').evaluate().length, find.text('Edit').evaluate().length), (0, 1));
     expect([for (final o in jsonDecode(prefs.getString('look_own')!) as List) (o as Map)['name']], ['Pigeon post', 'My theme']);
     await close(t);
@@ -5349,9 +5353,34 @@ void main() {
     }
 
     await choose('Ready themes', 'Ocean');
-    // The ready ones stay as they are.
-    expect(find.text('Background'), findsNothing);
-    expect((find.text('Edit').evaluate().length, find.text('Edit a copy').evaluate().length), (0, 1));
+    final prefs = await SharedPreferences.getInstance();
+    Object? kept(String key) => switch (prefs.getString(key)) { final text? => jsonDecode(text), _ => null };
+    // Untouched, it is still a ready one.
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Set'));
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': {'look': 'ocean'}});
+    // Changed for this chat, without a name and not on the list.
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    expect((find.text('Theme with Home').evaluate().length, find.byType(TextField).evaluate().length), (1, 0));
+    await choose('Buttons and bars', 'Candy');
+    if (shots != null) await _shoot(t, 'look-here');
+    await t.tap(find.text('Set'));
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': containsPair('look', 'candy')});
+    expect(kept('look_own'), isEmpty);
+    expect((find.text('This one').evaluate().length, find.text('Add to my themes').evaluate().length), (1, 1));
+    if (shots != null) await _shoot(t, 'look-set');
+    // It isn't lost by looking at another one.
+    await choose('Ready themes', 'Ocean');
+    expect(kept('look_chats'), {'home': {'look': 'ocean'}});
+    await t.tap(find.text('Undo'));
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': containsPair('look', 'candy')});
+    await choose('Ready themes', 'Ocean');
+    await t.pumpAndSettle(const Duration(seconds: 6));
     await choose('My themes', 'New');
     // It begins as the one that was chosen.
     await t.enterText(find.byType(TextField), 'Beach');
@@ -5381,20 +5410,18 @@ void main() {
     if (shots != null) await _shoot(t, 'look-edit');
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
-    final prefs = await SharedPreferences.getInstance();
-    Object? kept(String key) => jsonDecode(prefs.getString(key)!);
     final beach = {'look': 'ocean', 'bubbles': 'candy', 'background': 'forest', 'motif': 'paws', 'shape': 'square', 'font': 'rounded'};
     expect(kept('look_chats'), {'home': beach});
     expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
     if (shots != null) await _shoot(t, 'look-chat');
-    // Changed, it changes where it is used.
+    // Changed for this chat, the one on the list stays as it is.
     await t.tap(find.text('Edit'));
     await t.pumpAndSettle();
     await choose('Buttons and bars', 'Mono');
-    await t.tap(find.text('Save'));
+    await t.tap(find.text('Set'));
     await t.pumpAndSettle();
     expect(kept('look_chats'), {'home': {...beach, 'look': 'mono'}});
-    expect(kept('look_own'), [{'name': 'Beach', 'style': {...beach, 'look': 'mono'}}]);
+    expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
     await t.pageBack();
     await t.pumpAndSettle();
     final own = look(ChatScreen);
@@ -5416,15 +5443,17 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('A theme of its own'));
     await t.pumpAndSettle();
-    // It is there for all others still. Deleted, it stays where it is used.
+    // Until the way back is gone.
+    await t.pumpAndSettle(const Duration(seconds: 6));
+    // It is on the list still. Deleted, it stays where it is used.
     await choose('My themes', 'Beach');
     await t.tap(find.byTooltip('Delete'));
     await t.pumpAndSettle();
     await t.tap(find.text('Delete'));
     await t.pumpAndSettle();
-    expect(kept('look_chats'), {'home': {...beach, 'look': 'mono'}});
+    expect(kept('look_chats'), {'home': beach});
     expect(kept('look_own'), isEmpty);
-    await t.ensureVisible(find.text('A theme of its own'));
+    await t.drag(find.byType(ListView).last, const Offset(0, 2000));
     await t.pumpAndSettle();
     await t.tap(find.text('A theme of its own'));
     await t.pumpAndSettle();
