@@ -42,6 +42,16 @@ class _BrawlScreenState extends State<BrawlScreen> {
 
   @override
   Widget build(BuildContext context) {
+    (String, String) about(Fighter f) => switch (f) {
+          Fighter.dot => (tr('Rolls into you, or bounces on you'), tr('Best at nothing')),
+          Fighter.spike => (tr('Shoots, or dives down point first'), tr('Light, so it flies far')),
+          Fighter.brick => (tr('Drops on you, or turns to stone for a moment'), tr('Slow, and jumps badly')),
+          Fighter.plank => (tr('Topples onto you like a tree, or stretches up. The longest arms'), tr('Easy to hit, and helpless after toppling')),
+          Fighter.whirl => (tr('Spins and sends shots back, or sucks you in like a tornado'), tr('Slides about on its tip, and gets dizzy for longer')),
+          Fighter.hoop => (tr('Throws a ring that comes back, or turns your hit against you. Shots fly through it'), tr('Short arms')),
+          Fighter.twinkle => (tr('Falls on you like a shooting star, or bursts. Jumps four times'), tr('The lightest of all')),
+          Fighter.blob => (tr('Melts into a puddle and pops up under you, or shoots up like a spring'), tr('Hits softly')),
+        };
     if (_on) {
       final seed = (widget.seed ?? Setup.newSeed()) + _round;
       final chance = Random(seed);
@@ -74,40 +84,37 @@ class _BrawlScreenState extends State<BrawlScreen> {
               children: [
                 Wrap(
                   alignment: WrapAlignment.center,
-                  spacing: 12,
-                  runSpacing: 12,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     for (final f in Fighter.values)
-                      Material(
-                        color: f == _me ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(20),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => setState(() => _me = f),
-                          child: SizedBox(
-                            width: 180,
-                            child: Padding(
-                              padding: const EdgeInsets.all(10),
-                              child: Column(
-                                children: [
-                                  FighterView(f, 0, size: 64),
-                                  Text(f.title, style: theme.textTheme.titleMedium),
-                                  Text(
-                                    switch (f) {
-                                      Fighter.dot => tr('Good at everything. Special: rolls into you'),
-                                      Fighter.spike => tr('Fast and light. Special: shoots'),
-                                      Fighter.brick => tr('Slow and heavy. Special: drops on you'),
-                                    },
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                ],
+                      Semantics(
+                        selected: f == _me,
+                        child: Material(
+                          color: f == _me ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(16),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => setState(() => _me = f),
+                            child: SizedBox(
+                              width: 86,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                child: Column(children: [FighterView(f, f.index, size: 58), Text(f.title, style: theme.textTheme.titleSmall)]),
                               ),
                             ),
                           ),
                         ),
                       ),
                   ],
+                ),
+                // As high for all, so that nothing jumps.
+                SizedBox(
+                  height: 44,
+                  child: Column(children: [
+                    Text(about(_me).$1, textAlign: TextAlign.center),
+                    Text(tr('Weak: {0}', [about(_me).$2]), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                  ]),
                 ),
                 Wrap(
                   alignment: WrapAlignment.center,

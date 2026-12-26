@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:client/games/brawl.dart';
@@ -19,6 +20,8 @@ void main() {
     g.bodies[1].x = 70 * one;
     return g;
   }
+
+  int harm(Attack a, Fighter by) => a.harm * by.might ~/ 100;
 
   test('runs, jumps twice, and lands again', () {
     final g = two(), b = g.bodies[0];
@@ -77,17 +80,131 @@ void main() {
     run(g, 12);
     expect(g.shots, hasLength(1));
     run(g, 70);
-    expect((g.shots.length, g.bodies[1].harm), (0, 6));
+    expect((g.shots.length, g.bodies[1].harm), (0, harm(Attack.shot, Fighter.spike)));
     g = close(Fighter.brick);
     run(g, 1, Press.special);
     run(g, 60);
-    expect(g.bodies[1].harm, 14);
+    expect(g.bodies[1].harm, harm(Attack.slam, Fighter.brick));
     g = two();
     run(g, 1, Press.up | Press.special);
     run(g, 24);
     expect(g.bodies[0].y, lessThan(-200 * one));
     run(g, 1, Press.up | Press.special);
     expect(g.bodies[0].attack, null);
+  });
+
+  group('own specials', () {
+    Brawl after(Fighter who, int presses, int frames, {Fighter other = Fighter.dot, int far = 70, int press = 0}) {
+      final g = close(who, other);
+      g.bodies[1].x = far * one;
+      run(g, 1, presses, press);
+      run(g, frames);
+      return g;
+    }
+
+    const below = Press.down | Press.special;
+    test('all of them do what they say', () {
+      expect(after(Fighter.dot, below, 60).bodies[1].harm, harm(Fighter.dot.below, Fighter.dot));
+      expect(after(Fighter.spike, below, 60, far: 40).bodies[1].harm, harm(Fighter.spike.below, Fighter.spike));
+      expect(after(Fighter.plank, Press.special, 30, far: 150).bodies[1].harm, harm(Fighter.plank.special, Fighter.plank));
+      expect(after(Fighter.plank, Press.hit, 12, far: 110).bodies[1].harm, harm(Attack.jab, Fighter.plank));
+      expect(after(Fighter.dot, Press.hit, 12, far: 110).bodies[1].harm, 0);
+      expect(after(Fighter.whirl, Press.special, 30).bodies[1].harm, harm(Fighter.whirl.special, Fighter.whirl));
+      // Sucked in from far.
+      expect(after(Fighter.whirl, below, 45, far: 140).bodies[1].harm, harm(Fighter.whirl.below, Fighter.whirl));
+      expect(after(Fighter.twinkle, Press.special, 60, far: 110).bodies[1].harm, harm(Fighter.twinkle.special, Fighter.twinkle));
+      expect(after(Fighter.twinkle, below, 25, far: 95).bodies[1].harm, harm(Fighter.twinkle.below, Fighter.twinkle));
+      expect(after(Fighter.blob, Press.special, 45, far: 50).bodies[1].harm, harm(Fighter.blob.special, Fighter.blob));
+      expect(after(Fighter.blob, below, 20).bodies[0].y, lessThan(-150 * one));
+    });
+
+    test('the ring comes back, and only then can be thrown again', () {
+      final g = after(Fighter.hoop, Press.special, 12, far: 200);
+      expect((g.shots.single.hoop, g.bodies[1].harm), (true, 0));
+      run(g, 20);
+      expect(g.bodies[1].harm, harm(Attack.hoop, Fighter.hoop));
+      run(g, 1, Press.special);
+      expect(g.bodies[0].attack, null);
+      run(g, 110);
+      expect(g.shots, isEmpty);
+    });
+
+    test('a hit on the mirror comes back, stone hardly feels it, a puddle not at all', () {
+      Brawl against(Fighter who, int what) {
+        final g = close(Fighter.dot, who);
+        g.bodies[1].facing = -1;
+        run(g, 6, 0, what);
+        run(g, 1, Press.hit);
+        run(g, 9);
+        return g;
+      }
+
+      var g = against(Fighter.hoop, below);
+      expect((g.bodies[0].harm, g.bodies[1].harm), (harm(Attack.mirror, Fighter.hoop), 0));
+      g = against(Fighter.brick, below);
+      expect((g.bodies[1].harm, g.bodies[1].stun, g.bodies[1].vx), (1, 0, 0));
+      g = against(Fighter.blob, Press.special);
+      expect(g.bodies[1].harm, 0);
+    });
+
+    test('shots: through the hole, and back from the spinning top', () {
+      expect(after(Fighter.spike, Press.special, 60, other: Fighter.hoop, far: 200).bodies[1].harm, 0);
+      final g = close(Fighter.spike, Fighter.whirl);
+      g.bodies[1].x = 260 * one;
+      run(g, 1, Press.special);
+      run(g, 12);
+      run(g, 1, 0, Press.special);
+      run(g, 60);
+      expect((g.bodies[0].harm, g.bodies[1].harm), (harm(Attack.shot, Fighter.whirl), 0));
+    });
+
+    test('a star jumps four times', () {
+      final g = two(Fighter.twinkle);
+      for (var i = 0; i < 5; i++) {
+        run(g, 1, Press.jump);
+        run(g, 8);
+      }
+      expect(g.bodies[0].jumps, 0);
+      expect(g.bodies[0].y, lessThan(-400 * one));
+    });
+  });
+
+  test('nobody is far too strong', () {
+    final won = {for (final f in Fighter.values) f: 0}, played = {for (final f in Fighter.values) f: 0};
+    for (final a in Fighter.values) {
+      for (final b in Fighter.values) {
+        if (a == b) continue;
+        for (var n = 0; n < 8; n++) {
+          final seed = a.index * 1000 + b.index * 100 + n + 1;
+          final g = Brawl([a, b], seed: seed), rivals = [Rival(0, skill: 2, seed: seed + 7), Rival(1, skill: 2, seed: seed + 8)];
+          while (!g.over && g.time < 60 * 60 * 5) {
+            g.step([for (final r in rivals) r.press(g)]);
+          }
+          if (g.winner == null) continue;
+          played[a] = played[a]! + 1;
+          played[b] = played[b]! + 1;
+          won[[a, b][g.winner!]] = won[[a, b][g.winner!]]! + 1;
+        }
+      }
+    }
+    final part = {for (final f in Fighter.values) f.title: won[f]! * 100 ~/ played[f]!};
+    // ignore: avoid_print
+    if (Platform.environment['SHOTS'] != null) print('rror: $part');
+    for (final MapEntry(:key, :value) in part.entries) {
+      expect(value, inInclusiveRange(30, 70), reason: '$key $part');
+    }
+  });
+
+  test('jumping out at the top costs nothing, being knocked there does', () {
+    for (final (flung, lives) in [(false, 3), (true, 2)]) {
+      final g = two();
+      g.bodies[0]
+        ..y = -830 * one
+        ..ground = false
+        ..flung = flung;
+      run(g, 1);
+      expect(g.bodies[0].lives, lives);
+    }
   });
 
   test('off the stage costs a life, and the last one standing wins', () {
@@ -122,7 +239,7 @@ void main() {
     for (final players in [2, 4, 8]) {
       final chance = Random(players);
       final all = [for (var i = 0; i < 2400; i++) [for (var p = 0; p < players; p++) i % 7 == 0 ? chance.nextInt(128) : 0]];
-      Brawl fresh() => Brawl([for (var i = 0; i < players; i++) Fighter.values[i % 3]], seed: 9);
+      Brawl fresh() => Brawl([for (var i = 0; i < players; i++) Fighter.values[i % 8]], seed: 9);
       final a = fresh(), b = fresh();
       Brawl? kept;
       for (final (i, presses) in all.indexed) {
@@ -144,7 +261,7 @@ void main() {
   test('fights between computers end, and the better one wins more', () {
     final won = [0, 0], long = <int>[];
     for (var seed = 1; seed <= 60; seed++) {
-      final who = [Fighter.values[seed % 3], Fighter.values[seed ~/ 3 % 3]];
+      final who = [Fighter.values[seed % 8], Fighter.values[seed ~/ 3 % 8]];
       final better = seed.isEven ? 0 : 1;
       final g = Brawl(who, seed: seed);
       final rivals = [for (var i = 0; i < 2; i++) Rival(i, skill: i == better ? 2 : 0, seed: seed * 31 + i)];
@@ -163,7 +280,7 @@ void main() {
   });
 
   test('a frame is quick, also with eight', () {
-    final g = Brawl([for (var i = 0; i < 8; i++) Fighter.values[i % 3]], seed: 2);
+    final g = Brawl([for (var i = 0; i < 8; i++) Fighter.values[i % 8]], seed: 2);
     final rivals = [for (var i = 0; i < 8; i++) Rival(i, skill: 1, seed: i + 1)];
     final watch = Stopwatch()..start();
     var frames = 0;
