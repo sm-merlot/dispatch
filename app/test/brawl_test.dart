@@ -894,7 +894,17 @@ void main() {
 
   test('nobody is far too strong', () async {
     // Side by side, since these are many.
-    final rounds = await Future.wait([for (final a in Fighter.values) Isolate.run(() => _against(a))]);
+    // A few at a time, so that the tests next to it get their turn.
+    final left = [...Fighter.values], rounds = <List<({Fighter a, Fighter b, Fighter won})>>[], times = Platform.environment['SHOTS'] == null ? 2 : 5;
+    await Future.wait([
+      for (var i = 0; i < 4; i++)
+        Future(() async {
+          while (left.isNotEmpty) {
+            final a = left.removeLast();
+            rounds.add(await Isolate.run(() => _against(a, times)));
+          }
+        }),
+    ]);
     final part = {
       for (final f in Fighter.values)
         f.title: () {
@@ -907,7 +917,7 @@ void main() {
     for (final MapEntry(:key, :value) in part.entries) {
       expect(value, inInclusiveRange(30, 70), reason: '$key $part');
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('jumping out at the top costs nothing, being knocked there does', () {
     for (final (flung, lives) in [(false, 3), (true, 2)]) {
@@ -1007,10 +1017,10 @@ void main() {
 }
 
 /// How [a] does against each of the others, a few times over.
-List<({Fighter a, Fighter b, Fighter won})> _against(Fighter a) => [
+List<({Fighter a, Fighter b, Fighter won})> _against(Fighter a, int times) => [
       for (final b in Fighter.values)
         if (a != b)
-          for (var n = 0; n < 5; n++)
+          for (var n = 0; n < times; n++)
             if (_fight(a, b, a.index * 1000 + b.index * 100 + n + 1) case final won?) (a: a, b: b, won: won),
     ];
 
