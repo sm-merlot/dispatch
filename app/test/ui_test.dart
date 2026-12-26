@@ -17,6 +17,7 @@ import 'package:client/chat/poll.dart';
 import 'package:client/games/battleships.dart';
 import 'package:client/games/chess.dart';
 import 'package:client/games/game.dart';
+import 'package:client/games/play.dart';
 import 'package:client/games/guessing.dart';
 import 'package:client/games/position.dart';
 import 'package:client/games/rows.dart';
@@ -27,6 +28,7 @@ import 'package:client/ui/games/game_panel.dart';
 import 'package:client/games/know.dart' show Answers;
 import 'package:client/ui/games/guess_views.dart';
 import 'package:client/ui/games/sea.dart';
+import 'package:client/ui/games/word_view.dart';
 import 'package:client/chat/state.dart';
 import 'package:client/main.dart';
 import 'package:client/ui/account_screen.dart';
@@ -2405,6 +2407,52 @@ void main() {
     expect(find.text('You gave up'), findsWidgets);
   });
 
+  testWidgets('word by word: rules, a move, and giving up', (t) async {
+    final link = await withAna(t);
+    await t.tap(find.byTooltip('Attach'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Game'));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Word by word'), 200, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Word by word'));
+    await t.pumpAndSettle();
+    // In a chat of two there is no question of how many.
+    expect(find.text('How many can play'), findsNothing);
+    await t.tap(find.text('Start'));
+    await t.pumpAndSettle();
+    final game = clientOf(t).games('ana@example.net').values.single;
+    expect((game.table!.seated.length, game.table!.round != null), (2, true));
+    expect(find.byType(WordView), findsOneWidget);
+    if (shots != null) await _shoot(t, 'game-words');
+    // Whoever begins passes; the other one is seen to be next.
+    final mine = game.turnOf('me@example.org');
+    if (mine) {
+      await t.ensureVisible(find.byTooltip('Pass'));
+      await t.tap(find.byTooltip('Pass'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Pass'));
+    } else {
+      link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='w1'><body>${GameMessage(kind: GameKind.words, id: game.id, move: 1, play: 'pass').text()}</body></message>");
+    }
+    await t.pumpAndSettle();
+    expect((find.text('Passed').evaluate().length, clientOf(t).games('ana@example.net').values.single.turnOf('me@example.org')), (1, !mine));
+    await t.tap(find.byTooltip('More about the game'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('The rules'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('English words'), findsOneWidget);
+    await t.tap(find.text('Close'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More about the game'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Give up'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Give up'));
+    await t.pumpAndSettle();
+    expect((find.text('You gave up').evaluate().isEmpty, find.text('Ana won').evaluate().isNotEmpty), (true, true));
+    await close(t);
+  });
+
   testWidgets('battleships: placed, shot at, and won', (t) async {
     final link = await withAna(t);
     final store = clientOf(t).store;
@@ -2422,7 +2470,13 @@ void main() {
         for (var i = 0; i < to.length; i++) {
           final now = placed()[i];
           final cell = now.cells.where((c) => placed().lastIndexWhere((s) => s.cells.contains(c)) == i).firstOrNull;
-          if (cell == null) continue;
+          if (cell == null) {
+            // Another one of its size lies right on it: out of the way.
+            final on = now.cells.first;
+            await t.dragFrom(at(on), at((on + 45) % 100) - at(on));
+            await t.pumpAndSettle();
+            break; // and this one first, before that comes back
+          }
           if (now.down != to[i].down) {
             await t.tapAt(at(cell));
             await t.pumpAndSettle();
