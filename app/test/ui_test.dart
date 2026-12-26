@@ -5076,6 +5076,8 @@ void main() {
     await t.pumpAndSettle();
     expect(kept('look_chats'), {'home': {...beach, 'look': 'mono'}});
     expect(kept('look_own'), isEmpty);
+    await t.ensureVisible(find.text('A theme of its own'));
+    await t.pumpAndSettle();
     await t.tap(find.text('A theme of its own'));
     await t.pumpAndSettle();
     await t.pageBack();
