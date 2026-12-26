@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.72.0
+
+### Minor Changes
+
+- Dispatch speaks French, games, quiz questions and emoji names included. It follows the language of the device, or what you choose in Settings, Language.
+- 0b52ab2: Invite a whole group with one link, under Accounts: people make their account with it and are in the group from the start.
+- bd07e53: Stickers: pick a photo and the device cuts out who is in it. They are next to the emojis and GIFs, and one that somebody sent can be kept.
+
 ## 0.71.0
 
 ### Minor Changes
