@@ -79,7 +79,7 @@ class BrawlMeeting extends Meeting {
         painter: (g, frame) => BrawlPainter(g.fight, show, dark: Theme.of(context).brightness == Brightness.dark, me: play.me, names: all, repaint: frame),
         follow: (g, bangs, shape) => show.watch(g.fight, shape, bangs),
         hud: (g) => [for (final (i, b) in g.fight.bodies.indexed) BrawlScore(b, i, mine: i == play.me)],
-        buttons: brawlButtons(),
+        buttons: (_) => brawlButtons(),
         go: tr('Fight!'),
         ending: (g) => (
           switch (g.fight.winner) {

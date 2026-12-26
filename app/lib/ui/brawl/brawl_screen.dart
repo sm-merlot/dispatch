@@ -193,7 +193,7 @@ class FightHint extends StatelessWidget {
   const FightHint({super.key});
 
   @override
-  Widget build(BuildContext context) => Text(tr('Flick the stick and hit for a smash: hold it, and the special, to charge. Jump again in the air, and special with up saves you from falling'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall);
+  Widget build(BuildContext context) => Text(tr('Flick the stick and hit for a smash: hold it, and the special, to charge. Jump again in the air, and special with up saves you from falling. Hold block for a bubble, with a side to roll, and with hit to grab'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall);
 }
 
 /// Who one wants to be, and what they can do.
@@ -306,9 +306,10 @@ class FighterChoice extends StatelessWidget {
 }
 
 List<ArenaButton> brawlButtons() => [
-      (bit: Press.hit, icon: Icons.sports_mma, label: tr('Hit')),
-      (bit: Press.jump, icon: Icons.keyboard_double_arrow_up, label: tr('Jump')),
-      (bit: Press.special, icon: Icons.auto_awesome, label: tr('Special')),
+      (bit: Press.hit, icon: Icons.sports_mma, label: tr('Hit'), on: true),
+      (bit: Press.jump, icon: Icons.keyboard_double_arrow_up, label: tr('Jump'), on: true),
+      (bit: Press.special, icon: Icons.auto_awesome, label: tr('Special'), on: true),
+      (bit: Press.block, icon: Icons.shield, label: tr('Block'), on: true),
     ];
 
 class BrawlFight extends StatefulWidget {
@@ -387,7 +388,7 @@ class BrawlFightState extends State<BrawlFight> {
         for (final (i, b) in game.bodies.indexed)
           if (!_alone || widget.contest == Contest.horde && i == 0) BrawlScore(b, i, mine: i == 0),
       ],
-      buttons: brawlButtons(),
+      buttons: (_) => brawlButtons(),
       go: _alone ? tr('Go!') : tr('Fight!'),
       ending: _ending,
       more: [

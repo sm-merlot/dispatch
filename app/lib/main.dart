@@ -8,6 +8,7 @@ import 'app_name.dart';
 import 'calls/calls.dart';
 import 'calls/other_accounts.dart';
 import 'chat/state.dart';
+import 'games/cup.dart';
 import 'emoji/data.dart' show emojiLicense;
 import 'emoji/data_french.dart' show cldrLicense;
 import 'push/reader.dart';
@@ -35,6 +36,7 @@ Future<void> main() async {
   });
   await loadLanguage();
   await nicknames.load();
+  await cups.load();
   final container = ProviderContainer();
   // First, or the app would open in the wrong colours.
   await container.read(lookProvider.future).then((_) {}, onError: (_) {});

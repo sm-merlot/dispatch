@@ -63,15 +63,46 @@ enum Knack {
   static Knack of(Fighter f) => values.firstWhere((k) => k.who.contains(f));
 }
 
+/// The rest of a team, next to its captain: what lay about on the training
+/// ground. Without a skill or a super goal, but each with something odd.
+enum Mate {
+  /// Fast, and lies there for long.
+  sock('Sock', run: 2150, weight: 62, might: 92, radius: 24, foot: 46),
+
+  /// Slow, and its tackles hurt.
+  bucket('Bucket', run: 1250, weight: 140, might: 112, radius: 33, foot: 42),
+
+  /// Can't be pushed, and stops hard shots.
+  cone('Cone', run: 1350, weight: 125, might: 100, radius: 34, foot: 46),
+
+  /// When it's tackled the ball flies anywhere.
+  duck('Duck', run: 1650, weight: 95, might: 98, radius: 32, foot: 40),
+
+  /// Who tackles it falls too.
+  cactus('Cactus', run: 1500, weight: 100, might: 100, radius: 28, foot: 48),
+
+  /// Passes high over everybody.
+  spring('Spring', run: 1650, weight: 90, might: 102, radius: 27, foot: 48);
+
+  const Mate(this.title, {required this.run, required this.weight, required this.might, required this.radius, required this.foot});
+  final String title;
+  final int run, weight, might, radius, foot;
+}
+
 class Player {
-  Player(this.fighter, this.team, this.role, this.x, this.y);
+  Player(this.fighter, this.team, this.role, this.x, this.y, {this.mate});
   Player._of(Player o)
-      : fighter = o.fighter, team = o.team, role = o.role, led = o.led, x = o.x, y = o.y, vx = o.vx, vy = o.vy, fx = o.fx, fy = o.fy,
+      : fighter = o.fighter, mate = o.mate, team = o.team, role = o.role, led = o.led, x = o.x, y = o.y, vx = o.vx, vy = o.vy, fx = o.fx, fy = o.fy,
         down = o.down, ice = o.ice, lunge = o.lunge, rest = o.rest, quick = o.quick, magnet = o.magnet, charge = o.charge, power = o.power,
         gift = o.gift, trick = o.trick, cool = o.cool, ring = o.ring, slow = o.slow, gold = o.gold, before = o.before, wait = o.wait, wish = o.wish;
 
-  /// The keeper is none of them.
+  /// Of a captain, who alone has a skill and a super goal. Otherwise it's a
+  /// [mate], and the keeper is neither.
   final Fighter? fighter;
+  final Mate? mate;
+  int get run => fighter?.run ?? mate!.run;
+  int get weight => fighter?.weight ?? mate?.weight ?? 130;
+  int get might => fighter?.might ?? mate?.might ?? 100;
   final int team;
 
   /// 0 is the keeper, then who is at the back, in the middle, and in front.
@@ -203,8 +234,10 @@ class Trap {
 /// player each. The computer is the others, and always the keepers, but for
 /// where they play the ball.
 class Football implements Fast {
-  /// [people] by their place: two in a team are at different ones.
-  Football(List<({Fighter fighter, int team})> people, {required this.skill, required int seed}) : _dice = Dice(seed), seats = people.length {
+  /// [people] by their place: two in a team are at different ones, each a
+  /// captain. The places that are left are for the [mates] of each team. The
+  /// captain of a team without people is the [foe], or anybody.
+  Football(List<({Fighter fighter, int team})> people, {List<List<Mate>> mates = const [[], []], Fighter? foe, int? pace, int? own, required this.skill, required int seed}) : own = own ?? skill, pace = pace ?? const [80, 88, 96, 100][skill], _dice = Dice(seed), seats = people.length {
     final mine = <Player>[];
     final taken = [<int>{}, <int>{}];
     for (final p in people) {
@@ -215,13 +248,21 @@ class Football implements Fast {
     }
     players.addAll(mine);
     for (var team = 0; team < 2; team++) {
-      for (var role = 0; role < 4; role++) {
-        if (!taken[team].contains(role)) players.add(Player(role == 0 ? null : Fighter.values[(seed + team * 4 + role * 3) % Fighter.values.length], team, role, 0, 0));
+      players.add(Player(null, team, 0, 0, 0));
+      // Nobody there: then the computer is the captain, too.
+      if (taken[team].isEmpty) {
+        taken[team].add(3);
+        players.add(Player(foe ?? Fighter.values[(seed + team * 4 + 9) % Fighter.values.length], team, 3, 0, 0));
+      }
+      final left = [...mates[team]];
+      for (final role in const [1, 2]) {
+        if (taken[team].contains(role)) continue;
+        players.add(Player(null, team, role, 0, 0, mate: left.isEmpty ? Mate.values[(seed + team * 3 + role) % Mate.values.length] : left.removeAt(0)));
       }
     }
     _kickOff(_dice.next(2));
   }
-  Football._(this.skill, this.seats, this._dice);
+  Football._(this.skill, this.own, this.pace, this.seats, this._dice);
 
   /// Which player each person is now, or -1 for who left.
   late final at = [for (var i = 0; i < seats; i++) i];
@@ -238,6 +279,14 @@ class Football implements Fast {
   /// Six people, so that the computer keeps the goals.
   static const most = 6;
   final int skill, seats;
+
+  /// The same for the mates of a person.
+  final int own;
+  int _skill(int team) => _alone[team] ? skill : own;
+
+  /// How fast a team without people is, in percent.
+  final int pace;
+  late final _alone = [for (final team in const [0, 1]) !players.take(seats).any((p) => p.team == team)];
   final Dice _dice;
   final players = <Player>[];
   Ball ball = Ball();
@@ -266,7 +315,7 @@ class Football implements Fast {
 
   @override
   Football copy() {
-    final f = Football._(skill, seats, Dice(_dice.state))
+    final f = Football._(skill, own, pace, seats, Dice(_dice.state))
       ..players.addAll([for (final p in players) Player._of(p)])
       ..ball = Ball._of(ball)
       ..traps.addAll([for (final t in traps) Trap._of(t)])
@@ -369,7 +418,17 @@ class Football implements Fast {
     _roll();
   }
 
-  int _speed(Player p) => p.role == 0 ? 980 : (560 + p.fighter!.run ~/ 5) * (p.knack == Knack.fast && players.indexOf(p) != ball.by ? 23 : 20) ~/ 20 * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.roo ? 20 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.trick > 0 && (p.fighter == Fighter.shiraz || p.fighter == Fighter.cigo) ? 15 : p.slow > 0 && p.knack != Knack.steady ? 4 : 10) ~/ 10;
+  int _speed(Player p) => _usual(p) * (_alone[p.team] ? pace : 100) ~/ 100;
+
+  int _usual(Player p) => p.role == 0 ? 980 : (560 + p.run ~/ 5) * (p.knack == Knack.fast && players.indexOf(p) != ball.by ? 23 : 20) ~/ 20 * (p.quick > 0 ? 17 : p.trick > 0 && p.fighter == Fighter.roo ? 20 : p.trick > 0 && p.fighter == Fighter.twinkle ? 14 : p.trick > 0 && (p.fighter == Fighter.shiraz || p.fighter == Fighter.cigo) ? 15 : p.slow > 0 && p.knack != Knack.steady ? 4 : 10) ~/ 10;
+
+  Player captain(int team) => players.firstWhere((p) => p.team == team && p.fighter != null);
+
+  /// For the star of the captain, whoever did it.
+  void _shine(Player p, int more) {
+    final c = p.fighter != null ? p : captain(p.team);
+    c.power = min(full, c.power + more);
+  }
 
   /// Whether one person has this team to themselves.
   bool alone(int team) => [for (var s = 0; s < seats; s++) if (at[s] >= 0 && players[s].team == team) s].length == 1;
@@ -390,7 +449,7 @@ class Football implements Fast {
         final holder = players[ball.by];
         // The keeper's ball is played by the one furthest back.
         final first = [for (var o = 0; o < seats; o++) if (at[o] >= 0 && players[o].team == team) o].reduce((a, b) => players[a].role < players[b].role ? a : b);
-        if (holder.role == 0 ? s == first && ball.age < 240 : one) to = ball.by;
+        if (holder.role == 0 ? s == first && ball.age < 480 : one) to = ball.by;
       } else if (one) {
         int near({int but = -1}) {
           var best = -1;
@@ -432,7 +491,7 @@ class Football implements Fast {
   void _act(int i, Player p, int press) {
     final fresh = press & ~p.before, let = p.before & ~press, has = ball.by == i;
     p.before = press;
-    if (p.power < full) p.power += p.knack == Knack.star && time % 3 == 0 ? 2 : 1;
+    if (p.fighter != null && p.power < full) p.power += p.knack == Knack.star && time % 3 == 0 ? 2 : 1;
     if (p.gold > 0) p.gold--;
     if (p.rest > 0) p.rest--;
     if (p.quick > 0) p.quick--;
@@ -477,7 +536,7 @@ class Football implements Fast {
     _run(p);
     if (has) {
       if (press & 32 != 0 && (p.charge > 0 || fresh & 32 != 0)) p.charge = min(p.charge + 1, charged);
-      if (p.role != 0 && p.charge == charged && p.power >= full) return _windUp(i, p);
+      if (p.fighter != null && p.charge == charged && p.power >= full) return _windUp(i, p);
       if (let & 32 != 0 && p.charge > 0) return _shoot(i, p, wy);
       if (fresh & 16 != 0) return _pass(i, p);
     } else {
@@ -486,7 +545,8 @@ class Football implements Fast {
         final d = p.fx != 0 && p.fy != 0 ? 181 : 256;
         p
           ..lunge = p.knack == Knack.long ? 20 : 15
-          ..rest = 50
+          // The computer thinks twice before the next one.
+          ..rest = p.led ? 50 : const [140, 105, 70, 50][_skill(p.team)]
           ..vx = p.fx * 1900 * d ~/ 256
           ..vy = p.fy * 1900 * d ~/ 256;
       }
@@ -497,7 +557,9 @@ class Football implements Fast {
       }
     }
     if (fresh & 128 != 0 && p.gift != null) _give(i, p);
-    if (fresh & 64 != 0 && p.cool == 0 && p.role != 0) _trick(i, p);
+    if (fresh & 64 != 0 && p.cool == 0 && p.fighter != null) _trick(i, p);
+    // A mate knows who is the star.
+    if (fresh & 64 != 0 && has && p.mate != null) _pass(i, p, to: players.indexOf(captain(p.team)));
     if (p.trick > 0 && p.fighter == Fighter.whirl) _suck(i, p);
   }
 
@@ -511,6 +573,7 @@ class Football implements Fast {
     int more(int n) => gold ? n * 3 ~/ 2 : n;
     // One after the other while it shines.
     p.cool = gold ? 2 * Fast.perSecond : p.knack == Knack.clever ? rest * 2 ~/ 3 : rest;
+    if (!p.led) p.cool = p.cool * const [4, 3, 2, 2][_skill(p.team)] ~/ 2;
     _bang(p.x, p.y, 2500, i);
     switch (p.fighter!) {
       case Fighter.dot || Fighter.toro:
@@ -685,16 +748,17 @@ class Football implements Fast {
 
   void _fell(int i, Player p, int frames, int vx, int vy) {
     p
-      ..down = frames * 100 ~/ (p.fighter?.weight ?? 130) ~/ (p.knack == Knack.tough ? 2 : 1)
+      ..down = frames * 100 ~/ p.weight ~/ (p.knack == Knack.tough ? 2 : 1)
       ..lunge = 0
       ..vx = vx
       ..vy = vy;
     _bang(p.x, p.y, 1200, i);
     if (ball.by == i) {
       _loose(i);
+      final far = p.mate == Mate.duck ? 800 : 200;
       ball
-        ..vx = vx ~/ 2 + (_dice.next(5) - 2) * 200
-        ..vy = vy ~/ 2 + (_dice.next(5) - 2) * 200;
+        ..vx = vx ~/ 2 + (_dice.next(5) - 2) * far
+        ..vy = vy ~/ 2 + (_dice.next(5) - 2) * far;
     }
   }
 
@@ -708,6 +772,8 @@ class Football implements Fast {
 
   void _tackle(int i, Player p) {
     for (final (j, o) in players.indexed) {
+      // Who just got the ball has a moment to look around.
+      if (ball.by == j && ball.age < 30) continue;
       if (o.team == p.team || !o.stands || o.safe || o.role == 0 || _far(p.x, p.y, o.x, o.y) > _body * 2 + (p.knack == Knack.long ? 14 : 4)) continue;
       if (o.knack == Knack.sticky && ball.by == j && p.trick == 0 && _dice.next(2) == 0) {
         // It sticks to the foot.
@@ -715,10 +781,10 @@ class Football implements Fast {
         _bang(o.x, o.y, 700, j);
         return;
       }
-      _fell(j, o, 45, p.vx ~/ 2, p.vy ~/ 2);
-      p
-        ..power = min(full, p.power + 120)
-        ..lunge = min(p.lunge, 3);
+      _fell(j, o, p.mate == Mate.bucket ? 80 : 45, p.vx ~/ 2, p.vy ~/ 2);
+      _shine(p, 120);
+      p.lunge = min(p.lunge, 3);
+      if (o.mate == Mate.cactus) _fell(i, p, 40, 0, 0);
     }
   }
 
@@ -746,7 +812,7 @@ class Football implements Fast {
   void _shoot(int i, Player p, int wy) {
     // The longer it was held the harder, and the less exact.
     final wild = p.charge ~/ 4;
-    _kick(i, way(p.team) * (wide + 20), wy * 78 + _dice.next(wild * 2 + 1) - wild, (1250 + p.charge * 26 * (p.fighter?.might ?? 100) ~/ 100) * (p.knack == Knack.hard ? 23 : 20) ~/ 20);
+    _kick(i, way(p.team) * (wide + 20), wy * 78 + _dice.next(wild * 2 + 1) - wild, (1250 + p.charge * 26 * p.might ~/ 100) * (p.knack == Knack.hard ? 23 : 20) ~/ 20);
   }
 
   void _windUp(int i, Player p) {
@@ -784,7 +850,7 @@ class Football implements Fast {
     }
     for (final s in [...d.shots]) {
       if (!s.flies || d.age < s.at) continue;
-      if (seat < 0 && _dice.next(100) < const [58, 70, 80][skill] + (6 - d.count) * 3) {
+      if (seat < 0 && _dice.next(100) < const [58, 70, 80, 90][_skill(1 - players[d.by].team)] + (6 - d.count) * 3) {
         _saved(d, s, seat);
       } else if (d.age > s.at) {
         s
@@ -808,7 +874,7 @@ class Football implements Fast {
       } else {
         // The computer takes its time too, and is more or less exact.
         if (d.age < 70) return;
-        d.mark = (d.sweet + (_dice.next(2) * 2 - 1) * _dice.next(const [100, 75, 45][skill])).clamp(0, 200);
+        d.mark = (d.sweet + (_dice.next(2) * 2 - 1) * _dice.next(const [100, 75, 45, 20][_skill(players[d.by].team)])).clamp(0, 200);
       }
       d.locked = d.age;
       bangs.add((x: 0, y: 0, power: 6000, out: d.count == 6, seat: seat));
@@ -849,22 +915,35 @@ class Football implements Fast {
     scorer = d.by;
   }
 
-  /// To the one of the team that the player looks at best.
-  void _pass(int i, Player p) {
+  /// Who would get a pass by this one: where the stick points, and without it
+  /// whoever is free and further up.
+  int? target(int i) {
+    final p = players[i], sx = (p.before & 2 != 0 ? 1 : 0) - (p.before & 1 != 0 ? 1 : 0), sy = (p.before & 8 != 0 ? 1 : 0) - (p.before & 4 != 0 ? 1 : 0), d = sx != 0 && sy != 0 ? 181 : 256;
     int? best;
     var most = -1 << 30;
     for (final (j, o) in players.indexed) {
       if (j == i || o.team != p.team || o.role == 0) continue;
       final dx = (o.x - p.x) ~/ one, dy = (o.y - p.y) ~/ one, far = max(1, _root(dx * dx + dy * dy));
-      final good = (dx * p.fx + dy * p.fy) * 256 ~/ far - far ~/ 4;
+      final int good;
+      if (sx != 0 || sy != 0) {
+        good = (dx * sx + dy * sy) * d ~/ far - far ~/ 16;
+      } else {
+        final free = players.where((f) => f.team != p.team && f.stands).fold(220, (n, f) => min(n, _far(f.x, f.y, o.x, o.y)));
+        good = free + dx * way(p.team) ~/ 4 - far ~/ 4 - (o.stands ? 0 : 200);
+      }
       if (good > most) (best, most) = (j, good);
     }
+    return best;
+  }
+
+  void _pass(int i, Player p, {int? to}) {
+    final best = to ?? target(i);
     if (best == null) return;
     final o = players[best], far = _far(p.x, p.y, o.x, o.y), by = at.indexOf(i);
     if (by >= 0 && alone(p.team)) _become(by, best, p.before);
     // Where they will be.
-    _kick(i, (o.x + o.vx * far ~/ 7) ~/ one, (o.y + o.vy * far ~/ 7) ~/ one, 1350 + far, high: far > 330 ? far ~/ 11 : 0);
-    p.power = min(full, p.power + 50);
+    _kick(i, (o.x + o.vx * far ~/ 7) ~/ one, (o.y + o.vy * far ~/ 7) ~/ one, 1350 + far, high: far > (p.role == 0 ? 130 : p.mate == Mate.spring ? 90 : 330) ? far ~/ (p.mate == Mate.spring ? 9 : 11) : 0);
+    _shine(p, 50);
   }
 
   void _give(int i, Player p) {
@@ -900,7 +979,7 @@ class Football implements Fast {
       for (final (i, p) in players.indexed) {
         if (gold == null || p.role == 0 || !p.stands || _far(p.x, p.y, x * one, y * one) > 50) continue;
         gold = null;
-        p
+        (p.fighter != null ? p : captain(p.team))
           ..gold = golden
           ..cool = 0;
         _bang(p.x, p.y, 5000, i, out: true);
@@ -953,15 +1032,17 @@ class Football implements Fast {
         final far = _far(a.x, a.y, b.x, b.y);
         if (far >= _body * 2) continue;
         final px = far == 0 ? 200 : dx ~/ far * 2, py = far == 0 ? 0 : dy ~/ far * 2;
-        if (a.role != 0) {
+        // A cone stays where it is, and the other one goes around it.
+        final (ka, kb) = (b.mate == Mate.cone ? 2 : 1, a.mate == Mate.cone ? 2 : 1);
+        if (a.role != 0 && a.mate != Mate.cone) {
           a
-            ..x -= px
-            ..y -= py;
+            ..x -= px * ka
+            ..y -= py * ka;
         }
-        if (b.role != 0) {
+        if (b.role != 0 && b.mate != Mate.cone) {
           b
-            ..x += px
-            ..y += py;
+            ..x += px * kb
+            ..y += py * kb;
         }
       }
     }
@@ -1038,7 +1119,7 @@ class Football implements Fast {
       }
       if (b.high > 6 || far > _body + 13) continue;
       // A hard one only bounces off.
-      if (speed > 2100 && b.last >= 0 && players[b.last].team != p.team && _dice.next(3) > 0) {
+      if (speed > 2100 && p.mate != Mate.cone && b.last >= 0 && players[b.last].team != p.team && _dice.next(3) > 0) {
         b
           ..curl = 0
           ..vx = -b.vx ~/ 3
@@ -1098,11 +1179,12 @@ class Football implements Fast {
 
   int _think(int i, Player p) {
     if (--p.wait > 0) return p.wish & ~16 & (ball.by == i ? ~0 : ~32);
-    p.wait = const [15, 9, 5][skill] + _dice.next(5);
+    p.wait = const [15, 9, 5, 2][_skill(p.team)] + _dice.next(5);
     return p.wish = _wish(i, p);
   }
 
   int _wish(int i, Player p) {
+    final skill = _skill(p.team);
     final w = way(p.team), x = p.x ~/ one, y = p.y ~/ one, bx = ball.x ~/ one, by = ball.y ~/ one;
     final foes = [for (final o in players) if (o.team != p.team && o.role != 0 && o.stands) o];
     final near = foes.isEmpty ? 999 : foes.map((o) => _far(o.x, o.y, p.x, p.y)).reduce(min);
@@ -1111,7 +1193,7 @@ class Football implements Fast {
       // Lets the shot go when it is held, or begins one.
       if (p.charge > 0) return p.charge > (p.power >= full ? charged : 12 + _dice.next(20)) ? const [0, 4, 8][_dice.next(3)] : 32 | const [0, 4, 8][_dice.next(3)];
       if (left < (p.power >= full ? 520 : 350) && _dice.next(5) <= skill) return 32;
-      if (near < 130 && p.cool == 0 && p.fighter != Fighter.whirl && p.fighter != Fighter.baton && _dice.next(5) <= skill) return 64 | (w > 0 ? 2 : 1);
+      if (near < 130 && p.cool == 0 && p.fighter != null && p.fighter != Fighter.whirl && p.fighter != Fighter.baton && _dice.next(5) <= skill) return 64 | (w > 0 ? 2 : 1);
       if (near < 95 && _dice.next(5) <= skill + 1) return 16 | (w > 0 ? 2 : 1);
       if (p.gift != null && near < 200 && _dice.next(3) == 0) return 128 | (w > 0 ? 2 : 1);
       // Forward, around who stands there.
@@ -1123,8 +1205,13 @@ class Football implements Fast {
       return 128 | (g == Gift.ice || g == Gift.bomb ? _to(p, bx, by) : 0);
     }
     final ours = ball.by >= 0 && players[ball.by].team == p.team;
+    // The other keeper has it: back, so that they can play it out.
+    if (!ours && ball.by >= 0 && players[ball.by].role == 0) {
+      final (back, side) = const [(0, 0), (-300, -110), (-120, 150), (40, -40)][p.role];
+      return _to(p, w * back, side, near: 24);
+    }
     final far = _far(p.x, p.y, ball.x, ball.y);
-    if (!ours && far < 170 && p.cool == 0 && p.fighter != Fighter.spike && _dice.next(9) <= skill) return 64 | _to(p, bx, by);
+    if (!ours && far < 170 && p.cool == 0 && p.fighter != null && p.fighter != Fighter.spike && _dice.next(9) <= skill) return 64 | _to(p, bx, by);
     // The nearest of the computer goes for the ball. Where somebody plays the
     // whole team that is their business, unless it comes by.
     var first = far < 130 || !players.any((o) => o.team == p.team && o.led) || !alone(p.team);

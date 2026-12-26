@@ -13,6 +13,8 @@ import '../fast/arena.dart';
 import '../fast/nicknames.dart';
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
+import 'cups.dart';
+import 'mate.dart';
 import 'painter.dart';
 
 /// Studs up: football without a referee.
@@ -22,6 +24,15 @@ class FootballMeeting extends Meeting {
   static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
   static int _team(Guest g) => g['team'] == 1 ? 1 : 0;
 
+  /// Always two.
+  static List<Mate> _mates(Guest g) => switch (g['mates']) {
+        final List<Object?> all when all.length == 2 => [for (final m in all) Mate.values.asNameMap()[m] ?? Mate.sock],
+        _ => const [Mate.sock, Mate.bucket],
+      };
+
+  /// Those of the first one in each team, as long as there is room for them.
+  static List<List<Mate>> _both(List<Guest> guests) => [for (final team in const [0, 1]) guests.where((g) => _team(g) == team).map(_mates).firstOrNull ?? const []];
+
   @override
   int get most => Football.most;
 
@@ -29,7 +40,7 @@ class FootballMeeting extends Meeting {
   String get about => tr('Four against four, and no referee. Alone in a team you play all of it. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds');
 
   @override
-  Guest get mine => {'as': Fighter.dot.name, 'team': 0};
+  Guest get mine => {'as': Fighter.dot.name, 'team': 0, 'mates': [Mate.sock.name, Mate.bucket.name]};
 
   static String _knack(Fighter f) => switch (Knack.of(f)) {
         Knack.fast => tr('Faster than the others without the ball'),
@@ -137,6 +148,7 @@ class FootballMeeting extends Meeting {
   Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
         FighterChoice(_of(mine), (f) => onChange({...mine, 'as': f.name}), moves: false),
         Text('${tr('Better at: {0}', [_knack(_of(mine))])}\n${tr('Skill: {0}', [_trick(_of(mine))])}\n${tr('Super goal: {0}', [_shot(_of(mine))])}', textAlign: TextAlign.center),
+        _Mates(_mates(mine), teamSeats[_team(mine)], (m) => onChange({...mine, 'mates': [for (final one in m) one.name]})),
         Choice(tr('Which team'), [(0, tr('Reds')), (1, tr('Blues'))], _team(mine), (t) => onChange({...mine, 'team': t})),
       ]);
 
@@ -153,19 +165,28 @@ class FootballMeeting extends Meeting {
       });
 
   @override
-  Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd}) {
-    final view = PitchView();
+  (String, Widget Function(Guest mine, VoidCallback onEnd)) get career => (tr('Cups'), (mine, onEnd) => CupScreen(_of(mine), _mates(mine), onEnd: onEnd));
+
+  @override
+  Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd}) =>
+      match(Football([(fighter: _of(mine), team: _team(mine))], mates: _both([mine]), skill: _skill, seed: seed), onAgain: onAgain, onEnd: onEnd);
+
+  /// One person against the computer.
+  static Widget match(Football game, {void Function(Football)? onOver, VoidCallback? onAgain, String? after, required VoidCallback onEnd}) {
+    final view = PitchView(), me = game.players[0];
     return Arena.alone(
-      game: Football([(fighter: _of(mine), team: _team(mine))], skill: _skill, seed: seed),
+      game: game,
       presses: (_, press) => [press],
-      painter: (g, frame) => PitchPainter(g, view, names: [nicknames.of(_of(mine))], me: 0, repaint: frame),
+      painter: (g, frame) => PitchPainter(g, view, names: [nicknames.of(me.fighter!)], me: 0, repaint: frame),
       follow: (g, bangs, _) => view.watch(g, 0, bangs),
       hud: (g) => _hud(g, 0),
-      buttons: _buttons,
-      steer: (g, press) => steer(press, g.players[0].team),
+      buttons: (g) => _buttons(g, 0),
+      steer: (g, press) => steer(press, me.team),
       go: tr('Kick-off!'),
       ending: _ending,
+      onOver: onOver,
       onAgain: onAgain,
+      after: after,
       onEnd: onEnd,
     );
   }
@@ -174,7 +195,7 @@ class FootballMeeting extends Meeting {
   Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd}) {
     final skill = rules['skill'];
     if (skill is! int || skill < 0 || skill > 2 || guests.length > most) return null;
-    final play = Netplay(Football([for (final g in guests) (fighter: _of(g), team: _team(g))], skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
+    final play = Netplay(Football([for (final g in guests) (fighter: _of(g), team: _team(g))], mates: _both(guests), skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
     room.join(play);
     final view = PitchView();
     return Arena.together(
@@ -183,7 +204,7 @@ class FootballMeeting extends Meeting {
       painter: (g, frame) => PitchPainter(g, view, names: names, me: play.me, repaint: frame),
       follow: (g, bangs, _) => view.watch(g, play.me, bangs),
       hud: (g) => _hud(g, play.me),
-      buttons: _buttons,
+      buttons: (g) => _buttons(g, play.me),
       steer: (g, press) => steer(press, g.players[play.me].team),
       go: tr('Kick-off!'),
       ending: _ending,
@@ -191,12 +212,20 @@ class FootballMeeting extends Meeting {
     );
   }
 
-  static List<ArenaButton> get _buttons => [
-        (bit: 32, icon: Icons.sports_soccer, label: tr('Shoot or tackle')),
-        (bit: 16, icon: Icons.double_arrow, label: tr('Pass, or switch player')),
-        (bit: 64, icon: Icons.auto_awesome, label: tr('Skill')),
-        (bit: 128, icon: Icons.card_giftcard, label: tr('Out of the crate')),
-      ];
+  /// They say what they do right now.
+  static List<ArenaButton> _buttons(Football g, int me) {
+    final i = max(0, g.at[me]), p = g.players[i], has = g.ball.by == i;
+    final (icon, label) = switch (g.duel) {
+      final d? => d.by == i ? (Icons.sports_soccer, tr('Let go!')) : (Icons.back_hand, tr('Save!')),
+      _ => has ? (Icons.sports_soccer, tr('Shoot')) : (Icons.sports_martial_arts, tr('Tackle')),
+    };
+    return [
+      (bit: 32, icon: icon, label: label, on: g.duel != null || has || p.rest == 0),
+      (bit: 16, icon: has ? Icons.double_arrow : Icons.swap_horiz, label: has ? tr('Pass') : tr('Switch'), on: g.duel == null),
+      (bit: 64, icon: p.fighter == null ? Icons.person_search : Icons.auto_awesome, label: p.fighter == null ? tr('Captain') : tr('Skill'), on: g.duel == null && (p.fighter == null ? has && p.role != 0 : p.cool == 0)),
+      if (p.gift != null) (bit: 128, icon: Icons.card_giftcard, label: tr('Use it'), on: g.duel == null),
+    ];
+  }
 
   static (String, String?) _ending(Football g) => (
         '${g.goals[0]} : ${g.goals[1]}',
@@ -204,29 +233,75 @@ class FootballMeeting extends Meeting {
       );
 
   static List<Widget> _hud(Football g, int me) {
-    final p = g.players[max(0, g.at[me])], left = (Football.lasts - g.time) ~/ 60, power = p.power / Football.full;
+    final p = g.players[max(0, g.at[me])], star = p.fighter == null ? g.captain(p.team) : p, left = (Football.lasts - g.time) ~/ 60, power = star.power / Football.full;
     return [
       for (final team in const [0, 1]) ...[
         if (team == 1)
           _Chip(color: Colors.black45, child: Text(left > 0 ? '${left ~/ 60}:${'${left % 60}'.padLeft(2, '0')}' : tr('Golden goal'), style: arenaStyle.copyWith(fontSize: 18))),
-        _Chip(color: brawlColors[teamSeats[team]], child: Text('${g.goals[team]}', style: arenaStyle.copyWith(fontSize: 22))),
+        // A frame around who has the ball.
+        _Chip(color: brawlColors[teamSeats[team]], frame: g.ball.by >= 0 && g.players[g.ball.by].team == team, child: Text('${g.goals[team]}', style: arenaStyle.copyWith(fontSize: 22))),
       ],
       _Chip(
         color: power >= 1 ? const Color(0xffffb300) : Colors.black45,
         child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
           SizedBox.square(dimension: 22, child: power >= 1 ? const Icon(Icons.star, color: Colors.white, size: 24) : CircularProgressIndicator(value: power, strokeWidth: 4, color: const Color(0xffffb300), backgroundColor: Colors.white24)),
-          // Its skill comes back.
-          Icon(Icons.auto_awesome, size: 20, color: p.gold > 0 ? const Color(0xffffd23f) : p.cool == 0 ? Colors.white : Colors.white24),
+          // The skill comes back. Mates have none, they look for their captain.
+          Icon(p.fighter == null ? Icons.person_search : Icons.auto_awesome, size: 20, color: star.gold > 0 ? const Color(0xffffd23f) : p.cool == 0 ? Colors.white : Colors.white24),
           Text(p.gift?.sign ?? '–', style: const TextStyle(fontSize: 19, color: Colors.white)),
         ]),
       ),
+      if (g.duel == null && g.ball.by >= 0 && g.ball.by == g.at[me] && p.role == 0)
+        SizedBox(width: double.infinity, child: Text(tr('Your keeper has it: aim with the stick, then pass'), textAlign: TextAlign.center, style: arenaStyle.copyWith(fontSize: 20))),
       if (g.cheer > 0) SizedBox(width: double.infinity, child: Text(tr('GOAL!'), textAlign: TextAlign.center, style: arenaStyle)),
     ];
   }
 }
 
+/// The two next to the captain. Who is tapped comes in for the one who has been
+/// there longer, so that twice the same is possible.
+class _Mates extends StatelessWidget {
+  const _Mates(this.now, this.seat, this.onChange);
+  final List<Mate> now;
+  final int seat;
+  final void Function(List<Mate>) onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(spacing: 6, children: [
+      Text(tr('Your two mates'), style: theme.textTheme.titleSmall),
+      Wrap(alignment: WrapAlignment.center, spacing: 5, runSpacing: 5, children: [
+        for (final m in Mate.values)
+          Semantics(
+            selected: now.contains(m),
+            child: Material(
+              color: now.contains(m) ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => onChange([now.last, m]),
+                child: SizedBox(
+                  width: 92,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                    child: Column(children: [
+                      Badge(isLabelVisible: now.every((n) => n == m), label: const Text('×2'), child: MateView(m, seat)),
+                      Text(mateAbout(m).$1, softWrap: false, overflow: TextOverflow.fade, style: theme.textTheme.labelMedium),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
+      Text([for (final m in {...now}) '${mateAbout(m).$1}: ${mateAbout(m).$2}'].join('\n'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+    ]);
+  }
+}
+
 class _Chip extends StatelessWidget {
-  const _Chip({required this.child, required this.color});
+  const _Chip({required this.child, required this.color, this.frame = false});
+  final bool frame;
   final Widget child;
   final Color color;
 
@@ -234,7 +309,7 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         height: 34,
         padding: const EdgeInsets.symmetric(horizontal: 11),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(17)),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(17), border: frame ? Border.all(color: Colors.white, width: 3) : null),
         child: Center(widthFactor: 1, child: child),
       );
 }

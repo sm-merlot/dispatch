@@ -16,6 +16,47 @@ import 'fake_link.dart';
 import 'ui_test.dart' as ui;
 
 void main() {
+  testWidgets('bubble, roll, grab and dizzy', (t) async {
+    await ui.fonts(t);
+    t.view
+      ..physicalSize = const Size(1200, 720)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Brawl g(List<(int, int)> presses, {int shield = Brawl.bubble}) {
+      final g = Brawl([Fighter.kiwi, Fighter.bagh], seed: 5);
+      g.bodies[0].x = -30 * Brawl.one;
+      g.bodies[1]
+        ..x = 45 * Brawl.one
+        ..shield = shield;
+      for (var i = 0; i < 40; i++) {
+        g.step([0, 0]);
+      }
+      for (final (a, b) in presses) {
+        g.step([a, b]);
+      }
+      return g;
+    }
+
+    final games = [
+      g([for (var i = 0; i < 60; i++) (0, Press.block), (Press.hit, Press.block), for (var i = 0; i < 5; i++) (0, Press.block)]),
+      g([(0, Press.block | Press.right), for (var i = 0; i < 9; i++) (0, 0)]),
+      g([(Press.block, 0), (Press.block | Press.hit, 0), for (var i = 0; i < 9; i++) (0, 0)]),
+      g([for (var i = 0; i < 60; i++) (0, Press.block)], shield: 20),
+    ];
+    await t.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: RepaintBoundary(
+      child: Column(children: [
+        for (var y = 0; y < 2; y++)
+          Row(children: [
+            for (var x = 0; x < 2; x++) ClipRect(child: CustomPaint(size: const Size(600, 360), painter: BrawlPainter(games[y * 2 + x], Show()..camera = const Rect.fromLTWH(-260, -230, 520, 312), dark: false, me: -1))),
+          ]),
+      ]),
+      ),
+    ));
+    await ui.picture(t, 'brawl-block');
+  });
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<void> open(WidgetTester t, {Brightness light = Brightness.light}) async {

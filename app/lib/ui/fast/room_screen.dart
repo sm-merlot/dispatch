@@ -36,6 +36,9 @@ abstract class Meeting {
 
   Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd});
 
+  /// Something longer than one game, for one person, and what it is called.
+  (String, Widget Function(Guest mine, VoidCallback onEnd))? get career => null;
+
   /// Null when what the others say makes no sense.
   Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd});
 
