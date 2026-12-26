@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../chat/client.dart';
 import '../../games/game.dart';
 import '../../games/play.dart';
+import '../../games/table.dart';
+import '../../games/word_by_word.dart';
 import '../group_screen.dart' show nameOf;
 import 'boards.dart';
 import 'guess_views.dart';
@@ -14,6 +17,8 @@ import 'know_view.dart';
 import 'question_sets.dart';
 import 'new_game.dart';
 import 'sea.dart';
+import 'table_view.dart';
+import 'word_view.dart';
 import '../../words/tr.dart';
 
 /// The game that is open, beside its chat or on top of it.
@@ -64,6 +69,8 @@ Future<void> _again(BuildContext context, WidgetRef ref, ChatClient client, Stri
   } else if (game.kind == GameKind.battleships) {
     final fleet = await askFleet(context);
     id = fleet == null ? null : client.startGame(chat, game.kind, word: fleet.text, after: game.id);
+  } else if (game.table case final table?) {
+    id = client.startGame(chat, game.kind, word: table.setup.again.text, after: game.id);
   } else {
     id = client.startGame(chat, game.kind, after: game.id);
   }
@@ -120,6 +127,7 @@ class GamePanel extends ConsumerWidget {
                   tooltip: tr('More about the game'),
                   itemBuilder: (_) => [
                     if (game.kind == GameKind.chess && game.offers == null) PopupMenuItem(onTap: () => play(GameMessage.draw), child: Text(tr('Offer a draw'))),
+                    if (game.table case final table?) PopupMenuItem(onTap: () => unawaited(_rules(context, table.setup)), child: Text(tr('The rules'))),
                     PopupMenuItem(onTap: () => _resign(context, play), child: Text(game.kind.guessing ? tr('Give it away') : tr('Give up'))),
                   ],
                 ),
@@ -151,7 +159,13 @@ class GamePanel extends ConsumerWidget {
                       onDone: mine ? (a) => play(a.play) : null,
                       onAgain: () => _again(context, ref, client, chat, game),
                     )
-                  else
+                  else if (game.table case final table?) ...[
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null),
+                    ),
+                    if (!game.over && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Begin'))),
+                  ] else
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: _boardWidth(context) * (game.kind == GameKind.battleships ? 0.9 : 1)),
                       // Who only looks on sees it as who begins.
@@ -181,6 +195,15 @@ class GamePanel extends ConsumerWidget {
 
   /// Something of the chat stays in sight below it.
   double _boardWidth(BuildContext context) => onFold == null ? 520 : max(200, MediaQuery.sizeOf(context).height * 0.46);
+
+  Future<void> _rules(BuildContext context, Setup setup) => showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(tr('The rules')),
+          content: Text(rulesOf(setup).join('\n')),
+          actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Close')))],
+        ),
+      );
 
   Future<void> _resign(BuildContext context, void Function(String) play) async {
     final sure = await showDialog<bool>(
@@ -377,6 +400,8 @@ class GameCard extends ConsumerWidget {
                     child: switch (game) {
                       Game(:final hangman?) => CustomPaint(size: const Size(150, 130), painter: GallowsPainter(hangman.wrong, color, color)),
                       Game(:final drawing?) => AspectRatio(aspectRatio: 1, child: SketchView(drawing.sketch)),
+                      Game(table: GameTable(:final WordByWord round)) => WordBoard(round),
+                      Game(table: _?) => const SizedBox.square(dimension: 72, child: WordTile('W', worth: 4)),
                       Game(know: _?) => Icon(Icons.favorite_outline, size: 72, color: color),
                       _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),
                     },
