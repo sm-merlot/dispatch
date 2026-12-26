@@ -14,8 +14,12 @@ import 'package:client/calls/system.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/peer.dart';
 import 'package:client/chat/poll.dart';
+import 'package:client/games/chess.dart';
 import 'package:client/games/game.dart';
 import 'package:client/games/guessing.dart';
+import 'package:client/games/position.dart';
+import 'package:client/games/rows.dart';
+import 'package:client/ui/games/boards.dart' as games;
 import 'package:client/ui/games/game_panel.dart';
 import 'package:client/ui/games/guess_views.dart';
 import 'package:client/chat/state.dart';
@@ -2304,6 +2308,12 @@ void main() {
     await t.pumpAndSettle(const Duration(seconds: 1));
     expect(find.text('You won'), findsWidgets);
     if (shots != null) await _shoot(t, 'game-won');
+    // A new message moves the board up. It isn't drawn anew.
+    final board = find.descendant(of: find.byType(GameCard), matching: find.byType(TweenAnimationBuilder<double>));
+    final before = t.element(board.last);
+    await play(t, link, 'You lucky one!');
+    expect(t.element(board.last), same(before));
+    expect(t.widget<TweenAnimationBuilder<double>>(board.last).tween.begin, 1);
     await t.tap(find.text('Rematch').first);
     await t.pumpAndSettle();
     expect(GameMessage.parse(store.messages(ana).first.body)!.after, id);
@@ -5182,6 +5192,10 @@ void main() {
     if (shots != null) await _shoot(t, 'themes-unsaved');
     await t.tap(find.text('Add to my themes'));
     await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextFormField, 'Name'), ' ');
+    if (shots != null) await _shoot(t, 'themes-name');
+    await t.tap(find.text('Add'));
+    await t.pumpAndSettle();
     expect((find.text('This one').evaluate().length, find.text('Edit').evaluate().length), (0, 1));
     expect([for (final o in jsonDecode(prefs.getString('look_own')!) as List) (o as Map)['name']], ['Pigeon post', 'My theme']);
     await close(t);
@@ -5339,9 +5353,34 @@ void main() {
     }
 
     await choose('Ready themes', 'Ocean');
-    // The ready ones stay as they are.
-    expect(find.text('Background'), findsNothing);
-    expect((find.text('Edit').evaluate().length, find.text('Edit a copy').evaluate().length), (0, 1));
+    final prefs = await SharedPreferences.getInstance();
+    Object? kept(String key) => switch (prefs.getString(key)) { final text? => jsonDecode(text), _ => null };
+    // Untouched, it is still a ready one.
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Set'));
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': {'look': 'ocean'}});
+    // Changed for this chat, without a name and not on the list.
+    await t.tap(find.text('Edit'));
+    await t.pumpAndSettle();
+    expect((find.text('Theme with Home').evaluate().length, find.byType(TextField).evaluate().length), (1, 0));
+    await choose('Buttons and bars', 'Candy');
+    if (shots != null) await _shoot(t, 'look-here');
+    await t.tap(find.text('Set'));
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': containsPair('look', 'candy')});
+    expect(kept('look_own'), isEmpty);
+    expect((find.text('This one').evaluate().length, find.text('Add to my themes').evaluate().length), (1, 1));
+    if (shots != null) await _shoot(t, 'look-set');
+    // It isn't lost by looking at another one.
+    await choose('Ready themes', 'Ocean');
+    expect(kept('look_chats'), {'home': {'look': 'ocean'}});
+    await t.tap(find.text('Undo'));
+    await t.pumpAndSettle();
+    expect(kept('look_chats'), {'home': containsPair('look', 'candy')});
+    await choose('Ready themes', 'Ocean');
+    await t.pumpAndSettle(const Duration(seconds: 6));
     await choose('My themes', 'New');
     // It begins as the one that was chosen.
     await t.enterText(find.byType(TextField), 'Beach');
@@ -5371,20 +5410,18 @@ void main() {
     if (shots != null) await _shoot(t, 'look-edit');
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
-    final prefs = await SharedPreferences.getInstance();
-    Object? kept(String key) => jsonDecode(prefs.getString(key)!);
     final beach = {'look': 'ocean', 'bubbles': 'candy', 'background': 'forest', 'motif': 'paws', 'shape': 'square', 'font': 'rounded'};
     expect(kept('look_chats'), {'home': beach});
     expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
     if (shots != null) await _shoot(t, 'look-chat');
-    // Changed, it changes where it is used.
+    // Changed for this chat, the one on the list stays as it is.
     await t.tap(find.text('Edit'));
     await t.pumpAndSettle();
     await choose('Buttons and bars', 'Mono');
-    await t.tap(find.text('Save'));
+    await t.tap(find.text('Set'));
     await t.pumpAndSettle();
     expect(kept('look_chats'), {'home': {...beach, 'look': 'mono'}});
-    expect(kept('look_own'), [{'name': 'Beach', 'style': {...beach, 'look': 'mono'}}]);
+    expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
     await t.pageBack();
     await t.pumpAndSettle();
     final own = look(ChatScreen);
@@ -5406,15 +5443,17 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('A theme of its own'));
     await t.pumpAndSettle();
-    // It is there for all others still. Deleted, it stays where it is used.
+    // Until the way back is gone.
+    await t.pumpAndSettle(const Duration(seconds: 6));
+    // It is on the list still. Deleted, it stays where it is used.
     await choose('My themes', 'Beach');
     await t.tap(find.byTooltip('Delete'));
     await t.pumpAndSettle();
     await t.tap(find.text('Delete'));
     await t.pumpAndSettle();
-    expect(kept('look_chats'), {'home': {...beach, 'look': 'mono'}});
+    expect(kept('look_chats'), {'home': beach});
     expect(kept('look_own'), isEmpty);
-    await t.ensureVisible(find.text('A theme of its own'));
+    await t.drag(find.byType(ListView).last, const Offset(0, 2000));
     await t.pumpAndSettle();
     await t.tap(find.text('A theme of its own'));
     await t.pumpAndSettle();
@@ -5591,6 +5630,67 @@ void main() {
       await _shoot(t, 'parts-$i');
     }, skip: shots == null);
   }
+
+  testWidgets('games have the colours of the chat, and two sides that differ', (t) async {
+    for (final bubbles in <BubbleColours>[...Look.values, ...Tint.values]) {
+      for (final b in Brightness.values) {
+        await t.pumpWidget(Theme(
+          data: appTheme(bubbles is Look ? Style(look: bubbles) : Style(bubbles: bubbles), b),
+          child: Builder(builder: (context) {
+            final c = games.gameColors(context);
+            final where = '$bubbles $b';
+            expect(c.mine, hasLength(ChatLook.of(context).mine.length));
+            for (final piece in [...c.mine, ...c.theirs]) {
+              for (final other in [c.cell, c.rack, if (c.mine.contains(piece)) ...c.theirs]) {
+                expect(contrast(piece, other), greaterThan(1.4), reason: where);
+              }
+            }
+            return const SizedBox();
+          }),
+        ));
+      }
+    }
+  });
+
+  testWidgets('pictures: games', (t) async {
+    await _fonts(t);
+    t.view
+      ..physicalSize = const Size(2200, 1840)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Position after(Position p, String moves) => moves.split(' ').fold(p, (p, m) => p.play(m)!);
+    Widget card(Look look, Brightness b) => Theme(
+          data: appTheme(Style(look: look), b),
+          child: Builder(builder: (context) => Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  Text(look.title),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                    for (final mine in [false, true])
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: ChatLook.of(context).bubble(mine: mine, last: true),
+                        child: Text(mine ? 'Mine' : 'Theirs', style: ChatLook.of(context).text(ChatLook.of(context).ink(mine: mine))),
+                      ),
+                  ]),
+                  SizedBox(width: 170, child: games.Board(after(TicTacToe(), '5 1 3 7 4'), still: true)),
+                  SizedBox(width: 200, child: games.Board(after(FourInARow(), 'd d c e e c b d f a'), still: true)),
+                  SizedBox(width: 200, child: games.Board(after(Chess(), 'e2e4 e7e5 g1f3'), still: true)),
+                ]),
+              )),
+        );
+    await t.pumpWidget(RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Column(children: [
+          for (final b in Brightness.values)
+            Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final l in Look.values) Expanded(child: card(l, b))])),
+        ]),
+      ),
+    ));
+    await t.pumpAndSettle();
+    await _shoot(t, 'game-colours');
+  }, skip: shots == null);
 
   testWidgets('pictures: motifs', (t) async {
     await _fonts(t);

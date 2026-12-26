@@ -498,6 +498,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                           reverse: true,
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                           itemCount: rows.length,
+                          // A new message moves the others: they stay as they are.
+                          findChildIndexCallback: (key) => switch (rows.indexWhere((r) => ValueKey((r.last.mine, r.last.id)) == key)) { -1 => null, final i => i },
                           itemBuilder: (context, i) {
                             _someRow = i;
                             final m = rows[i].first;

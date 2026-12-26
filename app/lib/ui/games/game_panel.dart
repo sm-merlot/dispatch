@@ -295,7 +295,7 @@ class GameCard extends ConsumerWidget {
                     child: switch (game) {
                       Game(:final hangman?) => CustomPaint(size: const Size(150, 130), painter: GallowsPainter(hangman.wrong, color, color)),
                       Game(:final drawing?) => AspectRatio(aspectRatio: 1, child: SketchView(drawing.sketch)),
-                      _ => Board(game.position!, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0),
+                      _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0),
                     },
                   ),
                 ),
