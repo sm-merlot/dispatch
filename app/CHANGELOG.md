@@ -1,5 +1,14 @@
 # dispatch-app
 
+## 0.95.0
+
+### Minor Changes
+
+- 06b9954: Dust-up has a block button. Held, it puts a bubble around you that gets smaller with every hit, and leaves you dizzy when it bursts. With a side it is a roll, in the air a dodge, and together with hit you grab somebody, also through a bubble, and throw them where the stick says. There may be more to it than that.
+- 06b9954: Studs up is clearer and fairer. A pass goes where the stick points, for the keeper too, and dots, a ring and an arrow show who gets it. When a keeper has the ball the others go back, and who has just got the ball can’t be tackled for a moment. The computer is slower and tackles less, on every level but the last. A big arrow floats above the one you steer, the buttons say what they do right now, and signs show who is slow, fast or dizzy.
+- ee98f59: Cups in Studs up: wood, bronze, silver, gold, diamond, and the Dispatch cup, each harder than the one before. Five matches against five teams with a table, and the best two play the final. Every captain has a team with a name of its own, and an arch-rival who waits in the end and has a lot to say. Who wins a cup opens the next one, and a cup goes on where you left it.
+- f791a1b: In Studs up a team is now a captain and two mates. The captain is one of the characters, and alone has a skill and the super goal. The mates are what lay about on the training ground: a sock that is fast and falls over, a slow bucket whose tackles hurt, a cone that nobody pushes aside, a duck that lets the ball fly anywhere, a cactus that takes who tackles it down too, and a spring that passes high over everybody. The skill button makes them pass to the captain.
+
 ## 0.94.0
 
 ### Minor Changes
