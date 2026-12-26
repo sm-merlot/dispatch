@@ -78,7 +78,8 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
   }
   if (game.table case final table?) {
     if (table.round == null) return table.canJoin(me) ? tr('Will you play too?') : tr('Waiting for others to play');
-    return table.next == me ? tr('Your turn') : tr('{0}\'s turn', [nameOf(table.next!)]);
+    final waits = table.waitsFor;
+    return waits.contains(me) ? tr('Your turn') : waits.length > 1 ? tr('Waiting for the others') : tr('{0}\'s turn', [nameOf(waits.single)]);
   }
   if (game.offers case final who? when who != me) return tr('{0} would like a draw', [name(who)]);
   final check = position is Chess && position.check ? tr(', check') : '';
@@ -101,6 +102,7 @@ String gameLine(GameMessage game, ChatMessage m) {
   if (game.play == GameMessage.draw) return '🕹 ${game.kind.title}: ${tr('a draw?')}';
   if (game.kind.guessing) return '🕹 ${game.kind.title}: ${tr('a guess')}';
   if (game.kind == GameKind.know) return '🕹 ${game.kind.title} ${m.mine ? tr('You have answered') : m.sender == null ? tr('They have answered') : tr('Somebody has answered')}';
-  if (m.sender != null) return '🕹 ${game.kind.title}: ${tr('a move')}';
+  // Then the turn doesn't go from one to the other.
+  if (m.sender != null || const [GameKind.duel, GameKind.signs].contains(game.kind)) return '🕹 ${game.kind.title}: ${tr('a move')}';
   return '🕹 ${game.kind.title}: ${m.mine ? tr('their turn') : tr('your turn')}';
 }

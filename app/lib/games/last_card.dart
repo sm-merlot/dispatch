@@ -94,6 +94,10 @@ class LastCard extends Round {
     return at;
   }
 
+  /// Not while they are on again themselves, after skipping the only other one:
+  /// between two, what both do at the same time arrives in a different order.
+  int? get catchable => silent == turn ? null : silent;
+
   bool get asksToCall => setup.on(calling, or: true);
 
   int get players => scores.length - out.length;
@@ -128,7 +132,7 @@ class LastCard extends Round {
     if (end != null || seat < 0 || out.contains(seat)) return null;
     if (move.startsWith(_catch)) {
       final who = int.tryParse(move.substring(_catch.length));
-      if (who == null || who != silent || who == seat) return null;
+      if (who == null || who != catchable || who == seat) return null;
       final (got, stock, pile, chance) = _some(forgot);
       return _with(hands: [...hands]..[who] = [...hands[who], ...got], stock: stock, pile: pile, chance: chance, silent: () => null, did: (seat: seat, card: null, drew: got.length, caught: who, called: false), drawn: () => drawn);
     }

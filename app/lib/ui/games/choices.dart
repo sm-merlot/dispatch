@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../games/dots.dart';
 import '../../games/game.dart';
 import '../../games/gin.dart';
 import '../../games/last_card.dart';
+import '../../games/signs.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
+import '../../games/word_duel.dart';
 import '../../words/tr.dart';
 
 /// One rule that can be chosen when a game begins. Of the options the first is
@@ -13,16 +16,18 @@ typedef Choice = ({String key, String ask, List<({int value, String label, Strin
 
 List<Choice> _choicesOf(GameKind kind) {
   ({int value, String label, String rule}) option(int value, String label, String rule) => (value: value, label: label, rule: rule);
+  Choice checked(String key) => (key: key, ask: tr('Check the words'), options: [
+        option(1, tr('Only from the list'), tr('Only words that are in the word list')),
+        option(0, tr('Any word goes'), tr('Any word goes, nothing is checked')),
+      ]);
+  final words = (key: WordByWord.language, ask: tr('Which words'), options: [
+    for (final l in language == Language.french ? Letters.values.reversed : Letters.values)
+      switch (l) { Letters.english => option(l.index, tr('English'), tr('English words')), Letters.french => option(l.index, tr('French'), tr('French words')) },
+  ]);
   return switch (kind) {
     GameKind.words => [
-        (key: WordByWord.language, ask: tr('Which words'), options: [
-          for (final l in language == Language.french ? Letters.values.reversed : Letters.values)
-            switch (l) { Letters.english => option(l.index, tr('English'), tr('English words')), Letters.french => option(l.index, tr('French'), tr('French words')) },
-        ]),
-        (key: WordByWord.check, ask: tr('Check the words'), options: [
-          option(1, tr('Only from the list'), tr('Only words that are in the word list')),
-          option(0, tr('Any word goes'), tr('Any word goes, nothing is checked')),
-        ]),
+        words,
+        checked(WordByWord.check),
         (key: WordByWord.bonus, ask: tr('All seven tiles at once'), options: [
           option(1, tr('50 points more'), tr('50 points more for all seven tiles at once')),
           option(0, tr('Nothing extra'), tr('Nothing extra for all seven tiles at once')),
@@ -60,6 +65,36 @@ List<Choice> _choicesOf(GameKind kind) {
         (key: LastCard.target, ask: tr('Play to'), options: [
           option(0, tr('One hand'), tr('Whoever wins the hand wins')),
           for (final n in const [200, 500]) option(n, '$n', tr('The first with {0} points wins', [n])),
+        ]),
+      ],
+    GameKind.dots => [
+        (key: Dots.size, ask: tr('How big'), options: [for (final n in const [5, 4, 6]) option(n, '$n × $n', tr('{0} by {0} boxes', [n]))]),
+        (key: Dots.again, ask: tr('Whoever closes a box'), options: [
+          option(1, tr('Goes again'), tr('Whoever closes a box draws another line')),
+          option(0, tr('Is done'), tr('One line each, also after closing a box')),
+        ]),
+      ],
+    GameKind.duel => [
+        words,
+        (key: WordDuel.count, ask: tr('How many words'), options: [
+          option(1, '1', tr('One word')),
+          for (final n in const [3, 5]) option(n, '$n', tr('{0} words, one after the other', [n])),
+        ]),
+        checked(WordDuel.check),
+        (key: WordDuel.strict, ask: tr('What was found'), options: [
+          option(0, tr('Can be left out'), tr('Guess what you like each time')),
+          option(1, tr('Has to be used'), tr('Letters that were found have to be used from then on')),
+        ]),
+      ],
+    GameKind.signs => [
+        (key: Signs.target, ask: tr('Play to'), options: [
+          option(3, '3', tr('The first with {0} points wins', [3])),
+          option(1, '1', tr('The first point wins')),
+          option(5, '5', tr('The first with {0} points wins', [5])),
+        ]),
+        (key: Signs.five, ask: tr('What can be thrown'), options: [
+          option(0, '✊ ✋ ✌️', tr('Rock beats scissors, scissors beat paper, paper beats rock')),
+          option(1, '✊ ✋ ✌️ 🦎 👽', tr('Rock beats scissors and lizard, paper beats rock and alien, scissors beat paper and lizard, the lizard beats paper and alien, the alien beats rock and scissors')),
         ]),
       ],
     _ => const [],

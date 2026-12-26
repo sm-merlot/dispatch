@@ -6,14 +6,7 @@ import 'package:flutter/material.dart';
 import '../../games/last_card.dart';
 import '../../words/tr.dart';
 import 'playing_card.dart';
-
-/// Each colour has a shape too, for who can't tell them apart.
-({Color color, String name}) _suit(String color) => switch (color) {
-      'c' => (color: const Color(0xffd9482b), name: tr('coral')),
-      't' => (color: const Color(0xff0c8577), name: tr('teal')),
-      'a' => (color: const Color(0xffb87400), name: tr('amber')),
-      _ => (color: const Color(0xff7446c4), name: tr('violet')),
-    };
+import 'tokens.dart';
 
 String _signWords(String card) => switch (card[1]) {
       'S' => tr('skip'),
@@ -37,7 +30,7 @@ class ColorCard extends StatelessWidget {
     final card = this.card;
     if (card == null) return const PlayingCard(null);
     return Semantics(
-      label: LastCard.wild(card) ? _signWords(card) : '${_suit(card[0]).name} ${_signWords(card)}',
+      label: LastCard.wild(card) ? _signWords(card) : '${suitOf(card[0]).name} ${_signWords(card)}',
       child: AspectRatio(
         aspectRatio: PlayingCard.ratio,
         child: CustomPaint(painter: _ColorPainter(card, dim, Theme.of(context).textTheme.bodyMedium?.fontFamily)),
@@ -45,13 +38,6 @@ class ColorCard extends StatelessWidget {
     );
   }
 }
-
-Path _shape(String color, Rect at) => switch (color) {
-      'c' => Path()..addOval(at),
-      't' => Path()..addPolygon([at.topCenter, at.bottomRight, at.bottomLeft], true),
-      'a' => Path()..addRRect(RRect.fromRectAndRadius(at.deflate(at.width * 0.07), Radius.circular(at.width * 0.12))),
-      _ => Path()..addPolygon([at.topCenter, at.centerRight, at.bottomCenter, at.centerLeft], true),
-    };
 
 class _ColorPainter extends CustomPainter {
   _ColorPainter(this.card, this.dim, this.font);
@@ -68,20 +54,20 @@ class _ColorPainter extends CustomPainter {
     canvas
       ..drawRRect(shape.shift(Offset(0, w * 0.02)), Paint()..color = const Color(0x40000000))
       ..drawRRect(shape, Paint()..color = Colors.white)
-      ..drawRRect(shape.deflate(w * 0.05), Paint()..color = wild ? _ink : _suit(card[0]).color);
+      ..drawRRect(shape.deflate(w * 0.05), Paint()..color = wild ? _ink : suitOf(card[0]).color);
     final middle = Rect.fromCenter(center: size.center(Offset(0, w * 0.1)), width: w * 0.66, height: w * 0.66);
     if (wild) {
       for (final (i, c) in LastCard.colors.indexed) {
         final at = Rect.fromLTWH(middle.left + (i.isOdd ? middle.width / 2 : 0), middle.top + (i > 1 ? middle.height / 2 : 0), middle.width / 2, middle.height / 2).deflate(w * 0.03);
-        canvas.drawPath(_shape(c, at), Paint()..color = Color.lerp(_suit(c).color, Colors.white, 0.25)!);
+        canvas.drawPath(shapeOf(c, at), Paint()..color = Color.lerp(suitOf(c).color, Colors.white, 0.25)!);
       }
     } else {
-      canvas.drawPath(_shape(card[0], middle), Paint()..color = Colors.white.withValues(alpha: 0.24));
+      canvas.drawPath(shapeOf(card[0], middle), Paint()..color = Colors.white.withValues(alpha: 0.24));
       _sign(canvas, middle.center, w * 0.5);
     }
     // In the corner, where it shows when others lie on it.
     if (card[1] != 'W') _sign(canvas, Offset(w * 0.23, w * 0.25), w * 0.32);
-    if (!wild) canvas.drawPath(_shape(card[0], Rect.fromCenter(center: Offset(w * 0.23, w * 0.53), width: w * 0.17, height: w * 0.17)), Paint()..color = Colors.white);
+    if (!wild) canvas.drawPath(shapeOf(card[0], Rect.fromCenter(center: Offset(w * 0.23, w * 0.53), width: w * 0.17, height: w * 0.17)), Paint()..color = Colors.white);
     if (dim) canvas.drawRRect(shape, Paint()..color = const Color(0x66808080));
   }
 
@@ -150,7 +136,7 @@ class _LastCardViewState extends State<LastCardView> {
             for (final c in LastCard.colors)
               SimpleDialogOption(
                 onPressed: () => Navigator.of(context).pop(c),
-                child: Row(spacing: 16, children: [_Shape(c, 32), Text(_suit(c).name)]),
+                child: Row(spacing: 16, children: [ShapeMark(c, 32), Text(suitOf(c).name)]),
               ),
           ],
         ),
@@ -242,14 +228,14 @@ class _LastCardViewState extends State<LastCardView> {
             CardPile(what: tr('Draw a card'), onTap: draws ? () => play(LastCard.draw) : null, child: const ColorCard(null)),
             CardPile(what: '', child: ColorCard(round.pile.last)),
             Semantics(
-              label: tr('The colour is {0}', [_suit(round.color).name]),
-              child: _Shape(round.color, 40),
+              label: tr('The colour is {0}', [suitOf(round.color).name]),
+              child: ShapeMark(round.color, 40),
             ),
           ],
         ),
         if (did.isNotEmpty) Text(did, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
         if (said.isNotEmpty) Semantics(liveRegion: true, child: Text(said, textAlign: TextAlign.center)),
-        if (round.silent case final who? when seat != null && who != seat && widget.onAny != null)
+        if (round.catchable case final who? when seat != null && who != seat && widget.onAny != null)
           FilledButton.tonalIcon(
             onPressed: () => widget.onAny!(LastCard.catchOut(who)),
             icon: const Icon(Icons.campaign_outlined),
@@ -292,24 +278,4 @@ class _LastCardViewState extends State<LastCardView> {
       ],
     );
   }
-}
-
-class _Shape extends StatelessWidget {
-  const _Shape(this.color, this.size);
-  final String color;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _ShapePainter(color));
-}
-
-class _ShapePainter extends CustomPainter {
-  _ShapePainter(this.color);
-  final String color;
-
-  @override
-  void paint(Canvas canvas, Size size) => canvas.drawPath(_shape(color, Offset.zero & size), Paint()..color = _suit(color).color);
-
-  @override
-  bool shouldRepaint(_ShapePainter old) => old.color != color;
 }
