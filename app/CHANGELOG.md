@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.67.0
+
+### Minor Changes
+
+- d62e198: Change your password in the app: Settings, Chat account. Whoever runs the chat server can invite people with a link, lock or delete accounts, and help with a forgotten password.
+- 7426ad6: Show your screen in a call: all of it or one window from a Mac, the whole screen from an Android phone. On every device, what the other shows can be enlarged with two fingers.
+
 ## 0.66.0
 
 ### Minor Changes
