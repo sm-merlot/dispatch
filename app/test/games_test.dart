@@ -72,9 +72,10 @@ void main() {
   const fleet = 'a1h.a3h.a5h.a7h.g1v';
   test('battleships', () {
     expect(Fleet.read(fleet)!.text, fleet);
-    expect(Fleet.read(hideWord(fleet))!.cells, hasLength(14));
+    expect(Fleet.read(hideWord(fleet))!.cells, hasLength(17));
+    expect([for (final c in ['a1', 'j10', 'a0', 'k1', 'a11', 'a', '']) Fleet.cellOf(c)], [0, 99, null, null, null, null, null]);
     // Too far right, on top of another, one missing, not cells.
-    for (final no in ['f1h.a3h.a5h.a7h.g1v', 'a1h.a1v.a5h.a7h.g1v', 'a1h.a3h.a5h.a7h', 'i1h.a3h.a5h.a7h.g1v', 'a9h.a3h.a5h.a7h.g1v', '', 'a1x.a3h.a5h.a7h.g1v']) {
+    for (final no in ['g1h.a3h.a5h.a7h.g1v', 'a1h.a1v.a5h.a7h.g1v', 'a1h.a3h.a5h.a7h', 'k1h.a3h.a5h.a7h.g1v', 'a11h.a3h.a5h.a7h.g1v', '', 'a1x.a3h.a5h.a7h.g1v']) {
       expect(Fleet.read(no), isNull, reason: no);
     }
     for (var i = 0; i < 200; i++) {
@@ -84,17 +85,17 @@ void main() {
     var p = Battleships(Fleet.read(fleet)!);
     expect((p.turn, p.ready, p.play('a1'), p.last), (0, false, null, null));
     p = run(p, 'a1v.c1v.e1v.g1v.h7v');
-    expect((p.turn, p.ready, p.allowed.length), (1, true, 64));
+    expect((p.turn, p.ready, p.allowed.length), (1, true, 100));
     // Player 1 shoots down the columns, player 0 only ever hits water.
     p = run(p, 'a1 h8');
-    expect((p.play('a1'), p.play('i1'), p.play('a9'), p.allowed.length), (null, null, null, 63));
-    p = run(p, 'a2 h7 a3 h6 a4');
-    expect(p.last, (cell: 24, hit: true, sunk: true));
+    expect((p.play('a1'), p.play('k1'), p.play('a11'), p.allowed.length), (null, null, null, 99));
+    p = run(p, 'a2 h7 a3 h6 a4 h5 a5');
+    expect(p.last, (hit: true, sunk: ShipKind.battleship));
     expect((p.afloat(0).length, p.afloat(1).length), (4, 5));
-    expect(p.lines(0, own: false)[1], '1 # . . . . . . .');
-    expect(p.lines(0, own: true)[1], '1 # . S . S . S .');
-    expect(p.lines(1, own: true)[8], '8 . . . . . . . o');
-    p = run(p, 'h5 c1 h4 c2 h3 c3 f8 e1 f7 e2 f6 e3 f5 g1 f4 g2 f3 h7 f2 h8');
+    expect(p.lines(0, own: false)[1], ' 1 # . . . . . . . . .');
+    expect(p.lines(0, own: true)[1], ' 1 # . S . S . S . . .');
+    expect(p.lines(1, own: true)[8], ' 8 . . . . . . . o . .');
+    p = run(p, 'a10 c1 b10 c2 c10 c3 d10 c4 e10 e1 f10 e2 g10 e3 h10 g1 i10 g2 j10 g3 j9 h7 j8 h8');
     expect((p.end?.winner, p.allowed.length, p.play('b1')), (1, 0, null));
   });
 
@@ -172,7 +173,7 @@ void main() {
       // Nobody shoots before that.
       g = game([(me, set.text()), (me, say(1, 'a1')), (ana, say(1, 'a1')), (ana, say(1, example)), (me, say(2, 'a1'))])!;
       expect((g.moves, g.turnOf(ana)), (2, true));
-      expect(g.howTo, allOf(contains('Your shots at my ships'), contains('1 . . . . . . . .'), isNot(contains(example))));
+      expect(g.howTo, allOf(contains('Your shots at my ships'), contains(' 1 . . . . . . . . . .'), isNot(contains(example))));
     });
 
     test('hangman', () {

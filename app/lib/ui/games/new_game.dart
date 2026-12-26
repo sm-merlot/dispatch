@@ -82,8 +82,8 @@ class _Sample extends StatelessWidget {
       GameKind.fourInARow => Center(child: Board(_after(FourInARow(), 'd d c e e c b'))),
       GameKind.chess => Board(Chess()),
       GameKind.battleships => const Sea(
-          ships: [Ship(9, 4, down: false), Ship(31, 3, down: true), Ship(33, 2, down: false)],
-          hits: {31: true, 39: true, 20: false, 58: false},
+          ships: [Ship(11, ShipKind.battleship, down: false), Ship(38, ShipKind.cruiser, down: true), Ship(62, ShipKind.submarine, down: false)],
+          hits: {48: true, 58: true, 35: false, 81: false},
           mine: true,
         ),
       GameKind.hangman => CustomPaint(painter: GallowsPainter(5, scheme.onSurface, scheme.error)),

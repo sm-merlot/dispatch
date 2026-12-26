@@ -172,8 +172,8 @@ class Game {
           'You are ${now.turn == 0 ? 'x' : 'o'}.',
         ],
       final Battleships b when !b.ready => [
-          'First place your ships, on a board with columns a to h and rows 1 to 8.',
-          'Below is a fleet you can use. Or make your own: ships of ${Fleet.sizes.join(', ')} cells in this order, each as its first cell and h (to the right) or v (down), with dots between.',
+          'First place your ships, on a board with columns a to j and rows 1 to 10.',
+          'Below is a fleet you can use. Or make your own: ${[for (final k in ShipKind.values) '${k.title} (${k.size} cells)'].join(', ')}, in this order, each as its first cell and h (to the right) or v (down), with dots between.',
           'The word above is my fleet, hidden. Do not read it: that would be cheating.',
         ],
       final Battleships b => [

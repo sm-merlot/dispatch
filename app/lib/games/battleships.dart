@@ -3,11 +3,25 @@ import 'dart:math';
 import 'guessing.dart' show showWord;
 import 'position.dart';
 
+enum ShipKind {
+  battleship('battleship', 5),
+  cruiser('cruiser', 4),
+  destroyer('destroyer', 3),
+  submarine('submarine', 3),
+  patrolBoat('patrol boat', 2);
+
+  const ShipKind(this.title, this.size);
+  final String title;
+  final int size;
+}
+
 /// Of [Fleet.side] by [Fleet.side] cells, as they are read. [cells] are those
 /// it is on.
 class Ship {
-  const Ship(this.at, this.size, {required this.down});
-  final int at, size;
+  const Ship(this.at, this.kind, {required this.down});
+  final int at;
+  final ShipKind kind;
+  int get size => kind.size;
 
   /// From top to bottom, or else from left to right.
   final bool down;
@@ -23,20 +37,20 @@ class Ship {
   String get text => '${Fleet.nameOf(at)}${down ? 'v' : 'h'}';
 }
 
-/// The ships of one player, one for each of [sizes].
+/// The ships of one player, one of each kind and in that order.
 class Fleet {
   const Fleet(this.ships);
   final List<Ship> ships;
 
-  static const side = 8;
-  static const sizes = [4, 3, 3, 2, 2];
+  static const side = 10;
 
   static String nameOf(int cell) => '${String.fromCharCode(97 + cell % side)}${cell ~/ side + 1}';
 
+  static final _name = RegExp(r'^([a-j])([1-9]|10)$');
+
   static int? cellOf(String name) {
-    if (name.length != 2) return null;
-    final x = name.codeUnitAt(0) - 97, y = name.codeUnitAt(1) - 49;
-    return x < 0 || y < 0 || x >= side || y >= side ? null : y * side + x;
+    final m = _name.firstMatch(name);
+    return m == null ? null : (int.parse(m[2]!) - 1) * side + m[1]!.codeUnitAt(0) - 97;
   }
 
   Set<int> get cells => {for (final s in ships) ...s.cells};
@@ -46,7 +60,7 @@ class Fleet {
 
   Ship? on(int cell) => ships.where((s) => s.cells.contains(cell)).firstOrNull;
 
-  /// 'a1h.c3v', in the order of [sizes].
+  /// 'a1h.c3v' and so on.
   String get text => ships.map((s) => s.text).join('.');
 
   /// As it is in a message: hidden, or from an agent also as it is.
@@ -54,12 +68,12 @@ class Fleet {
 
   static Fleet? _parse(String text) {
     final parts = text.split('.');
-    if (parts.length != sizes.length) return null;
+    if (parts.length != ShipKind.values.length) return null;
     final ships = <Ship>[];
     for (final (i, p) in parts.indexed) {
-      final at = p.length == 3 ? cellOf(p.substring(0, 2)) : null;
-      if (at == null || p[2] != 'h' && p[2] != 'v') return null;
-      ships.add(Ship(at, sizes[i], down: p[2] == 'v'));
+      final at = p.isEmpty ? null : cellOf(p.substring(0, p.length - 1));
+      if (at == null || !p.endsWith('h') && !p.endsWith('v')) return null;
+      ships.add(Ship(at, ShipKind.values[i], down: p.endsWith('v')));
     }
     final fleet = Fleet(ships);
     return fleet.sound ? fleet : null;
@@ -71,11 +85,11 @@ class Fleet {
     while (true) {
       final ships = <Ship>[];
       final taken = <int>{};
-      for (final size in sizes) {
+      for (final kind in ShipKind.values) {
         final free = [
           for (var at = 0; at < side * side; at++)
             for (final down in const [true, false])
-              if (Ship(at, size, down: down) case final s when s.fits && !s.cells.any(taken.contains)) s,
+              if (Ship(at, kind, down: down) case final s when s.fits && !s.cells.any(taken.contains)) s,
         ];
         if (free.isEmpty) break;
         final ship = free[r.nextInt(free.length)];
@@ -88,7 +102,7 @@ class Fleet {
           }
         }
       }
-      if (ships.length == sizes.length) return Fleet(ships);
+      if (ships.length == ShipKind.values.length) return Fleet(ships);
     }
   }
 }
@@ -118,11 +132,11 @@ class Battleships extends Position {
   List<Ship> afloat(int player) => [for (final s in fleets[player]!.ships) if (!isSunk(player, s)) s];
 
   /// What the last shot did, by the one who isn't to move now.
-  ({int cell, bool hit, bool sunk})? get last {
+  ({bool hit, ShipKind? sunk})? get last {
     final by = 1 - turn;
     if (shots[by].isEmpty) return null;
     final cell = shots[by].last, ship = fleets[1 - by]!.on(cell);
-    return (cell: cell, hit: ship != null, sunk: ship != null && isSunk(1 - by, ship));
+    return (hit: ship != null, sunk: ship != null && isSunk(1 - by, ship) ? ship.kind : null);
   }
 
   @override
@@ -152,9 +166,9 @@ class Battleships extends Position {
 
   /// The sea of [player] in letters: to others only what was shot at.
   List<String> lines(int player, {required bool own}) => [
-        '  a b c d e f g h',
+        '   a b c d e f g h i j',
         for (var y = 0; y < Fleet.side; y++)
-          '${y + 1} ${[
+          '${'${y + 1}'.padLeft(2)} ${[
             for (var x = 0; x < Fleet.side; x++)
               switch ((fleets[player]!.on(y * Fleet.side + x), shots[1 - player].contains(y * Fleet.side + x))) {
                 (final ship?, true) => isSunk(player, ship) ? '#' : 'X',

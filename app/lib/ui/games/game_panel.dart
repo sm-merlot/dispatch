@@ -121,7 +121,7 @@ class GamePanel extends ConsumerWidget {
                     DrawingView(drawing, guessers: [for (final g in game.guessers) g == me ? 'You' : name(g)], mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
                   else
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: _boardWidth(context) * (game.kind == GameKind.battleships ? 0.85 : 1)),
+                      constraints: BoxConstraints(maxWidth: _boardWidth(context) * (game.kind == GameKind.battleships ? 0.9 : 1)),
                       // Who only looks on sees it as who begins.
                       child: Board(game.position!, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, onPlay: mine ? play : null, looksOn: game.sideOf(me) == null),
                     ),

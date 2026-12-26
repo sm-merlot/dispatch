@@ -2366,7 +2366,7 @@ void main() {
     List<Ship> placed() => t.widget<Sea>(find.descendant(of: find.byType(PlaceFleet), matching: find.byType(Sea))).ships;
     Offset at(int cell) {
       final sea = t.getRect(find.descendant(of: find.byType(PlaceFleet), matching: find.byType(Sea)));
-      return sea.topLeft + Offset((cell % 8 + 0.5) * sea.width / 8, (cell ~/ 8 + 0.5) * sea.height / 8);
+      return sea.topLeft + Offset((cell % Fleet.side + 0.5) * sea.width / Fleet.side, (cell ~/ Fleet.side + 0.5) * sea.height / Fleet.side);
     }
 
     /// Moves them to where a test knows them.
@@ -2394,10 +2394,10 @@ void main() {
     await place('a1h.a3h.a5h.a7h.g1v');
     if (shots != null) await _shoot(t, 'game-ships-place');
     // One on top of another can't stay.
-    await t.dragFrom(at(48), at(32) - at(48));
+    await t.dragFrom(at(60), at(40) - at(60));
     await t.pumpAndSettle();
     expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Start')).onPressed, isNull);
-    await t.dragFrom(at(32), at(48) - at(32));
+    await t.dragFrom(at(40), at(60) - at(40));
     await t.pumpAndSettle();
     await t.tap(find.text('Start'));
     await t.pumpAndSettle();
@@ -2417,20 +2417,20 @@ void main() {
     await play(t, link, move(3, 'b1'));
     expect(find.text('Hit! Your turn'), findsWidgets);
     var n = 4;
-    for (final (mine, theirs) in [('a1', 'c1'), ('a2', 'h8'), ('a3', 'd6')]) {
+    for (final (mine, theirs) in [('a1', 'c1'), ('a2', 'h8'), ('a3', 'd6'), ('a4', 'f6')]) {
       await shoot(mine);
       await play(t, link, move(n + 1, theirs));
       n += 2;
     }
-    await shoot('a4');
-    expect(find.text('Sunk! Ana\'s turn'), findsWidgets);
+    await shoot('a5');
+    expect(find.text('The battleship sank! Ana\'s turn'), findsWidgets);
     await play(t, link, move(n + 1, 'a7'));
     await shoot('c2');
     await play(t, link, move(n + 3, 'e3'));
     await t.pumpAndSettle();
     if (shots != null) await _shoot(t, 'game-ships');
     n += 4;
-    for (final (mine, theirs) in [('c1', 'h1'), ('c3', 'h2'), ('e1', 'h3'), ('e2', 'h4'), ('e3', 'h5'), ('g1', 'h6'), ('g2', 'h7'), ('h7', 'f1')]) {
+    for (final (mine, theirs) in [('c1', 'h1'), ('c3', 'h2'), ('c4', 'j1'), ('e1', 'h3'), ('e2', 'h4'), ('e3', 'h5'), ('g1', 'h6'), ('g2', 'h7'), ('g3', 'j2'), ('h7', 'f1')]) {
       await shoot(mine);
       await play(t, link, move(n + 1, theirs));
       n += 2;
