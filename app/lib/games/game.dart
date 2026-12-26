@@ -40,6 +40,11 @@ enum GameKind {
   /// Everyone guesses, and nobody has to wait for a turn.
   bool get guessing => this == hangman || this == drawing;
 
+  static const quick = [ticTacToe, fourInARow, dots, signs];
+  static const boards = [chess, battleships];
+  static const cardsAndWords = [words, duel, gin, lastCard];
+  static const guesses = [hangman, drawing, know];
+
   /// For two or more, with rules that are chosen at the start.
   bool get atTable => mostSeats > 0;
   int get mostSeats => switch (this) { words || dots => 4, gin => 2, lastCard || duel || signs => 6, _ => 0 };

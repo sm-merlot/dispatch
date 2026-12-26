@@ -356,6 +356,14 @@ const _french = {
   'What can be thrown': 'Ce qu’on peut jouer',
   'Rock beats scissors, scissors beat paper, paper beats rock': 'La pierre bat les ciseaux, les ciseaux battent la feuille, la feuille bat la pierre',
   'Rock beats scissors and lizard, paper beats rock and alien, scissors beat paper and lizard, the lizard beats paper and alien, the alien beats rock and scissors': 'La pierre bat les ciseaux et le lézard, la feuille bat la pierre et l’extraterrestre, les ciseaux battent la feuille et le lézard, le lézard bat la feuille et l’extraterrestre, l’extraterrestre bat la pierre et les ciseaux',
+  // The groups of games, and all that go on
+  'Your games': 'Tes parties',
+  'Games that go on show here. To begin one, open a chat and tap the paperclip.': 'Les parties en cours s’affichent ici. Pour en commencer une, ouvre une discussion et touche le trombone.',
+  'Played last': 'Joués récemment',
+  'Quick ones': 'Parties rapides',
+  'Board games': 'Jeux de plateau',
+  'Cards and words': 'Cartes et mots',
+  'Guessing': 'Devinettes',
   // ui/accounts_screen.dart
   'a group': 'un groupe',
   'Change how many people': 'Changer le nombre de personnes',

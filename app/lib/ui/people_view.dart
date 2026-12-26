@@ -15,6 +15,7 @@ import '../gifs/gifs.dart';
 import '../location/location.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart' show Secrecy;
+import 'games/games_screen.dart';
 import 'account_screen.dart';
 import 'blocked_screen.dart';
 import 'chat_options.dart';
@@ -129,6 +130,11 @@ class PeopleView extends ConsumerWidget {
                         onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StarredScreen(client: client))),
                         tooltip: tr('Starred messages'),
                         icon: const Icon(Icons.star_border),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GamesScreen(client: client))),
+                        tooltip: tr('Your games'),
+                        icon: const Icon(Icons.sports_esports_outlined),
                       ),
                     ],
                   ),

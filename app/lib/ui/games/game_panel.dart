@@ -54,6 +54,13 @@ Game? _waiting(Map<String, Game> games, String me, Set<(String, int)> away) {
   return games.values.where((g) => g.turnOf(me) && g.at.isAfter(week) && !away.contains((g.id, g.moves))).lastOrNull;
 }
 
+/// Those that go on and are for [me], the newest first. After a month without a
+/// move one is forgotten.
+Iterable<Game> runningGames(Map<String, Game> games, String me) {
+  final month = DateTime.now().subtract(const Duration(days: 30));
+  return games.values.toList().reversed.where((g) => !g.over && g.at.isAfter(month) && (g.sideOf(me) != null || g.by == me || g.kind.guessing));
+}
+
 /// The open one of [games], or its latest rematch.
 Game? openGame(Map<String, Game> games, String? id) {
   var game = games[id];
@@ -336,11 +343,7 @@ class GameButton extends ConsumerWidget {
     if (now?.chat == chat && openGame(all, now!.id) != null) return const SizedBox.shrink();
     // The line above the chat leads to that one.
     final line = _waiting(all, me, ref.watch(putAwayProvider));
-    final month = DateTime.now().subtract(const Duration(days: 30));
-    final games = [
-      for (final g in all.values.toList().reversed)
-        if (!g.over && g.id != line?.id && g.at.isAfter(month) && (g.sideOf(me) != null || g.by == me || g.kind.guessing)) g,
-    ];
+    final games = runningGames(all, me).where((g) => g.id != line?.id).toList();
     if (games.isEmpty) return const SizedBox.shrink();
     void open(Game g) => ref.read(openGameProvider.notifier).open(chat, g.id);
     return Align(
