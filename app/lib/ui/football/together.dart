@@ -13,6 +13,7 @@ import '../brawl/brawl_screen.dart';
 import '../brawl/painter.dart';
 import '../fast/arena.dart';
 import '../fast/nicknames.dart';
+import '../fast/controller.dart' show Pad;
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
 import '../fast/setup.dart';
@@ -238,12 +239,12 @@ class FootballMeeting extends Meeting {
       _ => has ? (Icons.sports_soccer, tr('Shoot')) : (Icons.sports_martial_arts, tr('Tackle')),
     };
     return [
-      (bit: 32, icon: icon, label: label, on: g.duel != null || has || p.rest == 0),
-      (bit: 16, icon: has ? Icons.double_arrow : Icons.swap_horiz, label: has ? tr('Pass it') : tr('Switch'), on: g.duel == null),
-      (bit: 64, icon: p.fighter == null ? Icons.person_search : Icons.auto_awesome, label: p.fighter == null ? tr('Captain') : tr('Skill'), on: g.duel == null && (p.fighter == null ? has && p.role != 0 : p.cool == 0)),
-      (bit: Football.lob, icon: Icons.moving, label: tr('Lob'), on: g.duel == null && has),
-      (bit: Football.sprint, icon: Icons.directions_run, label: tr('Sprint'), on: g.duel == null && p.breath > 0),
-      if (p.gift != null) (bit: 128, icon: Icons.card_giftcard, label: tr('Use it'), on: g.duel == null),
+      (bit: 32, pad: Pad.east, icon: icon, label: label, on: g.duel != null || has || p.rest == 0),
+      (bit: 16, pad: Pad.south, icon: has ? Icons.double_arrow : Icons.swap_horiz, label: has ? tr('Pass it') : tr('Switch'), on: g.duel == null),
+      (bit: 64, pad: Pad.north, icon: p.fighter == null ? Icons.person_search : Icons.auto_awesome, label: p.fighter == null ? tr('Captain') : tr('Skill'), on: g.duel == null && (p.fighter == null ? has && p.role != 0 : p.cool == 0)),
+      (bit: Football.lob, pad: Pad.west, icon: Icons.moving, label: tr('Lob'), on: g.duel == null && has),
+      (bit: Football.sprint, pad: Pad.right, icon: Icons.directions_run, label: tr('Sprint'), on: g.duel == null && p.breath > 0),
+      if (p.gift != null) (bit: 128, pad: Pad.left, icon: Icons.card_giftcard, label: tr('Use it'), on: g.duel == null),
     ];
   }
 

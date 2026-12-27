@@ -10,6 +10,7 @@ import '../brawl/brawl_screen.dart';
 import '../brawl/painter.dart';
 import '../fast/arena.dart';
 import '../fast/nicknames.dart';
+import '../fast/controller.dart' show Pad;
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
 import '../fast/setup.dart';
@@ -146,9 +147,9 @@ class KitchenMeeting extends Meeting {
   }
 
   static List<ArenaButton> get _buttons => [
-        (bit: 32, icon: Icons.back_hand, label: tr('Grab or drop'), on: true),
-        (bit: 16, icon: Icons.double_arrow, label: tr('Dash'), on: true),
-        (bit: 64, icon: Icons.restaurant, label: tr('Chop'), on: true),
+        (bit: 32, pad: Pad.south, icon: Icons.back_hand, label: tr('Grab or drop'), on: true),
+        (bit: 16, pad: Pad.east, icon: Icons.double_arrow, label: tr('Dash'), on: true),
+        (bit: 64, pad: Pad.west, icon: Icons.restaurant, label: tr('Chop'), on: true),
       ];
 
   static (String, String?) _ending(Kitchen g) => (

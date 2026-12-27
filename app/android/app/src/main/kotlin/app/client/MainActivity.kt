@@ -2,12 +2,36 @@ package app.client
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.hardware.input.InputManager
 import android.os.Bundle
+import android.os.Handler
+import android.view.KeyEvent
+import android.view.MotionEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.flame_engine.gamepads_android.GamepadsCompatibleActivity
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
+    // What controllers do goes to the gamepads plugin first.
+    private var padKeys: ((KeyEvent) -> Boolean)? = null
+    private var padSticks: ((MotionEvent) -> Boolean)? = null
+
+    override fun registerInputDeviceListener(listener: InputManager.InputDeviceListener, handler: Handler?) =
+        getSystemService(InputManager::class.java).registerInputDeviceListener(listener, handler)
+
+    override fun registerKeyEventHandler(handler: (KeyEvent) -> Boolean) {
+        padKeys = handler
+    }
+
+    override fun registerMotionEventHandler(handler: (MotionEvent) -> Boolean) {
+        padSticks = handler
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent) = padKeys?.invoke(event) == true || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent) = padSticks?.invoke(event) == true || super.dispatchGenericMotionEvent(event)
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         Push.attach(this, flutterEngine.dartExecutor.binaryMessenger)

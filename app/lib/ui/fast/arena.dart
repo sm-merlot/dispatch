@@ -8,6 +8,7 @@ import '../../games/fast.dart';
 import '../../games/netplay.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
+import 'controller.dart';
 import 'controls.dart';
 import 'talk_view.dart';
 
@@ -121,9 +122,11 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
   final _pressed = Pressed(), _keys = FocusNode(), _frame = ValueNotifier(0);
   late final Ticker _ticker = createTicker(_tick);
   late final AppLifecycleListener _life;
+  late final Controller _controller;
+  final _menu = FocusScopeNode();
   static const _step = 1000000 ~/ Fast.perSecond;
   Duration _last = Duration.zero;
-  int _owed = 0, _count = 90, _since = 0;
+  int _owed = 0, _count = 90, _since = 0, _after = 0;
   bool _paused = false, _over = false;
   double _shape = 16 / 9;
 
@@ -139,10 +142,37 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
       _pressed.clear();
       if (_play == null) _pause(true);
     });
+    _controller = Controller(_pressed, buttons: () => widget.buttons(_game), onMenu: _choose, onGone: () {
+      if (_play == null) _pause(true);
+    });
+  }
+
+  /// With a controller, through what is shown over the game.
+  void _choose(PadMenu what) {
+    if (what == PadMenu.pause) return _pause(!_paused);
+    // Whoever still hits when it ends has not chosen anything.
+    if (!_paused && !_over || _over && _after < 30) return;
+    final now = _menu.focusedChild;
+    switch (what) {
+      case PadMenu.next || PadMenu.choose when now == null:
+        _menu.nextFocus();
+      case PadMenu.next:
+        now?.nextFocus();
+      case PadMenu.previous:
+        now?.previousFocus();
+      case PadMenu.choose:
+        if (now?.context case final at?) Actions.maybeInvoke(at, const ActivateIntent());
+      case PadMenu.back:
+        _pause(false);
+      case PadMenu.pause:
+    }
   }
 
   @override
   void dispose() {
+    _controller.dispose();
+    _menu.dispose();
+    _pressed.padded.dispose();
     _life.dispose();
     _ticker.dispose();
     _frame.dispose();
@@ -180,6 +210,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
       var bangs = const <Bang>[];
       if (_over) {
         // Only the sparks fly on.
+        _after++;
       } else if (_play case final play?) {
         if (play.tick(_take()) case final told?) widget.room!.press(told.frame, told.press);
         bangs = [...play.bangs];
@@ -201,6 +232,9 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
     }
     _frame.value++;
   }
+
+  /// Gone while a controller is in use, but a touch brings it back.
+  Widget _glass(Widget child) => ValueListenableBuilder(valueListenable: _pressed.padded, builder: (_, padded, child) => Opacity(opacity: padded ? 0 : 1, child: child), child: child);
 
   @override
   Widget build(BuildContext context) {
@@ -227,8 +261,8 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
               children: [
                 // Which game is on the screen changes when it was guessed wrong.
                 Positioned.fill(child: ValueListenableBuilder(valueListenable: _frame, builder: (_, _, _) => CustomPaint(painter: widget.painter(_game, _frame)))),
-                Positioned.fill(right: box.maxWidth * 0.52, child: Stick(_pressed)),
-                Positioned(right: 14 + MediaQuery.paddingOf(context).right, bottom: 14, child: ValueListenableBuilder(valueListenable: _frame, builder: (_, _, _) => Buttons(_pressed, widget.buttons(_game)))),
+                Positioned.fill(right: box.maxWidth * 0.52, child: _glass(Stick(_pressed))),
+                Positioned(right: 14 + MediaQuery.paddingOf(context).right, bottom: 14, child: _glass(ValueListenableBuilder(valueListenable: _frame, builder: (_, _, _) => Buttons(_pressed, widget.buttons(_game))))),
                 Positioned(
                   left: talk == null ? 60 : 104,
                   right: talk == null ? 60 : 104,
@@ -264,7 +298,12 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                   ),
                 if (_paused || _over)
                   Positioned.fill(
-                    child: ColoredBox(
+                    child: FocusScope(
+                      node: _menu,
+                      child: FilledButtonTheme(
+                      // With a controller one has to see which is chosen.
+                      data: FilledButtonThemeData(style: ButtonStyle(side: WidgetStateProperty.resolveWith((s) => _pressed.padded.value && s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 3) : null)).merge(FilledButtonTheme.of(context).style)),
+                      child: ColoredBox(
                       color: Colors.black45,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -281,6 +320,18 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                             FilledButton.tonal(onPressed: widget.onEnd, child: Text(_play == null ? (_over ? widget.after : null) ?? tr('Stop') : _over ? tr('Back to the room') : tr('Leave'))),
                           ]),
                         ],
+                      ),
+                    ))),
+                  ),
+                if (!_over)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 14,
+                    child: IgnorePointer(
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([_frame, _pressed.padded]),
+                        builder: (_, _) => _pressed.padded.value && (_paused || _count > 0) ? PadLegend(widget.buttons(_game), signs: _controller.signs) : const SizedBox(),
                       ),
                     ),
                   ),

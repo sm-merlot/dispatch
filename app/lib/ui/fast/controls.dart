@@ -5,21 +5,48 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../games/brawl.dart';
+import 'controller.dart';
 
-/// What is pressed now, on the glass and on the keyboard.
+/// What it means to steer that way: which of the four directions, and the angle
+/// as in [Pressed.angle].
+(int, int) wayOf(Offset way) {
+  final a = way.direction;
+  var press = 0;
+  if (cos(a) > 0.42) press |= Press.right;
+  if (cos(a) < -0.42) press |= Press.left;
+  if (sin(a) < -0.6) press |= Press.up;
+  if (sin(a) > 0.6) press |= Press.down;
+  return (press, (a / pi * 16).round() % 32 + 1);
+}
+
+/// What is pressed now: on the glass, on the keyboard and on a controller.
 class Pressed {
-  int stick = 0, buttons = 0, keys = 0;
+  int stick = 0, buttons = 0, keys = 0, _pad = 0, _padWay = 0;
 
   /// Where the stick points: 1 to 32, from the right over down, or 0.
-  int angle = 0;
-  int get all => stick | buttons | keys;
-  void clear() => angle = stick = buttons = keys = _tapped = 0;
+  int get angle => glass != 0 ? glass : _padAngle;
+  int glass = 0, _padAngle = 0;
+  int get all => stick | buttons | keys | _pad | _padWay;
+  void clear() => glass = _padAngle = stick = buttons = keys = _pad = _padWay = _tapped = 0;
+
+  /// A controller is in use, so what is on the glass is only in the way.
+  final padded = ValueNotifier(false);
 
   /// Let go again before anybody looked: it counts nevertheless.
   int _tapped = 0;
   void push(int now) {
     _tapped |= now & ~buttons;
     buttons = now;
+  }
+
+  void pushPad(int now) {
+    _tapped |= now & ~_pad;
+    _pad = now;
+  }
+
+  void steer(int way, int angle) {
+    _padWay = way;
+    _padAngle = angle;
   }
 
   /// For the next frame.
@@ -88,16 +115,11 @@ class _StickState extends State<Stick> {
     final way = e.localPosition - _from!;
     var press = 0, angle = 0;
     if (way.distance > _reach * 0.25) {
-      final a = way.direction;
-      angle = (a / pi * 16).round() % 32 + 1;
-      if (cos(a) > 0.42) press |= Press.right;
-      if (cos(a) < -0.42) press |= Press.left;
-      if (sin(a) < -0.6) press |= Press.up;
-      if (sin(a) > 0.6) press |= Press.down;
+      (press, angle) = wayOf(way);
     }
     widget.pressed
       ..stick = press
-      ..angle = angle;
+      ..glass = angle;
     setState(() => _at = e.localPosition);
   }
 
@@ -105,7 +127,7 @@ class _StickState extends State<Stick> {
     if (e.pointer != _finger) return;
     widget.pressed
       ..stick = 0
-      ..angle = 0;
+      ..glass = 0;
     setState(() => _finger = _from = _at = null);
   }
 
@@ -113,6 +135,7 @@ class _StickState extends State<Stick> {
   Widget build(BuildContext context) => Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (e) {
+          widget.pressed.padded.value = false;
           if (_finger != null) return;
           setState(() {
             _finger = e.pointer;
@@ -156,7 +179,7 @@ class _StickPainter extends CustomPainter {
 
 /// One of up to six, the first for the thumb where it rests. Pale while it
 /// isn't [on].
-typedef ArenaButton = ({int bit, IconData icon, String label, bool on});
+typedef ArenaButton = ({int bit, Pad pad, IconData icon, String label, bool on});
 
 /// A thumb can slide from one to the other.
 class Buttons extends StatefulWidget {
@@ -195,7 +218,10 @@ class _ButtonsState extends State<Buttons> {
   @override
   Widget build(BuildContext context) => Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: _set,
+        onPointerDown: (e) {
+          widget.pressed.padded.value = false;
+          _set(e);
+        },
         onPointerMove: _set,
         onPointerUp: (e) => _set(e, up: true),
         onPointerCancel: (e) => _set(e, up: true),

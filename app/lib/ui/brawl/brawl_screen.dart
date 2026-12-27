@@ -10,6 +10,7 @@ import '../../games/score.dart';
 import '../../games/table.dart';
 import '../../words/tr.dart';
 import '../fast/arena.dart';
+import '../fast/controller.dart' show Pad;
 import '../fast/controls.dart';
 import '../fast/nicknames.dart';
 import '../fast/room_screen.dart';
@@ -200,10 +201,10 @@ class FightHint extends StatelessWidget {
 }
 
 List<ArenaButton> brawlButtons() => [
-      (bit: Press.hit, icon: Icons.sports_mma, label: tr('Hit'), on: true),
-      (bit: Press.jump, icon: Icons.keyboard_double_arrow_up, label: tr('Jump'), on: true),
-      (bit: Press.special, icon: Icons.auto_awesome, label: tr('Special'), on: true),
-      (bit: Press.block, icon: Icons.shield, label: tr('Block'), on: true),
+      (bit: Press.hit, pad: Pad.west, icon: Icons.sports_mma, label: tr('Hit'), on: true),
+      (bit: Press.jump, pad: Pad.south, icon: Icons.keyboard_double_arrow_up, label: tr('Jump'), on: true),
+      (bit: Press.special, pad: Pad.east, icon: Icons.auto_awesome, label: tr('Special'), on: true),
+      (bit: Press.block, pad: Pad.right, icon: Icons.shield, label: tr('Block'), on: true),
     ];
 
 class BrawlFight extends StatefulWidget {
