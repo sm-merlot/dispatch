@@ -2492,6 +2492,23 @@ void main() {
     expect((game.table!.seated.length, game.table!.round != null), (2, true));
     expect(find.byType(WordView), findsOneWidget);
     if (shots != null) await _shoot(t, 'game-words');
+    // All of it is in sight, on phones of all but the smallest sizes.
+    for (final (size, text) in const [(Size(411, 923), 1.0), (Size(360, 760), 1.0), (Size(390, 844), 1.3), (Size(430, 932), 1.0)]) {
+      t.view.physicalSize = size * 2;
+      t.platformDispatcher.textScaleFactorTestValue = text;
+      await t.pumpAndSettle();
+      expect(find.ancestor(of: find.byType(WordView), matching: find.byType(SingleChildScrollView)), findsNothing, reason: '$size');
+      expect(t.getRect(find.textContaining('tiles left to draw')).bottom, lessThan(t.getRect(find.byType(GamePanel)).bottom), reason: '$size');
+      expect(t.getSize(find.byType(WordBoard).first).width, greaterThan(230), reason: '$size');
+      await look(t, 'words-${size.width.round()}');
+    }
+    // There it scrolls.
+    t.view.physicalSize = const Size(375, 600) * 2;
+    t.platformDispatcher.clearTextScaleFactorTestValue();
+    await t.pumpAndSettle();
+    expect(find.ancestor(of: find.byType(WordView), matching: find.byType(SingleChildScrollView)), findsOneWidget);
+    t.view.physicalSize = const Size(390, 844) * 2;
+    await t.pumpAndSettle();
     // Whoever begins passes; the other one is seen to be next.
     final mine = game.turnOf('me@example.org');
     if (mine) {

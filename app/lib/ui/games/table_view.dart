@@ -26,7 +26,10 @@ class TableView extends StatelessWidget {
   /// Whether the other one is an agent.
   final bool bot;
 
-  const TableView(this.game, {super.key, required this.me, required this.nameOf, this.onPlay, this.onAny, this.bot = false});
+  /// See [WordView.fits].
+  final bool fits;
+
+  const TableView(this.game, {super.key, required this.me, required this.nameOf, this.onPlay, this.onAny, this.bot = false, this.fits = false});
   final Game game;
   final String me;
   final String Function(String address) nameOf;
@@ -82,6 +85,7 @@ class TableView extends StatelessWidget {
             ],
           ),
           switch (round) {
+            final WordByWord r when fits => Flexible(child: WordView(r, key: ValueKey(game.id), seat: table.seatOf(me), onPlay: onPlay, fits: true)),
             final WordByWord r => WordView(r, key: ValueKey(game.id), seat: table.seatOf(me), onPlay: onPlay),
             final GinRummy r => GinView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
             final LastCard r => LastCardView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay, onAny: onAny, ahead: bot),

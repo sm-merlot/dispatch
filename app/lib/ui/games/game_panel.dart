@@ -153,9 +153,11 @@ class GamePanel extends ConsumerWidget {
           ),
         ),
         Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Center(
+          child: LayoutBuilder(builder: (context, box) {
+            final fits = _shrinks(game) && box.maxHeight >= 400;
+            const around = EdgeInsets.fromLTRB(16, 0, 16, 12);
+            final content = Center(
+              heightFactor: 1,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 12,
@@ -176,9 +178,12 @@ class GamePanel extends ConsumerWidget {
                       onAgain: () => _again(context, ref, client, chat, game),
                     )
                   else if (game.table case final table?) ...[
-                    ConstrainedBox(
+                    Flexible(
+                      flex: fits ? 1 : 0,
+                      child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
-                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over && !other ? play : null, bot: client.isModel(chat)),
+                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over && !other ? play : null, bot: client.isModel(chat), fits: fits),
+                      ),
                     ),
                     if (!game.over && !other && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Begin'))),
                   ] else
@@ -202,12 +207,16 @@ class GamePanel extends ConsumerWidget {
                     ),
                 ],
               ),
-            ),
-          ),
+            );
+            return fits ? Padding(padding: around, child: content) : SingleChildScrollView(padding: around, child: content);
+          }),
         ),
       ],
     );
   }
+
+  /// Dragging tiles and scrolling don't go together, so all of it is in sight.
+  static bool _shrinks(Game game) => game.table?.round is WordByWord;
 
   /// Something of the chat stays in sight below it.
   double _boardWidth(BuildContext context) => onFold == null ? 520 : max(200, MediaQuery.sizeOf(context).height * 0.46);
@@ -315,7 +324,7 @@ class _GameDockState extends ConsumerState<GameDock> {
                 skipTraversal: true,
                 onFocusChange: (has) => setState(() => _typing = has),
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: _most(context)),
+                  constraints: BoxConstraints(maxHeight: _most(context, game)),
                   child: GamePanel(client: widget.client, chat: chat, game: game, onFold: () => setState(() => _folded = true)),
                   ),
                 ),
@@ -323,11 +332,11 @@ class _GameDockState extends ConsumerState<GameDock> {
     );
   }
 
-  double _most(BuildContext context) {
+  double _most(BuildContext context, Game game) {
     final view = View.of(context);
     final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
     final room = MediaQuery.sizeOf(context).height - keyboard - 190;
-    return max(120, keyboard > 0 ? room : room * 0.82);
+    return max(120, keyboard > 0 ? room : room * (GamePanel._shrinks(game) ? 0.95 : 0.82));
   }
 }
 
