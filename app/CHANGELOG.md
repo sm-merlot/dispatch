@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.100.0
+
+### Minor Changes
+
+- 0f88704: More games to play with bots and agents: rock, paper, scissors, connect the dots, word duel, word by word, gin rummy and last card. When a move of theirs does not count, the app tells them
+
+### Patch Changes
+
+- a7c5253: When a game cannot be played because the apps have different rules for it, it says who has to update. Games that take turns check that now as well
+
 ## 0.99.0
 
 ### Minor Changes
