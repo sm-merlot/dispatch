@@ -2059,7 +2059,6 @@ const inPlatt = {
   'Not supported by your chat server (XEP-0357)': 'Dinn Chat-Server kònn das nìtt (XEP-0357)',
   'Beta': 'Beta',
   'After a minute in the background': 'Nòh ere Minùtt ìm Hìnnergrùnd',
-  'If off, you won\'t see other people\'s': 'Uss: Du siehsch ’s bie de ònnere ah nìtt',
   'Made on your device': 'Ùff dinnem Apparaad gemacht',
   'No names, no messages': 'Kènne Nòòme, kènne Nòhrìschde',
   'Privacy policy': 'Dateschùtz',

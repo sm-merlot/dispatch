@@ -2044,7 +2044,6 @@ const _french = {
   'Beta': 'Bêta',
   'Blocked by Android. Tap to allow.': 'Bloqués par Android. Touche pour autoriser.',
   'After a minute in the background': 'Après une minute en arrière-plan',
-  'If off, you won\'t see other people\'s': 'Désactivé, tu ne vois pas non plus ceux des autres',
   'Read receipts': 'Confirmations de lecture',
   'Link previews': 'Aperçus des liens',
   'Made on your device': 'Créés sur ton appareil',

@@ -2037,7 +2037,6 @@ const inGerman = {
   'Beta': 'Beta',
   'Blocked by Android. Tap to allow.': 'Von Android blockiert. Tippe, um es zu erlauben.',
   'After a minute in the background': 'Nach einer Minute im Hintergrund',
-  'If off, you won\'t see other people\'s': 'Wenn aus, siehst du es bei anderen auch nicht',
   'Read receipts': 'Lesebestätigungen',
   'Link previews': 'Link-Vorschau',
   'Made on your device': 'Auf deinem Gerät erstellt',
