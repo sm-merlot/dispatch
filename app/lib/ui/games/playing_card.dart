@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import '../../games/cards.dart';
@@ -13,11 +11,8 @@ String cardWords(int card) => tr('The {0} of {1}', [
 
 /// A card, or with null its back.
 class PlayingCard extends StatelessWidget {
-  const PlayingCard(this.card, {super.key, this.marked = false});
+  const PlayingCard(this.card, {super.key});
   final int? card;
-
-  /// It goes together with others.
-  final bool marked;
 
   static const ratio = 0.7;
 
@@ -29,7 +24,7 @@ class PlayingCard extends StatelessWidget {
       child: AspectRatio(
         aspectRatio: ratio,
         child: CustomPaint(
-          painter: _CardPainter(card, marked ? colors.mark : null, colors.mine.first, Theme.of(context).textTheme.bodyMedium?.fontFamily),
+          painter: _CardPainter(card, colors.mine.first, Theme.of(context).textTheme.bodyMedium?.fontFamily),
         ),
       ),
     );
@@ -37,9 +32,8 @@ class PlayingCard extends StatelessWidget {
 }
 
 class _CardPainter extends CustomPainter {
-  _CardPainter(this.card, this.mark, this.back, this.font);
+  _CardPainter(this.card, this.back, this.font);
   final int? card;
-  final Color? mark;
   final Color back;
   final String? font;
 
@@ -96,7 +90,7 @@ class _CardPainter extends CustomPainter {
     }
     final ink = Cards.red(card) ? _red : _black;
     canvas
-      ..drawRRect(shape, Paint()..color = mark == null ? _paper : Color.lerp(_paper, mark, 0.28)!)
+      ..drawRRect(shape, Paint()..color = _paper)
       ..drawRRect(
           shape.deflate(0.5),
           Paint()
@@ -116,57 +110,5 @@ class _CardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CardPainter old) => (old.card, old.mark, old.back, old.font) != (card, mark, back, font);
-}
-
-/// Cards of this [width] beside each other, on top of each other as far as
-/// needed.
-Widget cardFan(List<Widget> cards, double width) => LayoutBuilder(
-      builder: (context, box) {
-        final step = cards.length < 2 ? 0.0 : min(width + 4, (box.maxWidth - width) / (cards.length - 1));
-        return SizedBox(
-          width: width + step * max(0, cards.length - 1),
-          height: width / PlayingCard.ratio,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [for (final (i, c) in cards.indexed) Positioned(left: i * step, width: width, height: width / PlayingCard.ratio, child: c)],
-          ),
-        );
-      },
-    );
-
-/// Cards on a pile, with a line around it when one can be taken.
-class CardPile extends StatelessWidget {
-  const CardPile({super.key, required this.what, required this.child, this.onTap, this.under});
-
-  /// What a tap does.
-  final String what;
-  final Widget? child;
-  final VoidCallback? onTap;
-  final String? under;
-
-  @override
-  Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 4,
-        children: [
-          Semantics(
-            button: onTap != null,
-            hint: onTap == null ? null : what,
-            child: GestureDetector(
-              onTap: onTap,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(width: 2.5, color: onTap == null ? Colors.transparent : Theme.of(context).colorScheme.primary),
-                ),
-                child: SizedBox(width: 62, height: 62 / PlayingCard.ratio, child: child),
-              ),
-            ),
-          ),
-          if (under case final under?) Text(under, style: Theme.of(context).textTheme.bodySmall),
-        ],
-      );
+  bool shouldRepaint(_CardPainter old) => (old.card, old.back, old.font) != (card, back, font);
 }

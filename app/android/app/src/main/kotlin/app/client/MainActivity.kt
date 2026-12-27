@@ -40,7 +40,6 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
         }
         Share.attach(flutterEngine.dartExecutor.binaryMessenger)
         Links.attach(this, flutterEngine.dartExecutor.binaryMessenger)
-        Photos.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Video.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         Cutout.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         Update.attach(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -103,6 +102,5 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == Push.PERMISSION) Push.asked(this)
-        if (code == Photos.PERMISSION) Photos.asked(this)
     }
 }

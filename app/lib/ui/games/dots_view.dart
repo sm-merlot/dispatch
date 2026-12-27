@@ -99,7 +99,7 @@ class _DotsPainter extends CustomPainter {
           Paint()
             ..strokeCap = StrokeCap.round
             ..strokeWidth = cell * (who == null ? 0.025 : last ? 0.12 : 0.08)
-            ..color = who == null ? faint : suitOf(colorOfSeat(who)).color);
+            ..color = who == null ? faint : suitOf(colorOfSeat(who)));
     }
     for (var y = 0; y <= n; y++) {
       for (var x = 0; x <= n; x++) {
@@ -112,8 +112,8 @@ class _DotsPainter extends CustomPainter {
   void _face(Canvas canvas, Offset at, double size, String color, double cell) {
     final box = Rect.fromCenter(center: at, width: size, height: size);
     canvas
-      ..drawRect(Rect.fromCenter(center: at, width: cell, height: cell), Paint()..color = suitOf(color).color.withValues(alpha: 0.16))
-      ..drawPath(shapeOf(color, box), Paint()..color = suitOf(color).color);
+      ..drawRect(Rect.fromCenter(center: at, width: cell, height: cell), Paint()..color = suitOf(color).withValues(alpha: 0.16))
+      ..drawPath(shapeOf(color, box), Paint()..color = suitOf(color));
     // The triangle has its middle further down.
     final face = at + Offset(0, color == 't' ? size * 0.16 : 0);
     final white = Paint()..color = Colors.white;

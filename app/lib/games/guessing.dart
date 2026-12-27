@@ -26,46 +26,6 @@ String plainLetters(String text) => text.toUpperCase().split('').map((c) => _pla
 String _core(String text) => plainLetters(text).replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
 bool sameWord(String a, String b) => _core(a).isNotEmpty && _core(a) == _core(b);
 
-/// Hangman: the others guess the letters of a word together.
-class Hangman {
-  const Hangman(this.word, [this.tried = const [], this.solved = false]);
-  final String word;
-
-  /// Letters, and whole words, in the order they were tried.
-  final List<String> tried;
-
-  /// Someone said the whole word.
-  final bool solved;
-
-  static const lives = 8;
-  static const longest = 30;
-  static final alphabet = [for (var c = 65; c < 91; c++) String.fromCharCode(c)];
-
-  /// Whether it can be guessed: with letters from A to Z.
-  static bool fits(String word) {
-    final plain = plainLetters(word);
-    return word.length <= longest && RegExp(r"^[A-Z][A-Z '’\-]*[A-Z]$").hasMatch(plain);
-  }
-
-  bool has(String letter) => plainLetters(word).contains(letter);
-  int get wrong => tried.where((t) => t.length > 1 ? !sameWord(t, word) : !has(t)).length;
-  bool get found => solved || shown.every((c) => c != null);
-  bool get lost => wrong >= lives;
-
-  /// Its characters, with null for a letter that is still to be found.
-  List<String?> get shown => [
-        for (final c in word.split(''))
-          if (plainLetters(c).split('').every((p) => !alphabet.contains(p) || tried.contains(p))) c.toUpperCase() else null,
-      ];
-
-  /// Null when it was tried before, or isn't a guess.
-  Hangman? guess(String what) {
-    final said = plainLetters(what.trim());
-    if (said.isEmpty || said.length > longest || tried.contains(said) || said.length == 1 && !alphabet.contains(said)) return null;
-    return Hangman(word, [...tried, said], solved || said.length > 1 && sameWord(said, word));
-  }
-}
-
 /// A line drawn with a finger. Points are from 0 to 255 both ways.
 class Stroke {
   const Stroke(this.colour, this.width, this.points);

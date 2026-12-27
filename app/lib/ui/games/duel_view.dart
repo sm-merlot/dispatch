@@ -21,8 +21,8 @@ class DuelTile extends StatelessWidget {
   final double size;
 
   static Color colorOf(BuildContext context, Mark mark) => switch (mark) {
-        Mark.right => suitOf('t').color,
-        Mark.near => suitOf('a').color,
+        Mark.right => suitOf('t'),
+        Mark.near => suitOf('a'),
         Mark.none => Theme.of(context).colorScheme.outline,
       };
 

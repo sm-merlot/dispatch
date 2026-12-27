@@ -113,7 +113,6 @@ SOUNDS = {
     'place': (0.6, mix(tone(0.07, 420, 260, shape='triangle', fall=6), noise(0.03, 2600, 500, fall=6, loud=1.2, seed=24))),
     'card': (0.5, noise(0.09, 5200, 1300, 2600, attack=0.02, fall=4, loud=1.5, seed=25)),
     'pop': (0.45, tone(0.08, 480, 900, fall=4)),
-    'dice': (0.55, mix(*[(at, mix(noise(0.03, 3600, 900, fall=6, loud=1.3, seed=26 + i), tone(0.035, 700 - 60 * i, 500, shape='triangle', fall=6, loud=0.6))) for i, at in enumerate([0, 0.06, 0.13, 0.17, 0.25])])),
 }
 
 os.makedirs(OUT, exist_ok=True)

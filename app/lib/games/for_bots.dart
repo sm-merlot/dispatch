@@ -1,13 +1,10 @@
 import 'dart:math';
 
-import 'cards.dart';
 import 'chess.dart';
 import 'chess_engine.dart';
 import 'dots.dart';
 import 'duel_words.dart';
 import 'game.dart';
-import 'gin.dart';
-import 'last_card.dart';
 import 'signs.dart';
 import 'table.dart';
 import 'word_by_word.dart';
@@ -54,23 +51,6 @@ typedef Option = (String move, String about);
         ],
         options: _words(r, seat, chance),
       ),
-    final GinRummy r => (
-        now: [
-          'Gin rummy. A is the ace, T a ten; s, h, d and c are spades, hearts, diamonds and clubs.',
-          scores,
-          'Your cards: ${_cards(r.hands[seat])}',
-          'Those that don\'t go together yet: ${_cards(GinRummy.sorted(r.hands[seat]).rest)}',
-          if (r.drew == null) 'On the pile lies ${Cards.nameOf(r.pile.last)}.',
-        ],
-        options: _gin(r, seat),
-      ),
-    final LastCard r => (
-        now: [
-          'Get rid of all cards: the colour or the sign has to match. A card is its colour (c, t, a or v) and its sign: a number, S to skip, R to turn around, D to draw two. wW is any colour, and wF makes me draw four as well.',
-          'On top lies ${r.pile.last}, and the colour is ${r.color}. Your cards: ${r.hands[seat].join(' ')}. I have ${r.hands[1 - seat].length}.',
-        ],
-        options: _lastCard(r, seat, chance),
-      ),
     _ => throw UnsupportedError('$round is not for agents'),
   };
 }
@@ -96,8 +76,6 @@ List<Option> chessOptions(Chess chess, {Random? random}) {
   return [for (final m in all.where((m) => m.score > all.first.score - 80).take(6)) (m.move, about(m.move))];
 }
 
-String _cards(List<int> cards) => ([...cards]..sort()).map(Cards.nameOf).join(' ');
-
 List<T> _some<T>(Iterable<T> all, int most, Random chance) => ([...all]..shuffle(chance)).take(most).toList();
 
 List<Option> _lines(Dots r, Random chance) {
@@ -121,43 +99,6 @@ List<Option> _guesses(WordDuel r, int seat, Random chance) {
   final before = r.guesses[seat];
   bool can(String word) => !before.contains(word) && before.every((g) => '${WordDuel.marks(word, g)}' == '${WordDuel.marks(r.word, g)}');
   return [for (final w in _some(duelWords(r.letters).where(can), 6, chance)) ('${r.past.length + 1}-$w', 'could be it')];
-}
-
-List<Option> _gin(GinRummy r, int seat) {
-  final hand = r.hands[seat], drew = r.drew;
-  int left(Iterable<int> cards) => GinRummy.sum(GinRummy.sorted([...cards]).rest);
-  if (drew == null) {
-    final up = r.pile.last, all = [...hand, up];
-    final best = [for (final c in hand) left(all.where((o) => o != c))].reduce(min);
-    return [
-      (GinRummy.take, 'takes ${Cards.nameOf(up)}: then $best points would not go together, now it is ${left(hand)}'),
-      r.offered > 0 ? (GinRummy.pass, 'leaves it to me') : (GinRummy.draw, 'draws a card that nobody has seen'),
-    ];
-  }
-  final drops = [for (final c in hand) if (c != drew.taken) (c, left(hand.where((o) => o != c)))]..sort((a, b) => a.$2.compareTo(b.$2));
-  return [
-    for (final (c, n) in drops.take(5)) ...[
-      if (r.canKnock(c)) (GinRummy.knock(c), 'ends the hand, with $n points that don\'t go together'),
-      (GinRummy.drop(c), 'puts it down and goes on: $n points don\'t go together'),
-    ],
-  ];
-}
-
-List<Option> _lastCard(LastCard r, int seat, Random chance) {
-  final hand = r.hands[seat];
-  // Now and then it forgets to say it.
-  final calls = r.asksToCall && hand.length == 2 && chance.nextInt(3) > 0;
-  String most() {
-    int count(String color) => hand.where((c) => c[0] == color).length;
-    return LastCard.colors.reduce((a, b) => count(b) > count(a) ? b : a);
-  }
-
-  return [
-    if (r.catchable case final who? when who != seat && !r.said) (LastCard.catchOut(who), 'I forgot to say that I have one card left: makes me draw two. You are still on then'),
-    for (final c in {...hand})
-      if (r.fits(c)) (LastCard.put(c, color: LastCard.wild(c) ? most() : null, call: calls), LastCard.wild(c) ? 'and the colour is ${most()} then' : 'puts it down'),
-    if (r.due > 0) (LastCard.take, 'draws ${r.due} cards') else if (r.drawn != null) (LastCard.keep, 'keeps the card you drew') else (LastCard.draw, 'draws a card'),
-  ];
 }
 
 /// Some words that can be laid, long ones and short ones.

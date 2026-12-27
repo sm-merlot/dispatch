@@ -76,8 +76,6 @@ void main() {
 
   for (final (kind, games, choices) in <(GameKind, int, Map<String, int>)>[
     (GameKind.dots, 40, {}),
-    (GameKind.lastCard, 60, {'until': 1, 'target': 200}),
-    (GameKind.gin, 24, {}),
     (GameKind.duel, 40, {}),
     (GameKind.words, 3, {}),
   ]) {
@@ -93,7 +91,7 @@ void main() {
     final chance = Random(6);
     for (final level in Level.values) {
       for (final (kind, choices) in <(GameKind, Map<String, int>)>[
-        (GameKind.signs, {}), (GameKind.dots, {'again': 0, 'size': 3}), (GameKind.lastCard, {'stacking': 0}), (GameKind.gin, {'oklahoma': 1, 'target': 50}), (GameKind.duel, {'strict': 1}), //
+        (GameKind.signs, {}), (GameKind.dots, {'again': 0, 'size': 3}), (GameKind.duel, {'strict': 1}), //
       ]) {
         atTable(kind, 11, [level, level], chance, choices: choices);
       }

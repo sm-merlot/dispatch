@@ -21,11 +21,9 @@ import '../fast/start_screen.dart';
 import '../solo/solo.dart';
 import 'boards.dart';
 import 'guess_views.dart';
-import 'last_card_view.dart';
 import 'question_sets.dart';
 import 'sea.dart';
 import 'choices.dart';
-import 'playing_card.dart';
 import 'word_view.dart';
 import 'game_sign.dart';
 import '../../words/tr.dart';
@@ -54,7 +52,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
         children: [
           for (final (title, games) in <(String, List<Object>)>[
             (tr('Single player'), [if (alone) ...SoloKind.values]),
-            (tr('Turn based'), [for (final can in const [true, false]) ...[...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses].where((k) => k.offered && fits(k) == can)]),
+            (tr('Turn based'), [for (final can in const [true, false]) ...[...GameKind.quick, ...GameKind.boards, ...GameKind.ofWords, ...GameKind.guesses].where((k) => k.offered && fits(k) == can)]),
             (tr('Multiplayer'), [if (live) ...FastKind.values.where((k) => k.offered)]),
           ])
             if (games.isNotEmpty) ...[
@@ -95,9 +93,6 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     return client.startGame(chat, kind, word: word, level: chosen.level);
   }
   switch (kind as GameKind) {
-    case GameKind.hangman:
-      final word = await showDialog<String>(context: navigator.context, builder: (_) => const _WordDialog());
-      return word == null ? null : client.startGame(chat, kind, word: word);
     case GameKind.drawing:
       final made = await navigator.push(MaterialPageRoute<({String word, Sketch sketch})>(fullscreenDialog: true, builder: (_) => const DrawPage()));
       return made == null ? null : client.startGame(chat, kind, word: made.word, sketch: made.sketch);
@@ -140,15 +135,11 @@ class _GameTile extends StatelessWidget {
             GameKind.fourInARow => tr('Four in a row wins'),
             GameKind.chess => tr('Take as long as you like'),
             GameKind.battleships => tr('Find their ships before they find yours'),
-            GameKind.hangman => tr('Think of a word for the others'),
             GameKind.drawing => tr('Draw something for the others'),
             GameKind.know => tr('Answer, and guess what the other says'),
             GameKind.dots => tr('Draw lines and close boxes'),
             GameKind.duel => tr('Same word for everyone, fewest tries wins'),
             GameKind.signs => tr('Everyone at once, over in a minute'),
-            GameKind.rent => tr('Buy streets, build houses, collect rent'),
-            GameKind.lastCard => tr('Match the colour or symbol, and get rid of your cards'),
-            GameKind.gin => tr('Collect sets and runs, and knock first'),
             GameKind.words => tr('Make crossing words with your tiles'),
           },
           _Sample(kind),
@@ -236,12 +227,9 @@ class _Sample extends StatelessWidget {
           hits: {48: true, 58: true, 35: false, 81: false},
           mine: true,
         ),
-      GameKind.hangman => CustomPaint(painter: GallowsPainter(5, scheme.onSurface, scheme.error)),
       GameKind.drawing => Icon(Icons.draw_outlined, size: 34, color: scheme.primary),
       GameKind.know => Icon(Icons.favorite_outline, size: 34, color: scheme.primary),
-      GameKind.dots || GameKind.duel || GameKind.signs || GameKind.rent => GameSign(kind),
-      GameKind.lastCard => const Row(children: [Expanded(child: ColorCard('c7')), Expanded(child: ColorCard('tR'))]),
-      GameKind.gin => const Row(children: [Expanded(child: PlayingCard(0)), Expanded(child: PlayingCard(13))]),
+      GameKind.dots || GameKind.duel || GameKind.signs => GameSign(kind),
       GameKind.words => GridView.count(
           crossAxisCount: 2,
           padding: EdgeInsets.zero,
@@ -249,49 +237,6 @@ class _Sample extends StatelessWidget {
           children: [for (final l in ['W', 'O', 'R', 'D']) WordTile(l, worth: 0)],
         ),
     };
-  }
-}
-
-class _WordDialog extends StatefulWidget {
-  const _WordDialog();
-
-  @override
-  State<_WordDialog> createState() => _WordDialogState();
-}
-
-class _WordDialogState extends State<_WordDialog> {
-  final _word = TextEditingController();
-
-  @override
-  void dispose() {
-    _word.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final word = _word.text.trim(), fits = Hangman.fits(word);
-    void done() => Navigator.of(context).pop(word);
-    return AlertDialog(
-      title: Text(tr('Your word')),
-      content: TextField(
-        controller: _word,
-        autofocus: true,
-        maxLength: Hangman.longest,
-        textCapitalization: TextCapitalization.sentences,
-        onChanged: (_) => setState(() {}),
-        onSubmitted: fits ? (_) => done() : null,
-        decoration: InputDecoration(
-          hintText: tr('A word, or a few'),
-          errorText: word.length > 1 && !fits ? tr('Only letters and spaces') : null,
-          border: const OutlineInputBorder(),
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
-        FilledButton(onPressed: fits ? done : null, child: Text(tr('Start'))),
-      ],
-    );
   }
 }
 

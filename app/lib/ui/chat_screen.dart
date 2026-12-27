@@ -36,7 +36,6 @@ import '../omemo/files.dart';
 import '../files/shrink.dart';
 import '../location/live.dart';
 import '../location/location.dart';
-import '../photos/photos.dart';
 import '../voice/voice.dart' show isSound, isVideo, playingProvider, isSticker;
 import '../share/drops.dart';
 import '../state.dart';
@@ -584,7 +583,10 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                       final score? => (ink) => ScoreCard(score, client: client, chat: chat, color: ink),
                                       null => switch (Invite.parse(m.body)) {
                                         final invite? => (ink) => InviteCard(invite, client: client, chat: chat, color: ink),
-                                        null => null,
+                                        null => switch (GameMessage.ofUnknown(m.body)) {
+                                          final line? => (ink) => Text(line, style: TextStyle(color: ink, fontSize: 15, height: 1.35)),
+                                          null => null,
+                                        },
                                       },
                                     },
                                   },
@@ -648,7 +650,7 @@ String _textOf(ChatMessage m, bool asks) => (asks ? promptText(m.body) : null) ?
 /// How often [words] are in what a message shows.
 int _placesIn(ChatMessage m, String words, {required bool agent, required bool asks}) {
   final text = _textOf(m, asks && !m.mine);
-  if (Place.parse(text) != null || SharedTheme.parse(text) != null || GameMessage.parse(text) != null || Score.parse(text) != null || Invite.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
+  if (Place.parse(text) != null || SharedTheme.parse(text) != null || GameMessage.parse(text) != null || GameMessage.ofUnknown(text) != null || Score.parse(text) != null || Invite.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
   return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : shownText(p.text, agent: agent)).length].fold(0, (a, b) => a + b);
 }
 
@@ -1832,20 +1834,10 @@ class _ComposerState extends ConsumerState<_Composer> {
   void initState() {
     super.initState();
     _text.addListener(_changed);
-    _life = AppLifecycleListener(onResume: _look);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _look());
-  }
-
-  late final AppLifecycleListener _life;
-
-  /// For a photo that was just taken.
-  void _look() {
-    if (mounted) unawaited(ref.read(photoOfferProvider.notifier).look());
   }
 
   @override
   void dispose() {
-    _life.dispose();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -2070,11 +2062,6 @@ class _ComposerState extends ConsumerState<_Composer> {
     return KeyEventResult.handled;
   }
 
-  Future<void> _offered(PhotoOffer offer) {
-    final (messenger, client, chat) = (ScaffoldMessenger.of(context), widget.client, widget.chat);
-    return offer.take((files) => addFiles(messenger, client, chat, files));
-  }
-
   /// Goes out at once, as a message of its own: what is typed stays.
   Future<void> _locate() async {
     final (client, chat) = (widget.client, widget.chat);
@@ -2143,7 +2130,6 @@ class _ComposerState extends ConsumerState<_Composer> {
   Widget build(BuildContext context) {
     final files = widget.client.attached(widget.chat);
     final sending = widget.client.isSending(widget.chat);
-    final photo = ref.watch(photoOfferProvider);
     final emojis = ref.watch(emojiPlaceProvider) == EmojiPlace.open;
     return Padding(
       key: _box,
@@ -2185,22 +2171,6 @@ class _ComposerState extends ConsumerState<_Composer> {
                     icon: const Icon(Icons.close, size: 20),
                   ),
                 ],
-              ),
-            ),
-          if (photo != null && !sending)
-            Align(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: InputChip(
-                  avatar: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: Image.memory(photo.thumbnail, width: 24, height: 24, fit: BoxFit.cover, excludeFromSemantics: true),
-                  ),
-                  label: Text(tr('Send photo?')),
-                  onPressed: () => _offered(ref.read(photoOfferProvider.notifier)),
-                  onDeleted: ref.read(photoOfferProvider.notifier).dismiss,
-                  deleteButtonTooltipMessage: tr('Dismiss'),
-                ),
               ),
             ),
           if (widget.client.newPreview(widget.chat) case final preview? when files.isEmpty && widget.client.editing(widget.chat) == null)

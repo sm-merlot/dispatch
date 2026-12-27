@@ -1,11 +1,8 @@
-<!-- What the app on Google Play goes without: updating itself (Update.kt), and
-     seeing all photos (Photos.kt). -->
+<!-- What the app on Google Play goes without: updating itself (Update.kt). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" tools:node="remove"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove"/>
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove"/>
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
     <application>
         <service android:name=".UpdateService" tools:node="remove"/>
         <receiver android:name=".UpdateReceiver" tools:node="remove"/>

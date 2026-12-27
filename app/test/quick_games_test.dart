@@ -2,7 +2,6 @@ import 'package:client/games/dots.dart';
 import 'package:client/games/duel_words.dart';
 import 'package:client/games/game.dart';
 import 'package:client/games/guessing.dart';
-import 'package:client/games/last_card.dart';
 import 'package:client/games/signs.dart';
 import 'package:client/games/table.dart';
 import 'package:client/games/word_by_word.dart';
@@ -13,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('every game is in one group of the list', () {
-    expect([...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses]..sort((a, b) => a.index - b.index), GameKind.values);
+    expect([...GameKind.quick, ...GameKind.boards, ...GameKind.ofWords, ...GameKind.guesses]..sort((a, b) => a.index - b.index), GameKind.values);
   });
 
   group('connect the dots', () {
@@ -190,21 +189,5 @@ void main() {
       expect(first.table!.round!.scores, last.table!.round!.scores);
       if (kind == GameKind.signs) expect(first.table!.round!.scores, [0, 1]);
     }
-  });
-
-  test('last card: between two, nobody is caught who is on again', () {
-    var skipped = 0;
-    for (var seed = 1; seed < 400; seed++) {
-      var g = LastCard.deal(Setup(seats: 2, seed: seed), 2);
-      for (var n = 0; n < 300 && g.end == null; n++) {
-        final seat = g.turn, card = g.hands[seat].where(g.fits).firstOrNull;
-        g = g.play(seat, card == null ? g.due > 0 ? LastCard.take : g.drawn != null ? LastCard.keep : LastCard.draw : LastCard.put(card, color: LastCard.wild(card) ? 'c' : null))!;
-        if (g.end == null && g.silent == g.turn && g.silent != null) {
-          skipped++;
-          expect((g.catchable, g.play(1 - g.turn, LastCard.catchOut(g.turn))), (null, null));
-        }
-      }
-    }
-    expect(skipped, greaterThan(3));
   });
 }

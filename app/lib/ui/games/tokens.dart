@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../words/tr.dart';
-
 /// Each colour has a shape too, for who can't tell them apart.
-({Color color, String name}) suitOf(String color) => switch (color) {
-      'c' => (color: const Color(0xffd9482b), name: tr('coral')),
-      't' => (color: const Color(0xff0c8577), name: tr('teal')),
-      'a' => (color: const Color(0xffb87400), name: tr('amber')),
-      _ => (color: const Color(0xff7446c4), name: tr('violet')),
+Color suitOf(String color) => switch (color) {
+      'c' => const Color(0xffd9482b),
+      't' => const Color(0xff0c8577),
+      'a' => const Color(0xffb87400),
+      _ => const Color(0xff7446c4),
     };
 
 /// The colour of a player, by their seat, for up to four.
@@ -34,7 +32,7 @@ class _ShapePainter extends CustomPainter {
   final String color;
 
   @override
-  void paint(Canvas canvas, Size size) => canvas.drawPath(shapeOf(color, Offset.zero & size), Paint()..color = suitOf(color).color);
+  void paint(Canvas canvas, Size size) => canvas.drawPath(shapeOf(color, Offset.zero & size), Paint()..color = suitOf(color));
 
   @override
   bool shouldRepaint(_ShapePainter old) => old.color != color;
