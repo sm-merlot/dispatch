@@ -118,6 +118,8 @@ type lobbySays struct {
 	// Tells is there for apps to know that this server passes on what they tell.
 	// One before 0.27 closes the connection of who sends that much.
 	Tells bool `json:"tells"`
+	// Alone: somebody can begin without any others, against bots of the app.
+	Alone bool `json:"alone"`
 }
 
 type startSays struct {
@@ -361,7 +363,7 @@ func (r *room) lobby() {
 	}
 	for i, p := range r.players {
 		if p.conn != nil {
-			raw, _ := json.Marshal(lobbySays{You: i, Players: all, Tells: true})
+			raw, _ := json.Marshal(lobbySays{You: i, Players: all, Tells: true, Alone: true})
 			p.conn.say(raw)
 		}
 	}
@@ -370,7 +372,7 @@ func (r *room) lobby() {
 func (r *room) begin(by *player, how json.RawMessage) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.on || r.closed || len(r.players) < 2 || r.players[0] != by {
+	if r.on || r.closed || len(r.players) == 0 || r.players[0] != by {
 		return
 	}
 	r.on, r.ticks = true, nil

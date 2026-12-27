@@ -6,8 +6,11 @@ import '../../games/brawl.dart' show Fighter;
 
 /// How somebody holds themselves, looking to the right. Hands and feet are from
 /// where they hang when standing, in halves of how wide the body is.
+/// Where the line hangs on the rod, from the hand that holds it.
+const rodTip = Offset(31.1, -42.3);
+
 class Pose {
-  const Pose({this.lead = Offset.zero, this.other = Offset.zero, this.front = Offset.zero, this.back = Offset.zero, this.lean = 0, this.squash = 0, this.swing = 0, this.mood = Mood.calm, this.reach, this.kick, this.empty = false});
+  const Pose({this.lead = Offset.zero, this.other = Offset.zero, this.front = Offset.zero, this.back = Offset.zero, this.lean = 0, this.squash = 0, this.swing = 0, this.mood = Mood.calm, this.reach, this.kick, this.empty = false, this.cast = false});
 
   /// Breathes, and shifts from one foot to the other.
   factory Pose.stand(double t) => Pose(lead: Offset(0, sin(t * 0.08) * 0.07), other: Offset(0, sin(t * 0.08 + 1) * 0.07), squash: sin(t * 0.08) * 0.025);
@@ -61,6 +64,9 @@ class Pose {
 
   /// How far what is in the hand is turned forward.
   final double swing;
+
+  /// The line is out, with what hangs on it.
+  final bool cast;
   final Mood mood;
 }
 
@@ -1592,7 +1598,9 @@ class _Character {
         _line(Path()..moveTo(0, 14)..quadraticBezierTo(-1, -20, 7, -52), _ink, 6.5);
         _line(Path()..moveTo(0, 14)..quadraticBezierTo(-1, -20, 7, -52), const Color(0xffb07a43), 3);
         canvas.restore();
-        final tip = Offset(7 * cos(0.5) + 52 * sin(0.5), 7 * sin(0.5) - 52 * cos(0.5)), fish = tip + Offset(sin(time * 0.1) * 3, 26);
+        if (pose.cast) break;
+        const tip = rodTip;
+        final fish = tip + Offset(sin(time * 0.1) * 3, 26);
         canvas.drawLine(tip, fish, Paint()..color = _ink..strokeWidth = 1.8);
         _shape(Path()..moveTo(fish.dx, fish.dy)..quadraticBezierTo(fish.dx + 9, fish.dy + 9, fish.dx, fish.dy + 18)..lineTo(fish.dx + 6, fish.dy + 25)..lineTo(fish.dx - 6, fish.dy + 25)..lineTo(fish.dx, fish.dy + 18)..quadraticBezierTo(fish.dx - 9, fish.dy + 9, fish.dx, fish.dy), const Color(0xff7cc4e8), edge: 2.4);
         canvas.drawCircle(fish + const Offset(1.5, 6), 1.5, Paint()..color = _ink);

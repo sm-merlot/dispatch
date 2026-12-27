@@ -29,6 +29,7 @@ import 'playing_card.dart';
 import 'word_view.dart';
 import 'game_sign.dart';
 import '../../words/tr.dart';
+import '../fast/room_screen.dart';
 
 /// Asks which game, and for what it needs. Returns the id of the game that was
 /// begun in [chat], or null.
@@ -85,7 +86,11 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     return null;
   }
   if (kind is FastKind) {
-    await navigator.push(MaterialPageRoute<void>(builder: (_) => kind == FastKind.dustUp ? BrawlScreen(client: client, chat: chat) : StartScreen(kind, client: client, chat: chat)));
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => !alone && !client.takesOptions(chat)
+            ? RoomScreen.invites(client, chat, kind)
+            : kind == FastKind.dustUp
+                ? BrawlScreen(client: client, chat: chat)
+                : StartScreen(kind)));
     return null;
   }
   if (alone) {

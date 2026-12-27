@@ -155,7 +155,7 @@ Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? 
   }
   final me = socket.said.lastWhere((w) => w['about'] != null)['about']! as Map<String, Object?>;
   expect((me['who'], me['rules']), ('me@example.org', kind.rules));
-  socket.says({'you': 0, if (talk != null) 'tells': true, 'players': [me, for (var i = 0; i < others; i++) {'who': i == 0 ? 'ana@example.net' : 'p$i@example.net', 'rules': rules == 1 ? kind.rules : rules, ...ana}]});
+  socket.says({'you': 0, if (talk != null) 'tells': true, 'players': [me, for (var i = 0; i < others; i++) {'who': i == 0 ? 'ana@example.net' : 'p$i@example.net', 'rules': rules == 1 ? kind.rules : rules, 'ready': true, ...ana}]});
   await t.pump();
   await t.pump();
   return socket;
@@ -177,7 +177,7 @@ void main() {
     // There are pings in between.
     Map<String, Object?> about() => s.said.lastWhere((w) => w['about'] != null)['about']! as Map<String, Object?>;
     // Short, and on one line, whatever they send.
-    expect(find.text('Ana “Dizzy Lizzy th”'), findsOneWidget);
+    expect((find.text('Ana').evaluate().length, find.text('“Dizzy Lizzy th”').evaluate().length), (1, 1));
     await t.tap(find.byTooltip('Change character'));
     await t.pump();
     await t.ensureVisible(find.text('Give Dot a nickname'));
@@ -198,7 +198,7 @@ void main() {
     nicknames.value = const {};
     await nicknames.load();
     expect(nicknames.of(Fighter.dot), 'Knuckles');
-    s.says({'you': 0, 'players': [about(), {'who': 'ana@example.net', 'rules': FastKind.dustUp.rules, 'as': 'whirl', 'nick': 'Lizzy'}]});
+    s.says({'you': 0, 'players': [about(), {'who': 'ana@example.net', 'rules': FastKind.dustUp.rules, 'ready': true, 'as': 'whirl', 'nick': 'Lizzy'}]});
     await t.pumpAndSettle();
     await ui.look(t, 'nickname-room');
     await t.tap(find.text('Go!'));
@@ -217,7 +217,7 @@ void main() {
     final s = await meet(t, FastKind.dustUp, who: 'Plank', ana: {'as': 'whirl'}, onResult: results.add);
     expect(find.text('Ana'), findsOneWidget);
     expect((s.said.last['about']! as Map)['as'], 'plank');
-    s.says({'you': 0, 'players': [s.said.last['about'], {'who': 'ana@example.net', 'rules': FastKind.dustUp.rules, 'as': 'whirl'}]});
+    s.says({'you': 0, 'players': [s.said.last['about'], {'who': 'ana@example.net', 'rules': FastKind.dustUp.rules, 'ready': true, 'as': 'whirl'}]});
     await t.pumpAndSettle();
     await ui.look(t, 'room');
     await t.tap(find.text('Go!'));
@@ -242,7 +242,7 @@ void main() {
     s.ticks(160, List.filled(4, [0, Fast.gone]));
     await frames(t, 4);
     expect(find.textContaining('You won'), findsOneWidget);
-    expect(s.said.last['stop'], true);
+    expect(s.said.lastWhere((w) => w['ping'] == null)['stop'], true);
     await ui.picture(t, 'together-won');
     // Seat 0 says it in the chat.
     final told = results.single;
@@ -321,6 +321,103 @@ void main() {
     expect(media.closed, true);
     expect(ana.talkers, isEmpty);
     ana.dispose();
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('the lobby: bots, who is ready, and nobody has to wait for ever', (t) async {
+    final s = await meet(t, FastKind.football, ana: {'as': 'brick', 'team': 1, 'ready': false});
+    Map<String, Object?> about() => s.said.lastWhere((w) => w['about'] != null)['about']! as Map<String, Object?>;
+    List<Object?> bots() => about()['bots'] as List<Object?>? ?? const [];
+    void go(bool ready) => s.says({'you': 0, 'alone': true, 'players': [about(), {'who': 'ana@example.net', 'rules': FastKind.football.rules, 'as': 'brick', 'team': 1, if (ready) 'ready': true}]});
+    bool able() => t.widget<FilledButton>(find.byWidgetPredicate((w) => w is FilledButton && w.child is Text && (w.child! as Text).data!.startsWith('Go!'))).onPressed != null;
+    expect((find.text('Waiting for everyone to be ready').evaluate().length, able()), (1, false));
+    for (var i = 0; i < 3; i++) {
+      await t.ensureVisible(find.text('Add a bot'));
+      await t.tap(find.text('Add a bot'));
+      await t.pumpAndSettle();
+    }
+    // To where somebody is missing, and nobody twice.
+    expect([for (final b in bots()) (b! as Map)['team']], [0, 1, 0]);
+    expect({for (final b in bots()) (b! as Map)['as'], 'dot', 'brick'}.length, 5);
+    await ui.look(t, 'lobby');
+    // Another character, a name, and the other team.
+    await t.ensureVisible(find.textContaining('Bot · ').first);
+    await t.tap(find.textContaining('Bot · ').first);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Pretzel'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Give Pretzel a nickname'));
+    await t.tap(find.text('Give Pretzel a nickname'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Salty');
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Blues'));
+    await t.tap(find.text('Blues'));
+    await t.pumpAndSettle();
+    await ui.look(t, 'lobby-bot');
+    expect(bots().first, {'team': 1, 'as': 'pretzel', 'nick': 'Salty'});
+    // Not who the user likes to be.
+    expect(favourite.value, Fighter.dot);
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.textContaining('Bot · ').at(1));
+    await t.tap(find.textContaining('Bot · ').at(1));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Remove'));
+    await t.tap(find.text('Remove'));
+    await t.pumpAndSettle();
+    expect((bots().length, find.text('Salty').evaluate().length, able()), (2, 1, false));
+    go(true);
+    await t.pump();
+    await t.pump();
+    expect((find.text('Everyone\'s ready').evaluate().length, able()), (1, true));
+    // The user is in the kitchen.
+    await t.pump(const Duration(seconds: 25));
+    expect(find.textContaining('Go! '), findsOneWidget);
+    expect(s.said.where((w) => w['start'] != null), isEmpty);
+    await t.pump(const Duration(seconds: 6));
+    final how = s.said.lastWhere((w) => w['start'] != null)['start']! as Map<String, Object?>;
+    expect(how['bots'], bots());
+    s.says({'start': how, 'seed': 5, 'seats': 2});
+    await t.pump();
+    await t.pump();
+    s.ticks(0, List.filled(300, [0, 0]));
+    await frames(t, 200);
+    expect(find.text('Salty'), findsNothing); // painted above its head
+    await ui.picture(t, 'lobby-game');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('the lobby of somebody else: one says when one is ready, and may inherit it', (t) async {
+    final s = await meet(t, FastKind.party, ana: {'as': 'brick'});
+    Map<String, Object?> about() => s.said.lastWhere((w) => w['about'] != null)['about']! as Map<String, Object?>;
+    final ana = {'who': 'ana@example.net', 'rules': FastKind.party.rules, 'as': 'brick', 'bots': [{'as': 'kiwi', 'nick': 'Kev'}, 'nonsense']};
+    s.says({'you': 1, 'alone': true, 'players': [ana, about()]});
+    await t.pumpAndSettle();
+    expect((find.text('Kev').evaluate().length, find.text('Add a bot').evaluate().length, find.text('Go!').evaluate().length), (1, 0, 0));
+    await t.tap(find.text('I\'m ready'));
+    await t.pump();
+    expect(about()['ready'], true);
+    s.says({'you': 1, 'alone': true, 'players': [ana, about()]});
+    await t.pumpAndSettle();
+    expect(find.text('Waiting for Ana to start'), findsOneWidget);
+    await ui.look(t, 'lobby-ready');
+    // Ana leaves: the bots stay, and this one can go on alone with them.
+    s.says({'you': 0, 'alone': true, 'players': [about()]});
+    await t.pumpAndSettle();
+    expect(about()['bots'], [{'as': 'kiwi', 'nick': 'Kev'}]);
+    await ui.look(t, 'lobby-alone');
+    await t.tap(find.text('Go!'));
+    await t.pump();
+    s.says({'start': s.said.lastWhere((w) => w['start'] != null)['start'], 'seed': 5, 'seats': 1});
+    await t.pump();
+    await t.pump();
+    s.ticks(0, List.filled(200, [0]));
+    await frames(t, 150);
+    expect(find.textContaining('Game 1 of'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
 

@@ -24,8 +24,7 @@ void main() {
     await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
     link.online();
     await t.pumpAndSettle();
-    final client = ui.clientOf(t);
-    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.party, client: client, chat: client.account, seed: 3))));
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.party, seed: 3))));
     await t.pump();
     // Who one is isn't asked, but can be changed.
     await t.tap(find.byTooltip('Change character'));
@@ -74,7 +73,7 @@ void main() {
 
   testWidgets('with three others in a room', (t) async {
     final s = await meet(t, FastKind.party, ana: {'as': 'brick'}, others: 3);
-    s.says({'you': 0, 'players': [for (var i = 0; i < 4; i++) {'who': i == 0 ? 'me@example.org' : 'p$i@example.net', 'rules': FastKind.party.rules, 'as': 'blob'}]});
+    s.says({'you': 0, 'players': [for (var i = 0; i < 4; i++) {'who': i == 0 ? 'me@example.org' : 'p$i@example.net', 'rules': FastKind.party.rules, 'ready': true, 'as': 'blob'}]});
     await t.pump();
     await t.pump();
     expect(find.text('Difficulty'), findsNothing);

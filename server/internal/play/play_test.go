@@ -169,6 +169,24 @@ func TestAllSeeTheSame(t *testing.T) {
 	ana.until(func([]uint16) bool { return len(ana.ticks) > 4 })
 }
 
+func TestAloneWithBots(t *testing.T) {
+	_, url := serve(t)
+	ana := join(t, url+name, "ana", 0)
+	if m := ana.hear(`["ana"]`); m["alone"] != true {
+		t.Error(m)
+	}
+	ana.say(map[string]any{"start": "bots"})
+	if m := ana.hear("seed"); m["seats"] != 1.0 {
+		t.Error(m)
+	}
+	ana.press(0, 5)
+	ana.until(func(last []uint16) bool { return slices.Equal(last, []uint16{5}) })
+	// Nobody comes in the middle of it, and then they can.
+	ana.say(map[string]any{"stop": true})
+	ana.hear("players")
+	join(t, url+name, "ben", 0).hear(`["ana","ben"]`)
+}
+
 func TestComesBackOrIsGone(t *testing.T) {
 	_, url := serve(t)
 	ana := join(t, url+name, "ana", 0)

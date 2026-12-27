@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../../chat/client.dart';
 import '../../games/brawl.dart';
-import '../../games/invite.dart';
 import '../../games/score.dart';
 import '../../games/table.dart';
 import '../../words/tr.dart';
@@ -13,8 +12,8 @@ import '../fast/arena.dart';
 import '../fast/controller.dart' show Pad;
 import '../fast/controls.dart';
 import '../fast/nicknames.dart';
-import '../fast/room_screen.dart';
 import '../fast/setup.dart';
+import '../forward_screen.dart' show choosePerson;
 import 'painter.dart';
 import 'score_view.dart';
 import 'together.dart';
@@ -59,7 +58,11 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
   void Function(Score)? get _share {
     final client = widget.client, chat = widget.chat;
     if (client == null || chat == null || client.takesOptions(chat)) return null;
-    return (score) => client.sendAside(chat, score.text());
+    if (chat != client.account) return (score) => client.sendAside(chat, score.text());
+    return (score) async {
+      final to = await choosePerson(context, client, tr('Send to'));
+      if (to != null) client.sendAside(to.address, score.text());
+    };
   }
 
   @override
@@ -105,7 +108,7 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
         onBack: () => setState(() => _page = 0),
         who: who,
         child: ModeList([
-          for (final c in Contest.values) ...[
+          for (final c in Contest.values)
             ModeCard(
               switch (c) { Contest.fight => Icons.smart_toy, Contest.longShot => Icons.straighten, Contest.targets => Icons.gps_fixed, Contest.horde => Icons.groups },
               c.title,
@@ -119,9 +122,6 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
                 unawaited(_load());
               },
             ),
-            if (c == Contest.fight && _share != null && widget.chat != widget.client!.account)
-              ModeCard(Icons.group, tr('Against each other'), tr('Invite this chat'), () => inviteToPlay(context, widget.client!, widget.chat!, FastKind.dustUp, mine: {'as': _me.name})),
-          ],
         ]),
       );
     }
@@ -144,7 +144,7 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
           )
         else ...[
           Text([_about(_contest), if (_bests[_me] case final best?) tr('Your best with {0}: {1}', [_me.title, Score.numberOf(_contest, best)])].join('\n'), textAlign: TextAlign.center),
-          if (_share != null) SizedBox(width: 320, child: ScoreTable(widget.client!, widget.chat!, _contest)),
+          if (_share != null && widget.chat != widget.client!.account) SizedBox(width: 320, child: ScoreTable(widget.client!, widget.chat!, _contest)),
         ],
         const FightHint(),
       ]),
