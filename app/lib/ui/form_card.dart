@@ -98,7 +98,7 @@ class _FormCardState extends ConsumerState<FormCard> {
             Expanded(
               child: Text(
                 _sent
-                    ? tr('Sent. {0} goes on.', [widget.title])
+                    ? tr('Sent to {0}', [widget.title])
                     : many
                         ? tr('{0} asks: {1} of {2}', [widget.title, _at + 1, _all.length])
                         : tr('{0} asks', [widget.title]),
@@ -141,7 +141,7 @@ class _FormCardState extends ConsumerState<FormCard> {
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                         child: Text(q.text, style: look.text(look.onTheirs).copyWith(fontSize: look.lettering.size + 1, fontWeight: FontWeight.w600)),
                       ),
-                      if (q.many) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(tr('Choose as many as you like.'), style: quiet)),
+                      if (q.many) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(tr('Select all that apply'), style: quiet)),
                       for (final o in q.options) _option(o, look, chosen: _chosen[_at].contains(o.label), many: q.many, radius: radius),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
@@ -152,7 +152,7 @@ class _FormCardState extends ConsumerState<FormCard> {
                           minLines: 1,
                           maxLines: 4,
                           textCapitalization: TextCapitalization.sentences,
-                          decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), labelText: q.many ? tr('Something else as well') : tr('Something else')),
+                          decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), labelText: q.many ? tr('Anything else') : tr('Something else')),
                           onChanged: (text) => setState(() {
                             if (!q.many && text.trim().isNotEmpty) _chosen[_at].clear();
                           }),

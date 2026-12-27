@@ -66,15 +66,15 @@ void main() {
         child: MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeData.dark(), home: StickerPage(Uint8List(0), sends: true, find: (_) async => found())),
       ),
     ));
-    await settle(() => find.text('Tap to add or leave out').evaluate().isNotEmpty);
-    expect(find.text('Tap to add or leave out'), findsOneWidget);
+    await settle(() => find.text('Tap to add or remove').evaluate().isNotEmpty);
+    expect(find.text('Tap to add or remove'), findsOneWidget);
     await shoot(t, 'sticker-make');
     Uint8List shown() => ((t.widget<Image>(find.byWidgetPredicate((w) => w is Image && w.semanticLabel == 'The sticker')).image) as MemoryImage).bytes;
     final both = shown();
     await t.tap(find.bySemanticsLabel('Number 2'));
     await settle(() => !listEquals(shown(), both));
     expect(shown(), isNot(both));
-    await t.tap(find.text('Keep'));
+    await t.tap(find.text('Save'));
     await settle(() => scope.read(ownStickersProvider).value?.length == 1);
     final own = scope.read(ownStickersProvider).value!;
     expect(own, hasLength(1));

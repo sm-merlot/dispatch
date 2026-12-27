@@ -140,14 +140,14 @@ class GamePanel extends ConsumerWidget {
               if (others.isNotEmpty) _GamesMenu(others, client: client, chat: chat, others: true),
               if (!game.over && !other && (plays || game.by == me))
                 PopupMenuButton<void>(
-                  tooltip: tr('More about the game'),
+                  tooltip: tr('Game options'),
                   itemBuilder: (_) => [
                     if (game.kind == GameKind.chess && game.offers == null) PopupMenuItem(onTap: () => play(GameMessage.draw), child: Text(tr('Offer a draw'))),
-                    if (game.table case final table?) PopupMenuItem(onTap: () => unawaited(_rules(context, table.setup)), child: Text(tr('The rules'))),
-                    PopupMenuItem(onTap: () => _resign(context, play), child: Text(game.kind.guessing ? tr('Give it away') : tr('Give up'))),
+                    if (game.table case final table?) PopupMenuItem(onTap: () => unawaited(_rules(context, table.setup)), child: Text(tr('Rules'))),
+                    PopupMenuItem(onTap: () => _resign(context, play), child: Text(game.kind.guessing ? tr('Reveal the answer') : tr('Give up'))),
                   ],
                 ),
-              if (onFold != null) IconButton(onPressed: onFold, tooltip: tr('Fold'), icon: const Icon(Icons.expand_less)),
+              if (onFold != null) IconButton(onPressed: onFold, tooltip: tr('Minimise'), icon: const Icon(Icons.expand_less)),
               IconButton(onPressed: ref.read(openGameProvider.notifier).close, tooltip: tr('Close game'), icon: const Icon(Icons.close)),
             ],
           ),
@@ -185,7 +185,7 @@ class GamePanel extends ConsumerWidget {
                       child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over && !other ? play : null, bot: client.isModel(chat), fits: fits),
                       ),
                     ),
-                    if (!game.over && !other && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Begin'))),
+                    if (!game.over && !other && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Start'))),
                   ] else
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: _boardWidth(context) * (game.kind == GameKind.battleships ? 0.9 : 1)),
@@ -198,7 +198,7 @@ class GamePanel extends ConsumerWidget {
                           client.retry(chat, id);
                         }
                       }, child: Text(tr('Not sent. Send again'))),
-                  if (asked && !game.over) FilledButton(onPressed: () => play(GameMessage.draw), child: Text(tr('Agree to a draw'))),
+                  if (asked && !game.over) FilledButton(onPressed: () => play(GameMessage.draw), child: Text(tr('Accept draw'))),
                   if (game.tooOld || game.over && !game.tooNew && game.know == null && (plays || game.kind.guessing))
                     FilledButton.icon(
                       onPressed: () => _again(context, ref, client, chat, game),
@@ -224,7 +224,7 @@ class GamePanel extends ConsumerWidget {
   Future<void> _rules(BuildContext context, Setup setup) => showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(tr('The rules')),
+          title: Text(tr('Rules')),
           content: Text(rulesOf(game.kind, setup).join('\n')),
           actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Close')))],
         ),
@@ -234,11 +234,11 @@ class GamePanel extends ConsumerWidget {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(game.kind.guessing ? tr('Give it away?') : tr('Give up?')),
-        content: Text(game.kind.guessing ? tr('The others see what it was, and the game is over.') : tr('You lose this game.')),
+        title: Text(game.kind.guessing ? tr('Reveal the answer?') : tr('Give up?')),
+        content: Text(game.kind.guessing ? tr('This ends the game.') : tr('You lose this game.')),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Keep playing'))),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(game.kind.guessing ? tr('Give it away') : tr('Give up'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(game.kind.guessing ? tr('Reveal the answer') : tr('Give up'))),
         ],
       ),
     );
@@ -464,7 +464,7 @@ class GameCard extends ConsumerWidget {
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
               onPressed: () => ref.read(openGameProvider.notifier).open(chat, game.id),
-              child: Text(game.turnOf(me) ? tr('Play') : tr('Look')),
+              child: Text(game.turnOf(me) ? tr('Play') : tr('View')),
             )
           else if (ends && !again && (game.sideOf(me) != null || game.kind.guessing))
             OutlinedButton(

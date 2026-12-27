@@ -161,7 +161,7 @@ void main() {
     await t.tap(find.text('Cups'));
     await t.pumpAndSettle();
     // Only the mates, no team.
-    expect(find.text('Which team'), findsNothing);
+    expect(find.text('Team'), findsNothing);
     await t.tap(find.text('Go!'));
     await t.pumpAndSettle();
     await ui.look(t, 'cups');
@@ -184,8 +184,8 @@ void main() {
       ..time = Football.lasts - 2
       ..cheer = 0;
     await frames(t, 5);
-    expect(find.text('Once more'), findsNothing);
-    await t.tap(find.text('Go on'));
+    expect(find.text('Play again'), findsNothing);
+    await t.tap(find.text('Continue'));
     await t.pumpAndSettle();
     expect(cups.value.run!.played, [(2, 0)]);
     expect(find.text('Match 2 of 5'), findsOneWidget);
@@ -205,9 +205,9 @@ void main() {
     await ui.look(t, 'cup-lost');
     await cups.play(run.after((1, 0)));
     await t.pumpAndSettle();
-    expect(find.text('Golden cup is open now'), findsOneWidget);
+    expect(find.text('Golden cup unlocked'), findsOneWidget);
     await ui.look(t, 'cup-won');
-    await t.tap(find.text('Go on'));
+    await t.tap(find.text('Continue'));
     await t.pumpAndSettle();
     expect((cups.value.run, cups.value.won[Cup.silver]), (null, Fighter.baton));
     // Given up only when it is meant.
@@ -236,7 +236,7 @@ void main() {
     s.says({'you': 0, 'players': [for (var i = 0; i < 7; i++) {'who': 'p$i@example.net', 'rules': FastKind.football.rules}]});
     await t.pump();
     await t.pump();
-    expect(find.text('Only 6 can play at the same time'), findsOneWidget);
+    expect(find.text('Up to 6 can play'), findsOneWidget);
     s.says({'you': 0, 'players': [for (var i = 0; i < 2; i++) {'who': i == 0 ? 'me@example.org' : 'ana@example.net', 'rules': FastKind.football.rules, 'team': i}]});
     await t.pump();
     await t.pump();

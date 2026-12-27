@@ -38,17 +38,17 @@ class _GifKeyDialogState extends ConsumerState<GifKeyDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 16,
             children: [
-              Text(tr('They come from GIPHY, which wants a key. Your chat server may give you one. ' 'If not, make your own on GIPHY\'s site and enter it here. Leave it empty to go without your own.')),
+              Text(tr('GIFs come from GIPHY and need a key. If your chat server doesn\'t provide one, get your own.')),
               TextField(
                 controller: _key,
                 autocorrect: false,
                 enableSuggestions: false,
                 onSubmitted: (_) => _save(),
-                decoration: InputDecoration(labelText: tr('Your key'), border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('Your GIPHY key (optional)'), border: OutlineInputBorder()),
               ),
               TextButton(
                 onPressed: () => unawaited(launchUrl(Uri.https('developers.giphy.com', '/dashboard/'), mode: LaunchMode.externalApplication)),
-                child: Text(tr('Open GIPHY\'s site')),
+                child: Text(tr('Get a key')),
               ),
             ],
           ),

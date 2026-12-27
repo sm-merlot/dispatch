@@ -112,7 +112,7 @@ class TableView extends StatelessWidget {
           ],
         ),
         Text(rulesOf(game.kind, table.setup).join('\n'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-        if (!game.over && table.canJoin(me)) FilledButton(onPressed: () => onPlay?.call(GameTable.join), child: Text(tr('Play too'))),
+        if (!game.over && table.canJoin(me)) FilledButton(onPressed: () => onPlay?.call(GameTable.join), child: Text(tr('Join'))),
       ],
     );
   }

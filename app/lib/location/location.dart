@@ -93,18 +93,18 @@ final locatorProvider = Provider<Locator>((_) => () async {
         var allowed = await Geolocator.checkPermission();
         if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
         if (allowed == LocationPermission.deniedForever) {
-          throw LocationError(tr('Dispatch may not see where you are. You can allow it in this device\'s settings.'), settings: true);
+          throw LocationError(tr('Allow Dispatch to use your location in your device settings.'), settings: true);
         }
-        if (allowed == LocationPermission.denied) throw LocationError(tr('Dispatch may not see where you are.'));
+        if (allowed == LocationPermission.denied) throw LocationError(tr('Dispatch isn\'t allowed to use your location.'));
         final p = await Geolocator.getCurrentPosition(
             locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 30)));
         return placeOf(p);
       } on LocationError {
         rethrow;
       } on TimeoutException {
-        throw LocationError(tr('Can\'t find where you are. It works best outside or near a window.'));
+        throw LocationError(tr('Can\'t find your location. Try outside or near a window.'));
       } on Exception {
-        throw LocationError(tr('Can\'t find where you are.'));
+        throw LocationError(tr('Can\'t find your location.'));
       }
     });
 

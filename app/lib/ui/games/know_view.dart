@@ -69,7 +69,7 @@ class _KnowViewState extends State<KnowView> {
       return Column(
         spacing: 12,
         children: [
-          Text('${tr('That was all.')} ${widget.game.said.isEmpty ? tr('You see the answers once {0} is done too.', [them]) : tr('Ready for the answers?')}', textAlign: TextAlign.center),
+          Text('${tr('That\'s all.')} ${widget.game.said.isEmpty ? tr('You\'ll see the answers once {0} is done.', [them]) : tr('Ready for the answers?')}', textAlign: TextAlign.center),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             spacing: 8,
@@ -80,7 +80,7 @@ class _KnowViewState extends State<KnowView> {
                   final said = _begun.remove(widget.id)!;
                   widget.onDone!(Answers([for (var i = 0; i < said.length; i += 2) said[i]], [for (var i = 1; i < said.length; i += 2) said[i]]));
                 },
-                child: Text(tr('Send my answers')),
+                child: Text(tr('Send answers')),
               ),
             ],
           ),
@@ -136,7 +136,7 @@ class _KnowViewState extends State<KnowView> {
           children: [
             Icon(Icons.hourglass_top, size: 40, color: Theme.of(context).colorScheme.primary),
             Text(
-              widget.side == null ? tr('They are still answering.') : tr('Your answers are sent. They turn over once {0} is done too.', [widget.names[1 - widget.side!]]),
+              widget.side == null ? tr('They are still answering.') : tr('Answers sent. You\'ll see them once {0} is done.', [widget.names[1 - widget.side!]]),
               textAlign: TextAlign.center,
             ),
           ],

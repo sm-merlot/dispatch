@@ -18,8 +18,8 @@ Future<bool> reportPerson(BuildContext context, ChatClient client, String who, S
   } on LinkError catch (e) {
     messenger.showSnackBar(SnackBar(
         content: Text(switch (e.message) {
-      'service-unavailable' || 'feature-not-implemented' => tr('Your chat server takes no reports. Tell whoever runs it, or block this person.'),
-      'resource-constraint' => tr('That is a lot of reports for one day. Try again tomorrow.'),
+      'service-unavailable' || 'feature-not-implemented' => tr('Your chat server doesn\'t accept reports. Tell whoever runs it, or block this person.'),
+      'resource-constraint' => tr('You\'ve reached today\'s report limit. Try again tomorrow.'),
       _ => tr('Can\'t reach the chat server. Try again in a moment.'),
     })));
     return false;
@@ -56,15 +56,15 @@ class _ReportDialogState extends State<_ReportDialog> {
             spacing: 16,
             children: [
               Text(widget.said == null
-                  ? tr('It goes to those who run the chat server. {0} isn\'t told.', [widget.title])
-                  : tr('The message goes to those who run the chat server, and they can read it. {0} isn\'t told.', [widget.title])),
+                  ? tr('This goes to whoever runs the chat server. {0} won\'t be told.', [widget.title])
+                  : tr('Whoever runs the chat server will be able to read this message. {0} won\'t be told.', [widget.title])),
               TextField(
                 controller: _why,
                 maxLines: 3,
                 minLines: 1,
                 maxLength: 1000,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(labelText: tr('What is wrong? (you can leave it out)'), counterText: '', border: const OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('What\'s wrong? (optional)'), counterText: '', border: const OutlineInputBorder()),
               ),
             ],
           ),

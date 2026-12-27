@@ -116,9 +116,9 @@ String _nameOf(ChatClient client, Call call) =>
 
 String _words(Call call, bool toSelf) => switch (call.phase) {
       CallPhase.calling => call.rings ? tr('Ringing…') : tr('Calling…'),
-      CallPhase.ringing => toSelf ? tr('Calls this device') : call.video ? tr('Calls you with video') : tr('Calls you'),
+      CallPhase.ringing => toSelf ? tr('Calling this device') : call.video ? tr('Incoming video call') : tr('Incoming call'),
       CallPhase.connecting || CallPhase.arriving => tr('Connecting…'),
-      CallPhase.talking when call.interrupted => tr('Connecting again…'),
+      CallPhase.talking when call.interrupted => tr('Reconnecting…'),
       CallPhase.talking => clock(DateTime.now().difference(call.since!)),
       CallPhase.over => call.why ?? '',
     };
@@ -355,7 +355,7 @@ class _CallScreenState extends State<_CallScreen> {
                       alignment: AlignmentDirectional.centerStart,
                       child: IconButton(
                         onPressed: onSmaller,
-                        icon: Icon(Icons.keyboard_arrow_down, size: 32, semanticLabel: tr('Back to the chats')),
+                        icon: Icon(Icons.keyboard_arrow_down, size: 32, semanticLabel: tr('Back to chats')),
                       ),
                     ),
             ),
@@ -382,7 +382,7 @@ class _CallScreenState extends State<_CallScreen> {
             if (call.shows && !call.isOver)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: Text(tr('You are showing your screen'), style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
+                child: Text(tr('You\'re sharing your screen'), style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
               ),
             if (call.problem case final problem? when !call.isOver)
               Padding(
@@ -409,8 +409,8 @@ class _CallScreenState extends State<_CallScreen> {
                           CallPhase.ringing => [
                               _Round(Icons.call_end, tr('Decline'), color: _red, onPressed: calls.end),
                               if (!call.video) const SizedBox(width: 48),
-                              _Round(Icons.call, tr('Pick up'), color: _green, onPressed: calls.pickUp),
-                              if (call.video) _Round(Icons.videocam, tr('With video'), color: _green, onPressed: () => calls.pickUp(video: true)),
+                              _Round(Icons.call, tr('Answer'), color: _green, onPressed: calls.pickUp),
+                              if (call.video) _Round(Icons.videocam, tr('Video'), color: _green, onPressed: () => calls.pickUp(video: true)),
                             ],
                           _ => [
                               _Round(call.muted ? Icons.mic_off : Icons.mic, tr('Mute'), on: call.muted, onPressed: calls.toggleMute),
@@ -573,7 +573,7 @@ class _Screens extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text(tr('What do you want to show?'), style: theme.textTheme.titleLarge)),
+                  Expanded(child: Text(tr('What do you want to share?'), style: theme.textTheme.titleLarge)),
                   IconButton(onPressed: onDone, icon: Icon(Icons.close, semanticLabel: tr('Close'))),
                 ],
               ),
@@ -629,7 +629,7 @@ class _LeaveState extends ConsumerState<_Leave> {
       setState(() => _words = tr('Sending…'));
       if (await widget.client.sendVoice(widget.chat, bytes)) return mounted ? widget.onDone() : null;
       if (!mounted) return;
-      setState(() => _words = tr('It could not be sent. It waits in the chat.'));
+      setState(() => _words = tr('Couldn\'t send it. It\'s waiting in the chat.'));
     }
     await Future<void>.delayed(const Duration(seconds: 4));
     if (mounted) widget.onDone();

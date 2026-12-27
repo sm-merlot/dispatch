@@ -121,7 +121,7 @@ class _WordViewState extends ConsumerState<WordView> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr('Pass this turn?')),
-        content: Text(tr('When everyone passes twice in a row, the game is over.')),
+        content: Text(tr('The game ends when everyone passes twice in a row.')),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
           FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Pass'))),
@@ -142,10 +142,10 @@ class _WordViewState extends ConsumerState<WordView> {
       _ when _swaps != null => tr('Tap the tiles to swap'),
       _ when _wrong.isNotEmpty => tr('Not in the word list: {0}', [_wrong.join(', ')]),
       null => _last(round),
-      Laid(problem: Misplaced.line) => tr('In one row or one column'),
-      Laid(problem: Misplaced.gap) => tr('Without a gap'),
-      Laid(problem: Misplaced.start) => tr('The first word goes over the star, with two letters or more'),
-      Laid(problem: Misplaced.alone) => tr('It has to touch a word that is there'),
+      Laid(problem: Misplaced.line) => tr('Use one row or one column'),
+      Laid(problem: Misplaced.gap) => tr('Don\'t leave gaps'),
+      Laid(problem: Misplaced.start) => tr('The first word must cover the star and have at least two letters'),
+      Laid(problem: Misplaced.alone) => tr('It has to touch another word'),
       Laid(problem: _?) => '',
       _ => tr('{0}: {1} points', [words, laid.points]),
     };
@@ -254,7 +254,7 @@ class _WordViewState extends ConsumerState<WordView> {
                         _chosen = null;
                       }), tooltip: tr('Shuffle'), icon: const Icon(Icons.shuffle))
                 else
-                  IconButton(onPressed: () => setState(_takeBack), tooltip: tr('Take them back'), icon: const Icon(Icons.undo)),
+                  IconButton(onPressed: () => setState(_takeBack), tooltip: tr('Take tiles back'), icon: const Icon(Icons.undo)),
                 IconButton(
                   onPressed: mine && round.bag.isNotEmpty
                       ? () => setState(() {
@@ -273,10 +273,10 @@ class _WordViewState extends ConsumerState<WordView> {
                 ),
               ],
             ),
-          if (list?.hasError ?? false) Text(tr('The word list can\'t be read, so words are not checked.')),
+          if (list?.hasError ?? false) Text(tr('Couldn\'t load the word list, so words aren\'t checked.')),
         ],
         Text(
-          round.bag.isEmpty ? tr('No tiles left to draw') : tr('{0} tiles left to draw', [round.bag.length]),
+          round.bag.isEmpty ? tr('No tiles left') : tr('{0} tiles left', [round.bag.length]),
           style: theme.textTheme.bodySmall,
         ),
       ],

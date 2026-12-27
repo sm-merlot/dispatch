@@ -3,16 +3,16 @@
 <plist version="1.0">
 <dict>
 	<key>NSFaceIDUsageDescription</key>
-	<string>To open the app, when you turned on its lock.</string>
+	<string>To unlock the app.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>To take a photo or video for a chat, and for video calls.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>To record a voice message or a video, and for calls.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>To send where you are in a chat, when you choose to.</string>
+	<string>To share your location in a chat when you choose to.</string>
 	<!-- Never asked for, but Apple wants it: the location plugin could. -->
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>To send where you are in a chat, when you choose to.</string>
+	<string>To share your location in a chat when you choose to.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>To send a photo in a chat.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

@@ -245,7 +245,7 @@ class _Middle extends StatelessWidget {
       Did.noBids => tr('Nobody wants {0}', [squareName(n.square!)]),
       Did.wonAuction => tr('{0} won for {1}', [squareName(n.square!), amount]),
       Did.rent => tr('{0} rent for {1}, to {2}', [amount, squareName(n.square!), names[n.other!]]),
-      Did.tax => tr('{0} of taxes', [amount]),
+      Did.tax => tr('{0} in taxes', [amount]),
       Did.card => chanceText(Chance.values[n.amount]),
       Did.pot => tr('{0} found in the park!', [amount]),
       Did.toJail => tr('off to jail'),
@@ -253,8 +253,8 @@ class _Middle extends StatelessWidget {
       Did.free => tr('out of jail'),
       Did.built => tr('a house on {0}', [squareName(n.square!)]),
       Did.sold => tr('a house on {0} sold', [squareName(n.square!)]),
-      Did.pledged => tr('{0} pledged for {1}', [squareName(n.square!), amount]),
-      Did.redeemed => tr('{0} is back', [squareName(n.square!)]),
+      Did.pledged => tr('{0} mortgaged for {1}', [squareName(n.square!), amount]),
+      Did.redeemed => tr('{0}: mortgage paid off', [squareName(n.square!)]),
       Did.traded => tr('a deal with {0}', [names[n.other!]]),
       Did.refused => tr('no deal with {0}', [names[n.other!]]),
       Did.broke => tr('broke!'),
@@ -302,18 +302,18 @@ class _Middle extends StatelessWidget {
       final square = RentDay.squares[here], left = round.cash[seat!];
       todo = switch (round.stage) {
         Stage.roll => [
-            if (round.jailed[seat!] > 0) Text(tr('You are in jail. A double gets you out, or wait: the third time you are free.'), textAlign: TextAlign.center, style: small),
-            if (round.doubles > 0) Text(tr('A double: once more!'), style: small),
+            if (round.jailed[seat!] > 0) Text(tr('You\'re in jail. Roll a double to get out, or you\'re free on your third roll.'), textAlign: TextAlign.center, style: small),
+            if (round.doubles > 0) Text(tr('A double! Roll again'), style: small),
             FilledButton.icon(onPressed: () => play(RentDay.roll), icon: const Icon(Icons.casino_outlined), label: Text(tr('Roll the dice'))),
             Wrap(alignment: WrapAlignment.center, spacing: 6, children: [
               if (round.jailed[seat!] > 0 && left >= RentDay.bailCost) rather(tr('Pay {0}', [chestnuts(RentDay.bailCost)]), () => play(RentDay.bail)),
               if (round.canOffer && [for (var i = 0; i < RentDay.squares.length; i++) i].any(round.canTrade)) rather(tr('Trade'), () => _trade(context)),
             ]),
-            if ([for (var i = 0; i < RentDay.squares.length; i++) i].any(round.canBuild)) Text(tr('Tap a street of yours to build'), style: small),
+            if ([for (var i = 0; i < RentDay.squares.length; i++) i].any(round.canBuild)) Text(tr('Tap one of your streets to build'), style: small),
           ],
         Stage.buy => [
             Text('${square.emoji} ${squareName(here)}', style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
-            if (left >= square.price) go(tr('Buy for {0}', [chestnuts(square.price)]), RentDay.buy) else Text(tr('It costs {0}. To have more, tap a street of yours.', [chestnuts(square.price)]), textAlign: TextAlign.center, style: small),
+            if (left >= square.price) go(tr('Buy for {0}', [chestnuts(square.price)]), RentDay.buy) else Text(tr('It costs {0}. Tap your streets to raise money.', [chestnuts(square.price)]), textAlign: TextAlign.center, style: small),
             rather(round.setup.on(RentDay.auction, or: true) ? tr('Auction it') : tr('Leave it'), () => play(RentDay.pass)),
           ],
         Stage.auction => [_Bid(key: ValueKey(round.auctions), name: '${square.emoji} ${squareName(here)}', price: square.price, most: left, onBid: (n) => play(round.bid(n)))],
@@ -322,7 +322,7 @@ class _Middle extends StatelessWidget {
             Wrap(spacing: 6, children: [go(tr('Deal!'), RentDay.yes), rather(tr('No, thanks'), () => play(RentDay.no))]),
           ],
         Stage.debt => [
-            Text(tr('You owe {0} and have {1}. Tap your streets to sell houses or pledge them.', [chestnuts(round.owes!.amount), chestnuts(left)]), textAlign: TextAlign.center),
+            Text(tr('You owe {0} and have {1}. Tap your streets to sell houses or mortgage them.', [chestnuts(round.owes!.amount), chestnuts(left)]), textAlign: TextAlign.center),
           ],
       };
     }
@@ -369,7 +369,7 @@ class _OfferText extends StatelessWidget {
     final gives = side(offer.gives, offer.pays), wants = side(offer.wants, offer.asks);
     return Text(
       [
-        tr('A trade. Each gives:'),
+        tr('Trade. Each gives:'),
         '${names[offer.from]}: ${gives.isEmpty ? tr('nothing') : gives}',
         '${names[offer.to]}: ${wants.isEmpty ? tr('nothing') : wants}',
       ].join('\n'),
@@ -447,7 +447,7 @@ class _BidState extends State<_Bid> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(tr('Auction: {0}', [widget.name]), style: theme.textTheme.titleSmall, textAlign: TextAlign.center),
-        Text(tr('One bid each, and nobody sees the others.'), style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
+        Text(tr('One secret bid each'), style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -463,7 +463,7 @@ class _BidState extends State<_Bid> {
           ),
         Wrap(spacing: 6, children: [
           FilledButton(onPressed: _bid == 0 ? null : () => widget.onBid(_bid), child: Text(tr('Bid'))),
-          TextButton(onPressed: () => widget.onBid(0), child: Text(tr('Not for me'))),
+          TextButton(onPressed: () => widget.onBid(0), child: Text(tr('No bid'))),
         ]),
       ],
     );
@@ -493,12 +493,12 @@ class _Deed extends StatelessWidget {
         );
     final what = switch (s.kind) {
       SquareKind.start => round.setup.on(RentDay.landing)
-          ? tr('Whoever comes past gets {0}, and who lands here gets {1}', [chestnuts(RentDay.salary), chestnuts(RentDay.salary * 2)])
-          : tr('Whoever comes past gets {0}', [chestnuts(RentDay.salary)]),
+          ? tr('Pass and get {0}, land here and get {1}', [chestnuts(RentDay.salary), chestnuts(RentDay.salary * 2)])
+          : tr('Pass and get {0}', [chestnuts(RentDay.salary)]),
       SquareKind.chance => tr('Take a card and see'),
       SquareKind.tax => tr('Pay {0}', [chestnuts(RentDay.taxCost)]),
       SquareKind.jail => tr('Just visiting, unless you were sent here'),
-      SquareKind.park => round.setup.on(RentDay.pot) ? tr('Whoever lands here gets all fines and taxes: {0}', [chestnuts(round.waiting)]) : tr('Have a rest. Nothing happens here.'),
+      SquareKind.park => round.setup.on(RentDay.pot) ? tr('Land here and get all fines and taxes: {0}', [chestnuts(round.waiting)]) : tr('Have a rest. Nothing happens here.'),
       SquareKind.police => tr('Go straight to jail'),
       _ => null,
     };
@@ -518,7 +518,7 @@ class _Deed extends StatelessWidget {
               Row(spacing: 6, children: [
                 RentToken(owner, 20),
                 Flexible(child: Text(names[owner], style: theme.textTheme.titleSmall)),
-                if (round.pledged.contains(square)) Text('🔒 ${tr('Pledged: no rent')}'),
+                if (round.pledged.contains(square)) Text('🔒 ${tr('Mortgaged: no rent')}'),
               ]),
             const SizedBox(height: 4),
             if (s.group >= 0) ...[
@@ -534,8 +534,8 @@ class _Deed extends StatelessWidget {
             for (final (can, text, move) in [
               (round.canBuild(square), tr('Build a house: {0}', [chestnuts(s.house)]), RentDay.build(square)),
               (round.canSell(square), tr('Sell a house: get {0}', [chestnuts(s.house ~/ 2)]), RentDay.sell(square)),
-              (round.canPledge(square), tr('Pledge it: get {0}', [chestnuts(s.pledge)]), RentDay.pledge(square)),
-              (round.canRedeem(square), tr('Have it back for {0}', [chestnuts(s.redeem)]), RentDay.redeem(square)),
+              (round.canPledge(square), tr('Mortgage it: get {0}', [chestnuts(s.pledge)]), RentDay.pledge(square)),
+              (round.canRedeem(square), tr('Pay off the mortgage: {0}', [chestnuts(s.redeem)]), RentDay.redeem(square)),
             ])
               if (can) FilledButton.tonal(onPressed: () => Navigator.of(context).pop(move), child: Text(text)),
           ],
@@ -625,7 +625,7 @@ class _TradeState extends State<_Trade> {
             onPressed: _gives.isEmpty && _wants.isEmpty
                 ? null
                 : () => Navigator.of(context).pop(RentDay.offerTo(_to, gives: [..._gives], pays: _pays, wants: [..._wants], asks: _asks)),
-            child: Text(tr('Offer it')),
+            child: Text(tr('Send offer')),
           ),
         ],
       );

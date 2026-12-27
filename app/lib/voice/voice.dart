@@ -177,11 +177,11 @@ final soundFetcherProvider = Provider<SoundFetcher>((_) => (url) async {
       try {
         final reply = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 60));
         if (reply.statusCode == 200) return reply.bodyBytes;
-        throw SealedFileError(reply.statusCode == 404 ? tr('The server no longer has this file.') : tr('The file can\'t be fetched ({0}).', [reply.statusCode]));
+        throw SealedFileError(reply.statusCode == 404 ? tr('The server no longer has this file.') : tr('Couldn\'t download the file ({0}).', [reply.statusCode]));
       } on SealedFileError {
         rethrow;
       } on Exception {
-        throw SealedFileError(tr('The file can\'t be fetched.'));
+        throw SealedFileError(tr('Couldn\'t download the file.'));
       }
     });
 

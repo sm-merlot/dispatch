@@ -70,7 +70,7 @@ class AccountsAdmin {
 
   Future<String> _link(String what, [Map<String, String> about = const {}]) async {
     final link = (await _ask('set', what, about)).firstTag('link', xmlns: accountsNs);
-    return link?.attributes['url'] as String? ?? (throw LinkError(tr('The server made no link.')));
+    return link?.attributes['url'] as String? ?? (throw LinkError(tr('The server didn\'t create a link.')));
   }
 
   /// The address of a page where one person makes an account.

@@ -209,14 +209,14 @@ class Calls extends ChangeNotifier {
         case MediaState.interrupted:
           call.interrupted = true;
         case MediaState.failed:
-          return _finish(call, call.since == null ? _noWay : tr('The connection was lost'), tell: 'lost');
+          return _finish(call, call.since == null ? _noWay : tr('Connection lost'), tell: 'lost');
       }
       notifyListeners();
     };
     return sound;
   }
 
-  static String get _noWay => tr('Couldn\'t connect. One of the two networks may not let calls through.');
+  static String get _noWay => tr('Couldn\'t connect. One of the two networks may be blocking calls.');
 
   bool _is(Call call) => !_disposed && identical(_call, call) && !call.isOver;
 
@@ -273,7 +273,7 @@ class Calls extends ChangeNotifier {
       await sound.use(device);
     } catch (_) {
       if (!_is(call)) return;
-      call.problem = tr('{0} can\'t be used.', [device.label]);
+      call.problem = tr('Couldn\'t use {0}.', [device.label]);
     }
     if (!_is(call)) return;
     _adapt(call);
@@ -308,7 +308,7 @@ class Calls extends ChangeNotifier {
     if (call == null || sound == null) return const [];
     if (await sound.askForScreen()) return sound.screens();
     if (_is(call)) {
-      call.problem = tr('Allow Dispatch in System Settings, under Privacy & Security, Screen & System Audio Recording. Then open Dispatch again.');
+      call.problem = tr('Allow Dispatch in System Settings > Privacy & Security > Screen & System Audio Recording, then reopen Dispatch.');
       notifyListeners();
     }
     return null;
@@ -332,7 +332,7 @@ class Calls extends ChangeNotifier {
       _tellCamera(call);
     } catch (_) {
       if (!_is(call)) return;
-      call.problem = tr('The screen can\'t be shown.');
+      call.problem = tr('Couldn\'t share the screen.');
       stopShowing();
     }
   }
@@ -371,7 +371,7 @@ class Calls extends ChangeNotifier {
       if (!_is(call)) return;
       call
         ..camera = false
-        ..problem = tr('The camera can\'t be used. Dispatch may need to be allowed to in the device\'s settings.');
+        ..problem = tr('Couldn\'t use the camera. Check its permission in your device settings.');
       _adapt(call);
       notifyListeners();
     }
@@ -420,7 +420,7 @@ class Calls extends ChangeNotifier {
     _finish(call, tr('The call didn\'t get through'));
   }
 
-  static String get _noMicrophone => tr('Dispatch may not use the microphone. You can allow it in the device\'s settings.');
+  static String get _noMicrophone => tr('Allow Dispatch to use the microphone in your device settings.');
 
   /// The app was opened for a call to this account, which has to come in front:
   /// other_accounts.dart.
@@ -462,7 +462,7 @@ class Calls extends ChangeNotifier {
       ..locked = it.locked
       .._answer = it.answer;
     // A connection from before can take half a minute to turn out dead.
-    _patience = Timer(const Duration(seconds: 40), () => _finish(call, tr('The call is over')));
+    _patience = Timer(const Duration(seconds: 40), () => _finish(call, tr('Call ended')));
     notifyListeners();
   }
 
@@ -499,7 +499,7 @@ class Calls extends ChangeNotifier {
     }
     if (!_is(call)) return;
     _sound?.mute(call.muted);
-    if (!await _tell(call, 'answer', {'sdp': answer, 'sees': 'true'})) return _finish(call, tr('The connection was lost'));
+    if (!await _tell(call, 'answer', {'sdp': answer, 'sees': 'true'})) return _finish(call, tr('Connection lost'));
     if (video && _is(call) && call.canVideo) await _setCamera(call, true);
   }
 
@@ -668,9 +668,9 @@ class Calls extends ChangeNotifier {
           _finish(call, switch (said['why']) {
             _ when phase == CallPhase.ringing || phase == CallPhase.arriving => null,
             'declined' => tr('Declined'),
-            'busy' => tr('They are on another call'),
+            'busy' => tr('They\'re on another call'),
             'elsewhere' => tr('Answered on another device'),
-            'lost' => call.since == null ? _noWay : tr('The connection was lost'),
+            'lost' => call.since == null ? _noWay : tr('Connection lost'),
             _ => tr('Call ended'),
           });
       }
@@ -716,7 +716,7 @@ class Calls extends ChangeNotifier {
     try {
       await _sound?.accept(answer);
     } catch (_) {
-      _finish(call, tr('The connection failed'), tell: 'lost');
+      _finish(call, tr('Connection failed'), tell: 'lost');
     }
   }
 

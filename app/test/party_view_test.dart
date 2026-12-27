@@ -77,7 +77,7 @@ void main() {
     s.says({'you': 0, 'players': [for (var i = 0; i < 4; i++) {'who': i == 0 ? 'me@example.org' : 'p$i@example.net', 'rules': FastKind.party.rules, 'as': 'blob'}]});
     await t.pump();
     await t.pump();
-    expect(find.text('How good the computer is'), findsNothing);
+    expect(find.text('Difficulty'), findsNothing);
     await t.tap(find.text('Go!'));
     s.says({'start': s.said.last['start'], 'seed': 12, 'seats': 4});
     await t.pump();

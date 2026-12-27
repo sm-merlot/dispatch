@@ -74,7 +74,7 @@ class ChangesScreen extends ConsumerWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: releases.hasError
-                ? Text(tr('The server doesn\'t say. It may be too old, or away.'))
+                ? Text(tr('Couldn\'t load the changes from the server.'))
                 : all == null
                 ? const CircularProgressIndicator()
                 : ListView.builder(
@@ -90,7 +90,7 @@ class ChangesScreen extends ConsumerWidget {
                             child: Text(
                                 [
                                   all[i].version,
-                                  if (i < newer.length) tr('not installed yet') else if (all[i].version == version) tr('this one'),
+                                  if (i < newer.length) tr('not installed yet') else if (all[i].version == version) tr('installed'),
                                 ].join(' · '),
                                 style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)),
                           ),

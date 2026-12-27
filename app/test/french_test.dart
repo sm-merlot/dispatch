@@ -96,7 +96,7 @@ void main() {
         ...emojiCategories.map(tr),
         for (final side in ['white', 'black']) for (final piece in ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king']) tr('$side $piece'),
         for (final how in ['checkmate', 'stalemate', 'the board is full', 'fifty moves without a capture', 'the same position three times', 'too few pieces are left']) tr(how),
-        for (final part in ['Bubbles', 'Shape', 'Background', 'Motif', 'Font', 'Buttons and bars']) tr(part),
+        for (final part in ['Bubbles', 'Shape', 'Background', 'Pattern', 'Font', 'Buttons and bars']) tr(part),
         for (final group in PictureLora.groups) tr(group == 'Light' ? 'Lighting' : group),
         for (final ink in ['Red', 'Yellow', 'Green', 'Blue', 'White', 'Black', 'Crop', 'Pen', 'Arrow', 'Text']) tr(ink),
       ];
@@ -134,7 +134,7 @@ void main() {
     final start = const GameMessage(kind: GameKind.fourInARow, id: '01020304').text();
     expect(start, startsWith('🎮 Four in a row, who dares?\n'));
     String? said(String words) => GameMessage.saidIn(words);
-    expect(said(start.split('\n').first), '🎮 Puissance 4, qui ose\u00A0?');
+    expect(said(start.split('\n').first), '🎮 Puissance 4, qui joue\u00A0?');
     expect(said('🎮 Hangman: it was cat'), '🎮 Pendu: c’était cat');
     expect(said('🎮 Hangman: I got it, it\'s cat! 🎉'), '🎮 Pendu: trouvé, c’est cat\u00A0! 🎉');
     expect(said('🎮 Chess: I give up'), '🎮 Échecs: j’abandonne');
@@ -169,7 +169,7 @@ void main() {
     await t.tap(find.byTooltip('Emoji'));
     await t.pumpAndSettle();
     await ui.look(t, 'fr-emoji');
-    await t.tap(find.byTooltip('Clavier'));
+    await t.tap(find.byTooltip('Clavier').first);
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Joindre'));
     await t.pumpAndSettle();

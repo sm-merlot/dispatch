@@ -16,9 +16,9 @@ class WordDuel extends Round {
     return WordDuel._(setup, all.sublist(0, (setup.choices[count] ?? 1).clamp(1, 9)), List.filled(players, const []), List.filled(players, 0), const {}, const []);
   }
 
-  /// The choices: how many words, whether only real ones can be guessed, and
-  /// whether what was found has to be used. The language is as in
-  /// [WordByWord].
+  /// The choices: whether only real words can be guessed, and whether what was
+  /// found has to be used. The language is as in [WordByWord]. [count] is of
+  /// older games, which could be about several words.
   static const count = 'count', check = 'check', strict = 'strict';
   static const size = 5, tries = 6;
 

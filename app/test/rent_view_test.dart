@@ -118,7 +118,7 @@ void main() {
     for (var i = 0; i < 3; i++) {
       set(() => me = who(round().turn));
       await t.pumpAndSettle();
-      await tap(t, i == 1 ? find.text('Bid') : find.text('Not for me'));
+      await tap(t, i == 1 ? find.text('Bid') : find.text('No bid'));
     }
     expect(round().owners[here], isNotNull);
 
@@ -130,7 +130,7 @@ void main() {
     await t.tap(find.byType(FilterChip).last);
     await t.pumpAndSettle();
     await ui.look(t, 'rent-trade');
-    await tap(t, find.text('Offer it'));
+    await tap(t, find.text('Send offer'));
     expect((round().stage, round().offer!.from), (Stage.offer, from));
     final offer = round().offer!;
     set(() => me = who(offer.to));

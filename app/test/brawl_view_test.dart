@@ -119,7 +119,7 @@ void main() {
     final time = g.time;
     await frames(t, 20);
     expect(g.time, time);
-    await t.tap(find.text('Go on'));
+    await t.tap(find.text('Continue'));
     await frames(t, 20);
     expect(g.time, greaterThan(time));
     await t.tap(find.byTooltip('Pause'));
@@ -144,7 +144,7 @@ void main() {
       ..x = 1000 * Brawl.one;
     await frames(t, 5);
     expect(find.text('You won'), findsOneWidget);
-    await t.tap(find.text('Once more'));
+    await t.tap(find.text('Play again'));
     await frames(t, 5);
     expect(game(t).over, false);
     expect(identical(game(t), g), false);
@@ -416,7 +416,7 @@ void main() {
     expect(find.text('🏆 Long shot with Blob: 100.0 m'), findsWidgets);
     expect(find.textContaining('dust-up:'), findsNothing);
     await ui.look(t, 'score-card');
-    await t.tap(find.text('Beat it').last);
+    await t.tap(find.text('Beat this score').last);
     await frames(t, 40);
     expect(find.textContaining('sandbag'), findsOneWidget);
     expect(find.text('80.0 m'), findsOneWidget);

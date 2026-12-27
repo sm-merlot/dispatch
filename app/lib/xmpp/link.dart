@@ -292,7 +292,7 @@ class XmppLink implements ChatLink {
     if (result.isType<HttpFileUploadError>()) {
       throw LinkError(switch (result.get<HttpFileUploadError>()) {
         FileTooBigError() => tr('The file is too big for the server.'),
-        NoEntityKnownError() => tr('The server takes no files.'),
+        NoEntityKnownError() => tr('The server doesn\'t accept files.'),
         _ => tr('The server refused the file.'),
       });
     }
@@ -305,7 +305,7 @@ class XmppLink implements ChatLink {
     } on LinkError {
       rethrow;
     } on Exception {
-      throw LinkError(tr('The file didn\'t get through.'));
+      throw LinkError(tr('The upload failed.'));
     }
     return slot.getUrl;
   }
@@ -322,7 +322,7 @@ class XmppLink implements ChatLink {
         case LinkState.online:
           result.complete(null);
         case LinkState.refused:
-          result.complete(tr('The server refused this address or password.'));
+          result.complete(tr('Wrong address or password.'));
         case LinkState.lost:
           result.complete(tr('Can\'t reach {0}, or its certificate isn\'t valid.', [account.domain]));
       }

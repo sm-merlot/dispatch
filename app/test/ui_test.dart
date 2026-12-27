@@ -208,7 +208,7 @@ class _Paper extends TileProvider {
 final messageField = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message');
 
 final messageOrPerson = find.byWidgetPredicate(
-    (w) => w is TextField && (w.decoration?.hintText?.startsWith('Message') ?? false));
+    (w) => w is TextField && (w.decoration?.hintText?.contains(RegExp('^Message|ncrypted message\$')) ?? false));
 
 const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
@@ -610,16 +610,16 @@ void main() {
     await open(t, size: const Size(390, 2400));
     await settings(t, 'About');
     expect(find.text('Update now'), findsNothing);
-    await t.tap(find.text('Update by itself'));
+    await t.tap(find.text('Automatic updates'));
     await t.pumpAndSettle();
-    expect(find.textContaining('let Dispatch install apps'), findsOneWidget);
+    expect(find.textContaining('Allow Dispatch to install apps'), findsOneWidget);
     expect(find.text('Update now'), findsNothing);
     allowed = true;
-    await t.tap(find.text('Update by itself'));
+    await t.tap(find.text('Automatic updates'));
     await t.pumpAndSettle();
     await t.tap(find.text('Update now'));
     await t.pumpAndSettle(const Duration(seconds: 5));
-    expect(find.text('This is the newest version.'), findsOneWidget);
+    expect(find.text('You\'re up to date.'), findsOneWidget);
     expect(asked, ['on', 'set', 'set', 'now']);
     await close(t);
   });
@@ -663,7 +663,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Check the logs of the previous run.'), findsOneWidget);
     await send(t, feed, board(firing: []));
-    expect(find.text('Nothing is firing.'), findsOneWidget);
+    expect(find.text('No active alerts'), findsOneWidget);
     await close(t);
   });
 
@@ -690,8 +690,8 @@ void main() {
     await send(t, feed, board(firing: [], alerts: Source(at: ago(9), error: 'Can\'t reach Alertmanager')));
     await t.tap(find.text('Alerts'));
     await t.pumpAndSettle();
-    expect(find.text('Can\'t reach Alertmanager. This is from 9 min ago.'), findsOneWidget);
-    expect(find.text('Nothing is firing.'), findsNothing);
+    expect(find.text('Can\'t reach Alertmanager. Last updated 9 min ago.'), findsOneWidget);
+    expect(find.text('No active alerts'), findsNothing);
     await close(t);
   });
 
@@ -710,7 +710,7 @@ void main() {
     feed.addError(const ServerFailure('gone'));
     await t.pump(const Duration(seconds: 5));
     await t.pump();
-    expect(find.textContaining('Not connected. This is from'), findsOneWidget);
+    expect(find.textContaining('Not connected. Last updated'), findsOneWidget);
     // Coming back to the app, it is given time again.
     for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
         AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
@@ -745,7 +745,7 @@ void main() {
     feed.addError(const WrongToken());
     await t.pump();
     await t.pump();
-    expect(find.text('The server refused this token.'), findsOneWidget);
+    expect(find.text('Wrong token.'), findsOneWidget);
     expect(store.config, isNull);
     await t.tap(find.text('Connect'));
     await t.pump();
@@ -826,7 +826,7 @@ void main() {
       expect(link.notified.last, {'id': id});
       expect(link.notified, hasLength(4));
       expect(account.account, isNull);
-      expect(find.text('I have an invitation'), findsOneWidget);
+      expect(find.text('Paste invitation link'), findsOneWidget);
       await close(t);
     });
   }
@@ -922,10 +922,10 @@ void main() {
     final before = link.sent.length;
     await t.tap(find.text('Yes'));
     await t.pump();
-    expect(find.text('Not connected, so the answer was not sent.'), findsOneWidget);
+    expect(find.text('Not connected. Answer not sent.'), findsOneWidget);
     await t.pump(const Duration(seconds: 11));
     await t.pump();
-    expect(find.textContaining('What you write is sent later'), findsOneWidget);
+    expect(find.textContaining('Messages will be sent later'), findsOneWidget);
     expect(link.sent, hasLength(before));
     await close(t);
   });
@@ -949,20 +949,20 @@ void main() {
     // Not far enough, then up instead of sideways: nothing.
     await t.drag(last, const Offset(50, 0));
     await t.pumpAndSettle();
-    expect(find.byTooltip('Don\'t reply to this'), findsNothing);
+    expect(find.byTooltip('Cancel reply'), findsNothing);
     await t.drag(last, const Offset(120, 0));
     await t.pumpAndSettle();
-    expect(find.byTooltip('Don\'t reply to this'), findsOneWidget);
-    await t.tap(find.byTooltip('Don\'t reply to this'));
+    expect(find.byTooltip('Cancel reply'), findsOneWidget);
+    await t.tap(find.byTooltip('Cancel reply'));
     await t.pumpAndSettle();
-    expect(find.byTooltip('Don\'t reply to this'), findsNothing);
+    expect(find.byTooltip('Cancel reply'), findsNothing);
     await t.drag(last, const Offset(120, 0));
     await t.pumpAndSettle();
     await t.enterText(messageField, 'No');
     await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
-    expect(find.byTooltip('Don\'t reply to this'), findsNothing);
+    expect(find.byTooltip('Cancel reply'), findsNothing);
     final sent = link.sent.lastWhere((s) => s.firstTag('body') != null);
     expect(sent.firstTag('body')!.innerText(), '> Anything else?\nNo');
     expect(sent.firstTag('reply')!.attributes, containsPair('id', 'z'));
@@ -1029,7 +1029,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Hangman'), warnIfMissed: false);
     await t.pumpAndSettle();
-    expect(find.text('With others'), findsOneWidget);
+    expect(find.text('Needs other players'), findsOneWidget);
     expect(find.text('Live'), findsNothing);
     await t.ensureVisible(find.text('Tic-tac-toe'));
     await t.pumpAndSettle();
@@ -1118,7 +1118,7 @@ void main() {
     expect(find.text('👍'), findsOneWidget);
     await t.tap(find.byTooltip('React'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Take 👍 away'));
+    await t.tap(find.byTooltip('Remove 👍'));
     await t.pumpAndSettle();
     expect(sent(), isEmpty);
     expect(find.text('👍'), findsNothing);
@@ -1135,7 +1135,7 @@ void main() {
     await t.tap(find.byTooltip('React'));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
-    await t.tap(find.byTooltip('Take 🚀 away'));
+    await t.tap(find.byTooltip('Remove 🚀'));
     await t.pumpAndSettle();
     expect(sent(), isEmpty);
     // A prompt has its buttons instead.
@@ -1356,7 +1356,7 @@ void main() {
       child: const MaterialApp(home: ChangesScreen(Part.app, version: '0.2.0')),
     ));
     await t.pumpAndSettle();
-    expect(t.getTopLeft(find.text('0.3.0 · not installed yet')).dy, lessThan(t.getTopLeft(find.text('0.2.0 · this one')).dy));
+    expect(t.getTopLeft(find.text('0.3.0 · not installed yet')).dy, lessThan(t.getTopLeft(find.text('0.2.0 · installed')).dy));
     expect([isNewer('0.10.0', '0.9.1'), isNewer('0.9.1', '0.9.1 (42)'), isNewer('', '0.1.0'), isNewer('0.9.0', '0.10.0')], [true, false, false, false]);
   });
 
@@ -1371,9 +1371,9 @@ void main() {
     }
 
     await show(() async => [(version: '0.3.0', changes: ['A']), (version: '0.2.0', changes: ['B'])]);
-    expect((find.text('0.3.0').evaluate().length, find.text('0.2.0 · this one').evaluate().length, find.text('Agent server').evaluate().length), (1, 1, 1));
+    expect((find.text('0.3.0').evaluate().length, find.text('0.2.0 · installed').evaluate().length, find.text('Agent server').evaluate().length), (1, 1, 1));
     await show(() async => throw const ServerFailure('404'));
-    expect(find.textContaining('The server doesn\'t say'), findsOneWidget);
+    expect(find.textContaining('load the changes from the server'), findsOneWidget);
   });
 
   testWidgets('files dragged in on the iPad are added to the message', (t) async {
@@ -1393,7 +1393,7 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    final hint = find.text('Drop to add to your message');
+    final hint = find.text('Drop to attach');
     await say('over');
     expect(hint, findsOneWidget);
     await say('left');
@@ -1467,7 +1467,7 @@ void main() {
     watch.refuses = null;
     await t.tap(find.text('Send'));
     await t.pumpAndSettle();
-    expect(find.text('Sent. Home goes on.'), findsOneWidget);
+    expect(find.text('Sent to Home'), findsOneWidget);
     await send(t, feed, board(canWatch: true));
     await t.pumpAndSettle();
     expect((find.byType(FormCard).evaluate().length, find.byType(StepsLine).evaluate().length), (0, 1));
@@ -1605,7 +1605,7 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));
     expect(asked, ['home']);
-    expect(find.text('Home finishes what it does, then it wraps up.'), findsOneWidget);
+    expect(find.text('Home will finish what it\'s doing, then wrap up.'), findsOneWidget);
     await t.pumpAndSettle(const Duration(seconds: 5));
     refusal = 'it was already asked';
     await t.tap(find.byTooltip('More'));
@@ -1704,7 +1704,7 @@ void main() {
       await t.pump();
       await t.pump(const Duration(milliseconds: 300));
       expect(asked.toSet(), {'home', 'getchops', 'stitches'});
-      expect(find.text('2 agents are asked to wrap up.\nCan\'t wrap up Home: it is not there.'), findsOneWidget);
+      expect(find.text('Asked 2 agents to wrap up.\nCan\'t wrap up Home: it is not there.'), findsOneWidget);
       expect(find.textContaining('selected'), findsNothing);
       await t.pumpAndSettle(const Duration(seconds: 5));
       await tap('Home');
@@ -1940,9 +1940,9 @@ void main() {
     await drop([put('elsewhere.txt', [1])], at: const Offset(100, 300));
     expect(find.text('elsewhere.txt'), findsNothing);
 
-    await drop([put('icon.png', icon), put('notes.pdf', [1, 2]), put('film.mov', List.filled(1024 * 1024 + 1, 0))], until: 'film.mov is too big (2 MB). The server takes files up to 1 MB.');
-    expect(find.text('Drop to add to your message'), findsNothing);
-    expect(find.text('film.mov is too big (2 MB). The server takes files up to 1 MB.'), findsOneWidget);
+    await drop([put('icon.png', icon), put('notes.pdf', [1, 2]), put('film.mov', List.filled(1024 * 1024 + 1, 0))], until: 'film.mov is too big (2 MB). The limit is 1 MB.');
+    expect(find.text('Drop to attach'), findsNothing);
+    expect(find.text('film.mov is too big (2 MB). The limit is 1 MB.'), findsOneWidget);
     expect(find.byTooltip('Remove icon.png'), findsOneWidget);
     expect(find.text('notes.pdf'), findsOneWidget);
     expect(link.uploaded, isEmpty);
@@ -2008,11 +2008,11 @@ void main() {
     expect(find.text('Send photo?'), findsNothing);
     expect(asked, isNot(contains('latest')));
 
-    final offers = find.widgetWithText(SwitchListTile, 'Offer new photos');
+    final offers = find.widgetWithText(SwitchListTile, 'Suggest new photos');
     await settings(t, 'Chats and calls');
     await t.tap(offers);
     await t.pumpAndSettle();
-    expect(find.textContaining('let Dispatch see all photos'), findsOneWidget);
+    expect(find.textContaining('Allow Dispatch to access all photos'), findsOneWidget);
     expect(t.widget<SwitchListTile>(offers).value, isFalse);
     grants = true;
     await t.tap(offers);
@@ -2033,7 +2033,7 @@ void main() {
 
     await comeBack();
     expect(find.text('Send photo?'), findsOneWidget);
-    await t.tap(find.byTooltip('Not this photo'));
+    await t.tap(find.byTooltip('Dismiss'));
     await t.pumpAndSettle();
     await comeBack();
     expect(find.text('Send photo?'), findsNothing);
@@ -2071,7 +2071,7 @@ void main() {
 
   testWidgets('sends where the device is, once confirmed, and shows places', (t) async {
     final link = FakeLink();
-    LocationError? error = const LocationError('Dispatch may not see where you are.', settings: true);
+    LocationError? error = const LocationError('Dispatch isn\'t allowed to use your location.', settings: true);
     var settings = 0;
     final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link,
         locator: () async => error == null ? const Place(48.10713, 7.123456, within: 15) : throw error, locationSettings: () async => ++settings > 0);
@@ -2091,7 +2091,7 @@ void main() {
     }
 
     await ask();
-    expect(find.text('Dispatch may not see where you are.'), findsOneWidget);
+    expect(find.text('Dispatch isn\'t allowed to use your location.'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Send'), findsNothing);
     await t.tap(find.widgetWithText(TextButton, 'Settings'));
     expect(settings, 1);
@@ -2131,10 +2131,10 @@ void main() {
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
     final mic = find.byTooltip('Record a voice message');
-    await t.enterText(find.widgetWithText(TextField, 'Message, encrypted'), 'x');
+    await t.enterText(find.widgetWithText(TextField, 'Encrypted message'), 'x');
     await t.pump();
     expect(mic, findsNothing);
-    await t.enterText(find.widgetWithText(TextField, 'Message, encrypted'), '');
+    await t.enterText(find.widgetWithText(TextField, 'Encrypted message'), '');
     await t.pump();
 
     recorder.allowed = false;
@@ -2142,7 +2142,7 @@ void main() {
     await t.pump();
     await t.pump();
     await t.pump();
-    expect(find.textContaining('may not use the microphone'), findsOneWidget);
+    expect(find.textContaining('to use the microphone'), findsOneWidget);
     recorder.allowed = true;
     await t.tap(mic);
     await t.pump();
@@ -2152,7 +2152,7 @@ void main() {
     await t.tap(find.byTooltip('Pause'));
     await t.pump();
     expect(find.textContaining('Paused'), findsOneWidget);
-    await t.tap(find.byTooltip('Throw away'));
+    await t.tap(find.byTooltip('Delete'));
     await t.pump();
     expect(recorder.did, ['start', 'start', 'pause', 'cancel']);
     await t.tap(mic);
@@ -2215,7 +2215,7 @@ void main() {
       await t.pump();
     }
     expect(button('two.m4a', 'Play'), findsOneWidget); // not into the microphone
-    await t.tap(find.byTooltip('Throw away'));
+    await t.tap(find.byTooltip('Delete'));
     await t.pump();
     await t.tap(button('two.m4a', 'Play'));
     await t.pump();
@@ -2259,7 +2259,7 @@ void main() {
     await awayAndBack();
     expect(cover, findsNothing); // off to begin with
     await settings(t, 'Privacy');
-    final lock = find.widgetWithText(SwitchListTile, 'Lock the app');
+    final lock = find.widgetWithText(SwitchListTile, 'App lock');
     yes = false;
     await t.tap(lock);
     await t.pumpAndSettle();
@@ -2468,7 +2468,7 @@ void main() {
     if (shots != null) await _shoot(t, 'game-chess');
     // Seen from black, so its pieces are below.
     expect(t.getCenter(find.bySemanticsLabel(RegExp('^e8')).first).dy, greaterThan(t.getCenter(find.bySemanticsLabel(RegExp('^e1')).first).dy));
-    await t.tap(find.byTooltip('More about the game'));
+    await t.tap(find.byTooltip('Game options'));
     await t.pumpAndSettle();
     await t.tap(find.text('Give up'));
     await t.pumpAndSettle();
@@ -2485,7 +2485,7 @@ void main() {
     await t.pumpAndSettle();
     await pickGame(t, 'Word by word');
     // In a chat of two there is no question of how many.
-    expect(find.text('How many can play'), findsNothing);
+    expect(find.text('Players'), findsNothing);
     await t.tap(find.text('Start'));
     await t.pumpAndSettle();
     final game = clientOf(t).games('ana@example.net').values.single;
@@ -2498,7 +2498,7 @@ void main() {
       t.platformDispatcher.textScaleFactorTestValue = text;
       await t.pumpAndSettle();
       expect(find.ancestor(of: find.byType(WordView), matching: find.byType(SingleChildScrollView)), findsNothing, reason: '$size');
-      expect(t.getRect(find.textContaining('tiles left to draw')).bottom, lessThan(t.getRect(find.byType(GamePanel)).bottom), reason: '$size');
+      expect(t.getRect(find.textContaining('tiles left')).bottom, lessThan(t.getRect(find.byType(GamePanel)).bottom), reason: '$size');
       expect(t.getSize(find.byType(WordBoard).first).width, greaterThan(230), reason: '$size');
       await look(t, 'words-${size.width.round()}');
     }
@@ -2521,14 +2521,14 @@ void main() {
     }
     await t.pumpAndSettle();
     expect((find.text('Passed').evaluate().length, clientOf(t).games('ana@example.net').values.single.turnOf('me@example.org')), (1, !mine));
-    await t.tap(find.byTooltip('More about the game'));
+    await t.tap(find.byTooltip('Game options'));
     await t.pumpAndSettle();
-    await t.tap(find.text('The rules'));
+    await t.tap(find.text('Rules'));
     await t.pumpAndSettle();
     expect(find.textContaining('English words'), findsOneWidget);
     await t.tap(find.text('Close'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('More about the game'));
+    await t.tap(find.byTooltip('Game options'));
     await t.pumpAndSettle();
     await t.tap(find.text('Give up'));
     await t.pumpAndSettle();
@@ -2565,11 +2565,11 @@ void main() {
     await look(t, 'games-all');
     await t.pageBack();
     await t.pumpAndSettle();
-    expect((find.bySemanticsLabel(RegExp('A game is on')).evaluate().isNotEmpty, find.bySemanticsLabel(RegExp('A game: your turn')).evaluate().isEmpty), (true, true));
+    expect((find.bySemanticsLabel(RegExp('Game in progress')).evaluate().isNotEmpty, find.bySemanticsLabel(RegExp('Game: your turn')).evaluate().isEmpty), (true, true));
     // A second one, that waits for me: from there it is a tap to the other.
     link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='s0'><body>${const GameMessage(kind: GameKind.ticTacToe, id: 'second').text()}</body></message>");
     await t.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('A game: your turn')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('Game: your turn')), findsWidgets);
     await t.tap(find.byTooltip('Your games'));
     await t.pumpAndSettle();
     // From here one begins to play alone, too.
@@ -2593,7 +2593,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(MenuItemButton, 'Rock, paper, scissors: Ana\'s turn'));
     await t.pumpAndSettle();
-    expect(find.textContaining('don\'t see it yet'), findsOneWidget);
+    expect(find.textContaining('can\'t see it yet'), findsOneWidget);
     // She threw before she heard of it: it has the same number.
     link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='s1'><body>${GameMessage(kind: GameKind.signs, id: game().id, move: 1, play: hideWord('1-scissors')).text()}</body></message>");
     await t.pumpAndSettle();
@@ -2650,7 +2650,7 @@ void main() {
     await t.pumpAndSettle();
     final first = GameMessage.parse(store.messages(ana).first.body)!;
     expect(Fleet.read(first.word!)!.text, 'a1h.a3h.a5h.a7h.g1v');
-    expect(find.text('Ana places the ships'), findsWidgets);
+    expect(find.text('Ana is placing their ships'), findsWidgets);
     String move(int n, String play) => GameMessage(kind: GameKind.battleships, id: first.id, move: n, play: play).text();
     await play(t, link, move(1, hideWord('a1v.c1v.e1v.g1v.h7v')));
     Future<void> shoot(String cell) async {
@@ -2804,14 +2804,14 @@ void main() {
     await t.scrollUntilVisible(find.text('Write your own'), 200, scrollable: find.byType(Scrollable).last);
     await t.tap(find.text('Write your own'));
     await t.pumpAndSettle();
-    await t.enterText(find.widgetWithText(TextField, 'Name of the set'), 'Ours');
+    await t.enterText(find.widgetWithText(TextField, 'Set name'), 'Ours');
     for (var i = 1; i < 4; i++) {
       final field = find.widgetWithText(TextField, 'Question $i');
       await t.ensureVisible(field);
       await t.enterText(field, 'Who is number $i?');
       if (i == 3) break;
-      await t.scrollUntilVisible(find.text('Another question'), 200, scrollable: find.byType(Scrollable).last);
-      await t.tap(find.text('Another question'));
+      await t.scrollUntilVisible(find.text('Add question'), 200, scrollable: find.byType(Scrollable).last);
+      await t.tap(find.text('Add question'));
       await t.pumpAndSettle();
     }
     await t.pumpAndSettle();
@@ -2833,9 +2833,9 @@ void main() {
       await t.tap(find.widgetWithText(FilledButton, i == 0 ? 'You' : 'Ana'));
       await t.pumpAndSettle();
     }
-    await t.tap(find.text('Send my answers'));
+    await t.tap(find.text('Send answers'));
     await t.pumpAndSettle();
-    expect(find.textContaining('They turn over once Ana is done'), findsOneWidget);
+    expect(find.textContaining('ll see them once Ana is done'), findsOneWidget);
     // Sides: this one asked, so an answer 0 means this one.
     await play(t, link, GameMessage(kind: GameKind.know, id: id, move: 2, play: const Answers([0, 1, 0], [0, 0, 1]).play, over: true).text('the answers are in! 🎉'));
     await t.pumpAndSettle();
@@ -2887,12 +2887,12 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Location'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Share live'));
+    await t.tap(find.text('Share live location'));
     await t.pumpAndSettle();
     await t.tap(find.text('For 15 minutes'));
     await t.pumpAndSettle();
     expect(find.text('Live location'), findsOneWidget);
-    expect(find.textContaining('You share your live location until'), findsOneWidget);
+    expect(find.textContaining('Sharing your live location until'), findsOneWidget);
     final store = clientOf(t).store;
     final container = ProviderScope.containerOf(t.element(find.byType(HomeScreen)));
     Place now() => Place.parse(store.messages('ana@example.net', limit: 50).firstWhere((m) => Place.parse(m.body) != null).body)!;
@@ -2916,7 +2916,7 @@ void main() {
     await t.tap(find.text('Stop'));
     await t.pumpAndSettle();
     expect(find.text('Live location ended'), findsOneWidget);
-    expect(find.textContaining('You share'), findsNothing);
+    expect(find.textContaining('Sharing your'), findsNothing);
     expect(places.hasListener, isFalse);
     expect(container.read(liveProvider), isEmpty);
 
@@ -2959,7 +2959,7 @@ void main() {
     }
 
     await t.pumpAndSettle();
-    await t.tap(find.text('Show on a map'));
+    await t.tap(find.text('Show on map'));
     await t.pumpAndSettle();
     expect((asked!.tiles, asked!.authorization), ('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic MTc6cHc='));
     expect(find.text('© OpenStreetMap contributors').hitTestable(), findsOneWidget);
@@ -2986,7 +2986,7 @@ void main() {
     expect((face() - middle).distance, lessThan(1));
     moves(48.109);
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Where I am'));
+    await t.tap(find.byTooltip('My location'));
     await t.pumpAndSettle();
     expect(find.textContaining('330 m from you'), findsOneWidget);
     expect(find.bySemanticsLabel('You are here').hitTestable(), findsOneWidget);
@@ -3030,7 +3030,7 @@ void main() {
     expect(find.text('Ana'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'nowhere');
     await t.pump();
-    expect(find.textContaining('Nothing matches'), findsOneWidget);
+    expect(find.textContaining('No results for'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'flowerpot');
     await t.pump();
     await t.tap(find.textContaining('Flowerpot', findRichText: true));
@@ -3109,7 +3109,7 @@ void main() {
     expect(marked().$2, isTrue);
     await t.enterText(field, 'nowhere');
     await t.pumpAndSettle();
-    expect(find.text('None'), findsOneWidget);
+    expect(find.text('No results'), findsOneWidget);
     // Back ends the search, not the chat.
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
@@ -3141,7 +3141,7 @@ void main() {
     await t.tap(find.text('🎉'));
     await t.pumpAndSettle();
     expect([for (final w in t.widgetList<ListTile>(find.byType(ListTile))) if (w.trailing case Text(:final data)) data], ['👍', '👍', '🎉']);
-    await t.tap(find.text('Tap to take it away'));
+    await t.tap(find.text('Tap to remove'));
     await t.pumpAndSettle();
     expect(find.text('2'), findsNothing);
     expect(find.text('👍'), findsOneWidget);
@@ -3230,7 +3230,7 @@ void main() {
     var missing = true;
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link,
         plain: (_, name) async => File('/nowhere/$name'),
-        sounds: (_) async => missing ? throw const SealedFileError('The file can\'t be fetched.') : Uint8List(1));
+        sounds: (_) async => missing ? throw const SealedFileError('Couldn\'t download the file.') : Uint8List(1));
     link.online();
     await t.pumpAndSettle();
     link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
@@ -3246,7 +3246,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byType(VideoTile));
     await t.pumpAndSettle();
-    expect(find.text('The file can\'t be fetched.'), findsOneWidget);
+    expect(find.text('Couldn\'t download the file.'), findsOneWidget);
     missing = false;
     await t.tap(find.text('Try again'));
     for (var i = 0; i < 8; i++) {
@@ -3271,7 +3271,7 @@ void main() {
 
   testWidgets('own messages to people can be edited and deleted', (t) async {
     final link = FakeLink();
-    final box = find.widgetWithText(TextField, 'Message, encrypted');
+    final box = find.widgetWithText(TextField, 'Encrypted message');
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
     link.online();
     await t.pumpAndSettle();
@@ -3299,7 +3299,7 @@ void main() {
     String field() => t.widget<TextField>(box).controller!.text;
     await choose('Edit');
     expect(field(), 'Yes! Around eight?');
-    await t.tap(find.byTooltip('Don\'t edit'));
+    await t.tap(find.byTooltip('Cancel edit'));
     await t.pumpAndSettle();
     expect(field(), 'half a sentence');
     await choose('Edit');
@@ -3418,7 +3418,7 @@ void main() {
       expect(find.text('Ana, bo, you'), findsOneWidget);
       expect(find.text('Ana'), findsNWidgets(2)); // her two messages have one name; and a quote
       expect(find.text('bo'), findsOneWidget);
-      expect(find.widgetWithText(TextField, 'Message, encrypted'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Encrypted message'), findsOneWidget);
       await shoot?.call('chat');
       final photo = base64Encode((await t.runAsync(() async {
         final drawing = ui.PictureRecorder();
@@ -3450,7 +3450,7 @@ void main() {
       await t.tap(find.byTooltip('More'));
       await t.pumpAndSettle();
       expect(find.text('Encryption'), findsNothing);
-      await t.tap(find.text('People in the group'));
+      await t.tap(find.text('Group info'));
       await t.pumpAndSettle();
       await shoot?.call('people');
       await t.tap(find.text('Add people'));
@@ -3509,13 +3509,13 @@ void main() {
     await t.pumpAndSettle();
     final client = clientOf(t);
     expect(find.text('Note to self'), findsNothing); // nothing in it yet
-    await t.tap(find.text('Add a person').first);
+    await t.tap(find.text('Add contact').first);
     await t.pumpAndSettle();
-    await t.tap(find.text('Write a note to yourself'));
+    await t.tap(find.text('Note to self'));
     await t.pumpAndSettle();
     expect(find.text('Note to self'), findsOneWidget);
-    expect(find.text('Only you, on all your devices'), findsOneWidget);
-    expect(find.text('Message, encrypted'), findsOneWidget);
+    expect(find.text('Only you'), findsOneWidget);
+    expect(find.text('Encrypted message'), findsOneWidget);
     client.send(client.account, 'Buy milk');
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('More'));
@@ -3531,12 +3531,12 @@ void main() {
     expect(find.text('Note to self'), findsOneWidget);
     expect(find.text('Buy milk'), findsOneWidget);
     // One's own address leads there too.
-    await t.tap(find.byTooltip('Add a person'));
+    await t.tap(find.byTooltip('Add contact'));
     await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'Address'), 'me@example.org');
     await t.tap(find.widgetWithText(FilledButton, 'Add'));
     await t.pumpAndSettle();
-    expect(find.text('Message, encrypted'), findsOneWidget);
+    expect(find.text('Encrypted message'), findsOneWidget);
     expect(link.roster, isEmpty);
     await close(t);
   });
@@ -3564,13 +3564,13 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
-    expect(find.textContaining('from before this device was added'), findsOneWidget);
+    expect(find.textContaining('messages from before it was added'), findsOneWidget);
     expect(find.text('This message can\'t be read on this device.'), findsOneWidget);
     expect(find.text('Hello again'), findsOneWidget);
     expect(find.text('From a backup'), findsOneWidget); // behind more than one page of them
-    await t.tap(find.text('Add a backup'));
+    await t.tap(find.text('Restore backup'));
     await t.pumpAndSettle();
-    expect(find.text('Add messages from a backup'), findsOneWidget);
+    expect(find.text('Restore backup'), findsOneWidget);
     await close(t);
   });
 
@@ -3741,12 +3741,12 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Chat account'), findsOneWidget);
     expect(find.text('board.example.org'), findsOneWidget);
-    expect(find.text('0.5.0 (42) · 0.10.0 is out'), findsOneWidget);
+    expect(find.text('0.5.0 (42) · 0.10.0 available'), findsOneWidget);
     await t.tap(find.text('About'));
     await t.pumpAndSettle();
-    expect(find.text('0.5.0 (42) · 0.10.0 is out').hitTestable(), findsOneWidget);
+    expect(find.text('0.5.0 (42) · 0.10.0 available').hitTestable(), findsOneWidget);
     expect(find.text('0.4.9 (abc1234) · up to date'), findsOneWidget);
-    expect(find.text('0.9.0 (def5678) · 0.10.0 is out'), findsOneWidget);
+    expect(find.text('0.9.0 (def5678) · 0.10.0 available'), findsOneWidget);
     expect(find.text('Agent server'), findsOneWidget);
     await t.pageBack();
     await t.pumpAndSettle();
@@ -3767,7 +3767,7 @@ void main() {
   });
 
   test('a version is behind, up to date or not known', () {
-    expect(newsOf('0.9.0 (5)', '0.10.0'), '0.10.0 is out');
+    expect(newsOf('0.9.0 (5)', '0.10.0'), '0.10.0 available');
     expect(newsOf('0.10.0', '0.9.9'), 'up to date'); // a build of our own
     expect(newsOf('0.9.0', ''), isNull);
     expect(newsOf('dev', '0.9.0'), isNull);
@@ -3796,7 +3796,7 @@ void main() {
     expect(find.text('Blocked by this device'), findsOneWidget);
     await t.tap(find.text('Notifications'));
     await t.pumpAndSettle();
-    expect(find.textContaining('turned off for'), findsOneWidget);
+    expect(find.textContaining('are off in your device settings'), findsOneWidget);
     await close(t);
   });
 
@@ -4025,7 +4025,7 @@ void main() {
       expect(accounts.account!.address, work.address);
       final calls = container0.read(callsProvider)!;
       expect((calls.call?.id, calls.call?.chat, calls.call?.phase), ('1', 'bo@example.net', CallPhase.ringing));
-      expect(find.text('Calls you'), findsOneWidget);
+      expect(find.text('Incoming call'), findsOneWidget);
       expect(find.text('work@example.org'), findsWidgets);
       if (shots != null) await _shoot(t, 'accounts-call');
       // A notification of the first doesn't end it.
@@ -4208,7 +4208,7 @@ void main() {
 
     // The keyboard takes its place, at the same height.
     final field = t.getRect(messageField).bottom;
-    await t.tap(find.byTooltip('Keyboard'));
+    await t.tap(find.byTooltip('Keyboard').first);
     t.view.viewInsets = FakeViewPadding(bottom: 300 * t.view.devicePixelRatio);
     addTearDown(t.view.resetViewInsets);
     await t.pump();
@@ -4228,7 +4228,7 @@ void main() {
       });
     }
     // Also while the keyboard is on its way, which takes it a few steps.
-    await t.tap(find.byTooltip('Back to the keyboard'));
+    await t.tap(find.byTooltip('Keyboard').first);
     for (final height in [0, 40, 120, 160, 200, 240, 280, 300]) {
       t.view.viewInsets = FakeViewPadding(bottom: height * t.view.devicePixelRatio);
       await t.pump(const Duration(milliseconds: 16));
@@ -4738,7 +4738,7 @@ void main() {
       await settle(t);
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(find.text('Settings'), findsNothing);
-      expect(find.text('Message, encrypted').hitTestable(), findsOneWidget);
+      expect(find.text('Encrypted message').hitTestable(), findsOneWidget);
       expect(find.text('plan.txt'), findsOneWidget);
       await close(t);
     });
@@ -4774,8 +4774,8 @@ void main() {
 
     testWidgets('adds someone by address and writes, marked as not encrypted', (t) async {
       final (link, _) = await chats(t, known: false);
-      expect(find.textContaining('No chats with people yet'), findsOneWidget);
-      await t.tap(find.byTooltip('Add a person'));
+      expect(find.textContaining('No chats yet'), findsOneWidget);
+      await t.tap(find.byTooltip('Add contact'));
       await t.pumpAndSettle();
       Future<void> add(String address) async {
         await t.enterText(find.widgetWithText(TextField, 'Address'), address);
@@ -4786,14 +4786,14 @@ void main() {
       await add('ana');
       expect(find.text('Enter the address as name@example.org.'), findsOneWidget);
       await add('home@agents.example.org');
-      expect(find.textContaining('That is an agent.'), findsOneWidget);
+      expect(find.textContaining('That\'s an agent.'), findsOneWidget);
       await t.enterText(find.widgetWithText(TextField, 'Name (optional)'), 'Ana');
       await add('Ana@Example.net');
       expect(link.roster[friend], containsPair('name', 'Ana'));
       // In the chat with them.
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(find.text('Hasn\'t accepted yet'), findsOneWidget);
-      final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message, not encrypted');
+      final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Unencrypted message');
       await t.enterText(field, 'Hello');
       await t.pump();
       await t.tap(find.byTooltip('Send'));
@@ -4817,19 +4817,19 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Ana'));
       await t.pumpAndSettle();
-      expect(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message, encrypted'), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Encrypted message'), findsOneWidget);
       expect(find.text('Dinner on Friday?'), findsOneWidget);
       expect(find.text('Not encrypted'), findsOneWidget);
-      expect(find.textContaining('from before this device was added'), findsOneWidget);
-      expect(find.textContaining('has added'), findsNothing);
+      expect(find.textContaining('messages from before it was added'), findsOneWidget);
+      expect(find.textContaining(' added '), findsNothing);
 
       await t.tap(find.byTooltip('More'));
       await t.pumpAndSettle();
       await t.tap(find.text('Encryption'));
       await t.pumpAndSettle();
-      expect(find.text('What you write is encrypted'), findsOneWidget);
+      expect(find.text('End-to-end encrypted'), findsOneWidget);
       expect(find.byType(Switch), findsNothing);
-      await t.tap(find.text('Devices and codes'));
+      await t.tap(find.text('Devices and security codes'));
       await t.pumpAndSettle();
       expect(find.textContaining('0a0a0a0a 0a0a0a0a'), findsOneWidget);
       List<bool> on() => [for (final s in t.widgetList<Switch>(find.byType(Switch))) s.value];
@@ -4837,7 +4837,7 @@ void main() {
       await t.tap(find.byType(Switch).at(1));
       await t.pumpAndSettle();
       expect(on(), [false, false, true]);
-      expect(find.text('Not all of their devices get your messages'), findsOneWidget);
+      expect(find.text('Some of their devices don\'t get your messages'), findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
       await t.tap(find.text('Devices'));
@@ -4848,18 +4848,18 @@ void main() {
       await t.tap(find.text('All devices'));
       await t.pumpAndSettle();
       expect(on(), [false, false, false]);
-      expect(find.text('Ana can\'t read what you write'), findsOneWidget);
+      expect(find.text('Ana can\'t read your messages'), findsOneWidget);
       await t.tap(find.text('All devices'));
       await t.pumpAndSettle();
       await t.pageBack();
       await t.pumpAndSettle();
-      expect(find.textContaining('you switched some off'), findsNothing);
+      expect(find.textContaining('You switched off some'), findsNothing);
 
       // Two more devices, below the last message.
       client.store.keys.setListed(friend, [10, 171, 7, 8]);
       client.write(friend, '');
       await t.pumpAndSettle();
-      final news = find.text('Ana has added 2 devices');
+      final news = find.text('Ana added 2 devices');
       expect(t.getTopLeft(news).dy, greaterThan(t.getBottomLeft(find.textContaining('Perfect, see you there')).dy));
       await t.tap(news);
       await t.pumpAndSettle();
@@ -5025,15 +5025,15 @@ void main() {
       expect(find.byType(InputChip), findsNothing);
       await t.tap(find.byTooltip('Picture options'));
       await t.pumpAndSettle();
-      expect(find.text('For new pictures'), findsOneWidget);
+      expect(find.text('New pictures'), findsOneWidget);
       // This server knows no keys of the bot, so it can't be asked.
-      expect(find.text('The bot doesn\'t answer. This is its last list.'), findsOneWidget);
-      expect(find.text('Usual (Krea 2)'), findsOneWidget);
+      expect(find.text('The bot isn\'t answering. Showing its last list.'), findsOneWidget);
+      expect(find.text('Default (Krea 2)'), findsOneWidget);
       expect(find.text('qwen'), findsNothing);
       await t.tap(find.text('film'));
       await t.pumpAndSettle();
       expect(find.text('0.8'), findsOneWidget);
-      await t.enterText(find.widgetWithText(TextField, 'Seed, for the next one'), '7');
+      await t.enterText(find.widgetWithText(TextField, 'Seed (next picture only)'), '7');
       await t.pumpAndSettle();
       expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'loras': {'film': 0.8}, 'seed': 7});
       await t.binding.handlePopRoute();
@@ -5235,7 +5235,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Picture options'));
       await t.pumpAndSettle();
-      expect(find.text('Show it while it is made'), findsNothing); // this bot can't
+      expect(find.text('Live preview'), findsNothing); // this bot can't
       expect(find.byType(CheckboxListTile), findsNothing);
       await t.tap(find.text('Add LoRAs (311)'));
       await t.pumpAndSettle();
@@ -5262,7 +5262,7 @@ void main() {
       expect(find.descendant(of: find.byType(LoraSheet), matching: find.byType(CheckboxListTile)), findsOneWidget);
       await t.tap(find.text('Pixel art'));
       await t.pumpAndSettle();
-      expect(find.text('LoRAs, 2 chosen'), findsOneWidget);
+      expect(find.text('LoRAs, 2 selected'), findsOneWidget);
       await shot('loras-search');
       await t.enterText(find.byType(TextField).last, 'nothing like it');
       await t.pumpAndSettle();
@@ -5273,7 +5273,7 @@ void main() {
       // Only those, with how strong.
       expect(find.byType(Slider), findsNWidgets(2));
       expect(find.text('Style pixel art'), findsOneWidget);
-      expect(find.text('Write: Pixel art style'), findsOneWidget);
+      expect(find.text('Trigger words: Pixel art style'), findsOneWidget);
       await shot('loras-chosen');
       await t.tap(find.text('Film grain'));
       await t.pumpAndSettle();
@@ -5301,7 +5301,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Wants to chat with you'), findsNWidgets(2));
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('2')), findsNWidgets(2)); // and the alerts
-      await t.tap(find.widgetWithText(TextButton, 'Refuse').last);
+      await t.tap(find.widgetWithText(TextButton, 'Decline').last);
       await t.pumpAndSettle();
       expect(find.text('spam@example.net'), findsNothing);
       await t.tap(find.widgetWithText(FilledButton, 'Accept'));
@@ -5495,7 +5495,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.widgetWithText(AppBar, page), findsOneWidget);
       expect(t.takeException(), isNull);
-      expect(find.text('What happens with your data'), page == 'Privacy' ? findsOneWidget : findsNothing);
+      expect(find.text('Privacy policy'), page == 'Privacy' ? findsOneWidget : findsNothing);
       if (shots != null) await _shoot(t, 'settings-$page');
       await t.pageBack();
       await t.pumpAndSettle();
@@ -5647,7 +5647,7 @@ void main() {
         } else {
           await t.tap(find.text('Ana'));
           await t.pumpAndSettle();
-          await t.enterText(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message, not encrypted'), 'Yes! Around eight?');
+          await t.enterText(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Unencrypted message'), 'Yes! Around eight?');
           await t.pump();
           await t.tap(find.byTooltip('Send'));
           await t.pump();
@@ -5713,18 +5713,18 @@ void main() {
     if (shots != null) await _shoot(t, 'themes-page');
     await t.tap(find.text('Manage'));
     await t.pumpAndSettle();
-    expect([for (final u in ['Used for all chats, General', 'Used for Home', 'Not used']) find.text(u).evaluate().length], [1, 1, 1]);
+    expect([for (final u in ['Used in all chats, General', 'Used in Home', 'Not used']) find.text(u).evaluate().length], [1, 1, 1]);
     // Edited from here, it changes where it is used.
     await t.tap(find.byTooltip('Edit House blueprint'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'Blueprint');
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
-    expect((find.text('House blueprint').evaluate().length, find.text('Used for Home').evaluate().length), (0, 1));
+    expect((find.text('House blueprint').evaluate().length, find.text('Used in Home').evaluate().length), (0, 1));
     await t.tap(find.text('Fresh'));
     await t.tap(find.text('Blueprint'));
     await t.pumpAndSettle();
-    expect(find.text('2 chosen'), findsOneWidget);
+    expect(find.text('2 selected'), findsOneWidget);
     if (shots != null) await _shoot(t, 'themes-manage');
     await t.tap(find.byTooltip('Delete'));
     await t.pumpAndSettle();
@@ -5737,7 +5737,7 @@ void main() {
     await t.pageBack();
     await t.pumpAndSettle();
     // Still used, it can come back.
-    expect(find.text('This one'), findsOneWidget);
+    expect(find.text('Current theme'), findsOneWidget);
     expect(find.text('Edit'), findsOneWidget);
     if (shots != null) await _shoot(t, 'themes-unsaved');
     await t.tap(find.text('Add to my themes'));
@@ -5746,7 +5746,7 @@ void main() {
     if (shots != null) await _shoot(t, 'themes-name');
     await t.tap(find.text('Add'));
     await t.pumpAndSettle();
-    expect((find.text('This one').evaluate().length, find.text('Edit').evaluate().length), (0, 1));
+    expect((find.text('Current theme').evaluate().length, find.text('Edit').evaluate().length), (0, 1));
     expect([for (final o in jsonDecode(prefs.getString('look_own')!) as List) (o as Map)['name']], ['Pigeon post', 'My theme']);
     await close(t);
   });
@@ -5932,7 +5932,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
-    expect(find.text('Theme with Home'), findsOneWidget);
+    expect(find.text('Theme for Home'), findsOneWidget);
     expect(find.text('Dark'), findsNothing);
     Future<void> choose(String row, String tile) async {
       final part = find.widgetWithText(ChoiceChip, row);
@@ -5946,34 +5946,34 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    await choose('Ready themes', 'Ocean');
+    await choose('Built-in themes', 'Ocean');
     final prefs = await SharedPreferences.getInstance();
     Object? kept(String key) => switch (prefs.getString(key)) { final text? => jsonDecode(text), _ => null };
     // Untouched, it is still a ready one.
     await t.tap(find.text('Edit'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Set'));
+    await t.tap(find.text('Apply'));
     await t.pumpAndSettle();
     expect(kept('look_chats'), {'home': {'look': 'ocean'}});
     // Changed for this chat, without a name and not on the list.
     await t.tap(find.text('Edit'));
     await t.pumpAndSettle();
-    expect((find.text('Theme with Home').evaluate().length, find.byType(TextField).evaluate().length), (1, 0));
+    expect((find.text('Theme for Home').evaluate().length, find.byType(TextField).evaluate().length), (1, 0));
     await choose('Buttons and bars', 'Candy');
     if (shots != null) await _shoot(t, 'look-here');
-    await t.tap(find.text('Set'));
+    await t.tap(find.text('Apply'));
     await t.pumpAndSettle();
     expect(kept('look_chats'), {'home': containsPair('look', 'candy')});
     expect(kept('look_own'), isEmpty);
-    expect((find.text('This one').evaluate().length, find.text('Add to my themes').evaluate().length), (1, 1));
+    expect((find.text('Current theme').evaluate().length, find.text('Add to my themes').evaluate().length), (1, 1));
     if (shots != null) await _shoot(t, 'look-set');
     // It isn't lost by looking at another one.
-    await choose('Ready themes', 'Ocean');
+    await choose('Built-in themes', 'Ocean');
     expect(kept('look_chats'), {'home': {'look': 'ocean'}});
     await t.tap(find.text('Undo'));
     await t.pumpAndSettle();
     expect(kept('look_chats'), {'home': containsPair('look', 'candy')});
-    await choose('Ready themes', 'Ocean');
+    await choose('Built-in themes', 'Ocean');
     await t.pumpAndSettle(const Duration(seconds: 6));
     await choose('My themes', 'New');
     // It begins as the one that was chosen.
@@ -5986,7 +5986,7 @@ void main() {
     if (shots != null) await _shoot(t, 'look-suits');
     await choose('Background', 'Forest');
     // Emojis as the motif, for a while.
-    await t.tap(find.widgetWithText(ChoiceChip, 'Motif'));
+    await t.tap(find.widgetWithText(ChoiceChip, 'Pattern'));
     await t.pumpAndSettle();
     await t.tap(find.text('Choose'));
     await t.pumpAndSettle();
@@ -5999,7 +5999,7 @@ void main() {
     await t.tap(find.text('Remove'));
     await t.pumpAndSettle();
     expect(find.text('Choose'), findsOneWidget);
-    await choose('Motif', 'Paw prints');
+    await choose('Pattern', 'Paw prints');
     await choose('Font', 'Rounded');
     if (shots != null) await _shoot(t, 'look-edit');
     await t.tap(find.text('Save'));
@@ -6012,7 +6012,7 @@ void main() {
     await t.tap(find.text('Edit'));
     await t.pumpAndSettle();
     await choose('Buttons and bars', 'Mono');
-    await t.tap(find.text('Set'));
+    await t.tap(find.text('Apply'));
     await t.pumpAndSettle();
     expect(kept('look_chats'), {'home': {...beach, 'look': 'mono'}});
     expect(kept('look_own'), [{'name': 'Beach', 'style': beach}]);
@@ -6035,7 +6035,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
-    await t.tap(find.text('A theme of its own'));
+    await t.tap(find.text('Custom theme for this chat'));
     await t.pumpAndSettle();
     // Until the way back is gone.
     await t.pumpAndSettle(const Duration(seconds: 6));
@@ -6049,7 +6049,7 @@ void main() {
     expect(kept('look_own'), isEmpty);
     await t.drag(find.byType(ListView).last, const Offset(0, 2000));
     await t.pumpAndSettle();
-    await t.tap(find.text('A theme of its own'));
+    await t.tap(find.text('Custom theme for this chat'));
     await t.pumpAndSettle();
     await t.pageBack();
     await t.pumpAndSettle();
@@ -6343,7 +6343,7 @@ void main() {
     await t.pumpAndSettle();
     expect(falling(), findsNothing);
 
-    await t.enterText(find.byWidgetPredicate((w) => w is TextField && (w.decoration?.hintText ?? '').startsWith('Message')), 'Wow');
+    await t.enterText(messageOrPerson, 'Wow');
     await t.pump();
     await t.tap(find.byTooltip('Send'));
     await t.pumpAndSettle();
@@ -6466,7 +6466,7 @@ void main() {
     expect(sent().last, const BigEmoji('😀', BigEmoji.most).message);
     expect(t.widget<BigEmojiView>(find.byType(BigEmojiView)).emoji.size, BigEmoji.most);
     // It stays open for the next one, and what moves is a picture.
-    expect(find.byTooltip('Keyboard'), findsOneWidget);
+    expect(find.byTooltip('Keyboard'), findsWidgets);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await t.pump();
     expect(find.descendant(of: find.byType(BigEmojiView), matching: find.byType(RawImage)), findsOneWidget);
@@ -6733,7 +6733,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Location'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Share live'));
+    await t.tap(find.text('Share live location'));
     await shoot('ask');
     await t.tapAt(const Offset(200, 100));
     await t.pumpAndSettle();
@@ -6874,7 +6874,7 @@ void main() {
     await t.tap(find.text('Edit'));
     await t.pumpAndSettle();
     await shoot('edit');
-    await t.tap(find.byTooltip('Don\'t edit'));
+    await t.tap(find.byTooltip('Cancel edit'));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Message options').at(1));
     await t.pumpAndSettle();
@@ -6916,7 +6916,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Encryption'));
     await shoot('person');
-    await t.tap(find.text('Devices and codes'));
+    await t.tap(find.text('Devices and security codes'));
     await shoot('codes');
     await t.tap(find.byType(Switch).at(1));
     await shoot('off');

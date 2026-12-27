@@ -133,7 +133,7 @@ class FindBar extends StatelessWidget implements PreferredSizeWidget {
         ),
         actions: [
           if (text.text.trim().length > 1)
-            Semantics(liveRegion: true, child: Text(of == 0 ? tr('None') : tr('{0} of {1}', [at, of]), style: Theme.of(context).textTheme.bodySmall)),
+            Semantics(liveRegion: true, child: Text(of == 0 ? tr('No results') : tr('{0} of {1}', [at, of]), style: Theme.of(context).textTheme.bodySmall)),
           IconButton(onPressed: onOlder, tooltip: tr('Older'), icon: const Icon(Icons.keyboard_arrow_up)),
           IconButton(onPressed: onNewer, tooltip: tr('Newer'), icon: const Icon(Icons.keyboard_arrow_down)),
         ],

@@ -487,7 +487,7 @@ class _Lists extends ConsumerWidget {
             if (signedIn)
               IconButton(
                 onPressed: () => addPerson(context, ref),
-                tooltip: tr('Add a person'),
+                tooltip: tr('Add contact'),
                 icon: const Icon(Icons.person_add_outlined),
               ),
             ?settings,
@@ -559,7 +559,7 @@ class _LinkNote extends ConsumerWidget {
       Link.lost => (
           view.receivedAt == null
               ? tr('Can\'t reach the server.')
-              : tr('Not connected. This is from ' '{0} ago.', [span(ref.watch(serverNowProvider).difference(view.receivedAt!.add(view.skew)))]),
+              : tr('Not connected. Last updated {0} ago.', [span(ref.watch(serverNowProvider).difference(view.receivedAt!.add(view.skew)))]),
           tr('Try now'),
           () => ref.read(boardProvider.notifier).reconnect(),
         ),

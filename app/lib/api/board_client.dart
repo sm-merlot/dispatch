@@ -63,7 +63,7 @@ Stream<Board> boardStream(
     if (res.statusCode == 401) throw const WrongToken();
     final type = res.headers['content-type'] ?? '';
     if (res.statusCode != 200 || !type.startsWith('text/event-stream')) {
-      throw ServerFailure(tr('The server answered {0}, not the board.', [res.statusCode]));
+      throw ServerFailure(tr('Unexpected answer from the server ({0}).', [res.statusCode]));
     }
     final data = StringBuffer();
     final lines = res.stream.timeout(silence).transform(utf8.decoder).transform(const LineSplitter());

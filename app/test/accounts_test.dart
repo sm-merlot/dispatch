@@ -112,7 +112,7 @@ void main() {
     await picture(t, 'accounts-invite');
     await t.tap(find.text('Copy'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Withdraw'));
+    await t.tap(find.byTooltip('Revoke link'));
     await t.pumpAndSettle();
     expect(link.asked.last, 'accounts');
     expect(link.asked, contains('withdraw t1'));
@@ -128,8 +128,8 @@ void main() {
     expect(find.textContaining('Locked'), findsOneWidget);
     await choose('Unlock');
     expect(find.textContaining('Locked'), findsNothing);
-    await choose('Link for a new password');
-    expect((link.asked.contains('reset ana'), find.text('New password for ana').evaluate().length), (true, 1));
+    await choose('Password reset link');
+    expect((link.asked.contains('reset ana'), find.text('Password reset for ana').evaluate().length), (true, 1));
     await t.tap(find.text('Copy'));
     await t.pumpAndSettle();
     await choose('Delete…');
@@ -146,7 +146,7 @@ void main() {
     await show(t, const AccountsScreen());
     await t.tap(find.text('Invite a group'));
     await t.pumpAndSettle();
-    final make = find.widgetWithText(FilledButton, 'Make the link');
+    final make = find.widgetWithText(FilledButton, 'Create link');
     await t.enterText(find.byType(TextField).first, 'Fish people');
     await t.enterText(find.byType(TextField).last, '400');
     await t.pumpAndSettle();
@@ -173,13 +173,13 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    await choose('Change how many people');
+    await choose('Change limit');
     await t.enterText(find.byType(TextField), '12');
     await t.pumpAndSettle();
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
     expect(find.textContaining('5 of 12 joined'), findsOneWidget);
-    await choose('Stop the link');
+    await choose('Revoke link');
     expect(link.asked, contains('withdraw t3'));
   });
 
@@ -196,9 +196,9 @@ void main() {
     await fill('old', 'short', 'short');
     expect(find.textContaining('at least 10'), findsOneWidget);
     await fill('old', 'long enough 1', 'long enough 2');
-    expect(find.textContaining('not the same'), findsOneWidget);
+    expect(find.textContaining('don\'t match'), findsOneWidget);
     await fill('wrong', 'long enough 1', 'long enough 1');
-    expect((find.textContaining('not right').evaluate().length, kept.all.single.password), (1, 'old'));
+    expect((find.textContaining('is wrong').evaluate().length, kept.all.single.password), (1, 'old'));
     await picture(t, 'password');
     await fill('old', 'long enough 1', 'long enough 1');
     expect((find.byType(PasswordScreen).evaluate().length, kept.all.single.password), (0, 'long enough 1'));

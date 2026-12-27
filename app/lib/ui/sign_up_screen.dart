@@ -154,9 +154,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       await admin.join(widget.link.pathSegments.last);
     } on LinkError catch (e) {
       throw SignUpError(switch (e.message) {
-        'item-not-found' => tr('This link was used, or it is too old. Ask for a new one.'),
-        'not-allowed' => tr('This invitation is full. Ask whoever sent it to let more people in.'),
-        'forbidden' => tr('You were taken out of this group. Ask whoever invited you.'),
+        'item-not-found' => tr('This link has expired or was already used. Ask for a new one.'),
+        'not-allowed' => tr('This invitation is full. Ask whoever sent it to raise the limit.'),
+        'forbidden' => tr('You were removed from this group. Ask whoever invited you.'),
         final other => tr('That didn\'t work: {0}', [other]),
       });
     }
@@ -198,8 +198,8 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                     Text(switch (invited) {
                       (user: final user?, host: final host, group: _, shortest: _) => tr('Choose a new password for {0}.', ['$user@$host']),
                       _ when _have => tr('Sign in with your account on {0}.', [invited.host]),
-                      _ when here.isNotEmpty => tr('Or make another account:'),
-                      _ => tr('Choose a name and a password, and you\'re in.'),
+                      _ when here.isNotEmpty => tr('Or create another account:'),
+                      _ => tr('Choose a name and password.'),
                     }),
                     const SizedBox(height: 16),
                     if (invited.user == null) ...[
@@ -257,7 +257,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                               ? tr('Sign in')
                               : invited.user != null
                                   ? tr('Save and sign in')
-                                  : tr('Make my account')),
+                                  : tr('Create account')),
                     ),
                     if (invited.group != null && here.isEmpty && _made == null) ...[
                       const SizedBox(height: 8),
@@ -273,11 +273,11 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                     ],
                     if (fresh) ...[
                       const SizedBox(height: 16),
-                      Text(tr('With an account you agree to the rules: no threats, no hate, nothing illegal.'), style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
+                      Text(tr('By creating an account you agree to the rules: no threats, no hate, nothing illegal.'), style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
                       if (_rules case final page?)
                         TextButton(
                           onPressed: () => unawaited(launchUrl(page, mode: LaunchMode.externalApplication)),
-                          child: Text(tr('The rules, and what happens with your data')),
+                          child: Text(tr('Rules and privacy policy')),
                         ),
                     ],
                   ],

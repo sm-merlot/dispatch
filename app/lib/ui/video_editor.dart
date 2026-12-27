@@ -52,7 +52,7 @@ class _VideoEditorState extends State<_VideoEditor> {
         _ready = true;
       });
     } on Exception {
-      if (mounted) setState(() => _error = tr('This device can\'t play it, so it can\'t be cut here.'));
+      if (mounted) setState(() => _error = tr('This device can\'t play this video, so you can\'t trim it here.'));
     }
   }
 
@@ -91,7 +91,7 @@ class _VideoEditorState extends State<_VideoEditor> {
     if (!mounted) return;
     if (made != null) return Navigator.pop(context, made);
     setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That didn\'t work. The video stays as it was.'))));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That didn\'t work. The video wasn\'t changed.'))));
   }
 
   @override
@@ -157,7 +157,7 @@ class _VideoEditorState extends State<_VideoEditor> {
                                   ],
                                 ),
                               ),
-                              Text(tr('{0} to {1}, {2} long', [_time(_part.start), _time(_part.end), _time(_part.end - _part.start)])),
+                              Text(tr('{0} to {1} ({2})', [_time(_part.start), _time(_part.end), _time(_part.end - _part.start)])),
                               SwitchListTile(
                                 title: Text(tr('Sound')),
                                 value: !_mute,

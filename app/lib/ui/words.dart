@@ -45,10 +45,10 @@ String wrapUpWords(List<(Session, String?)> asked) {
   return [
     if (fine.length == 1)
       working(fine.single)
-          ? tr('{0} finishes what it does, then it wraps up.', [fine.single.title])
-          : tr('{0} is asked to wrap up.', [fine.single.title]),
+          ? tr('{0} will finish what it\'s doing, then wrap up.', [fine.single.title])
+          : tr('Asked {0} to wrap up.', [fine.single.title]),
     if (fine.length > 1)
-      '${tr('{0} agents are asked to wrap up.', [fine.length])}${fine.any(working) ? ' ${tr('Busy ones first finish what they do.')}' : ''}',
+      '${tr('Asked {0} agents to wrap up.', [fine.length])}${fine.any(working) ? ' ${tr('Busy ones will finish first.')}' : ''}',
     for (final (s, why) in asked) if (why != null) tr('Can\'t wrap up {0}: {1}.', [s.title, why]),
   ].join('\n');
 }

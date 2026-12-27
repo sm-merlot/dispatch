@@ -41,7 +41,7 @@ class LookScreen extends ConsumerWidget {
     void set(Style? style) => ref.read(lookProvider.notifier).set(style, chat: chat?.key);
     // Only here, and not on the list. One can be put there later.
     void edit() => Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => ThemeEditor.here(style: style, title: chat == null ? tr('Theme') : tr('Theme with {0}', [chat.title]), save: (now) async => set(now.style))));
+        builder: (_) => ThemeEditor.here(style: style, title: chat == null ? tr('Theme') : tr('Theme for {0}', [chat.title]), save: (now) async => set(now.style))));
     // One that was made here and isn't on the list would be lost.
     void change(Style? now) {
       set(now);
@@ -66,7 +66,7 @@ class LookScreen extends ConsumerWidget {
           _ => const SizedBox.shrink(),
         };
     return Scaffold(
-      appBar: AppBar(title: Text(chat == null ? tr('Theme') : tr('Theme with {0}', [chat.title]))),
+      appBar: AppBar(title: Text(chat == null ? tr('Theme') : tr('Theme for {0}', [chat.title]))),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -129,12 +129,11 @@ class LookScreen extends ConsumerWidget {
                         )
                       else
                         SwitchListTile(
-                          title: Text(tr('A theme of its own')),
-                          subtitle: Text(tr('When it is off, this chat has the same theme as all others.')),
+                          title: Text(tr('Custom theme for this chat')),
                           value: own != null,
                           onChanged: (on) => on ? set(style) : change(null),
                         ),
-                      _Grid(title: tr('Ready themes'), [
+                      _Grid(title: tr('Built-in themes'), [
                         for (final look in Look.values)
                           _Tile(look.title, chosen: style == Style(look: look), onTap: () => change(Style(look: look)), child: _Mini(Style(look: look), b)),
                       ]),
@@ -148,7 +147,7 @@ class LookScreen extends ConsumerWidget {
                               ),
                         [
                           _Tile(tr('New'), chosen: false, onTap: make, child: const Center(child: Icon(Icons.add))),
-                          if (mine == null && !style.ready) _Tile(tr('This one'), chosen: true, onTap: () {}, child: _Mini(style, b)),
+                          if (mine == null && !style.ready) _Tile(tr('Current theme'), chosen: true, onTap: () {}, child: _Mini(style, b)),
                           for (final o in chosen?.own ?? const <OwnTheme>[])
                             _Tile(o.name, chosen: style == o.style, onTap: () => change(o.style), child: _Mini(o.style, b)),
                         ],
@@ -200,7 +199,7 @@ class LookScreen extends ConsumerWidget {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(tr('Send {0} to {1}?', [theme.name, here.title])),
-          content: Text(tr('They see how it looks, and choose whether to use it.')),
+          content: Text(tr('They\'ll see a preview, and can choose to use it.')),
           actions: [
             TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Someone else'))),
             FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Send'))),
@@ -227,7 +226,7 @@ Future<bool> removeThemes(BuildContext context, WidgetRef ref, Set<OwnTheme> the
     context: context,
     builder: (context) => AlertDialog(
       title: Text(themes.length == 1 ? tr('Delete {0}?', [themes.single.name]) : tr('Delete {0} themes?', [themes.length])),
-      content: Text(tr('Chats that use it keep looking the way they do.')),
+      content: Text(tr('Chats that use it won\'t change.')),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
         FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Delete'))),
@@ -261,7 +260,7 @@ class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
       for (final MapEntry(:key, :value) in chosen.chats.entries)
         if (value == style) title(key),
     ];
-    return all.isEmpty ? tr('Not used') : tr('Used for {0}', [all.join(', ')]);
+    return all.isEmpty ? tr('Not used') : tr('Used in {0}', [all.join(', ')]);
   }
 
   @override
@@ -274,11 +273,11 @@ class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
     final every = own.isNotEmpty && ticked.length == own.length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(ticked.isEmpty ? tr('My themes') : tr('{0} chosen', [ticked.length])),
+        title: Text(ticked.isEmpty ? tr('My themes') : tr('{0} selected', [ticked.length])),
         actions: [
           IconButton(
             onPressed: own.isEmpty ? null : () => setState(() => every ? _ticked.clear() : _ticked.addAll(own)),
-            tooltip: every ? tr('Choose none') : tr('Choose all'),
+            tooltip: every ? tr('Deselect all') : tr('Select all'),
             icon: Icon(every ? Icons.deselect : Icons.select_all),
           ),
           IconButton(
@@ -297,7 +296,7 @@ class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: own.isEmpty
-                ? Center(child: Text(tr('No themes of your own.')))
+                ? Center(child: Text(tr('No themes yet')))
                 : ListView(
                     children: [
                       for (final o in own)
@@ -316,7 +315,7 @@ class _MyThemesScreenState extends ConsumerState<MyThemesScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(onPressed: () => editTheme(context, ref, o), tooltip: tr('Edit {0}', [o.name]), icon: const Icon(Icons.edit_outlined)),
-                              Checkbox(value: ticked.contains(o), onChanged: (_) => tick(o), semanticLabel: tr('Choose {0}', [o.name])),
+                              Checkbox(value: ticked.contains(o), onChanged: (_) => tick(o), semanticLabel: tr('Select {0}', [o.name])),
                             ],
                           ),
                         ),
@@ -414,7 +413,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
       'Bubbles': () => [...Look.values.map(bubbles), ...Tint.values.map(bubbles)],
       'Shape': () => [for (final x in Shape.values) tile(x.title, _style.copyWith(shape: x))],
       'Background': () => [...Look.values.map(background), ...Scene.values.map(background)],
-      'Motif': () => [for (final p in Pattern.values) tile(p.title, _style.copyWith(motif: p))],
+      'Pattern': () => [for (final p in Pattern.values) tile(p.title, _style.copyWith(motif: p))],
       'Font': () => [for (final f in Lettering.values) tile(f.title, _style.copyWith(lettering: f), letters: true)],
       'Buttons and bars': () => [for (final l in Look.values) tile(l.title, _style.copyWith(look: l), bars: true)],
     };
@@ -433,7 +432,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
             suffixIcon: Icon(Icons.edit_outlined, size: 18),
           ),
         ),
-        actions: [Padding(padding: const EdgeInsets.only(right: 12), child: FilledButton(onPressed: _save, child: Text(widget.title == null ? tr('Save') : tr('Set'))))],
+        actions: [Padding(padding: const EdgeInsets.only(right: 12), child: FilledButton(onPressed: _save, child: Text(widget.title == null ? tr('Save') : tr('Apply'))))],
       ),
       body: SafeArea(
         child: Center(
@@ -458,15 +457,15 @@ class _ThemeEditorState extends State<ThemeEditor> {
                     key: ValueKey(_part),
                     padding: const EdgeInsets.only(top: 8, bottom: 24),
                     children: [
-                      if (_part == 'Motif')
-                        _Grid(title: tr('Any emojis, up to {0}', [Emojis.most]), [
+                      if (_part == 'Pattern')
+                        _Grid(title: tr('Up to {0} emojis', [Emojis.most]), [
                           for (final e in _emojis)
                             _Tile(tr('Remove'), label: tr('Remove {0}', [emojiName(e)]), chosen: true, onTap: () => _removeEmoji(e), child: Center(child: Text(e, style: const TextStyle(fontSize: 30), textScaler: TextScaler.noScaling))),
                           if (_emojis.length < Emojis.most)
                             _Tile(_emojis.isEmpty ? tr('Choose') : tr('Add'), label: tr('Add an emoji'), chosen: false, onTap: () => unawaited(_addEmoji()), child: const Center(child: Icon(Icons.add_reaction_outlined))),
                         ]),
                       if (suits.isNotEmpty) _Grid(title: _part == 'Bubbles' ? tr('Goes well with the background') : tr('Goes well with the bubbles'), [...suits]),
-                      _Grid(title: suits.isNotEmpty ? tr('All') : _part == 'Motif' ? tr('Drawn for Dispatch') : null, parts[_part]!()),
+                      _Grid(title: suits.isNotEmpty ? tr('All') : _part == 'Pattern' ? tr('Patterns') : null, parts[_part]!()),
                     ],
                   ),
                 ),

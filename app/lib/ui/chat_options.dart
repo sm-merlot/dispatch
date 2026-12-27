@@ -51,7 +51,7 @@ Future<DateTime?> _askHowLong(BuildContext context, Contact person) => showDialo
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(tr('No notifications from this chat on this device.')),
+            child: Text(tr('On this device only')),
           ),
           for (final (label, until) in [
             (tr('8 hours'), () => DateTime.now().add(const Duration(hours: 8))),
@@ -74,7 +74,7 @@ Future<void> clearChat(BuildContext context, ChatClient client, String chat, Str
     context: context,
     builder: (context) => AlertDialog(
       title: Text(tr('Clear the chat with {0}?', [title])),
-      content: Text(tr('All messages and files in it are deleted from the server and from all your devices, starred ones too. ' 'This can\'t be undone.\n\n{0} may still know what was said.', [title])),
+      content: Text(tr('This deletes all messages and files, starred ones too, from the server and all your devices. It can\'t be undone.\n\n{0} may still remember what was said.', [title])),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
         FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Clear'))),
@@ -88,7 +88,7 @@ Future<void> clearChat(BuildContext context, ChatClient client, String chat, Str
     messenger.showSnackBar(SnackBar(
       content: Text(switch (e.message) {
         'service-unavailable' || 'feature-not-implemented' => tr('Not cleared: the chat server can\'t do this yet.'),
-        _ => tr('Can\'t tell whether the chat was cleared. Try again in a moment.'),
+        _ => tr('The chat may not have been cleared. Try again in a moment.'),
       }),
     ));
   }

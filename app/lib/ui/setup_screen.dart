@@ -43,7 +43,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       await ref.read(boardConnectorProvider)(config).first;
       await ref.read(configOfProvider(ref.read(addressProvider)).notifier).save(config);
     } on WrongToken {
-      error = tr('The server refused this token.');
+      error = tr('Wrong token.');
     } on ServerFailure catch (e) {
       error = e.message;
     } on Exception catch (e) {
@@ -67,7 +67,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               shrinkWrap: true,
               padding: const EdgeInsets.all(24),
               children: [
-                Text(tr('Shows Claude agents and alerts. Whoever runs the server has its address and token.')),
+                Text(tr('For Claude agents and alerts. Get the address and token from whoever runs the server.')),
                 const SizedBox(height: 16),
                 TextField(
                   controller: _url,

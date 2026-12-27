@@ -96,7 +96,7 @@ class _NamingState extends State<_Naming> {
           autofocus: true,
           maxLength: Nicknames.most,
           textCapitalization: TextCapitalization.words,
-          decoration: InputDecoration(helperText: tr('Everybody in the game sees it')),
+          decoration: InputDecoration(helperText: tr('Everyone in the game sees it')),
           onSubmitted: (name) => Navigator.of(context).pop(name),
         ),
         actions: [

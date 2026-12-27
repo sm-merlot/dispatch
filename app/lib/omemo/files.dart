@@ -63,7 +63,7 @@ const _largest = 200 * 1024 * 1024;
 /// then [kept]. Throws [SealedFileError].
 Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}) async {
   final uri = Uri.tryParse(url);
-  if (uri == null || uri.scheme != sealedScheme) throw SealedFileError(tr('This is not a file.'));
+  if (uri == null || uri.scheme != sealedScheme) throw SealedFileError(tr('This isn\'t a file.'));
   final files = kept ?? keptFiles;
   if (await files.read(url) case final sealed?) {
     try {
@@ -78,7 +78,7 @@ Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}
         .send(http.Request('GET', uri.replace(scheme: 'https').removeFragment()))
         .timeout(const Duration(seconds: 30));
     if (reply.statusCode != 200) {
-      throw SealedFileError(reply.statusCode == 404 ? tr('The server no longer has this file.') : tr('The file can\'t be fetched ({0}).', [reply.statusCode]));
+      throw SealedFileError(reply.statusCode == 404 ? tr('The server no longer has this file.') : tr('Couldn\'t download the file ({0}).', [reply.statusCode]));
     }
     final bytes = BytesBuilder(copy: false);
     await for (final part in reply.stream.timeout(const Duration(seconds: 60))) {
@@ -92,7 +92,7 @@ Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}
   } on SealedFileError {
     rethrow;
   } on Exception {
-    throw SealedFileError(tr('The file can\'t be fetched.'));
+    throw SealedFileError(tr('Couldn\'t download the file.'));
   } finally {
     if (client == null) web.close();
   }

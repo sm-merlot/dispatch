@@ -180,7 +180,7 @@ class PictureView extends ConsumerWidget {
 Future<Uint8List> pictureBytes(WidgetRef ref, String url) async {
   if (isSealedFile(url)) return ref.read(sealedFileProvider(url).future);
   final answer = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 30));
-  if (answer.statusCode != 200) throw SealedFileError(tr('The picture can\'t be fetched.'));
+  if (answer.statusCode != 200) throw SealedFileError(tr('Couldn\'t load the picture.'));
   return answer.bodyBytes;
 }
 
@@ -248,7 +248,7 @@ class _PictureScreenState extends ConsumerState<PictureScreen> {
     try {
       await act(url, await pictureBytes(ref, url));
     } on Exception catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e is SealedFileError ? e.message : tr('The picture can\'t be fetched.'))));
+      messenger.showSnackBar(SnackBar(content: Text(e is SealedFileError ? e.message : tr('Couldn\'t load the picture.'))));
     } finally {
       if (mounted) setState(() => _sharing = false);
     }

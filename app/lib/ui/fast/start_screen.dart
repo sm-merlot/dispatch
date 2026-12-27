@@ -90,7 +90,7 @@ class _StartScreenState extends State<StartScreen> with Sideways {
                 _long = false;
                 _page = _Page.options;
               })),
-          if (_company) ModeCard(Icons.group, tr('Together'), tr('Invite this chat to a game'), () => inviteToPlay(context, widget.client, widget.chat, widget.kind, mine: _mine)),
+          if (_company) ModeCard(Icons.group, tr('Together'), tr('Invite this chat'), () => inviteToPlay(context, widget.client, widget.chat, widget.kind, mine: _mine)),
           if (career != null)
             ModeCard(Icons.emoji_events, career.title, career.about, () => setState(() {
                   _long = true;

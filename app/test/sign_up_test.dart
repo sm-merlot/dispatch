@@ -155,16 +155,16 @@ void main() {
     await picture(t, 'sign-up');
     await t.enterText(find.byType(TextField).first, 'ana');
     await t.enterText(find.byType(TextField).last, 'short');
-    await t.tap(find.text('Make my account'));
+    await t.tap(find.text('Create account'));
     await t.pumpAndSettle();
     expect((find.textContaining('at least 10 characters').evaluate().length, posted.length), (1, 0));
     answers = (_) => {'problem': 'This name is taken.'};
     await t.enterText(find.byType(TextField).last, 'long enough 1');
-    await t.tap(find.text('Make my account'));
+    await t.tap(find.text('Create account'));
     await t.pumpAndSettle();
     expect(find.text('This name is taken.'), findsOneWidget);
     answers = (said) => {'address': 'ana@example.org'};
-    await t.tap(find.text('Make my account'));
+    await t.tap(find.text('Create account'));
     await t.pumpAndSettle();
     expect(posted.last, {'name': 'ana', 'password': 'long enough 1', 'again': 'long enough 1'});
     expect((kept.all.single.address, kept.all.single.password), ('ana@example.org', 'long enough 1'));
@@ -175,7 +175,7 @@ void main() {
     about = {'host': 'example.org', 'shortest': 8};
     for (rules in [false, true]) {
       await show(t, (_) => const SizedBox(), tapped: 'com.scme0.dispatch://invite?link=${Uri.encodeComponent('$_page')}');
-      expect(find.text('The rules, and what happens with your data'), rules ? findsOneWidget : findsNothing);
+      expect(find.text('Rules and privacy policy'), rules ? findsOneWidget : findsNothing);
       await t.pumpWidget(const SizedBox());
     }
   });
@@ -184,7 +184,7 @@ void main() {
     await show(t, (_) => SignUpScreen(_page));
     await t.enterText(find.byType(TextField).first, 'ana');
     await t.enterText(find.byType(TextField).last, 'refused password');
-    await t.tap(find.text('Make my account'));
+    await t.tap(find.text('Create account'));
     await t.pumpAndSettle();
     expect((find.text('No.').evaluate().length, kept.all.length), (1, 0));
     await t.tap(find.text('Sign in'));
@@ -217,11 +217,11 @@ void main() {
   testWidgets('the first screen takes a pasted link', (t) async {
     await show(t, (_) => const AccountScreen(first: true));
     await picture(t, 'first-screen');
-    await t.tap(find.text('I have an invitation'));
+    await t.tap(find.text('Paste invitation link'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).last, 'nothing');
     await t.pumpAndSettle();
-    expect(find.textContaining('doesn\'t lead to'), findsOneWidget);
+    expect(find.textContaining('isn\'t a valid'), findsOneWidget);
     await t.enterText(find.byType(TextField).last, '$_page');
     await t.pumpAndSettle();
     await t.tap(find.text('Next'));
@@ -237,12 +237,12 @@ void main() {
     await picture(t, 'delete-account');
     await t.enterText(find.byType(TextField), 'bad');
     await t.pumpAndSettle();
-    await t.tap(find.text('Delete for good'));
+    await t.tap(find.widgetWithText(FilledButton, 'Delete account'));
     await t.pumpAndSettle();
-    expect((find.text('The password is not right.').evaluate().length, kept.all.length), (1, 1));
+    expect((find.text('Wrong password.').evaluate().length, kept.all.length), (1, 1));
     await t.enterText(find.byType(TextField), 'pw');
     await t.pumpAndSettle();
-    await t.tap(find.text('Delete for good'));
+    await t.tap(find.widgetWithText(FilledButton, 'Delete account'));
     await t.pumpAndSettle();
     expect(kept.all, isEmpty);
   });
@@ -275,7 +275,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('ana@example.org about ben@example.org'), findsOneWidget);
     await picture(t, 'reports');
-    await t.tap(find.byTooltip('Dealt with'));
+    await t.tap(find.byTooltip('Mark as resolved'));
     await t.pumpAndSettle();
     expect((link.asked.last.startsWith('accounts'), find.byIcon(Icons.flag_outlined).evaluate().length), (true, 0));
   });
@@ -305,9 +305,9 @@ void main() {
     await t.drag(find.byType(ListView), const Offset(0, -900));
     await t.pumpAndSettle();
     await picture(t, 'games-self');
-    expect(find.text('With others'), findsOneWidget);
+    expect(find.text('Needs other players'), findsOneWidget);
     await t.tap(find.text('Gin rummy'));
     await t.pumpAndSettle();
-    expect((find.text('With others').evaluate().length, mine.games(mine.account).length), (1, 0));
+    expect((find.text('Needs other players').evaluate().length, mine.games(mine.account).length), (1, 0));
   });
 }

@@ -9,6 +9,7 @@ import '../chat/own_devices.dart';
 import '../chat/state.dart';
 import '../omemo/keys.dart';
 import '../xmpp/link.dart';
+import 'info_button.dart';
 import 'words.dart' show span;
 import '../words/tr.dart';
 
@@ -65,7 +66,7 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(tr('Name of the device')),
+        title: Text(tr('Device name')),
         content: TextField(
             controller: field, autofocus: true, maxLength: 60, textCapitalization: TextCapitalization.sentences,
             onSubmitted: (name) => Navigator.of(context).pop(name)),
@@ -127,13 +128,13 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
   /// "Last used 3 d ago", to the hour as it is known.
   String _used(int id) {
     final at = _names[id]?.at;
-    if (at == null) return tr('Another app, or an older {0}', [appName]);
+    if (at == null) return tr('Another app, or an old version of {0}', [appName]);
     final ago = DateTime.now().toUtc().difference(at);
     return ago.inHours < 2 ? tr('Used just now') : tr('Last used {0} ago', [span(Duration(hours: ago.inHours))]);
   }
 
   List<Widget> _mine(ChatClient client, int? me, List<Device> devices, String? own) => [
-        _Text(tr('Messages with people are encrypted for each of these devices. Remove those you no longer use: ' 'they then can\'t read what is written from now on.')),
+        _Text(tr('Messages with people are encrypted for each of these devices. Remove the ones you no longer use, so they can\'t read new messages.')),
         if (own != null)
           _Key(
             title: _names[me]?.name ?? tr('This device'),
@@ -154,10 +155,10 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: OutlinedButton(
               onPressed: () => _remove(client, devices),
-              child: Text(tr('Remove all {0} others', [devices.length])),
+              child: Text(tr('Remove all {0} other devices', [devices.length])),
             ),
           ),
-        _showKeys(tr('Show codes')),
+        _showKeys(tr('Show security codes')),
       ];
 
   List<Widget> _theirs(ChatClient client, String person, List<Device> devices, String? own) {
@@ -165,28 +166,28 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
     if (devices.isEmpty) {
       return [
         _Text(client.encryptsTo(person)
-            ? tr('This chat is encrypted, but {0} has no device at the moment that can decrypt messages. ' 'You can write again as soon as one of theirs is back.', [name])
-            : tr('{0} has no device that can decrypt messages, so this chat is not encrypted. ' 'It is as soon as they use an app with OMEMO encryption, such as {1} or Conversations.', [name, appName])),
+            ? tr('None of {0}\'s devices can receive encrypted messages right now. You can write again once one is back.', [name])
+            : tr('This chat is not encrypted. For that, {0} needs an app with OMEMO encryption, such as {1} or Conversations.', [name, appName])),
       ];
     }
     final off = devices.where((d) => d.blocked).length;
     return [
       ListTile(
         leading: Icon(Icons.lock_outline, color: Theme.of(context).colorScheme.primary),
-        title: Text(tr('What you write is encrypted')),
-        subtitle: Text(tr('Only you and {0} can read it. There is nothing you need to do.', [name])),
+        title: Text(tr('End-to-end encrypted')),
+        subtitle: Text(tr('Only you and {0} can read your messages.', [name])),
       ),
       if (off > 0)
         ListTile(
           leading: const Icon(Icons.gpp_maybe_outlined),
-          title: Text(off == devices.length ? tr('{0} can\'t read what you write', [name]) : tr('Not all of their devices get your messages')),
-          subtitle: Text(off == devices.length ? tr('All of their devices are switched off.') : tr('{0} of {1} are switched off.', [off, devices.length])),
+          title: Text(off == devices.length ? tr('{0} can\'t read your messages', [name]) : tr('Some of their devices don\'t get your messages')),
+          subtitle: Text(off == devices.length ? tr('You switched off all of their devices.') : tr('You switched off {0} of {1}.', [off, devices.length])),
         ),
-      _showKeys(tr('Devices and codes')),
+      _showKeys(tr('Devices and security codes')),
       if (_keys) ...[
-        _Text(tr('A device that is on can read what you write. New devices of {0} are on by themselves, and the chat ' 'tells you about them. To be sure that a device really is {1}\'s, compare its code with the one in their app.', [name, name])),
+        _Text(tr('{0}\'s new devices are switched on automatically. To check that a device is really {1}\'s, compare its code with the one in their app.', [name, name])),
         SwitchListTile(
-          title: Text(tr('All devices')),
+          title: InfoTitle(tr('All devices'), tr('Devices that are on can read your messages. When someone adds a device, the chat tells you.')),
           value: off == 0,
           onChanged: (on) => client.omemo.allow(devices, on),
         ),
@@ -199,7 +200,7 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
           ),
         if (own != null) ...[
           const Divider(),
-          _Text(tr('Your code on this device, for them to compare:')),
+          _Text(tr('Your code, for them to compare:')),
           _Key(title: tr('This device'), fingerprint: own),
         ],
       ],
@@ -226,8 +227,8 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
     final sure = await _sure(
       title: one ? tr('Remove {0}?', [_nameOf(devices.single.id)]) : tr('Remove {0} devices?', [devices.length]),
       text: one
-          ? tr('It can\'t read messages with people that are written from now on. ' 'If its app is still in use, it may add itself again.')
-          : tr('Only this device can then read messages with people that are written from now on. ' 'Apps still in use, such as {0} on another device, add themselves again when they are next opened.', [appName]),
+          ? tr('It won\'t be able to read new messages with people. If its app is still in use, it may add itself again.')
+          : tr('Only this device will be able to read new messages with people. Apps still in use, such as {0} on another device, add themselves again when opened.', [appName]),
       yes: tr('Remove'),
     );
     if (!sure) return;
@@ -270,7 +271,7 @@ class _Key extends StatelessWidget {
                   if (words case final words?) Text(words),
                   if (fingerprint case final key?)
                     key.isEmpty
-                        ? Text(tr('Its code can\'t be fetched'))
+                        ? Text(tr('Code not available'))
                         : SelectableText(key, style: const TextStyle(fontFamily: 'Menlo', fontFamilyFallback: ['monospace', 'Courier'])),
                 ],
               ),

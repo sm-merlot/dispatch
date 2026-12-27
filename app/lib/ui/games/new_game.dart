@@ -53,11 +53,11 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
           for (final (title, games) in <(String, List<Object>)>[
-            (tr('Played last'), last),
+            (tr('Recently played'), last),
             (tr('Take turns'), [...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses].where((k) => fits(k) && !last.contains(k)).toList()),
             (tr('Live'), [if (live) ...FastKind.values]),
             // Not here: said, so that they don't seem to be gone.
-            (tr('With others'), GameKind.values.where((k) => !fits(k)).toList()),
+            (tr('Needs other players'), GameKind.values.where((k) => !fits(k)).toList()),
           ])
             if (games.isNotEmpty) ...[
               Padding(
@@ -124,19 +124,19 @@ class _GameTile extends StatelessWidget {
           kind.title,
           switch (kind) {
             GameKind.ticTacToe => tr('Three in a row wins'),
-            GameKind.fourInARow => tr('Drop them in, four in a row wins'),
-            GameKind.chess => tr('Take your time, days if you like'),
+            GameKind.fourInARow => tr('Four in a row wins'),
+            GameKind.chess => tr('Take as long as you like'),
             GameKind.battleships => tr('Find their ships before they find yours'),
             GameKind.hangman => tr('Think of a word for the others'),
             GameKind.drawing => tr('Draw something for the others'),
-            GameKind.know => tr('Both answer, and guess what the other says'),
-            GameKind.dots => tr('Draw lines, close boxes, steal them from each other'),
-            GameKind.duel => tr('The same word for all: who needs the fewest tries?'),
-            GameKind.signs => tr('All at the same time, over in a minute'),
-            GameKind.rent => tr('Buy streets, build houses, and have the others pay'),
-            GameKind.lastCard => tr('Match the colour or the sign, and get rid of all cards'),
-            GameKind.gin => tr('Collect cards that go together, and knock first'),
-            GameKind.words => tr('Lay words that cross, with the tiles you draw'),
+            GameKind.know => tr('Answer, and guess what the other says'),
+            GameKind.dots => tr('Draw lines and close boxes'),
+            GameKind.duel => tr('Same word for everyone, fewest tries wins'),
+            GameKind.signs => tr('Everyone at once, over in a minute'),
+            GameKind.rent => tr('Buy streets, build houses, collect rent'),
+            GameKind.lastCard => tr('Match the colour or symbol, and get rid of your cards'),
+            GameKind.gin => tr('Collect sets and runs, and knock first'),
+            GameKind.words => tr('Make crossing words with your tiles'),
           },
           _Sample(kind),
         ),
@@ -146,7 +146,7 @@ class _GameTile extends StatelessWidget {
             FastKind.dustUp => tr('Knock the computer off the stage, or beat a record alone'),
             FastKind.kitchen => tr('Chop, cook and serve together, against the clock'),
             FastKind.football => tr('Football with super goals, bananas and no referee'),
-            FastKind.party => tr('Hot potato, thin ice and other quick ones, in a row'),
+            FastKind.party => tr('Hot potato, thin ice and other quick games'),
           },
           switch (kind) {
             FastKind.dustUp => const FighterView(Fighter.dot, 0, size: 48),
@@ -372,7 +372,7 @@ class _DrawPageState extends State<DrawPage> {
                       ),
                     ),
                   ),
-                  if (_full) Text(tr('That is as much as fits.')),
+                  if (_full) Text(tr('That\'s all that fits.')),
                   Wrap(
                     alignment: WrapAlignment.center,
                     children: [

@@ -40,7 +40,7 @@ class FootballMeeting extends Meeting {
   int get most => Football.most;
 
   @override
-  String get about => tr('Four against four, and no referee. Alone in a team you play all of it. Hold a pass to make it stronger. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds');
+  String get about => tr('Four against four, no referee. Alone on a team, you play everyone. Hold pass for a stronger one. With a full star, hold shoot for a super goal and let go when the needle is in the middle. A golden crate makes your skill super for ten seconds');
 
   @override
   Guest get mine => {'as': favourite.value.name, 'team': 0, 'mates': [Mate.sock.name, Mate.bucket.name]};
@@ -59,46 +59,46 @@ class FootballMeeting extends Meeting {
 
   static String _shot(Fighter f) => switch (f) {
         Fighter.dot => tr('The needle is easier to stop in the middle'),
-        Fighter.spike => tr('Its balls are the fastest'),
+        Fighter.spike => tr('The fastest shots of all'),
         Fighter.brick => tr('So hard that there is less time to save them'),
         Fighter.plank => tr('Two at a time, right behind each other'),
-        Fighter.whirl => tr('Its balls swerve like mad'),
+        Fighter.whirl => tr('Shots swerve like mad'),
         Fighter.hoop => tr('The first one that is saved comes back'),
-        Fighter.twinkle => tr('Nobody sees its balls on the last bit'),
+        Fighter.twinkle => tr('Shots turn invisible near the goal'),
         Fighter.blob => tr('Who grabs too early sticks to the slime'),
-        Fighter.roo => tr('Its balls come hopping'),
-        Fighter.kip => tr('Its balls doze off, and then wake up'),
-        Fighter.gruyere => tr('Full of holes: its balls are hard to see'),
+        Fighter.roo => tr('Shots come hopping'),
+        Fighter.kip => tr('Shots doze off, then wake up'),
+        Fighter.gruyere => tr('Full of holes: its shots are hard to see'),
         Fighter.baton => tr('Always one ball more'),
         Fighter.digger => tr('Cubes, that tumble from side to side'),
         Fighter.shiraz => tr('One sees them double'),
-        Fighter.pretzel => tr('Its balls fly in loops, like a pretzel'),
-        Fighter.zwerg => tr('Its balls are tiny'),
-        Fighter.cigo => tr('Its balls come down from high above'),
-        Fighter.graoully => tr('Its balls are on fire'),
+        Fighter.pretzel => tr('Shots loop like a pretzel'),
+        Fighter.zwerg => tr('Shoots a tiny ball'),
+        Fighter.cigo => tr('Shots come down from high above'),
+        Fighter.graoully => tr('Shots are on fire'),
         Fighter.faience => tr('Plates instead of balls'),
-        Fighter.tripel => tr('Its balls hide in foam'),
+        Fighter.tripel => tr('Shots hide in foam'),
         Fighter.klomp => tr('Clogs instead of balls'),
-        Fighter.fiets => tr('Its balls ride a slalom'),
+        Fighter.fiets => tr('Shots ride a slalom'),
         Fighter.bath => tr('Rubber ducks instead of balls'),
-        Fighter.pie => tr('Its balls splash pea soup everywhere'),
-        Fighter.melusine => tr('Its balls drift along in bubbles'),
-        Fighter.freya => tr('Its balls have wings'),
-        Fighter.moka => tr('Its balls come steaming'),
+        Fighter.pie => tr('Shots splash pea soup everywhere'),
+        Fighter.melusine => tr('Shots drift along in bubbles'),
+        Fighter.freya => tr('Shots have wings'),
+        Fighter.moka => tr('Shots come steaming'),
         Fighter.toro => tr('Straight on, and no time to think'),
         Fighter.nata => tr('A cloud of cinnamon around each ball'),
-        Fighter.nessie => tr('Its balls dive, and come up again'),
+        Fighter.nessie => tr('Shots dive, and come up again'),
         Fighter.medusa => tr('Balls of stone: less time to save them'),
-        Fighter.yaga => tr('Its balls hop like a hen'),
-        Fighter.daruma => tr('Its balls sway from side to side'),
-        Fighter.pinata => tr('Its balls come in a shower of sweets'),
-        Fighter.poutine => tr('Its balls drip with gravy'),
-        Fighter.kiwi => tr('Its balls are oval: nobody knows where they go'),
-        Fighter.shizi => tr('Firecrackers go off around its balls'),
-        Fighter.dokkaebi => tr('Blue flames dance around its balls'),
+        Fighter.yaga => tr('Shots hop like a hen'),
+        Fighter.daruma => tr('Shots sway from side to side'),
+        Fighter.pinata => tr('Shots come in a shower of sweets'),
+        Fighter.poutine => tr('Shots drip with gravy'),
+        Fighter.kiwi => tr('Oval balls: nobody knows where they\'ll go'),
+        Fighter.shizi => tr('Firecrackers go off around its shots'),
+        Fighter.dokkaebi => tr('Blue flames dance around its shots'),
         Fighter.bagh => tr('Cricket balls: hard, and less time to save them'),
-        Fighter.tuktuk => tr('Its balls trail black smoke'),
-        Fighter.pho => tr('Its balls have noodles hanging off them'),
+        Fighter.tuktuk => tr('Shots trail black smoke'),
+        Fighter.pho => tr('Shots trail noodles'),
         Fighter.durian => tr('Small durians instead of balls. Wear gloves'),
       };
 
@@ -150,12 +150,12 @@ class FootballMeeting extends Meeting {
   @override
   Stats stats(Fighter f) => (
         bars: [(tr('Speed'), among(f, (f) => f.run)), (tr('Shot'), among(f, (f) => f.might)), (tr('Weight'), among(f, (f) => f.weight))],
-        lines: [tr('Better at: {0}', [_knack(f)]), tr('Skill: {0}', [_trick(f)]), tr('Super goal: {0}', [_shot(f)])],
+        lines: [tr('Strength: {0}', [_knack(f)]), tr('Skill: {0}', [_trick(f)]), tr('Super goal: {0}', [_shot(f)])],
       );
 
   @override
   Widget options(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
-        Choice(tr('Which team'), [(0, tr('Reds')), (1, tr('Blues'))], _team(mine), (t) => onChange({...mine, 'team': t})),
+        Choice(tr('Team'), [(0, tr('Reds')), (1, tr('Blues'))], _team(mine), (t) => onChange({...mine, 'team': t})),
         _pick(mine, onChange),
       ]);
 
@@ -168,7 +168,7 @@ class FootballMeeting extends Meeting {
   Map<String, Object?> get rules => {'skill': _skill};
 
   @override
-  Widget rulesView(BuildContext context, int people, VoidCallback onChange) => Choice(tr('How good the computer is'), skills, _skill, (n) {
+  Widget rulesView(BuildContext context, int people, VoidCallback onChange) => Choice(tr('Difficulty'), skills, _skill, (n) {
         _skill = n;
         onChange();
       });

@@ -38,7 +38,7 @@ class BrawlMeeting extends Meeting {
           (tr('Weight'), among(f, (f) => f.weight)),
           (tr('Jumps'), among(f, (f) => f.jump * f.jump ~/ f.fall * f.jumps)),
         ],
-        lines: [aboutFighter(f).$2, tr('Weak: {0}', [aboutFighter(f).$3])],
+        lines: [aboutFighter(f).$2, tr('Weakness: {0}', [aboutFighter(f).$3])],
       );
 
   @override
@@ -64,7 +64,7 @@ class BrawlMeeting extends Meeting {
           onChange();
         }),
         if (_computers > 0)
-          Choice(tr('How good they are'), skills, _skill, (n) {
+          Choice(tr('Difficulty'), skills, _skill, (n) {
             _skill = n;
             onChange();
           }),

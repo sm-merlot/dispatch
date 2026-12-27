@@ -84,7 +84,7 @@ extension Games on ChatClient {
 String gameWords(Game game, String me, String Function(String address) nameOf) {
   String name(String? who) => who == null ? tr('Someone') : who == me ? tr('You') : nameOf(who);
   if (game.tooNew) return tr('Update the app to play this game');
-  if (game.tooOld) return game.over ? tr('the game is over') : tr('Begun with an older version of the app: start a new game');
+  if (game.tooOld) return game.over ? tr('the game is over') : tr('Started in an older version of the app. Start a new game');
   final position = game.position;
   if (game.ending case (:final winner, :final how)) {
     if (game.word case final word?) {
@@ -105,22 +105,22 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
     return game.other == null || game.sideOf(me) == null ? tr('Waiting for the answers') : tr('Waiting for {0}', [nameOf(game.by == me ? game.other! : game.by)]);
   }
   if (game.table case final table?) {
-    if (table.round == null) return table.canJoin(me) ? tr('Will you play too?') : tr('Waiting for others to play');
+    if (table.round == null) return table.canJoin(me) ? tr('Want to join?') : tr('Waiting for others to join');
     final waits = table.waitsFor;
     return waits.contains(me) ? tr('Your turn') : waits.length > 1 ? tr('Waiting for the others') : tr('{0}\'s turn', [nameOf(waits.single)]);
   }
-  if (game.offers case final who? when who != me) return tr('{0} would like a draw', [name(who)]);
+  if (game.offers case final who? when who != me) return tr('{0} offers a draw', [name(who)]);
   final check = position is Chess && position.check ? tr(', check') : '';
   if (position is Battleships) {
     final mine = game.turnOf(me), who = game.playerOf(position.turn);
-    if (!position.ready) return mine ? tr('Place your ships') : who == null ? tr('Waiting for someone to play') : tr('{0} places the ships', [nameOf(who)]);
+    if (!position.ready) return mine ? tr('Place your ships') : who == null ? tr('Waiting for someone to join') : tr('{0} is placing their ships', [nameOf(who)]);
     final did = switch (position.last) { null => '', (sunk: final kind?, hit: _) => tr('The {0} sank! ', [kind.title]), (hit: true, sunk: _) => tr('Hit! '), _ => tr('Missed. ') };
     return '$did${mine ? tr('Your turn') : tr('{0}\'s turn', [name(who)])}';
   }
   if (game.other == game.by) return '${tr('Player {0}', [position!.turn + 1])}$check';
   if (game.turnOf(me)) return '${tr('Your turn')}$check';
   final who = game.playerOf(position!.turn);
-  return who == null ? tr('Waiting for someone to play') : who == me ? '${tr('Your turn')}$check' : '${tr('{0}\'s turn', [nameOf(who)])}$check';
+  return who == null ? tr('Waiting for someone to join') : who == me ? '${tr('Your turn')}$check' : '${tr('{0}\'s turn', [nameOf(who)])}$check';
 }
 
 /// One line for a message about a game: in the list of chats, or a

@@ -72,17 +72,17 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(keptDevices(prefs), {DeviceKind.microphone: 'c', DeviceKind.camera: 'gone'}); // not forgotten
     expect(marked('Desk microphone'), 'c');
-    await t.tap(find.text('Play a sound'));
+    await t.tap(find.text('Play test sound'));
     await t.tap(find.text('Screen'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Play a sound'));
+    await t.tap(find.text('Play test sound'));
     await t.pumpAndSettle();
-    expect((devices.rung.join(' '), find.text('Screen can\'t be used.').evaluate().length), ('a b', 1));
+    expect((devices.rung.join(' '), find.text('Couldn\'t use Screen.').evaluate().length), ('a b', 1));
     await t.pumpAndSettle(const Duration(seconds: 5));
     // Only when it is asked for.
     expect(devices.loud, isEmpty);
-    await t.scrollUntilVisible(find.text('Try the microphone'), 100);
-    await t.tap(find.text('Try the microphone'));
+    await t.scrollUntilVisible(find.text('Test microphone'), 100);
+    await t.tap(find.text('Test microphone'));
     await t.pump();
     double bar() => t.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value!;
     expect((devices.loud.keys.single, bar()), ('c', 0));
@@ -91,8 +91,8 @@ void main() {
     await t.pump();
     expect(bar(), closeTo(0.6, 0.001));
     expect(find.textContaining('filming'), findsNothing);
-    await t.scrollUntilVisible(find.text('Try the camera'), 100);
-    await t.tap(find.text('Try the camera'));
+    await t.scrollUntilVisible(find.text('Test camera'), 100);
+    await t.tap(find.text('Test camera'));
     await t.pumpAndSettle();
     expect(find.text('filming d'), findsOneWidget);
     // Taken off, and back.
@@ -150,13 +150,13 @@ void main() {
     say('call', {'sdp': 'their offer'});
     await t.pump();
     await t.pump(const Duration(milliseconds: 700));
-    expect((rings, find.text('Ana').evaluate().length, find.text('Calls you').evaluate().length), (true, 1, 1));
+    expect((rings, find.text('Ana').evaluate().length, find.text('Incoming call').evaluate().length), (true, 1, 1));
     await picture('call-ringing');
 
     // Declined, and it is as if nothing happened.
     await t.tap(find.byIcon(Icons.call_end));
     await t.pump();
-    expect((rings, find.text('Calls you').evaluate().length), (false, 0));
+    expect((rings, find.text('Incoming call').evaluate().length), (false, 0));
 
     final calls = ProviderScope.containerOf(t.element(find.text('the app'))).read(callsProvider)!;
     sent.clear();
@@ -192,12 +192,12 @@ void main() {
 
     sound.onState(MediaState.interrupted);
     await t.pump();
-    expect(find.text('Connecting again…'), findsOneWidget);
+    expect(find.text('Reconnecting…'), findsOneWidget);
     sound.onState(MediaState.failed);
     await t.pump();
-    expect((find.text('The connection was lost').evaluate().length, sound.closed), (1, true));
+    expect((find.text('Connection lost').evaluate().length, sound.closed), (1, true));
     await t.pump(const Duration(seconds: 7));
-    expect(find.text('The connection was lost'), findsNothing);
+    expect(find.text('Connection lost'), findsNothing);
 
     // Nobody picks up: a message instead.
     sent.clear();
@@ -320,7 +320,7 @@ void main() {
       ..onOpened!();
     await t.pump();
     await t.pump(const Duration(seconds: 41));
-    expect(find.text('The call is over'), findsOneWidget);
+    expect(find.text('Call ended'), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
 
     // With video: one's own picture first, then theirs with one's own in it.
@@ -359,7 +359,7 @@ void main() {
     await t.tap(find.byIcon(Icons.screen_share));
     await t.pump();
     expect((sound.shows, sound.shown, sent.last['on'], sent.last['screen'], system.did.contains('shows true')), (true, null, 'true', 'true', true));
-    expect((seen('my picture'), seen('You are showing your screen')), (0, 1));
+    expect((seen('my picture'), seen('You\'re sharing your screen')), (0, 1));
     await t.pump(const Duration(milliseconds: 400));
     await picture('screen-shows');
     t.binding
@@ -380,7 +380,7 @@ void main() {
     sound.allows = false;
     await t.tap(find.byIcon(Icons.screen_share));
     await t.pump();
-    expect((sound.films, seen("The screen can't be shown.")), (true, 0));
+    expect((sound.films, seen('Couldn\'t share the screen.')), (true, 0));
     sound.allows = true;
     // Theirs can be enlarged.
     expect(find.byType(InteractiveViewer), findsNothing);
@@ -448,7 +448,7 @@ void main() {
     await t.tap(find.byIcon(Icons.videocam));
     await t.pump();
     await t.pump();
-    expect((find.textContaining('camera can\'t be used').evaluate().length, sent.last['on']), (1, 'false'));
+    expect((find.textContaining('Couldn\'t use the camera').evaluate().length, sent.last['on']), (1, 'false'));
     sound.blind = false;
     system.onHangUp!();
     await t.pump();
@@ -545,7 +545,7 @@ void main() {
       final id = 'v$mine';
       say('call', {'id': id, 'sdp': 'their offer', 'sees': 'true', 'video': 'true'});
       await t.pump();
-      expect(find.text('Calls you with video'), findsOneWidget);
+      expect(find.text('Incoming video call'), findsOneWidget);
       if (mine) await picture('video-ringing');
       await t.tap(find.byIcon(mine ? Icons.videocam : Icons.call));
       await t.pump();
@@ -564,7 +564,7 @@ void main() {
     sound.refused = true;
     await calls.start(_ana);
     await t.pump();
-    expect(find.textContaining('may not use the microphone'), findsOneWidget);
+    expect(find.textContaining('to use the microphone'), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
     expect(starts, 1, reason: 'the app under it keeps its state');
     await t.pumpWidget(const SizedBox());

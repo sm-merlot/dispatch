@@ -49,22 +49,22 @@ class SignUp {
       reply = await (said == null ? _http.get(link, headers: headers) : _http.post(link, headers: headers, body: said)).timeout(const Duration(seconds: 20));
       read = jsonDecode(utf8.decode(reply.bodyBytes));
     } on FormatException {
-      throw SignUpError(tr('This link doesn\'t lead to an invitation.'));
+      throw SignUpError(tr('This isn\'t a valid invitation link.'));
     } on Exception {
       throw SignUpError(tr('Can\'t reach the chat server. Try again in a moment.'));
     }
-    if (read is! Map<String, Object?>) throw SignUpError(tr('This link doesn\'t lead to an invitation.'));
+    if (read is! Map<String, Object?>) throw SignUpError(tr('This isn\'t a valid invitation link.'));
     if (read['problem'] case final String problem) throw SignUpError(_problem(problem));
     return read;
   }
 
   /// The server says it in English.
   static String _problem(String said) => switch (said) {
-        'This link doesn\'t work any more' => tr('This link was used, or it is too old. Ask for a new one.'),
-        'This invitation is full' => tr('This invitation is full. Ask whoever sent it to let more people in.'),
+        'This link doesn\'t work any more' => tr('This link has expired or was already used. Ask for a new one.'),
+        'This invitation is full' => tr('This invitation is full. Ask whoever sent it to raise the limit.'),
         'The password is too short.' => tr('The password is too short.'),
         'This password can\'t be used. Choose another one.' => tr('This password can\'t be used. Choose another one.'),
-        'A name has 2 to 30 letters, digits, dots or dashes.' => tr('A name has 2 to 30 letters, digits, dots or dashes.'),
+        'A name has 2 to 30 letters, digits, dots or dashes.' => tr('Names can have 2 to 30 letters, digits, dots or dashes.'),
         'This name is taken.' => tr('This name is taken.'),
         _ => tr('That didn\'t work: {0}', [said]),
       };
@@ -76,7 +76,7 @@ class SignUp {
             user: said['user'] as String?,
             group: said['group'] as String?,
           ),
-        _ => throw SignUpError(tr('This link doesn\'t lead to an invitation.')),
+        _ => throw SignUpError(tr('This isn\'t a valid invitation link.')),
       };
 
   /// The server's rules and what it does with data. Null when it has no such page.
@@ -92,7 +92,7 @@ class SignUp {
   /// Makes the account, or sets the new password. The address to sign in with.
   Future<String> make(String name, String password) async => switch (await _ask({'name': name, 'password': password, 'again': password})) {
         {'address': final String address} => address,
-        _ => throw SignUpError(tr('This link doesn\'t lead to an invitation.')),
+        _ => throw SignUpError(tr('This isn\'t a valid invitation link.')),
       };
 }
 

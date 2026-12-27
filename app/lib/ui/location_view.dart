@@ -114,12 +114,12 @@ class _PlaceCardState extends ConsumerState<PlaceCard> {
                       if (place.seen case final seen?) tr('Updated {0}', [ago(seen)]),
                       if (live) tr('Until {0}', [TimeOfDay.fromDateTime(place.until!).format(context)]),
                     ].join('\n'), style: small),
-                    Text(tr('Show on a map'), style: small?.copyWith(decoration: TextDecoration.underline)),
+                    Text(tr('Show on map'), style: small?.copyWith(decoration: TextDecoration.underline)),
                     if (live && !mine)
                       TextButton(
                         onPressed: _finding ? null : _measure,
                         style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                        child: Text(_finding ? tr('Finding you…') : here == null ? tr('How far away?') : tr('Measure again')),
+                        child: Text(_finding ? tr('Finding you…') : here == null ? tr('How far away?') : tr('Update distance')),
                       ),
                   ],
                 ),
@@ -158,7 +158,7 @@ class LiveNotice extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       child: Notice(
-        tr('You share your live location until {0}.', [TimeOfDay.fromDateTime(until).format(context)]),
+        tr('Sharing your live location until {0}', [TimeOfDay.fromDateTime(until).format(context)]),
         action: TextButton(onPressed: () => chats.forEach(ref.read(liveProvider.notifier).stop), child: Text(tr('Stop'))),
       ),
     );
@@ -229,9 +229,9 @@ class _FinderState extends ConsumerState<_Finder> {
                     const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2)),
                   Expanded(
                     child: Text(error?.message ??
-                        (place == null ? tr('Finding where you are…') : [?place.exactness, place.words].join('\n'))),
+                        (place == null ? tr('Finding your location…') : [?place.exactness, place.words].join('\n'))),
                   ),
-                  if (place != null) TextButton(onPressed: place.open, child: Text(tr('Look on the map'))),
+                  if (place != null) TextButton(onPressed: place.open, child: Text(tr('Show on map'))),
                 ],
               ),
             ),
@@ -260,7 +260,7 @@ class _FinderState extends ConsumerState<_Finder> {
                       builder: (_, menu, _) => OutlinedButton.icon(
                         onPressed: place == null ? null : () => menu.isOpen ? menu.close() : menu.open(),
                         icon: const Icon(Icons.share_location, size: 18),
-                        label: Text(tr('Share live')),
+                        label: Text(tr('Share live location')),
                       ),
                     ),
                   FilledButton(

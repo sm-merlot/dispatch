@@ -76,7 +76,7 @@ class StarredScreen extends StatelessWidget {
                 return Center(
                   child: Padding(
                     padding: EdgeInsets.all(32),
-                    child: Text(tr('Messages you star show here. The star is with the three dots beside a message.'), textAlign: TextAlign.center),
+                    child: Text(tr('No starred messages. To star one, tap the three dots beside it.'), textAlign: TextAlign.center),
                   ),
                 );
               }

@@ -157,7 +157,7 @@ class _LastCardViewState extends State<LastCardView> {
     if (did == null) return '';
     String name(int seat) => widget.names[seat];
     if (round.said) return tr('{0}: “Last card!”', [name(round.silent!)]);
-    if (did.caught case final who?) return who == widget.seat ? tr('You didn\'t say it was your last card: 2 more') : tr('{0} didn\'t say it was the last card: 2 more', [name(who)]);
+    if (did.caught case final who?) return who == widget.seat ? tr('You didn\'t say “Last card!”: +2 cards') : tr('{0} didn\'t say “Last card!”: +2 cards', [name(who)]);
     if (did.called) return tr('{0}: “Last card!”', [name(did.seat)]);
     if (did.card == null) return did.seat == widget.seat ? tr('You drew {0}', [did.drew]) : tr('{0} drew {1}', [name(did.seat), did.drew]);
     return '';
@@ -196,10 +196,10 @@ class _LastCardViewState extends State<LastCardView> {
             ? tr('Which colour is next?')
             : round.due > 0
                 ? hand.any(round.fits)
-                    ? tr('Pass it on with the same sign, or draw {0}', [round.due])
+                    ? tr('Pass it on with the same kind of card, or draw {0}', [round.due])
                     : tr('You have to draw {0}', [round.due])
                 : round.drawn != null
-                    ? tr('It fits: put it down, or keep it')
+                    ? tr('It fits. Play it or keep it')
                     : hand.any(round.fits)
                         ? tr('Choose a card')
                         : tr('Nothing fits: draw a card');
@@ -215,7 +215,7 @@ class _LastCardViewState extends State<LastCardView> {
           spacing: 14,
           runSpacing: 6,
           children: [
-            Tooltip(message: tr('Which way it goes'), child: Icon(round.back ? Icons.arrow_back : Icons.arrow_forward, size: 20)),
+            Tooltip(message: tr('Direction of play'), child: Icon(round.back ? Icons.arrow_back : Icons.arrow_forward, size: 20)),
             for (final (i, cards) in round.hands.indexed)
               if (i != seat && !round.out.contains(i))
                 Semantics(

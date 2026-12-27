@@ -100,7 +100,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             Row(
               children: [
                 Expanded(
-                  child: Text(_kind == PictureKind.fresh ? tr('For new pictures') : tr('To change a picture'), style: theme.textTheme.titleLarge),
+                  child: Text(_kind == PictureKind.fresh ? tr('New pictures') : tr('Editing pictures'), style: theme.textTheme.titleLarge),
                 ),
                 TextButton(
                   onPressed: now.isEmpty
@@ -119,16 +119,16 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             else if (_silent)
               Row(
                 children: [
-                  Expanded(child: Text(menu == null ? tr('The bot doesn\'t answer.') : tr('The bot doesn\'t answer. This is its last list.'))),
+                  Expanded(child: Text(menu == null ? tr('The bot isn\'t answering.') : tr('The bot isn\'t answering. Showing its last list.'))),
                   TextButton(onPressed: () => setState(() => unawaited(_ask())), child: Text(tr('Try again'))),
                 ],
               )
             else if (menu != null && !menu.ready)
-              Text('${menu.worker.isEmpty ? tr('The computer that draws is off.') : tr('The {0} is off.', [menu.worker])}${menu.models.isEmpty ? '' : ' ${tr('This is its last list.')}'}'),
+              Text('${menu.worker.isEmpty ? tr('The image computer is off.') : tr('The {0} is off.', [menu.worker])}${menu.models.isEmpty ? '' : ' ${tr('Showing its last list.')}'}'),
             if (models.isNotEmpty) ...[
               title(tr('Model')),
               choices([
-                (tr('Usual ({0})', [usual!.label]), now.model == null, () => _model(menu!, null)),
+                (tr('Default ({0})', [usual!.label]), now.model == null, () => _model(menu!, null)),
                 for (final m in models) (m.label, now.model == m.name, () => _model(menu!, m.name)),
                 if (models.length > 1) (tr('Compare all'), now.model == PictureOptions.all, () => _model(menu!, PictureOptions.all)),
               ]),
@@ -156,17 +156,17 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             ],
             title(tr('Size')),
             choices([
-              (tr('Usual'), now.size == null, () => _set(_now.withSize(null))),
+              (tr('Default'), now.size == null, () => _set(_now.withSize(null))),
               for (final (name, size) in _sizes) (name, now.size == size, () => _set(_now.withSize(size))),
             ]),
             if (menu != null && menu.previews) ...[
-              title(tr('Show it while it is made')),
+              title(tr('Live preview')),
               choices([
                 (tr('Off'), now.preview == null, () => _set(_now.withPreview(null))),
                 for (final n in _previews)
                   (n == 1 ? tr('Every step') : tr('Every {0} steps', [n]), now.preview == n, () => _set(_now.withPreview(n))),
               ]),
-              Padding(padding: const EdgeInsets.only(top: 4), child: Text(tr('This takes longer, the more so the more often.'), style: theme.textTheme.bodySmall)),
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text(tr('More previews take longer.'), style: theme.textTheme.bodySmall)),
             ],
             const SizedBox(height: 16),
             Row(
@@ -174,11 +174,11 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
               spacing: 12,
               children: [
                 Expanded(
-                  child: _number(_steps, tr('Steps'), model?.steps == null ? tr('Usual') : tr('Usual: {0}', [model!.steps]), 3,
+                  child: _number(_steps, tr('Steps'), model?.steps == null ? tr('Default') : tr('Default: {0}', [model!.steps]), 3,
                       (n) => _set(_now.withSteps(n == null || n < 1 ? null : min(n, 200)))),
                 ),
                 Expanded(
-                  child: _number(_seed, tr('Seed, for the next one'), tr('Random'), 10, (n) => _set(_now.withSeed(n == null ? null : min(n, 0xFFFFFFFF)))),
+                  child: _number(_seed, tr('Seed (next picture only)'), tr('Random'), 10, (n) => _set(_now.withSeed(n == null ? null : min(n, 0xFFFFFFFF)))),
                 ),
               ],
             ),
@@ -205,7 +205,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             dense: true,
             value: strength != null,
             title: Text(l.label),
-            subtitle: strength == null || l.words.isEmpty ? null : Text(tr('Write: {0}', [l.words])),
+            subtitle: strength == null || l.words.isEmpty ? null : Text(tr('Trigger words: {0}', [l.words])),
             secondary: strength == null ? null : Text(strengthWords(strength)),
             onChanged: (on) => _set(_now.withLora(l.name, on! ? l.strength.clamp(0, 1.5) : null)),
           ),
@@ -272,7 +272,7 @@ class _LoraSheetState extends State<LoraSheet> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(now.loras.isEmpty ? tr('LoRAs') : tr('LoRAs, {0} chosen', [now.loras.length]), style: theme.textTheme.titleLarge),
+                        child: Text(now.loras.isEmpty ? tr('LoRAs') : tr('LoRAs, {0} selected', [now.loras.length]), style: theme.textTheme.titleLarge),
                       ),
                       TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done'))),
                     ],

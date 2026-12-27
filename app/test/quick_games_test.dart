@@ -124,6 +124,10 @@ void main() {
     });
 
     test('points, the next word, and the end', () {
+      const older = Setup(seats: 2, seed: 5, choices: {'count': 3, 'check': 1});
+      // From now on it is one word.
+      expect(WordDuel.deal(older.again, 2).words, hasLength(1));
+      expect(older.again.choices, {'check': 1});
       var g = WordDuel.deal(const Setup(seats: 2, seed: 5, choices: {'count': 3}), 2);
       expect(g.words.toSet(), hasLength(3));
       final wrong = duelWords(Letters.english).where((w) => !g.words.contains(w)).take(6).toList();

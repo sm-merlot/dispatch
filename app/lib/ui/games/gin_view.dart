@@ -54,7 +54,7 @@ class _GinViewState extends State<GinView> {
     final said = play == null
         ? ''
         : drew != null
-            ? tr('Put a card down')
+            ? tr('Discard a card')
             : first
                 ? tr('Take the first card, or pass')
                 : tr('Draw a card');
@@ -103,7 +103,7 @@ class _GinViewState extends State<GinView> {
               spacing: 8,
               alignment: WrapAlignment.center,
               children: [
-                OutlinedButton(onPressed: chosen == null ? null : () => play(GinRummy.drop(chosen)), child: Text(tr('Put down'))),
+                OutlinedButton(onPressed: chosen == null ? null : () => play(GinRummy.drop(chosen)), child: Text(tr('Discard'))),
                 if (chosen != null && round.canKnock(chosen))
                   FilledButton(
                     onPressed: () => play(GinRummy.knock(chosen)),

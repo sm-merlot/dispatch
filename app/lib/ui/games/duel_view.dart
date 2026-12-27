@@ -55,7 +55,7 @@ String _markWords(Mark mark) => switch (mark) { Mark.right => tr('right'), Mark.
 
 /// The guesses for a word. Without [letters] only how close they were.
 class DuelGrid extends StatelessWidget {
-  const DuelGrid(this.word, this.guesses, {super.key, required this.size, this.letters = true, this.typed, this.rows = WordDuel.tries});
+  const DuelGrid(this.word, this.guesses, {super.key, required this.size, this.letters = true, this.typed, this.onTap, this.rows = WordDuel.tries});
   final String word;
   final List<String> guesses;
   final double size;
@@ -63,6 +63,9 @@ class DuelGrid extends StatelessWidget {
 
   /// What is being typed, on the next line.
   final String? typed;
+
+  /// One of those was tapped.
+  final void Function(int x)? onTap;
   final int rows;
 
   @override
@@ -75,7 +78,7 @@ class DuelGrid extends StatelessWidget {
               label: y < guesses.length
                   ? [for (final (i, m) in WordDuel.marks(word, guesses[y]).indexed) '${letters ? '${guesses[y][i]} ' : ''}${_markWords(m)}'].join(', ')
                   : y == guesses.length
-                      ? typed
+                      ? typed?.replaceAll(' ', '')
                       : null,
               excludeSemantics: true,
               child: Row(
@@ -89,7 +92,10 @@ class DuelGrid extends StatelessWidget {
                             after: x,
                             child: DuelTile(letters ? guesses[y][x] : '', WordDuel.marks(word, guesses[y])[x], size: size),
                           )
-                        : DuelTile(y == guesses.length ? typed?.characters.elementAtOrNull(x) ?? '' : '', null, size: size),
+                        : GestureDetector(
+                            onTap: onTap == null || y > guesses.length || typed == null || typed![x] == ' ' ? null : () => onTap!(x),
+                            child: DuelTile(y > guesses.length || typed == null ? '' : typed![x].trim(), null, size: size),
+                          ),
                 ],
               ),
             ),
@@ -130,7 +136,10 @@ class DuelView extends ConsumerStatefulWidget {
 class _DuelViewState extends ConsumerState<DuelView> {
   static const _size = 32.0;
   final _focus = FocusNode();
-  String _typed = '', _wrong = '';
+  static final _none = ' ' * WordDuel.size;
+
+  /// With a space where there is no letter.
+  String _typed = _none, _wrong = '';
 
   /// How many of the words before were looked at.
   late int _seen = widget.round.past.length - (widget.seat != null && widget.round.guesses[widget.seat!].isNotEmpty ? 0 : 1);
@@ -138,7 +147,10 @@ class _DuelViewState extends ConsumerState<DuelView> {
   @override
   void didUpdateWidget(DuelView old) {
     super.didUpdateWidget(old);
-    if (widget.onPlay == null) _typed = _wrong = '';
+    if (widget.onPlay == null) {
+      _typed = _none;
+      _wrong = '';
+    }
   }
 
   @override
@@ -150,39 +162,39 @@ class _DuelViewState extends ConsumerState<DuelView> {
   bool get _over => widget.round.end != null || _seen < widget.round.past.length && widget.round.past.isNotEmpty;
 
   void _type(String letter) {
-    if (widget.onPlay == null || _over || _typed.length == WordDuel.size) return;
+    final free = _typed.indexOf(' ');
+    if (widget.onPlay == null || _over || free < 0) return;
     unawaited(HapticFeedback.selectionClick());
-    setState(() {
-      _typed += letter;
-      _wrong = '';
-    });
+    _set(free, letter);
   }
 
   void _erase() {
-    if (_typed.isEmpty) return;
-    setState(() {
-      _typed = _typed.substring(0, _typed.length - 1);
-      _wrong = '';
-    });
+    final last = _typed.trimRight().length - 1;
+    if (last >= 0) _set(last, ' ');
   }
+
+  void _set(int x, String letter) => setState(() {
+        _typed = _typed.replaceRange(x, x + 1, letter);
+        _wrong = '';
+      });
 
   void _guess() {
     final round = widget.round, play = widget.onPlay, seat = widget.seat;
     if (play == null || seat == null || _over) return;
     final list = round.checks ? ref.read(wordListProvider(round.letters)).value : null;
-    final wrong = _typed.length < WordDuel.size
+    final wrong = _typed.contains(' ')
         ? tr('Five letters, please')
         : round.guesses[seat].contains(_typed)
-            ? tr('You had that one')
+            ? tr('Already tried')
             : list != null && !list.has(_typed)
                 ? tr('Not in the word list: {0}', [_typed])
-                : switch (round.misses(seat, _typed)) { final letter? => tr('Use what you found: {0}', [letter]), _ => '' };
+                : switch (round.misses(seat, _typed)) { final letter? => tr('Use the letters you found: {0}', [letter]), _ => '' };
     if (wrong.isNotEmpty) {
       unawaited(HapticFeedback.heavyImpact());
       return setState(() => _wrong = wrong);
     }
     play(round.says(_typed));
-    setState(() => _typed = '');
+    setState(() => _typed = _none);
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
@@ -222,7 +234,7 @@ class _DuelViewState extends ConsumerState<DuelView> {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _focus.requestFocus,
-                  child: DuelGrid(word, own, size: _size, typed: widget.onPlay == null ? null : _typed),
+                  child: DuelGrid(word, own, size: _size, typed: widget.onPlay == null ? null : _typed, onTap: (x) => _set(x, ' ')),
                 ),
               // How the others get on, but not with what. Beside it: on a phone
               // the keys are to stay in sight.
@@ -260,9 +272,9 @@ class _DuelViewState extends ConsumerState<DuelView> {
               _Keys(round.letters, {
                 for (final g in own)
                   for (final (i, m) in WordDuel.marks(word, g).indexed) (g[i], m),
-              }, onLetter: _type, onErase: _erase, onDone: _guess)
+              }, onLetter: _type, onErase: _erase, onDone: _typed.contains(' ') ? null : _guess)
             else
-              Text(own.contains(word) ? tr('You got it! The word shows when all are done.') : tr('No more tries. The word shows when all are done.'), textAlign: TextAlign.center),
+              Text(own.contains(word) ? tr('You got it! Waiting for the others') : tr('No more tries. You\'ll see the word when everyone\'s done'), textAlign: TextAlign.center),
           ],
         ],
       ),
@@ -275,7 +287,10 @@ class _Keys extends StatelessWidget {
   final Letters letters;
   final Set<(String, Mark)> known;
   final void Function(String) onLetter;
-  final VoidCallback onErase, onDone;
+  final VoidCallback onErase;
+
+  /// Null while letters are missing.
+  final VoidCallback? onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -324,11 +339,29 @@ class _Keys extends StatelessWidget {
         for (final (i, row) in rows.indexed)
           Row(
             children: [
-              if (i == 2) key(onTap: onDone, label: tr('Guess'), flex: 3, child: const Icon(Icons.check, size: 20)),
               if (row.length < 10 && i < 2) const Spacer(),
               for (final l in row.split('')) key(onTap: () => onLetter(l), label: [l, if (markOf(l) case final mark?) _markWords(mark)].join(', '), mark: markOf(l), child: Text(l)),
               if (row.length < 10 && i < 2) const Spacer(),
-              if (i == 2) key(onTap: onErase, label: tr('Erase'), flex: 3, child: const Icon(Icons.backspace_outlined, size: 20)),
+              if (i == 2) ...[
+                key(onTap: onErase, label: tr('Erase'), child: const Icon(Icons.backspace_outlined, size: 18)),
+                // Where a keyboard has Enter.
+                Expanded(
+                  flex: 18 - 2 * row.length,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: FilledButton(
+                      onPressed: onDone,
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        minimumSize: const Size(0, 44),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                      ),
+                      child: FittedBox(child: Text(tr('Guess'))),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
       ],

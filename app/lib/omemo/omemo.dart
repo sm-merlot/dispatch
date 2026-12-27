@@ -364,9 +364,9 @@ class Omemo {
         for (final id in ids) (address, id),
     ];
     if (theirs.isEmpty && !toSelf) {
-      if (members != null) throw SealError(tr('Nobody else here can get encrypted messages yet'));
+      if (members != null) throw SealError(tr('No one else here can receive encrypted messages yet'));
       if (!encryptsTo(chat)) return null;
-      throw SealError(tr('None of their devices can get encrypted messages any more'));
+      throw SealError(tr('None of their devices can receive encrypted messages now'));
     }
     await _haveKeys();
     final mine = [for (final id in await _ids(account)) if (id != keys.id) id];
@@ -387,8 +387,8 @@ class Omemo {
       }
       if (reached == 0 && !toSelf) {
         throw SealError(untrusted > 0
-            ? tr('All of their devices are switched off')
-            : tr('The keys of their devices can\'t be fetched'));
+            ? tr('You switched off all of their devices')
+            : tr('Couldn\'t get their encryption keys'));
       }
       keys.commit();
       return _encrypted(sealed, box.nonce, box.cipherText);

@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'word_duel.dart';
+
 /// The rules that were chosen when a game for a table was begun, the same for
 /// all who play. With the seed every app shuffles alike, so nothing else has to
 /// be sent: what is hidden from the others is only not shown to them.
@@ -32,8 +34,9 @@ class Setup {
     return Setup(seats: seats, seed: seed, choices: all);
   }
 
-  /// The same rules, dealt anew.
-  Setup get again => Setup(seats: seats, seed: newSeed(), choices: choices);
+  /// The same rules, dealt anew. A word duel is about one word, only older
+  /// ones had a [WordDuel.count].
+  Setup get again => Setup(seats: seats, seed: newSeed(), choices: {...choices}..remove(WordDuel.count));
 }
 
 /// Chance that is the same on every device and in every version: Dart doesn't
