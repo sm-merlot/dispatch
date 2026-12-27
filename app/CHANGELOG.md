@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.102.0
+
+### Minor Changes
+
+- 052dfe0: Last card: one tap plays a card, a colour is chosen below your cards instead of on top of them, and "Last card!" is said after the card, with a button of its own. After three seconds the others can catch whoever forgot
+
+### Patch Changes
+
+- e39be00: Word by word fits into its place above the chat, without scrolling
+
 ## 0.101.0
 
 ### Minor Changes
