@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:client/games/chess.dart';
 import 'package:client/games/dots.dart';
 import 'package:client/games/for_bots.dart';
 import 'package:client/games/game.dart';
@@ -87,5 +88,18 @@ void main() {
     for (final kind in [GameKind.ticTacToe, GameKind.fourInARow, GameKind.chess]) {
       expect(kind.start(GameMessage(kind: kind, id: 'g'))!.play(GameMessage.remind), isNull);
     }
+  });
+
+  test('chess: only sensible moves, with what comes of them', () {
+    // The queen can be taken by a pawn, or take one that is covered.
+    final free = chessOptions(Chess.fen('4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1'));
+    expect(free.map((o) => o.$1), ['e4d5']);
+    expect(free.single.$2, 'moves your pawn, takes my queen, is safe');
+    expect(chessOptions(Chess.fen('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1')).single, ('d1d8', 'checkmate, you win'));
+    final first = chessOptions(Chess());
+    expect(first.length, inInclusiveRange(2, 6));
+    expect(first.every((o) => o.$2.endsWith('is safe')), isTrue);
+    final game = Game.all([(who: me, at: DateTime(2026), body: const GameMessage(kind: GameKind.chess, id: 'g').text())], other: (_) => bot)['g']!;
+    expect(game.howTo, contains(RegExp(r'You are white\.\nYour moves, choose one of them:\n[a-h][1-8][a-h][1-8] \(moves your ')));
   });
 }

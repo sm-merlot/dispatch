@@ -2108,4 +2108,9 @@ const _french = {
   'You\'ll see the answers once {0} is done.': 'Tu verras les réponses quand {0} aura fini.',
   'Mortgaged: no rent': 'Hypothéquée\u00A0: pas de loyer',
   'Only people in this group can read your messages.': 'Seuls les membres de ce groupe peuvent lire tes messages.',
+  'The computer': 'L’ordinateur',
+  'Easy': 'Facile',
+  'Hard': 'Difficile',
+  'Computer': 'Ordinateur',
+  'None, I play both sides': 'Aucun, je joue des deux côtés',
 };

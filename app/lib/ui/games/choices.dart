@@ -125,17 +125,23 @@ List<String> rulesOf(GameKind kind, Setup setup) => [
       for (final c in _choicesOf(kind)) (c.options.where((o) => o.value == setup.choices[c.key]).firstOrNull ?? c.options.first).rule,
     ];
 
-/// Asks for the rules of a new game.
+/// What was chosen for a new game. [level]: against the computer.
+typedef Chosen = ({Setup setup, Level? level});
+
+/// Asks for the rules of a new game. [alone]: and against whom.
 class RulesDialog extends StatefulWidget {
-  const RulesDialog(this.kind, {super.key, required this.group});
+  const RulesDialog(this.kind, {super.key, required this.group, this.alone = false});
   final GameKind kind;
-  final bool group;
+  final bool group, alone;
 
   @override
   State<RulesDialog> createState() => _RulesDialogState();
 }
 
 class _RulesDialogState extends State<RulesDialog> {
+  /// The one from before.
+  static Level _last = Level.medium;
+  late Level? _level = widget.alone ? _last : null;
   late int _seats = widget.group ? widget.kind.mostSeats : 2;
   late final _all = _choicesOf(widget.kind);
   late final _chosen = {for (final c in _all) c.key: c.options.first.value};
@@ -163,6 +169,13 @@ class _RulesDialogState extends State<RulesDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 12,
           children: [
+            if (widget.alone)
+              choose(
+                tr('Computer'),
+                [for (final l in Level.values) (l.index, l.title), if (!widget.kind.atTable && widget.kind != GameKind.battleships) (-1, tr('None, I play both sides'))],
+                _level?.index ?? -1,
+                (n) => _level = n < 0 ? null : Level.values[n],
+              ),
             if (widget.group && widget.kind.mostSeats > 2)
               choose(tr('Players'), [for (var n = 2; n <= widget.kind.mostSeats; n++) (n, '$n')], _seats, (n) => _seats = n),
             for (final c in _all) choose(c.ask, [for (final o in c.options) (o.value, o.label)], _chosen[c.key]!, (v) => _chosen[c.key] = v),
@@ -172,7 +185,10 @@ class _RulesDialogState extends State<RulesDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(Setup(seats: _seats, seed: Setup.newSeed(), choices: _chosen)),
+          onPressed: () {
+            if (_level case final level?) _last = level;
+            Navigator.of(context).pop<Chosen>((setup: Setup(seats: _seats, seed: Setup.newSeed(), choices: _chosen), level: _level));
+          },
           child: Text(tr('Start')),
         ),
       ],

@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'cards.dart';
+import 'chess.dart';
+import 'chess_engine.dart';
 import 'dots.dart';
 import 'duel_words.dart';
 import 'game.dart';
@@ -73,6 +75,27 @@ typedef Option = (String move, String about);
   };
 }
 
+/// The sensible moves in chess, and what comes of them: language models are bad
+/// at seeing that. It is quick, as the app waits for it.
+List<Option> chessOptions(Chess chess, {Random? random}) {
+  final engine = ChessEngine(), all = engine.rate(chess, depth: 2, random: random);
+  const names = {'p': 'pawn', 'n': 'knight', 'b': 'bishop', 'r': 'rook', 'q': 'queen', 'k': 'king'};
+  String about(String move) {
+    final from = Chess.squareOf(move.substring(0, 2)), to = Chess.squareOf(move.substring(2, 4)), next = chess.play(move)!;
+    if (next.end case final end?) return end.winner == null ? 'ends in a draw' : 'checkmate, you win';
+    final piece = chess.board[from].toLowerCase(), taken = chess.board[to].toLowerCase(), threat = engine.threat(next);
+    return [
+      'moves your ${names[piece]}',
+      if (taken.isNotEmpty) 'takes my ${names[taken]}',
+      if (move.length > 4) 'becomes a ${names[move[4]]}',
+      if (next.check) 'gives check',
+      if (threat >= 100) 'then I can win ${threat >= 800 ? 'a queen' : threat >= 450 ? 'a rook' : threat >= 250 ? 'a piece' : 'a pawn'}' else 'is safe',
+    ].join(', ');
+  }
+
+  return [for (final m in all.where((m) => m.score > all.first.score - 80).take(6)) (m.move, about(m.move))];
+}
+
 String _cards(List<int> cards) => ([...cards]..sort()).map(Cards.nameOf).join(' ');
 
 List<T> _some<T>(Iterable<T> all, int most, Random chance) => ([...all]..shuffle(chance)).take(most).toList();
@@ -139,12 +162,22 @@ List<Option> _lastCard(LastCard r, int seat, Random chance) {
 
 /// Some words that can be laid, long ones and short ones.
 List<Option> _words(WordByWord r, int seat, Random chance) {
+  final rack = r.racks[seat], found = wordsToLay(r, seat, chance, list: WordList.known[r.letters]);
+  return [
+    for (final f in _some(found, 8, chance)) (f.move, 'lays ${f.words.join(' and ')}, for ${f.points} points'),
+    if (found.isEmpty && r.bag.length >= rack.length) (WordByWord.swap(rack), 'swaps all your tiles'),
+    (WordByWord.pass, 'does nothing this time'),
+  ];
+}
+
+/// Up to [most] words that can be laid, each once, from [list] or else the
+/// short one.
+List<({String move, List<String> words, int points})> wordsToLay(WordByWord r, int seat, Random chance, {int most = 40, WordList? list}) {
   final rack = r.racks[seat], blanks = rack.where((t) => t == Letters.blank).length;
   final has = <int, int>{};
   for (final t in rack) {
     if (t != Letters.blank) has.update(t.codeUnitAt(0), (n) => n + 1, ifAbsent: () => 1);
   }
-  final list = WordList.known[r.letters];
   final all = list?.words ?? duelWords(r.letters);
   bool real(String word) => list?.has(word) ?? duelWords(r.letters).contains(word);
   // At most two letters may come from the board.
@@ -163,14 +196,14 @@ List<Option> _words(WordByWord r, int seat, Random chance) {
   fitting.shuffle(chance);
 
   const side = WordByWord.side;
-  final found = <Option>[], seen = <String>{};
+  final found = <({String move, List<String> words, int points})>[], seen = <String>{};
   final starts = [
     for (final across in [true, false])
       for (var c = 0; c < side * side; c++)
         if (r.board.isNotEmpty || (across ? c ~/ side == 7 : c % side == 7)) (c, across),
   ];
   for (final word in fitting) {
-    if (found.length >= 40) break;
+    if (found.length >= most) break;
     for (final (start, across) in starts) {
       if ((across ? start % side : start ~/ side) + word.length > side) continue;
       final step = across ? 1 : side, left = [...rack], tiles = <int, Tile>{};
@@ -190,15 +223,11 @@ List<Option> _words(WordByWord r, int seat, Random chance) {
       if (!fits || tiles.isEmpty) continue;
       final laid = r.tryOut(tiles);
       if (laid.problem != null || !laid.words.contains(word) || !laid.words.every(real) || !seen.add(word)) continue;
-      found.add((WordByWord.lay(tiles), 'lays ${laid.words.join(' and ')}, for ${laid.points} points'));
+      found.add((move: WordByWord.lay(tiles), words: laid.words, points: laid.points));
       break;
     }
   }
-  return [
-    ..._some(found, 8, chance),
-    if (found.isEmpty && r.bag.length >= rack.length) (WordByWord.swap(rack), 'swaps all your tiles'),
-    (WordByWord.pass, 'does nothing this time'),
-  ];
+  return found;
 }
 
 /// The message about [game] for the agent that sits at [seat].

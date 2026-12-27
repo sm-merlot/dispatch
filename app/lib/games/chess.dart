@@ -35,6 +35,9 @@ class Chess extends Position {
 
   void _note() => _seen = [..._seen, '${board.join(',')} $turn $_castling ${_canPass ? _passant : ''}'];
 
+  /// It has been like this before.
+  bool get repeated => _seen.where((s) => s == _seen.last).length > 1;
+
   static int squareOf(String name) => (56 - name.codeUnitAt(1)) * 8 + name.codeUnitAt(0) - 97;
   static String nameOf(int square) => '${String.fromCharCode(97 + square % 8)}${8 - square ~/ 8}';
 

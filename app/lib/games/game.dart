@@ -81,6 +81,17 @@ enum GameKind {
       };
 }
 
+/// How well the computer plays.
+enum Level {
+  easy('Easy'),
+  medium('Medium'),
+  hard('Hard');
+
+  const Level(this.english);
+  final String english;
+  String get title => tr(english);
+}
+
 /// Something about a game, in an ordinary message, so it is encrypted and kept
 /// like all others. The first line is for people, the second for the app:
 ///
@@ -97,7 +108,7 @@ enum GameKind {
 /// with how to answer: see [Game.howTo]. Which of them count is up
 /// to [Game.all].
 class GameMessage {
-  const GameMessage({required this.kind, required this.id, this.move, this.play, this.over = false, this.after, this.word, this.sketch, this.rules = 1});
+  const GameMessage({required this.kind, required this.id, this.move, this.play, this.over = false, this.after, this.word, this.sketch, this.rules = 1, this.level, this.computerBegins = false, this.byComputer = false});
   final GameKind kind;
 
   /// Of the game, not the message.
@@ -118,6 +129,11 @@ class GameMessage {
 
   /// Of the app that asks: see [GameKind.rules].
   final int rules;
+
+  /// It is against the computer, and who has the first move on a board. The
+  /// computer's moves are sent by the user's own app.
+  final Level? level;
+  final bool computerBegins, byComputer;
 
   static const shown = '🎮 ', hidden = '🕹 ';
 
@@ -142,6 +158,9 @@ class GameMessage {
         if (word != null) 'word: $word',
         if (sketch != null) 'sketch: $sketch',
         if (rules != 1) 'rules: $rules',
+        if (level != null) 'computer: ${level!.name}',
+        if (computerBegins) 'begins: computer',
+        if (byComputer) 'by: computer',
       ].join(', ')}';
 
   /// The first line of a message, in the user's language. Null when it is not
@@ -179,7 +198,8 @@ class GameMessage {
     final kind = GameKind.values.where((k) => k.id == said['game']).firstOrNull;
     final id = said['id'], move = int.tryParse(said['move'] ?? '');
     if (kind == null || id == null || said.containsKey('move') != said.containsKey('play') || said.containsKey('move') && move == null) return null;
-    return GameMessage(kind: kind, id: id, move: move, play: said['play'], over: said['over'] == 'yes', after: said['after'], word: said['word'], sketch: said['sketch'], rules: int.tryParse(said['rules'] ?? '') ?? 1);
+    return GameMessage(kind: kind, id: id, move: move, play: said['play'], over: said['over'] == 'yes', after: said['after'], word: said['word'], sketch: said['sketch'], rules: int.tryParse(said['rules'] ?? '') ?? 1,
+        level: Level.values.where((l) => l.name == said['computer']).firstOrNull, computerBegins: said['begins'] == 'computer', byComputer: said['by'] == 'computer');
   }
 }
 
@@ -195,7 +215,11 @@ class Game {
         know = first.kind == GameKind.know ? Know.start(first.word) : null,
         table = first.kind.atTable ? GameTable.lay(Setup.read(showWord(first.word!)!)!, [by, if (other != null && other != by) other], first.kind._deal) : null;
 
+  /// In place of an address.
+  static const computer = 'computer';
+
   final GameMessage first;
+  Level? get level => first.level;
   GameKind get kind => first.kind;
   String get id => first.id;
 
@@ -281,11 +305,19 @@ class Game {
         ],
       _ => const <String>[],
     };
+    // In chess with what comes of them, as with the games at a table.
+    final moves = now is Chess && turn
+        ? [
+            'Your moves, choose one of them:',
+            if (offered) '${GameMessage.draw} (agrees to a draw)',
+            for (final (move, about) in chessOptions(now)) '$move ($about)',
+          ].join('\n')
+        : 'Allowed: ${[if (offered) GameMessage.draw, if (turn) ...now.allowed].join(' ')}';
     return '''
 
 (A game in Dispatch, just for fun: play to win, but don't take long. ${turn ? 'It is your move.' : 'It is my move.'}
 ${board.join('\n')}${offered ? '\nI would like a draw. To agree, the move is ${GameMessage.draw}.' : ''}
-Allowed: ${[if (offered) GameMessage.draw, if (turn) ...now.allowed].join(' ')}
+$moves
 $howToAnswer''';
   }
 
@@ -311,8 +343,11 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
       final m = GameMessage.parse(body);
       if (m == null) continue;
       if (m.move == null) {
-        if (_sound(m)) games.putIfAbsent(m.id, () => Game._(m, who, other?.call(who), at));
-      } else if (games[m.id] case final game? when game.kind == m.kind && game._take(who, m)) {
+        if (!_sound(m)) continue;
+        // Who begins is the one who didn't ask for it.
+        final (by, second) = m.level == null ? (who, other?.call(who)) : m.computerBegins ? (who, computer) : (computer, who);
+        games.putIfAbsent(m.id, () => Game._(m, by, second, at));
+      } else if (games[m.id] case final game? when game.kind == m.kind && game._take(m.byComputer && game.level != null ? computer : who, m)) {
         game.at = at;
       }
     }

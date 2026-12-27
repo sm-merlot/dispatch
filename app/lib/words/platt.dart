@@ -2096,4 +2096,9 @@ const inPlatt = {
   'You\'ll see the answers once {0} is done.': 'Du siehsch d’ Òntwòrde, wènn {0} fèrdisch ìsch.',
   'Mortgaged: no rent': 'Verpännd: kènn Miet',
   'Only people in this group can read your messages.': 'Nur Litt ìn dère Grùpp kìnne dinne Nòhrìschde lèse.',
+  'The computer': 'De Computer',
+  'Easy': 'Lischt',
+  'Hard': 'Schwèr',
+  'Computer': 'Computer',
+  'None, I play both sides': 'Kènner, isch schbiel allebèède Sitte',
 };

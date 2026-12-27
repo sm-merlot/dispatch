@@ -8,6 +8,7 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../xmpp/link.dart' show LinkError;
 import 'accounts_screen.dart' show inviteGroup;
+import '../games/game.dart' show Game;
 import 'encryption_screen.dart';
 import 'own_picture.dart';
 import 'session_icon.dart';
@@ -15,7 +16,7 @@ import '../words/tr.dart';
 
 /// What to call someone in a group, who may not be a contact.
 String nameOf(ChatClient client, String address) =>
-    address == client.account ? tr('You') : client.person(address)?.title ?? address.split('@').first;
+    address == client.account ? tr('You') : address == Game.computer ? tr('The computer') : client.person(address)?.title ?? address.split('@').first;
 
 /// Who is in it, for under its name.
 String groupWords(ChatClient client, Group group) => !group.accepted
