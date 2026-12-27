@@ -250,6 +250,14 @@ Board board({Source sessions = const Source(), Source alerts = const Source(), L
 
 final config = ServerConfig(url: Uri.parse('https://board.example.org'), token: 't');
 
+/// Opens the settings, and one of their pages.
+Future<void> settings(WidgetTester t, String page) async {
+  await t.tap(find.byTooltip('Settings'));
+  await t.pumpAndSettle();
+  await t.tap(find.text(page));
+  await t.pumpAndSettle();
+}
+
 Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, Map<String, FakeLink> links = const {}, List<Override> more = const [], FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, HostWindow? window, Future<String?> Function(ServerConfig, String)? wrapUp, http.Client? gifs, Directory? stickers}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
@@ -600,8 +608,7 @@ void main() {
     });
     addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
     await open(t, size: const Size(390, 2400));
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
+    await settings(t, 'About');
     expect(find.text('Update now'), findsNothing);
     await t.tap(find.text('Update by itself'));
     await t.pumpAndSettle();
@@ -797,16 +804,21 @@ void main() {
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
 
-      t.view.physicalSize = Size(size.width, 1200) * 2; // all of the settings
-      await t.tap(find.byTooltip('Settings'));
+      await settings(t, 'Privacy');
+      expect(find.byType(SwitchListTile), findsNWidgets(4)); // what people see: three, and the counts
+      if (size.width < 720) await t.pageBack();
       await t.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsNWidgets(5)); // people, what they write, and what they see: three
-      await t.tap(find.text('People'));
+      await t.tap(find.text('Notifications'));
+      await t.pumpAndSettle();
+      expect(find.byType(SwitchListTile), findsNWidgets(2)); // people, and what they write
+      await t.tap(find.widgetWithText(SwitchListTile, 'People'));
       await t.pumpAndSettle();
       expect(link.notified.last, {'id': id});
-      await t.tap(find.text('People'));
+      await t.tap(find.widgetWithText(SwitchListTile, 'People'));
       await t.pumpAndSettle();
       expect(link.notified.last, containsPair('token', 'ab12'));
+      if (size.width < 720) await t.pageBack();
+      await t.pumpAndSettle();
       await t.tap(find.text('mel@example.org'));
       await t.pumpAndSettle();
       await t.tap(find.text('Sign out'));
@@ -831,9 +843,7 @@ void main() {
     push.token.add('ab12');
     await t.pumpAndSettle();
     expect(link.notified, hasLength(1));
-    t.view.physicalSize = const Size(390, 1000) * 2; // the switches too
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
+    await settings(t, 'About');
     await t.tap(find.text('Board server'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'board.example.org');
@@ -842,13 +852,14 @@ void main() {
     await t.pump();
     await send(t, feed, board());
     await t.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(SetupScreen), findsNothing);
     await send(t, feed, board());
-    // High enough for all of the settings.
-    t.view.physicalSize = Size(t.view.physicalSize.width, 6000);
-    addTearDown(t.view.reset);
+    await t.pageBack();
     await t.pumpAndSettle();
-    expect(find.byType(SwitchListTile), findsNWidgets(8));
+    expect(find.text('board.example.org'), findsOneWidget);
+    await t.tap(find.text('Notifications'));
+    await t.pumpAndSettle();
+    expect(find.byType(SwitchListTile), findsNWidgets(4)); // people, what they write, agents and alerts
     expect(asked.last, containsPair('sessions', true));
     expect(link.notified, hasLength(1));
     await close(t);
@@ -1294,9 +1305,7 @@ void main() {
   testWidgets('what is new is in the settings', (t) async {
     final feed = await open(t);
     await send(t, feed, board());
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
-    await t.scrollUntilVisible(find.text('Licenses'), 200, scrollable: find.byType(Scrollable).last);
+    await settings(t, 'About');
     expect(find.text('What\'s new'), findsNWidgets(3));
     await t.runAsync(() => rootBundle.loadString('CHANGELOG.md'));
     await t.tap(find.text('App'));
@@ -1981,11 +1990,7 @@ void main() {
     expect(asked, isNot(contains('latest')));
 
     final offers = find.widgetWithText(SwitchListTile, 'Offer new photos');
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
-    await t.scrollUntilVisible(offers, 100, scrollable: find.byType(Scrollable).last);
-    await t.ensureVisible(offers);
-    await t.pumpAndSettle();
+    await settings(t, 'Chats and calls');
     await t.tap(offers);
     await t.pumpAndSettle();
     expect(find.textContaining('let Dispatch see all photos'), findsOneWidget);
@@ -2230,10 +2235,8 @@ void main() {
     LockGate.after = Duration.zero;
     await awayAndBack();
     expect(cover, findsNothing); // off to begin with
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
+    await settings(t, 'Privacy');
     final lock = find.widgetWithText(SwitchListTile, 'Lock the app');
-    await t.scrollUntilVisible(lock, 200, scrollable: find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first);
     yes = false;
     await t.tap(lock);
     await t.pumpAndSettle();
@@ -2270,7 +2273,7 @@ void main() {
     await t.pump();
     await t.pumpAndSettle();
     expect(asks(), before + 1);
-    expect(find.byType(SettingsScreen), findsOneWidget); // where it was
+    expect(lock, findsOneWidget); // where it was
 
     expect((await SharedPreferences.getInstance()).getBool('app_lock'), isTrue);
 
@@ -3684,11 +3687,17 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Chat account'), findsOneWidget);
     expect(find.text('board.example.org'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('0.5.0 (42) · 0.10.0 is out'), 100, scrollable: find.byType(Scrollable).last);
-    await t.scrollUntilVisible(find.text('0.4.9 (abc1234) · up to date'), 100, scrollable: find.byType(Scrollable).last);
-    await t.scrollUntilVisible(find.text('0.9.0 (def5678) · 0.10.0 is out'), 100, scrollable: find.byType(Scrollable).last);
+    expect(find.text('0.5.0 (42) · 0.10.0 is out'), findsOneWidget);
+    await t.tap(find.text('About'));
+    await t.pumpAndSettle();
+    expect(find.text('0.5.0 (42) · 0.10.0 is out').hitTestable(), findsOneWidget);
+    expect(find.text('0.4.9 (abc1234) · up to date'), findsOneWidget);
+    expect(find.text('0.9.0 (def5678) · 0.10.0 is out'), findsOneWidget);
     expect(find.text('Agent server'), findsOneWidget);
-    await t.scrollUntilVisible(find.widgetWithText(SwitchListTile, 'Agents'), -100, scrollable: find.byType(Scrollable).last);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Notifications'));
+    await t.pumpAndSettle();
     await t.tap(find.widgetWithText(SwitchListTile, 'Alerts'));
     await t.pumpAndSettle();
     expect(asked.last.$2, containsPair('alerts', false));
@@ -3729,6 +3738,9 @@ void main() {
     expect(push.shown.last, isEmpty); // those of the alerts go away
     // The device does not let the app show any.
     await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    expect(find.text('Blocked by this device'), findsOneWidget);
+    await t.tap(find.text('Notifications'));
     await t.pumpAndSettle();
     expect(find.textContaining('turned off for'), findsOneWidget);
     await close(t);
@@ -5402,12 +5414,46 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    expect(find.text('Board server'), findsNWidgets(2)); // its address and its version
     expect(find.text('Chat account'), findsNothing);
+    expect(find.text('Server'), findsOneWidget);
+    await t.tap(find.text('About'));
+    await t.pumpAndSettle();
     expect(find.text('Unknown'), findsOneWidget);
     await t.pageBack();
     await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('the settings have pages, beside the list where there is room', (t) async {
+    if (shots != null) await fonts(t);
+    final link = FakeLink()..accounts = (asked) => asked.tag == 'about' ? "<about xmlns='urn:merlot:accounts:0' privacy='https://example.org/privacy'/>" : throw const LinkError('forbidden');
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    for (final page in ['Appearance', 'Notifications', 'Privacy', 'Chats and calls', 'Server', 'About']) {
+      await t.tap(find.text(page));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, page), findsOneWidget);
+      expect(t.takeException(), isNull);
+      expect(find.text('What happens with your data'), page == 'Privacy' ? findsOneWidget : findsNothing);
+      if (shots != null) await _shoot(t, 'settings-$page');
+      await t.pageBack();
+      await t.pumpAndSettle();
+    }
+    t.view.physicalSize = const Size(1200, 760) * 2;
+    await t.pumpAndSettle();
+    expect(find.text('Theme'), findsOneWidget);
+    await t.tap(find.text('Privacy'));
+    await t.pumpAndSettle();
+    expect((find.text('Theme').evaluate().length, find.text('Read receipts').evaluate().length), (0, 1));
+    if (shots != null) await _shoot(t, 'settings-wide');
+    expect(find.widgetWithText(AppBar, 'Settings'), findsOneWidget);
     await close(t);
   });
 
@@ -5438,6 +5484,7 @@ void main() {
     ('chat-tablet', const Size(834, 1194), false, 2),
     ('chat-wide', const Size(1440, 860), true, 2),
     ('settings', const Size(390, 844), true, 4),
+    ('settings-mac', const Size(1200, 760), false, 4),
     ('emoji', const Size(390, 844), true, 5),
     ('emoji-typed', const Size(1200, 760), true, 6),
     ('people', const Size(390, 844), true, 7),
@@ -5531,8 +5578,7 @@ void main() {
           await t.pumpAndSettle();
         }
         if (tab == 11) {
-          await t.tap(find.byTooltip('Settings'));
-          await t.pumpAndSettle();
+          await settings(t, 'Privacy');
           await t.tap(find.text('Your devices'));
         } else if (tab >= 9) {
           await t.tap(find.text('Ana'));
@@ -5581,8 +5627,7 @@ void main() {
 
   testWidgets('the look is chosen in the settings, and kept', (t) async {
     await open(t, account: MemoryAccount(signedIn));
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
+    await settings(t, 'Appearance');
     await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
     ThemeData theme() => Theme.of(t.element(find.text('Light')));
@@ -5608,8 +5653,7 @@ void main() {
     });
     await send(t, feed, board());
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
+    await settings(t, 'Appearance');
     await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
     if (shots != null) await _shoot(t, 'themes-page');
@@ -5666,8 +5710,7 @@ void main() {
     await t.pump();
     link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
+    await settings(t, 'Appearance');
     await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Share'));
@@ -5675,6 +5718,8 @@ void main() {
     await t.tap(find.text('Ana').last);
     await t.pumpAndSettle();
     expect(clientOf(t).store.messages('ana@example.net').single.body, '🎨 Beach\ntheme: ocean, motif: fish');
+    await t.pageBack();
+    await t.pumpAndSettle();
     await t.pageBack();
     await t.pumpAndSettle();
     await t.pageBack();
@@ -5748,8 +5793,7 @@ void main() {
     link.online();
     await t.pumpAndSettle();
     expect(link.themesPut, 0);
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
+    await settings(t, 'Appearance');
     await t.tap(find.text('Theme'));
     await t.pumpAndSettle();
     await t.tap(find.text('Aurora'));
@@ -6035,8 +6079,7 @@ void main() {
         if (look == Look.classic) {
           await t.pageBack();
           await t.pumpAndSettle();
-          await t.tap(find.byTooltip('Settings'));
-          await t.pumpAndSettle();
+          await settings(t, 'Appearance');
           await t.tap(find.text('Theme'));
           await t.pumpAndSettle();
           await shoot('look-page-$mode');
@@ -6828,8 +6871,7 @@ void main() {
     await t.pumpAndSettle();
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Settings'));
-    await t.pumpAndSettle();
+    await settings(t, 'Privacy');
     await t.tap(find.text('Your devices'));
     await shoot('mine');
     await close(t);

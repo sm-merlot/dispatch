@@ -127,7 +127,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                       ),
                       const SizedBox(height: 24),
                     ],
-                    Text(tr('Signed in as {0}. Signing out removes the messages from this device. ' 'Encrypted ones can\'t be read again afterwards without a backup: Settings, Backup and storage.', [account.address])),
+                    Text(tr('Signed in as {0}. Signing out removes the messages from this device. Make a backup first to keep the encrypted ones.', [account.address])),
                     const SizedBox(height: 24),
                     OutlinedButton(
                       onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PasswordScreen())),
