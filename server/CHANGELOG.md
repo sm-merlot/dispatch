@@ -1,5 +1,11 @@
 # board-server
 
+## 0.28.0
+
+### Minor Changes
+
+- ce01b22: A live game can begin with one person, against bots
+
 ## 0.27.0
 
 ### Minor Changes
