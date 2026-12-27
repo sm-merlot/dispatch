@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.107.0
+
+### Minor Changes
+
+- d755159: Solitaire, turning one card or three, and Sudoku: one a day that is the same for everyone, and more in three levels
+- a92f3ec: Games for one: a daily word that is the same for everyone, Minesweeper, 2048 and Snake. They are under "Play alone"
+
 ## 0.106.0
 
 ### Minor Changes
