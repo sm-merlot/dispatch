@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.112.0
+
+### Minor Changes
+
+- 03b082d: The chat with an agent has "Media, files and links" in its menu too, and each link says what it is about.
+- 158b91e: Too many cooks: throw food, and catch it. With food in your hands, the chop button throws it where you look. Whoever stands there with empty hands catches it. Otherwise it lands on a counter, in a pot or on the floor.
+
 ## 0.111.0
 
 ### Minor Changes
