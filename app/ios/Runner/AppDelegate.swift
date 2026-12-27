@@ -18,6 +18,11 @@ import UIKit
     Lock.attach(engine.binaryMessenger)
     Cutout.attach(engine.binaryMessenger)
     Share.attach(engine.binaryMessenger)
+    // A game with a controller: nobody touches the screen (lib/ui/fast/controller.dart).
+    FlutterMethodChannel(name: "dispatch/awake", binaryMessenger: engine.binaryMessenger).setMethodCallHandler { call, result in
+      application.isIdleTimerDisabled = call.arguments as? Bool ?? false
+      result(nil)
+    }
     let ok = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     Push.shared.launch()
     NotificationCenter.default.addObserver(

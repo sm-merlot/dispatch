@@ -3574,12 +3574,12 @@ void main() {
     link.online();
     await t.pumpAndSettle();
     final client = clientOf(t);
-    expect(find.text('Note to self'), findsNothing); // nothing in it yet
+    expect(find.text('Me (You)'), findsNothing); // nothing in it yet
     await t.tap(find.text('Add contact').first);
     await t.pumpAndSettle();
-    await t.tap(find.text('Note to self'));
+    await t.tap(find.text('Me (You)'));
     await t.pumpAndSettle();
-    expect(find.text('Note to self'), findsOneWidget);
+    expect(find.text('Me (You)'), findsOneWidget);
     expect(find.text('Only you'), findsOneWidget);
     expect(find.text('Message'), findsOneWidget);
     client.send(client.account, 'Buy milk');
@@ -3594,7 +3594,7 @@ void main() {
     await t.pumpAndSettle();
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
-    expect(find.text('Note to self'), findsOneWidget);
+    expect(find.text('Me (You)'), findsOneWidget);
     expect(find.text('Buy milk'), findsOneWidget);
     // One's own address leads there too.
     await t.tap(find.byTooltip('Add contact'));
@@ -4800,7 +4800,7 @@ void main() {
       await t.binding.defaultBinaryMessenger.handlePlatformMessage(
           channel.name, channel.codec.encodeMethodCall(const MethodCall('shared')), (_) {});
       await t.pumpAndSettle();
-      await t.tap(find.text('Note to self'));
+      await t.tap(find.text('Me (You)'));
       await settle(t);
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(find.text('Settings'), findsNothing);

@@ -103,9 +103,13 @@ class Contact {
 
 /// The account's chat with itself: notes, on all its devices.
 class Me extends Contact {
-  const Me(String address) : super(address: address, name: 'Note to self', accepted: true);
+  const Me(String address) : super(address: address, accepted: true);
   @override
-  String get title => tr(name);
+  String get title {
+    final name = super.title;
+    return '${name.isEmpty ? '' : name[0].toUpperCase() + name.substring(1)} (${tr('You')})';
+  }
+
   @override
   bool get isMe => true;
 }

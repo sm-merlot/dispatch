@@ -6,6 +6,8 @@ import 'package:client/ui/brawl/brawl_screen.dart';
 import 'package:client/ui/brawl/painter.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
+import 'package:client/ui/fast/controller.dart';
+import 'package:client/ui/fast/controls.dart';
 import 'package:client/ui/fast/nicknames.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -127,6 +129,73 @@ void main() {
     await t.tap(find.text('Stop'));
     await t.pumpAndSettle();
     expect(find.text('Fight!'), findsOneWidget);
+  });
+
+  testWidgets('with a controller: play, pause, and once more', (t) async {
+    Future<void> pad(String key, double value) async {
+      final call = const StandardMethodCodec().encodeMethodCall(MethodCall('onGamepadEvent', {'gamepadId': '1', 'time': 0, 'type': key.startsWith('AXIS') ? 'analog' : 'button', 'key': key, 'value': value}));
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage('xyz.luan/gamepads', call, null);
+      await frames(t, 2);
+    }
+
+    Future<void> press(String button) async {
+      await pad('KEYCODE_$button', 1);
+      await pad('KEYCODE_$button', 0);
+    }
+
+    double glass() => t.widget<Opacity>(find.ancestor(of: find.byType(Stick), matching: find.byType(Opacity)).first).opacity;
+
+    await open(t);
+    await toOptions(t, 'Fight');
+    await t.tap(find.text('Fight!'));
+    await frames(t, 10);
+    // A stick that doesn't rest quite in the middle changes nothing.
+    await pad('AXIS_X', 0.08);
+    expect(glass(), 1);
+    await pad('AXIS_X', 0.9);
+    expect((glass(), find.byType(PadLegend).evaluate().length), (0, 1));
+    await ui.picture(t, 'controller');
+    await frames(t, 100);
+    final g = game(t), me = g.bodies.first;
+    expect(find.byType(PadLegend), findsNothing);
+    final from = me.x;
+    await frames(t, 5);
+    expect(me.x, greaterThan(from));
+    await pad('AXIS_X', 0);
+
+    await press('BUTTON_START');
+    expect(find.text('Continue'), findsOneWidget);
+    final time = g.time;
+    await frames(t, 20);
+    expect(Focus.of(t.element(find.text('Continue'))).hasPrimaryFocus, isTrue);
+    await ui.picture(t, 'controller-pause');
+    await pad('KEYCODE_DPAD_RIGHT', 1);
+    expect(Focus.of(t.element(find.text('Stop'))).hasPrimaryFocus, isTrue);
+    await pad('KEYCODE_DPAD_RIGHT', 0);
+    expect(g.time, time);
+    await press('BUTTON_B');
+    await frames(t, 5);
+    expect(g.time, greaterThan(time));
+    await press('BUTTON_START');
+    await press('BUTTON_A'); // Continue
+    expect(find.text('Continue'), findsNothing);
+
+    // A touch brings back what is on the glass.
+    await t.tapAt(t.getCenter(find.byType(Stick)));
+    await frames(t, 2);
+    expect(glass(), 1);
+
+    g.bodies.last
+      ..lives = 1
+      ..x = 1000 * Brawl.one;
+    await frames(t, 5);
+    expect(find.text('You won'), findsOneWidget);
+    await press('BUTTON_A'); // still hitting
+    expect(find.text('You won'), findsOneWidget);
+    await frames(t, 40);
+    await press('BUTTON_A');
+    await frames(t, 5);
+    expect((find.text('You won').evaluate().length, identical(game(t), g)), (0, false));
   });
 
   testWidgets('with a keyboard, to the end, and once more', (t) async {

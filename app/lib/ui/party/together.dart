@@ -10,6 +10,7 @@ import '../brawl/brawl_screen.dart';
 import '../brawl/painter.dart';
 import '../fast/arena.dart';
 import '../fast/nicknames.dart';
+import '../fast/controller.dart' show Pad;
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
 import '../fast/setup.dart';
@@ -138,7 +139,7 @@ class PartyMeeting extends Meeting {
     );
   }
 
-  static List<ArenaButton> get _buttons => [(bit: 32, icon: Icons.double_arrow, label: tr('Dash'), on: true)];
+  static List<ArenaButton> get _buttons => [(bit: 32, pad: Pad.south, icon: Icons.double_arrow, label: tr('Dash'), on: true)];
 
   static String _name(Party g, List<String> names, int i) => i < names.length && names[i].isNotEmpty ? names[i] : g.guys[i].fighter.title;
 
