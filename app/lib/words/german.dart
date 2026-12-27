@@ -475,7 +475,7 @@ const inGerman = {
   'This room is full.': 'Dieser Raum ist voll.',
   'They have begun already. Try again in a few minutes.': 'Es hat schon angefangen. Versuch es in ein paar Minuten noch einmal.',
   'They went on without you.': 'Es ging ohne dich weiter.',
-  'Not the same version of the app: {0}': 'Nicht dieselbe Version der App: {0}',
+  'The app has to be updated first: {0}': 'Zuerst muss die App aktualisiert werden: {0}',
   'Waiting for the others…': 'Warten auf die anderen…',
   'Begin when all are here': 'Fangt an, wenn alle da sind',
   '{0} begins': '{0} fängt an',

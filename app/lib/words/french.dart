@@ -482,7 +482,7 @@ const _french = {
   'This room is full.': 'Cette salle est pleine.',
   'They have begun already. Try again in a few minutes.': 'Ils ont déjà commencé. Réessaie dans quelques minutes.',
   'They went on without you.': 'Ils ont continué sans toi.',
-  'Not the same version of the app: {0}': 'Pas la même version de l’appli\u00A0: {0}',
+  'The app has to be updated first: {0}': 'L’appli doit d’abord être mise à jour\u00A0: {0}',
   'Waiting for the others…': 'En attente des autres…',
   'Begin when all are here': 'Commence quand tout le monde est là',
   '{0} begins': '{0} commence',

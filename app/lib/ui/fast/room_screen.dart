@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -160,6 +161,13 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
 
   String _nameOf(Guest g) => switch (g['who']) { final String who when who.length < 200 => nameOf(widget.client, who), _ => '?' };
 
+  /// Who has to update the app: all but those with the newest rules.
+  static List<Guest> _old(List<Guest> guests) {
+    int rules(Guest g) => switch (g['rules']) { final int n => n, _ => 0 };
+    final newest = guests.map(rules).fold(0, max);
+    return [for (final g in guests) if (rules(g) < newest) g];
+  }
+
   /// In the game: by their nickname, if they have one there.
   String _calledIn(Guest g) => switch (Nicknames.tidied(g['nick'])) { '' => _nameOf(g), final nick => nick };
 
@@ -220,7 +228,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
             Out.unreachable => tr('The game server can\'t be reached.'),
           };
     final guests = room?.guests ?? const <Guest>[];
-    final first = room?.me == 0, old = guests.where((g) => g['rules'] != widget.kind.rules).toList();
+    final first = room?.me == 0, old = _old(guests);
     final many = guests.length > _meeting.most, ready = guests.length > 1 && old.isEmpty && !many;
     if (_asks && wrong == null) {
       return SetupPage(
@@ -249,7 +257,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
                   ),
                   Text(
                     old.isNotEmpty
-                        ? tr('Not the same version of the app: {0}', [old.map(_nameOf).join(', ')])
+                        ? tr('The app has to be updated first: {0}', [old.map(_nameOf).join(', ')])
                         : many
                             ? tr('Only {0} can play at the same time', [_meeting.most])
                             : guests.length < 2
