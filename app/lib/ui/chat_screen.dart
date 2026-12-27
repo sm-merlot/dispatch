@@ -65,6 +65,7 @@ import 'group_screen.dart';
 import 'host_window.dart';
 import 'location_view.dart';
 import 'look_screen.dart';
+import 'media_screen.dart';
 import 'marks.dart';
 import 'patience.dart';
 import 'picture_options.dart';
@@ -464,6 +465,10 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
               itemBuilder: (_) => [
                 if (watch)
                   PopupMenuItem(onTap: () => _watch(context, state!), child: Text(tr('Details'))),
+                PopupMenuItem(
+                  onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MediaScreen(client: client, chat: chat, title: peer.title)))),
+                  child: Text(tr('Media, files and links')),
+                ),
                 PopupMenuItem(
                   onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LookScreen(chat: (key: peer.key, title: peer.title))))),
                   child: Text(tr('Theme')),
