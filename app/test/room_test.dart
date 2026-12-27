@@ -383,8 +383,11 @@ void main() {
     await t.ensureVisible(find.textContaining('Bot · ').first);
     await t.tap(find.textContaining('Bot · ').first);
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Pretzel'));
-    await t.pumpAndSettle();
+    // By chance it may be that one already.
+    for (var i = 0; i < 2; i++) {
+      await t.tap(find.bySemanticsLabel('Pretzel').first);
+      await t.pumpAndSettle();
+    }
     await t.ensureVisible(find.text('Give Pretzel a nickname'));
     await t.tap(find.text('Give Pretzel a nickname'));
     await t.pumpAndSettle();
