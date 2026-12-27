@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.108.0
+
+### Minor Changes
+
+- 1c8ac58: Live games can be played with a controller, on iPhone, iPad, Android and Mac
+- 1f4a566: The chat with yourself has your name: "Your name (You)" instead of "Note to self"
+
 ## 0.107.0
 
 ### Minor Changes
