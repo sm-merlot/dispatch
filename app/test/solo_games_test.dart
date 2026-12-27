@@ -6,6 +6,8 @@ import 'package:client/games/game.dart' show Level;
 import 'package:client/games/merge.dart';
 import 'package:client/games/mines.dart';
 import 'package:client/games/snake.dart';
+import 'package:client/games/solitaire.dart';
+import 'package:client/games/sudoku.dart';
 import 'package:client/games/word_by_word.dart';
 import 'package:client/games/word_duel.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -154,6 +156,113 @@ void main() {
         ..step()
         ..step();
       expect((s.way, s.body.first), (Way.left, (x: 5, y: 9)));
+    });
+  });
+
+  group('solitaire', () {
+    /// All cards, each once.
+    void whole(Solitaire s) {
+      final all = [...s.stock, ...s.waste, for (final c in s.columns) ...c, for (var i = 0; i < 4; i++) for (var r = 0; r < s.foundations[i]; r++) i * 13 + r]..sort();
+      expect(all, [for (var i = 0; i < 52; i++) i]);
+    }
+
+    test('is dealt, and the stock goes round', () {
+      for (final draws in [1, 3]) {
+        var s = Solitaire.deal(draws, Random(1));
+        whole(s);
+        expect((s.stock.length, s.columns.map((c) => c.length).join(), s.shut.join()), (24, '1234567', '0123456'));
+        final first = s.stock;
+        for (var n = 0; n < 24 ~/ draws; n++) {
+          s = s.draw()!;
+        }
+        expect((s.stock.length, s.waste.length), (0, 24));
+        s = s.draw()!;
+        expect(s.stock, first);
+        whole(s);
+      }
+    });
+
+    test('goes only where it fits', () {
+      // Queen of hearts on the king of spades, aces up, kings on the ground.
+      final s = Solitaire.read('{"draws":1,"stock":[],"waste":[24],"foundations":[0,0,0,0],"columns":[[5,12],[0],[],[7,38],[],[],[]],"shut":[1,0,0,1,0,0,0]}')!;
+      expect(s.across(const OnWaste(), 0)!.columns[0], [5, 12, 24]);
+      expect((s.across(const OnWaste(), 1), s.across(const OnWaste(), 2), s.up(const OnWaste())), (null, null, null));
+      final ace = s.sent(const InColumn(1, 0))!;
+      expect(ace.foundations, [1, 0, 0, 0]);
+      final king = s.across(const InColumn(0, 1), 2)!;
+      expect(king.columns[2], [12]);
+      expect(king.shut[0], 0); // the one below turned over
+      expect(s.held(const InColumn(0, 0)), isEmpty);
+      // A king that lies on the ground alone stays there.
+      expect(king.sent(const InColumn(2, 0)), isNull);
+      // Back from the foundation: the two of hearts could go on nothing.
+      expect(ace.held(const OnFoundation(0)), [0]);
+    });
+
+    test('some can be won with simple moves, and nothing gets lost', () {
+      var won = 0;
+      for (var seed = 0; seed < 60; seed++) {
+        var s = Solitaire.deal(1, Random(seed));
+        for (var idle = 0; idle < 60 && !s.won;) {
+          final ups = [s.up(const OnWaste()), for (var c = 0; c < 7; c++) s.up(InColumn(c, s.columns[c].length - 1))].nonNulls;
+          // Only what turns a card over, or brings one from the waste.
+          final others = [
+            for (var c = 0; c < 7; c++)
+              if (s.shut[c] > 0) for (var to = 0; to < 7; to++) s.across(InColumn(c, s.shut[c]), to),
+            for (var to = 0; to < 7; to++) s.across(const OnWaste(), to),
+          ].nonNulls;
+          final next = ups.followedBy(others).firstOrNull;
+          next == null ? idle++ : idle = 0;
+          s = next ?? s.draw() ?? s;
+        }
+        whole(s);
+        expect(Solitaire.read(s.text)!.text, s.text);
+        if (s.won) won++;
+      }
+      expect(won, greaterThan(3));
+    });
+  });
+
+  group('sudoku', () {
+    test('has one solution, more numbers when it is easy, and is quick to make', () {
+      final watch = Stopwatch()..start();
+      for (final (level, most) in [(Level.easy, 43), (Level.medium, 36), (Level.hard, 32)]) {
+        for (var day = 1; day < 6; day++) {
+          final s = Sudoku.fresh(level, day: day), given = s.given.where((n) => n > 0).length;
+          expect(given, inInclusiveRange(17, most), reason: '$level');
+          for (var c = 0; c < 81; c++) {
+            if (s.given[c] == 0) s.put(c, s.solution[c]);
+          }
+          expect(s.won, isTrue);
+          expect([for (var c = 0; c < 81; c++) c].any(s.clashes), isFalse);
+        }
+      }
+      expect(watch.elapsed.inSeconds, lessThan(20));
+    });
+
+    test('is the same for everybody on a day', () {
+      expect(Sudoku.fresh(Level.medium, day: 1).given.join(), '200070048000980301000002007900020175300507004745010006400600000509038000130040009');
+      expect(Sudoku.fresh(Level.medium, day: 2).given.join(), isNot(Sudoku.fresh(Level.medium, day: 1).given.join()));
+    });
+
+    test('numbers, notes and what clashes', () {
+      final s = Sudoku.fresh(Level.easy, day: 1), at = s.given.indexOf(0), set = s.given.indexWhere((n) => n > 0);
+      s
+        ..note(at, 3)
+        ..note(at, 5)
+        ..note(at, 3);
+      expect(s.notes[at], 1 << 5);
+      s.put(at, 5);
+      expect((s.cells[at], s.notes[at]), (5, 0));
+      s.put(at, 5);
+      expect(s.cells[at], 0);
+      s
+        ..put(set, 9)
+        ..clear(set);
+      expect(s.cells[set], s.given[set]);
+      final seen = [for (var o = 0; o < 81; o++) if (s.given[o] != 0 && Sudoku.sees(o, at)) o].first;
+      s.put(at, s.given[seen]);
+      expect((s.clashes(at), Sudoku.read(s.text)!.text), (true, s.text));
     });
   });
 }

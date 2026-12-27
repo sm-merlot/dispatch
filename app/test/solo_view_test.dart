@@ -2,10 +2,14 @@ import 'package:client/chat/client.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/games/daily.dart';
 import 'package:client/games/duel_words.dart';
+import 'package:client/games/game.dart' show Level;
 import 'package:client/games/merge.dart';
+import 'package:client/games/solitaire.dart';
+import 'package:client/games/sudoku.dart';
 import 'package:client/games/word_by_word.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/solo/solo.dart';
+import 'package:client/ui/solo/sudoku_screen.dart';
 import 'package:client/ui/theme.dart';
 import 'package:client/words/tr.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +33,7 @@ void main() {
     client = ChatClient(account: 'me@example.org', domain: 'agents.example.org', link: FakeLink(), store: ChatStore(sqlite3.openInMemory()));
     addTearDown(client.dispose);
     await t.pumpWidget(RepaintBoundary(
-      child: ProviderScope(child: MaterialApp(debugShowCheckedModeBanner: false, theme: appTheme(const Style(), light), home: kind.screen(client))),
+      child: ProviderScope(child: MaterialApp(debugShowCheckedModeBanner: false, theme: appTheme(const Style(), light), home: kind == SoloKind.sudoku ? SudokuScreen(client: client, make: (w) async => Sudoku.fresh(w.level, day: w.day).text) : kind.screen(client))),
     ));
     await t.pumpAndSettle();
   }
@@ -142,6 +146,74 @@ void main() {
     await t.tap(find.text('New game'));
     await t.pumpAndSettle();
     expect(find.text('Swipe to steer'), findsOneWidget);
+  });
+
+  testWidgets('solitaire: taps and drags, back, and the end by itself', (t) async {
+    SharedPreferences.setMockInitialValues({'solo solitaire': '{"draws":1,"stock":[24],"waste":[],"foundations":[12,11,13,13],"columns":[[12],[],[],[],[],[],[]],"shut":[0,0,0,0,0,0,0]}'});
+    await show(t, SoloKind.solitaire);
+    await t.tap(find.bySemanticsLabel('Draw a card'));
+    await t.pumpAndSettle();
+    // The queen of hearts goes onto the king, and back again.
+    await t.drag(find.bySemanticsLabel('The Queen of hearts'), t.getCenter(find.bySemanticsLabel('The King of spades')) - t.getCenter(find.bySemanticsLabel('The Queen of hearts')));
+    await t.pumpAndSettle();
+    expect(Solitaire.read((await SharedPreferences.getInstance()).getString('solo solitaire'))!.columns[0], [12, 24]);
+    await t.tap(find.byTooltip('Undo'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('The Queen of hearts'));
+    await t.pumpAndSettle();
+    expect(Solitaire.read((await SharedPreferences.getInstance()).getString('solo solitaire'))!.foundations[1], 12);
+    await t.tap(find.byTooltip('New game'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('New game, turn three cards'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Draw a card'));
+    await t.pumpAndSettle();
+    await ui.look(t, 'solo-solitaire');
+    expect(Solitaire.read((await SharedPreferences.getInstance()).getString('solo solitaire'))!.waste.length, 3);
+  });
+
+  testWidgets('solitaire: the rest goes up by itself', (t) async {
+    SharedPreferences.setMockInitialValues({'solo solitaire': '{"draws":1,"stock":[],"waste":[],"foundations":[12,11,13,13],"columns":[[12,24],[25],[],[],[],[],[]],"shut":[0,0,0,0,0,0,0]}'});
+    await show(t, SoloKind.solitaire);
+    await t.tap(find.text('Finish'));
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    expect((find.text('All cards are up!').evaluate().length, find.text('Games won: 1').evaluate().length), (1, 1));
+  });
+
+  testWidgets('sudoku: the one of the day, with notes, to the end', (t) async {
+    await show(t, SoloKind.sudoku);
+    final game = Sudoku.fresh(Level.medium, day: Daily.dayOf(DateTime.now()));
+    Finder cell(int c) => find.byKey(ValueKey(('cell', c)));
+    final open = [for (var c = 0; c < 81; c++) if (game.given[c] == 0) c];
+    Future<void> press(int n) async {
+      await t.tap(find.widgetWithText(FilledButton, '$n'));
+      await t.pump();
+    }
+
+    await t.tap(cell(open.first));
+    await t.pump();
+    await t.tap(find.text('Notes'));
+    await t.pump();
+    await press(1);
+    await press(9);
+    await t.tap(find.text('Notes'));
+    await t.pump();
+    await t.tap(cell(open[1]));
+    await t.pump();
+    await press(game.solution[open[1]]);
+    await t.pump(const Duration(seconds: 2));
+    await ui.look(t, 'solo-sudoku');
+    Sudoku kept(SharedPreferences p) => Sudoku.read(p.getString('solo sudoku daily'))!;
+    expect(kept(await SharedPreferences.getInstance()).notes[open.first], 1 << 1 | 1 << 9);
+    for (final c in [open.first, ...open.skip(2)]) {
+      await t.tap(cell(c));
+      await t.pump();
+      await press(game.solution[c]);
+    }
+    expect(find.textContaining('Solved in'), findsOneWidget);
+    await ui.look(t, 'solo-sudoku-done');
+    await t.pumpAndSettle();
   });
 
   testWidgets('all fit a small phone with large words, in German and dark', (t) async {

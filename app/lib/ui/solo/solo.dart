@@ -12,6 +12,8 @@ import 'daily_screen.dart';
 import 'merge_screen.dart';
 import 'mines_screen.dart';
 import 'snake_screen.dart';
+import 'solitaire_screen.dart';
+import 'sudoku_screen.dart';
 
 /// The games for one alone. They need nobody and no connection; what is kept of
 /// them stays on the device.
@@ -19,7 +21,9 @@ enum SoloKind {
   daily('Daily word'),
   mines('Minesweeper'),
   merge('2048'),
-  snake('Snake');
+  snake('Snake'),
+  solitaire('Solitaire'),
+  sudoku('Sudoku');
 
   const SoloKind(this.english);
   final String english;
@@ -30,15 +34,19 @@ enum SoloKind {
         mines => tr('Clear the field without hitting a mine'),
         merge => tr('Slide equal tiles together, up to 2048'),
         snake => tr('Eat, grow, and don\'t bite yourself'),
+        solitaire => tr('Sort all cards by suit, from the ace up'),
+        sudoku => tr('A new one each day, or as many as you like'),
       };
 
-  String get sign => switch (this) { daily => '📅', mines => '💣', merge => '🔢', snake => '🐍' };
+  String get sign => switch (this) { daily => '📅', mines => '💣', merge => '🔢', snake => '🐍', solitaire => '🃏', sudoku => '🧩' };
 
   Widget screen(ChatClient client) => switch (this) {
         daily => DailyScreen(client: client),
         mines => MinesScreen(client: client),
         merge => MergeScreen(client: client),
         snake => SnakeScreen(client: client),
+        solitaire => SolitaireScreen(client: client),
+        sudoku => SudokuScreen(client: client),
       };
 }
 
