@@ -23,6 +23,7 @@ import '../fast/room_screen.dart' show RoomScreen;
 import '../group_screen.dart' show nameOf;
 import '../kitchen/together.dart';
 import 'boards.dart';
+import 'cabinet_screen.dart';
 import 'computer_player.dart';
 import 'dots_view.dart';
 import 'game_sign.dart';
@@ -109,9 +110,10 @@ Future<void> _again(BuildContext context, WidgetRef ref, ChatClient client, Stri
 
 /// Says when somebody moved in the open game, and how it ended.
 class _Heard extends StatefulWidget {
-  const _Heard(this.game, {super.key, required this.me});
+  const _Heard(this.game, {super.key, required this.client});
   final Game game;
-  final String me;
+  final ChatClient client;
+  String get me => client.account;
 
   @override
   State<_Heard> createState() => _HeardState();
@@ -127,6 +129,7 @@ class _HeardState extends State<_Heard> {
     final game = widget.game, moved = game.moves != _moves;
     if (game.over && !_over) {
       sounds.play(switch (game.ending!.winner) { null => Sfx.over, final who when who == widget.me => Sfx.win, _ => game.sideOf(widget.me) == null ? Sfx.over : Sfx.lose });
+      unawaited(tellTrophies(context, widget.client));
     } else if (moved) {
       sounds.play(Sfx.place, loud: 0.8);
     }
@@ -166,7 +169,7 @@ class GamePanel extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Heard(game, me: me, key: ValueKey(('heard', game.id))),
+        _Heard(game, client: client, key: ValueKey(('heard', game.id))),
         if (game.level != null && chat == me) ComputerPlayer(game, key: ValueKey(('computer', game.id)), client: client, chat: chat),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),

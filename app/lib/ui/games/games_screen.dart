@@ -9,6 +9,7 @@ import '../../games/game.dart';
 import '../../games/play.dart';
 import '../../words/tr.dart';
 import '../group_screen.dart' show nameOf;
+import 'cabinet_screen.dart';
 import 'game_panel.dart';
 import 'new_game.dart';
 
@@ -19,7 +20,16 @@ class GamesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-        appBar: AppBar(title: Text(tr('Your games'))),
+        appBar: AppBar(
+          title: Text(tr('Your games')),
+          actions: [
+            IconButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CabinetScreen(client: client))),
+              tooltip: tr('Trophy cabinet'),
+              icon: const Icon(Icons.emoji_events_outlined),
+            ),
+          ],
+        ),
         floatingActionButton: FloatingActionButton.extended(onPressed: () => _alone(context, ref), icon: const Icon(Icons.add), label: Text(tr('Play alone'))),
         body: SafeArea(
           child: ListenableBuilder(
