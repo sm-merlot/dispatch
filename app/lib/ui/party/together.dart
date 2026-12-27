@@ -11,6 +11,7 @@ import '../fast/arena.dart';
 import '../fast/nicknames.dart';
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
+import '../fast/setup.dart';
 import '../fast/sparks.dart';
 import 'painter.dart';
 
@@ -24,13 +25,14 @@ class PartyMeeting extends Meeting {
   String get about => tr('Quick games in a row, all with the stick and one button. You get a point for each one you beat');
 
   @override
-  Guest get mine => {'as': Fighter.dot.name};
+  Guest get mine => {'as': favourite.value.name};
+
+  /// It matters little here.
+  @override
+  bool get asksWho => false;
 
   @override
-  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
-        FighterChoice(_of(mine), (f) => onChange({'as': f.name}), moves: false),
-        Text(tr('Dash: {0}', [_dash(_of(mine))]), textAlign: TextAlign.center),
-      ]);
+  Stats stats(Fighter f) => (bars: const [], lines: [tr('Dash: {0}', [_dash(f)])]);
 
   static String _dash(Fighter f) => switch (f) {
         Fighter.dot => tr('the furthest of all'),

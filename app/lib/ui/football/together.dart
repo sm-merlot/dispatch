@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../games/brawl.dart' show Fighter;
+import '../../games/cup.dart';
 import '../../games/football.dart';
 import '../../games/netplay.dart';
 import '../../games/room.dart';
@@ -13,6 +14,7 @@ import '../fast/arena.dart';
 import '../fast/nicknames.dart';
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
+import '../fast/setup.dart';
 import 'cups.dart';
 import 'mate.dart';
 import 'painter.dart';
@@ -40,7 +42,7 @@ class FootballMeeting extends Meeting {
   String get about => tr('Four against four, and no referee. Alone in a team you play all of it. Hold a pass to make it stronger. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds');
 
   @override
-  Guest get mine => {'as': Fighter.dot.name, 'team': 0, 'mates': [Mate.sock.name, Mate.bucket.name]};
+  Guest get mine => {'as': favourite.value.name, 'team': 0, 'mates': [Mate.sock.name, Mate.bucket.name]};
 
   static String _knack(Fighter f) => switch (Knack.of(f)) {
         Knack.fast => tr('Faster than the others without the ball'),
@@ -145,12 +147,18 @@ class FootballMeeting extends Meeting {
       };
 
   @override
-  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
-        FighterChoice(_of(mine), (f) => onChange({...mine, 'as': f.name}), moves: false),
-        Text('${tr('Better at: {0}', [_knack(_of(mine))])}\n${tr('Skill: {0}', [_trick(_of(mine))])}\n${tr('Super goal: {0}', [_shot(_of(mine))])}', textAlign: TextAlign.center),
-        _Mates(_mates(mine), teamSeats[_team(mine)], (m) => onChange({...mine, 'mates': [for (final one in m) one.name]})),
+  Stats stats(Fighter f) => (
+        bars: [(tr('Speed'), among(f, (f) => f.run)), (tr('Shot'), among(f, (f) => f.might)), (tr('Weight'), among(f, (f) => f.weight))],
+        lines: [tr('Better at: {0}', [_knack(f)]), tr('Skill: {0}', [_trick(f)]), tr('Super goal: {0}', [_shot(f)])],
+      );
+
+  @override
+  Widget options(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
         Choice(tr('Which team'), [(0, tr('Reds')), (1, tr('Blues'))], _team(mine), (t) => onChange({...mine, 'team': t})),
+        _pick(mine, onChange),
       ]);
+
+  static Widget _pick(Guest mine, void Function(Guest) onChange) => _Mates(_mates(mine), teamSeats[_team(mine)], (m) => onChange({...mine, 'mates': [for (final one in m) one.name]}));
 
   @override
   Widget sign(Guest guest, int seat) => FighterView(_of(guest), teamSeats[_team(guest)], size: 26);
@@ -165,7 +173,13 @@ class FootballMeeting extends Meeting {
       });
 
   @override
-  (String, Widget Function(Guest mine, VoidCallback onEnd)) get career => (tr('Cups'), (mine, onEnd) => CupScreen(_of(mine), _mates(mine), onEnd: onEnd));
+  Career get career => (
+        title: tr('Cups'),
+        about: tr('Five matches, a final and a trophy'),
+        // The mates stay the same for a whole cup.
+        options: cups.value.run == null ? (mine, onChange) => _pick({...mine, 'team': 0}, (now) => onChange({...now, 'team': mine['team']})) : null,
+        screen: (mine, onEnd) => CupScreen(_of(mine), _mates(mine), onEnd: onEnd),
+      );
 
   @override
   Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd}) =>

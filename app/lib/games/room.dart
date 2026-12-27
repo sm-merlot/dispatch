@@ -45,6 +45,11 @@ class Room extends ChangeNotifier {
   int me = 0;
   Out? out;
 
+  /// Whether the server passes on what one [tells] the others.
+  bool passes = false;
+  void Function(String what)? onTold;
+  void tells(String what) => _say({'tell': what});
+
   /// The last game went on and ended without this side.
   bool cut = false;
   bool get here => guests.isNotEmpty;
@@ -111,7 +116,10 @@ class Room extends ChangeNotifier {
         final sorted = [..._ways]..sort();
         _way = Duration(microseconds: sorted[(sorted.length - 1) * 3 ~/ 4]);
         _play?.way(_way);
+      case {'told': final String what}:
+        onTold?.call(what);
       case {'players': final List<Object?> all, 'you': final int you}:
+        passes = said['tells'] == true;
         guests = [for (final g in all) g is Guest ? g : const {}];
         me = you;
         // Over for the others, but not seen here: it was away for too long.

@@ -32,6 +32,11 @@ const (
 	longest   = 20 * time.Minute * perSecond / time.Second // ticks
 	lobby     = 30 * time.Minute
 
+	// What one can tell the others in a minute, and how long everything else may
+	// be.
+	mostTells = 120
+	mostAbout = 2 << 10
+
 	// Gone is what somebody presses who isn't there any more. An app never sends
 	// it.
 	Gone = 0xffff
@@ -60,6 +65,9 @@ type player struct {
 	next  []meant
 	gone  bool
 	since time.Time // without a connection
+	// How often it told something in the minute that began then.
+	tells  int
+	minute time.Time
 }
 
 type meant struct {
@@ -91,6 +99,7 @@ type room struct {
 // What an app says. The first is who it is: Key and About. Then who sits first
 // can begin a game with Start, and anybody can end it with Stop when it is over.
 // A Ping comes back as it is, to see how long the way is.
+// What one of them Tells, the others hear.
 type said struct {
 	Key   string          `json:"key"`
 	From  int             `json:"from"`
@@ -98,11 +107,17 @@ type said struct {
 	Start json.RawMessage `json:"start"`
 	Stop  bool            `json:"stop"`
 	Ping  int             `json:"ping"`
+	// Tell is for all the others in the room, also during a game. It is
+	// encrypted: how the apps find each other to talk.
+	Tell string `json:"tell"`
 }
 
 type lobbySays struct {
 	You     int               `json:"you"`
 	Players []json.RawMessage `json:"players"`
+	// Tells is there for apps to know that this server passes on what they tell.
+	// One before 0.27 closes the connection of who sends that much.
+	Tells bool `json:"tells"`
 }
 
 type startSays struct {
@@ -168,7 +183,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	defer ws.CloseNow()
-	ws.SetReadLimit(2 << 10)
+	ws.SetReadLimit(24 << 10)
 	ctx, cancel := context.WithCancel(req.Context())
 	defer cancel()
 
@@ -176,7 +191,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	_, raw, err := ws.Read(first)
 	done()
 	var hello said
-	if err != nil || json.Unmarshal(raw, &hello) != nil || len(hello.Key) < 16 || len(hello.About) == 0 {
+	if err != nil || json.Unmarshal(raw, &hello) != nil || len(hello.Key) < 16 || len(hello.About) == 0 || len(raw) > mostAbout {
 		ws.Close(websocket.StatusPolicyViolation, "say who you are")
 		return
 	}
@@ -212,6 +227,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		switch {
+		case what.Tell != "":
+			r.pass(p, what.Tell)
+		case len(raw) > mostAbout:
+			return
 		case what.Ping > 0:
 			r.pong(c, what.Ping)
 		case what.Stop:
@@ -293,6 +312,26 @@ func (r *room) pong(c *conn, n int) {
 	c.say(fmt.Appendf(nil, `{"pong":%d}`, n))
 }
 
+// pass tells the others. Too much of it is not worth a connection, it's just
+// not passed on.
+func (r *room) pass(by *player, what string) {
+	raw, _ := json.Marshal(map[string]string{"told": what})
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if time.Since(by.minute) > time.Minute {
+		by.tells, by.minute = 0, time.Now()
+	}
+	if by.tells++; by.tells > mostTells {
+		return
+	}
+	for _, p := range r.players {
+		// Who is slow must not be let go for it.
+		if p != by && p.conn != nil && len(p.conn.says) < 32 {
+			p.conn.say(raw)
+		}
+	}
+}
+
 func (r *room) change(p *player, about json.RawMessage) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -322,7 +361,7 @@ func (r *room) lobby() {
 	}
 	for i, p := range r.players {
 		if p.conn != nil {
-			raw, _ := json.Marshal(lobbySays{You: i, Players: all})
+			raw, _ := json.Marshal(lobbySays{You: i, Players: all, Tells: true})
 			p.conn.say(raw)
 		}
 	}

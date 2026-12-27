@@ -2,6 +2,7 @@ import 'package:client/games/brawl.dart' show Fighter;
 import 'package:client/games/fast.dart';
 import 'package:client/games/invite.dart';
 import 'package:client/games/kitchen.dart';
+import 'package:client/ui/fast/nicknames.dart';
 import 'package:client/ui/fast/start_screen.dart';
 import 'package:client/ui/fast/sparks.dart';
 import 'package:client/ui/kitchen/painter.dart';
@@ -16,6 +17,7 @@ import 'room_test.dart' show frames, meet;
 import 'ui_test.dart' as ui;
 
 void main() {
+  setUp(() => favourite.value = Fighter.dot);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('a kitchen for one, from the first cut to the stars', (t) async {
@@ -28,13 +30,18 @@ void main() {
     await t.pump();
     // Alone with oneself nobody can come.
     expect(find.text('Together'), findsNothing);
-    await t.tap(find.text('Twinkle'));
+    await t.tap(find.byTooltip('Change character'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Twinkle'));
+    await t.pumpAndSettle();
+    await ui.look(t, 'kitchen-who');
+    await t.tap(find.text('Done'));
     await t.pumpAndSettle();
     await ui.look(t, 'kitchen-choose');
     await t.ensureVisible(find.text('The corner café'));
     await t.tap(find.text('The corner café'));
     await t.pump();
-    await t.tap(find.text('Alone'));
+    await t.tap(find.text('Go!'));
     await frames(t, 95);
     Kitchen game() => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<KitchenPainter>().first.game;
     final g = game(), robot = Robot(0), keys = {1: LogicalKeyboardKey.arrowLeft, 2: LogicalKeyboardKey.arrowRight, 4: LogicalKeyboardKey.arrowUp, 8: LogicalKeyboardKey.arrowDown, 32: LogicalKeyboardKey.keyX, 64: LogicalKeyboardKey.keyC};

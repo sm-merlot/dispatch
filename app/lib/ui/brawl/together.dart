@@ -5,7 +5,9 @@ import '../../games/netplay.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
 import '../fast/arena.dart';
+import '../fast/nicknames.dart';
 import '../fast/room_screen.dart';
+import '../fast/setup.dart';
 import 'brawl_screen.dart';
 import 'painter.dart';
 
@@ -23,10 +25,23 @@ class BrawlMeeting extends Meeting {
   Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd}) => throw UnsupportedError('has a screen of its own');
 
   @override
-  Guest get mine => {'as': Fighter.dot.name};
+  Guest get mine => {'as': favourite.value.name};
 
   @override
-  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 8, children: [FighterChoice(_of(mine), (f) => onChange({'as': f.name})), const FightHint()]);
+  Stats stats(Fighter f) => statsOf(f);
+
+  static Stats statsOf(Fighter f) => (
+        bars: [
+          (tr('Speed'), among(f, (f) => f.run)),
+          (tr('Power'), among(f, (f) => f.might)),
+          (tr('Weight'), among(f, (f) => f.weight)),
+          (tr('Jumps'), among(f, (f) => f.jump * f.jump ~/ f.fall * f.jumps)),
+        ],
+        lines: [aboutFighter(f).$2, tr('Weak: {0}', [aboutFighter(f).$3])],
+      );
+
+  @override
+  Widget? options(BuildContext context, Guest mine, void Function(Guest) onChange) => const FightHint();
 
   @override
   Widget sign(Guest guest, int seat) => FighterView(_of(guest), seat, size: 26);

@@ -1,11 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../calls/calls.dart';
+import '../../calls/talk_media.dart';
 import '../../chat/client.dart';
 import '../../games/brawl.dart' show Fighter;
 import '../../games/invite.dart';
 import '../../games/room.dart';
+import '../../games/talk.dart';
 import '../../words/tr.dart';
 import '../brawl/together.dart';
 import '../football/together.dart';
@@ -14,12 +18,24 @@ import '../kitchen/together.dart';
 import '../party/together.dart';
 import 'arena.dart';
 import 'nicknames.dart';
+import 'setup.dart';
+import 'talk_view.dart';
+
+/// What it is called, what can be chosen before it, if anything, and where it is
+/// played.
+typedef Career = ({String title, String about, Widget Function(Guest mine, void Function(Guest) onChange)? options, Widget Function(Guest mine, VoidCallback onEnd) screen});
 
 /// What a fast game brings to a [RoomScreen].
 abstract class Meeting {
   /// What this user begins with, and what they choose there.
   Guest get mine;
-  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange);
+
+  /// Whether it matters enough who one is to ask that first.
+  bool get asksWho => true;
+  Stats stats(Fighter f);
+
+  /// What else each can choose for themselves.
+  Widget? options(BuildContext context, Guest mine, void Function(Guest) onChange) => null;
 
   /// Beside the name of somebody in the room.
   Widget sign(Guest guest, int seat);
@@ -36,8 +52,8 @@ abstract class Meeting {
 
   Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd});
 
-  /// Something longer than one game, for one person, and what it is called.
-  (String, Widget Function(Guest mine, VoidCallback onEnd))? get career => null;
+  /// Something longer than one game, for one person.
+  Career? get career => null;
 
   /// Null when what the others say makes no sense.
   Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd});
@@ -45,42 +61,61 @@ abstract class Meeting {
   static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting(), FastKind.kitchen => KitchenMeeting(), FastKind.football => FootballMeeting(), FastKind.party => PartyMeeting() };
 }
 
-/// Makes a room, invites the chat to it, and goes there.
-Future<void> inviteToPlay(BuildContext context, ChatClient client, String chat, FastKind kind) {
-  final room = Room.newName();
-  client.sendAside(chat, Invite(kind, room).text());
-  return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, kind, room)));
+/// Makes a room, invites the chat to it, and goes there, as who [mine] says.
+Future<void> inviteToPlay(BuildContext context, ChatClient client, String chat, FastKind kind, {required Guest mine}) {
+  final invite = Invite(kind, Room.newName(), key: Room.newName());
+  client.sendAside(chat, invite.text());
+  return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, invite, mine: mine)));
 }
 
 /// Where people wait for each other, and between two games.
-class RoomScreen extends StatefulWidget {
-  const RoomScreen(this.client, this.chat, this.kind, this.name, {super.key, this.make});
+class RoomScreen extends ConsumerStatefulWidget {
+  const RoomScreen(this.client, this.chat, this.invite, {super.key, this.mine, this.make});
   final ChatClient client;
   final String chat;
-  final FastKind kind;
-  final String name;
+  final Invite invite;
+  FastKind get kind => invite.kind;
+
+  /// Null when that is still to be chosen.
+  final Guest? mine;
 
   /// Only for tests.
   final Room Function(Guest)? make;
 
   @override
-  State<RoomScreen> createState() => _RoomScreenState();
+  ConsumerState<RoomScreen> createState() => _RoomScreenState();
 }
 
-class _RoomScreenState extends State<RoomScreen> with Sideways {
+class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   late final Meeting _meeting = Meeting.of(widget.kind);
-  late Guest _mine = _meeting.mine;
+  late Guest _mine = widget.mine ?? _meeting.mine;
+
+  /// Whether it is asked who one is, and whether it has been.
+  late bool _asks = widget.mine == null && _meeting.asksWho, _asked = !_asks;
+  Fighter get _who => Fighter.values.asNameMap()[_mine['as']] ?? Fighter.dot;
   Room? _room;
+
+  /// Null when the invitation has no key for it.
+  Talk? _talk;
+  late final _life = AppLifecycleListener(onHide: () => _talk?.hidden(true), onShow: () => _talk?.hidden(false));
+  Calls? _calls;
   bool _nowhere = false;
   Widget? _game;
 
-  Guest get _about => {..._mine, 'nick': nicknames.of(Fighter.values.asNameMap()[_mine['as']] ?? Fighter.dot), 'who': widget.client.account, 'rules': widget.kind.rules};
+  Guest get _about => {..._mine, 'nick': nicknames.of(_who), 'who': widget.client.account, 'rules': widget.kind.rules};
 
   @override
   void initState() {
     super.initState();
     nicknames.addListener(_renamed);
+    _life;
+    _calls = ref.read(callsProvider)?..addListener(_called);
     unawaited(_enter());
+  }
+
+  /// One microphone, one conversation.
+  void _called() {
+    if (_calls!.busy) _talk?.turnOff();
   }
 
   void _renamed() => _room?.tell(_about);
@@ -89,15 +124,21 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
     if (widget.make case final make?) return _use(make(_about));
     final server = await widget.client.mapServer();
     if (!mounted) return;
-    server == null ? setState(() => _nowhere = true) : _use(Room(server, widget.name, _about));
+    server == null ? setState(() => _nowhere = true) : _use(Room(server, widget.invite.room, _about));
   }
 
   void _use(Room room) {
     room
       ..onStart = _begin
       ..addListener(_changed);
-    setState(() => _room = room);
+    setState(() {
+      _room = room;
+      if (widget.invite.key case final key?) _talk = Talk(room, key, widget.client.account, media: ref.read(talkMediaProvider), relays: widget.client.relays);
+    });
   }
+
+  /// The server may not know yet how to pass on what that needs.
+  Talk? get _talks => _room?.passes ?? false ? _talk : null;
 
   void _changed() {
     if (!mounted) return;
@@ -122,16 +163,52 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
   /// In the game: by their nickname, if they have one there.
   String _calledIn(Guest g) => switch (Nicknames.tidied(g['nick'])) { '' => _nameOf(g), final nick => nick };
 
+  void _choose(Guest now) {
+    setState(() => _mine = now);
+    _room?.tell(_about);
+  }
+
+  void _chosen() => setState(() {
+        _asks = false;
+        _asked = true;
+      });
+
   @override
   void dispose() {
     nicknames.removeListener(_renamed);
-    _room?.dispose();
+    _life.dispose();
+    _calls?.removeListener(_called);
+    final room = _room, talk = _talk;
+    if (talk == null || talk.state == Talking.off) {
+      talk?.dispose();
+      room?.dispose();
+    } else {
+      // The others are to know at once.
+      talk.dispose();
+      unawaited(talk.said.whenComplete(room!.dispose));
+    }
     super.dispose();
   }
 
+  /// Who talks, beside their names.
+  Widget _guest(int seat, Guest g) {
+    final t = _talks?.talkers.values.where((t) => t.who == g['who']).firstOrNull, own = seat == _room!.me && (_talks?.on ?? false);
+    final muted = own ? _talks!.muted : t?.muted ?? false, loud = own ? _talks!.loud : t?.loud ?? false;
+    return Chip(
+      avatar: _meeting.sign(g, seat),
+      label: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+        Text([_nameOf(g), if (Nicknames.tidied(g['nick']) case final nick when nick.isNotEmpty) '“$nick”'].join(' ')),
+        if (own || t != null) Icon(muted ? Icons.mic_off : Icons.mic, size: 16, color: loud ? Colors.green : null),
+      ]),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TalkScope(talk: _talks, nameOf: (who) => nameOf(widget.client, who), child: Builder(builder: _inside));
+
+  Widget _inside(BuildContext context) {
     if (_game case final game?) return game;
+    TalkScope.of(context);
     final room = _room, theme = Theme.of(context);
     final wrong = _nowhere
         ? tr('The game server can\'t be reached.')
@@ -145,52 +222,48 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
     final guests = room?.guests ?? const <Guest>[];
     final first = room?.me == 0, old = guests.where((g) => g['rules'] != widget.kind.rules).toList();
     final many = guests.length > _meeting.most, ready = guests.length > 1 && old.isEmpty && !many;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.kind.title), toolbarHeight: 48, actions: [
-        if (first && wrong == null) Padding(padding: const EdgeInsets.only(right: 16), child: FilledButton(onPressed: ready ? () => room!.begin(_meeting.rules) : null, child: Text(tr('Go!')))),
-      ]),
-      body: SafeArea(
-        child: Center(
-          child: wrong != null
-              ? Text(wrong, textAlign: TextAlign.center)
-              : room == null || !room.here
-                  ? const CircularProgressIndicator()
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      child: Column(
-                        spacing: 14,
-                        children: [
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final (i, g) in guests.indexed) Chip(avatar: _meeting.sign(g, i), label: Text([_nameOf(g), if (Nicknames.tidied(g['nick']) case final nick when nick.isNotEmpty) '“$nick”'].join(' '))),
-                            ],
-                          ),
-                          _meeting.choices(context, _mine, (now) {
-                            setState(() => _mine = now);
-                            room.tell(_about);
-                          }),
-                          if (first) ?_meeting.rulesView(context, guests.length, () => setState(() {})),
-                          Text(
-                            old.isNotEmpty
-                                ? tr('Not the same version of the app: {0}', [old.map(_nameOf).join(', ')])
-                                : many
-                                    ? tr('Only {0} can play at the same time', [_meeting.most])
-                                : guests.length < 2
-                                    ? tr('Waiting for the others…')
-                                    : first
-                                        ? tr('Begin when all are here')
-                                        : tr('{0} begins', [_nameOf(guests.first)]),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-        ),
-      ),
+    if (_asks && wrong == null) {
+      return SetupPage(
+        title: tr('Who are you?'),
+        onBack: _asked ? _chosen : null,
+        action: FilledButton(onPressed: _chosen, child: Text(_asked ? tr('Done') : tr('Next'))),
+        child: FighterPage(_who, (f) => _choose({..._mine, 'as': f.name}), stats: _meeting.stats),
+      );
+    }
+    return SetupPage(
+      title: widget.kind.title,
+      who: wrong == null ? WhoButton(_who, () => setState(() => _asks = true)) : null,
+      action: first && wrong == null ? FilledButton(onPressed: ready ? () => room!.begin(_meeting.rules) : null, child: Text(tr('Go!'))) : null,
+      child: wrong != null
+          ? Center(child: Text(wrong, textAlign: TextAlign.center))
+          : room == null || !room.here
+              ? const Center(child: CircularProgressIndicator())
+              : SetupList([
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (i, g) in guests.indexed) _guest(i, g),
+                    ],
+                  ),
+                  Text(
+                    old.isNotEmpty
+                        ? tr('Not the same version of the app: {0}', [old.map(_nameOf).join(', ')])
+                        : many
+                            ? tr('Only {0} can play at the same time', [_meeting.most])
+                            : guests.length < 2
+                                ? tr('Waiting for the others…')
+                                : first
+                                    ? tr('Begin when all are here')
+                                    : tr('{0} begins', [_nameOf(guests.first)]),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  if (_talks case final talk?) TalkCard(talk),
+                  if (first) ?_meeting.rulesView(context, guests.length, () => setState(() {})),
+                  ?_meeting.options(context, _mine, _choose),
+                ]),
     );
   }
 }
@@ -211,7 +284,7 @@ class InviteCard extends StatelessWidget {
           Text(invite.line, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600)),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: color),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, invite.kind, invite.room))),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, invite))),
             child: Text(tr('Join')),
           ),
         ],

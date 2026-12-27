@@ -1,6 +1,8 @@
+import 'package:client/games/brawl.dart' show Fighter;
 import 'package:client/games/fast.dart';
 import 'package:client/games/invite.dart';
 import 'package:client/games/party.dart';
+import 'package:client/ui/fast/nicknames.dart';
 import 'package:client/ui/fast/start_screen.dart';
 import 'package:client/ui/party/painter.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +14,7 @@ import 'room_test.dart' show frames, meet;
 import 'ui_test.dart' as ui;
 
 void main() {
+  setUp(() => favourite.value = Fighter.dot);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Party game(WidgetTester t) => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<PartyPainter>().first.game;
@@ -24,12 +27,17 @@ void main() {
     final client = ui.clientOf(t);
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.party, client: client, chat: client.account, seed: 3))));
     await t.pump();
-    await t.tap(find.text('Twinkle'));
-    await t.pump();
+    // Who one is isn't asked, but can be changed.
+    await t.tap(find.byTooltip('Change character'));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Twinkle'));
+    await t.tap(find.text('Done'));
+    await t.pumpAndSettle();
+    await ui.look(t, 'party-options');
     await t.ensureVisible(find.text('6'));
     await t.tap(find.text('6'));
     await t.pump();
-    await t.tap(find.text('Alone'));
+    await t.tap(find.text('Go!'));
     await frames(t, 140);
     final g = game(t);
     expect(find.text('Game 1 of 6'), findsOneWidget);
@@ -60,7 +68,7 @@ void main() {
     await ui.picture(t, 'party-end');
     await t.tap(find.text('Stop'));
     await t.pumpAndSettle();
-    expect(find.text('Alone'), findsOneWidget);
+    expect(find.text('Go!'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

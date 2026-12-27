@@ -11,6 +11,7 @@ import '../fast/arena.dart';
 import '../fast/nicknames.dart';
 import '../fast/controls.dart';
 import '../fast/room_screen.dart';
+import '../fast/setup.dart';
 import '../fast/sparks.dart';
 import 'painter.dart';
 
@@ -25,13 +26,14 @@ class KitchenMeeting extends Meeting {
   String get about => tr('Chop, cook and serve what the guests ask for, before they lose patience. Three of the same make a soup, lettuce and tomato a salad');
 
   @override
-  Guest get mine => {'as': Fighter.dot.name};
+  Guest get mine => {'as': favourite.value.name};
+
+  /// It matters little here.
+  @override
+  bool get asksWho => false;
 
   @override
-  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
-        FighterChoice(_of(mine), (f) => onChange({'as': f.name}), moves: false),
-        Text(_good(_of(mine)), textAlign: TextAlign.center),
-      ]);
+  Stats stats(Fighter f) => (bars: const [], lines: [_good(f)]);
 
   /// What each is good at.
   static String _good(Fighter f) => switch (f) {
