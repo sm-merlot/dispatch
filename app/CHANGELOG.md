@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.117.2
+
+### Patch Changes
+
+- d90247c: A theme that somebody sends is shown as a colour card, not as a small chat.
+
 ## 0.117.1
 
 ### Patch Changes
