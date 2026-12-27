@@ -47,14 +47,33 @@ class KitchenPainter extends CustomPainter {
         _tile(canvas, x, y);
       }
     }
+    for (final t in game.tosses.where((t) => t.lies)) {
+      _toss(canvas, t);
+    }
     // Who is further down is in front.
     final order = [for (var i = 0; i < game.cooks.length; i++) if (!game.cooks[i].gone && game.cooks[i].away == 0) i]..sort((a, b) => game.cooks[a].y.compareTo(game.cooks[b].y));
     for (final i in order) {
       _cook(canvas, i);
     }
+    for (final t in game.tosses.where((t) => !t.lies)) {
+      _toss(canvas, t);
+    }
     if (game.prey case final at?) _bird(canvas, at);
     if (game.rushes) _rush(canvas, all);
     sparks.paint(canvas);
+  }
+
+  void _toss(Canvas canvas, Toss t) {
+    // Nobody wanted it.
+    if (t.lies && t.time > Kitchen.lost - 180 && (t.time ~/ 10).isOdd) return;
+    final at = Offset(t.x / Kitchen.one, t.y / Kitchen.one), up = t.lies ? 0.0 : sin(min(1, t.time / Kitchen.flight) * pi) * 46 + 14;
+    canvas
+      ..drawOval(Rect.fromCenter(center: at + const Offset(0, 12), width: 30 - up * 0.2, height: 11), Paint()..color = Colors.black26)
+      ..save()
+      ..translate(at.dx, at.dy - up)
+      ..rotate(t.lies ? 0 : t.time * 0.22);
+    _thing(canvas, Offset.zero, t.thing);
+    canvas.restore();
   }
 
   /// The one that eats out of every bin over there.

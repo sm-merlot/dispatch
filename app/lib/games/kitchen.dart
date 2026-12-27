@@ -216,6 +216,15 @@ class Pot {
   }
 }
 
+/// Food that was thrown: in the air, and then on the floor for a while.
+class Toss {
+  Toss(this.thing, this.by, this.x, this.y, this.vx, this.vy);
+  Toss._of(Toss o) : thing = o.thing, by = o.by, x = o.x, y = o.y, vx = o.vx, vy = o.vy, time = o.time, lies = o.lies;
+  final int thing, by;
+  int x, y, vx, vy, time = 0;
+  bool lies = false;
+}
+
 class Order {
   Order(this.dish, this.left);
   final Dish dish;
@@ -406,6 +415,11 @@ class Kitchen implements Fast {
   final things = <int, int>{}, cut = <int, int>{};
   final pots = <Pot>[];
 
+  final tosses = <Toss>[];
+
+  /// Frames in the air, and on the floor.
+  static const flight = 30, lost = 20 * Fast.perSecond;
+
   /// How long the pizza in each oven is in there.
   final ovens = <int, int>{};
 
@@ -447,6 +461,7 @@ class Kitchen implements Fast {
       ..orders.addAll([for (final o in orders) Order(o.dish, o.left)])
       ..pots.addAll([for (final p in pots) Pot._of(p)])
       ..ovens.addAll(ovens)
+      ..tosses.addAll([for (final t in tosses) Toss._of(t)])
       .._eating.addAll(_eating)
       ..clean = clean
       ..returned = returned
@@ -473,6 +488,9 @@ class Kitchen implements Fast {
       [p.count, p.time, p.food?.index ?? -1].forEach(add);
     }
     ovens.values.forEach(add);
+    for (final t in tosses) {
+      [t.thing, t.x, t.y, t.time].forEach(add);
+    }
     for (var at = 0; at < wide * high; at++) {
       add(things[at] ?? 0);
       add(cut[at] ?? 0);
@@ -532,6 +550,7 @@ class Kitchen implements Fast {
       if (!c.gone) _act(i, c, presses[i]);
     }
     _shove();
+    _fly();
     _steal();
     if (rushes && time % rush == 0) {
       _next = 0;
@@ -617,7 +636,13 @@ class Kitchen implements Fast {
         cut.remove(at);
       }
     }
-    if (fresh & 32 != 0 && at != null) _use(seat, c, at);
+    if (fresh & 64 != 0 && throws(c)) {
+      final v = c.fx * c.fy != 0 ? _throw * 181 ~/ 256 : _throw;
+      tosses.add(Toss(c.holds, seat, c.x, c.y, c.fx * v, c.fy * v));
+      c.holds = Thing.none;
+      _bang(c.x ~/ one, c.y ~/ one, 320, seat);
+    }
+    if (fresh & 32 != 0 && !_pick(seat, c, at) && at != null) _use(seat, c, at);
 
     final tx = c.x ~/ (tile * one), ty = c.y ~/ (tile * one), sticks = c.fighter == Fighter.blob, on = sticks ? '.' : kindAt(tx, ty);
     // A third less each when it goes to both sides.
@@ -652,6 +677,102 @@ class Kitchen implements Fast {
         ..away = c.fighter == Fighter.digger || c.fighter == Fighter.daruma ? 25 : 100;
     }
   }
+
+  /// A little more than four tiles.
+  static const _throw = 9 * tile * one ~/ (2 * flight);
+
+  /// Whether it holds something to throw: food, but nothing on or in anything.
+  bool throws(Cook c) => c.holds > 0 && c.holds < Thing.dirty(0);
+
+  void _fly() {
+    tosses.removeWhere((t) {
+      t.time++;
+      if (t.lies) return t.time > lost;
+      final x = t.x + t.vx, y = t.y + t.vy, tx = x ~/ (tile * one), ty = y ~/ (tile * one);
+      for (final (i, c) in cooks.indexed) {
+        // Not whoever threw it, unless they run after it.
+        if (c.gone || c.away > 0 || c.holds != 0 || c.chops || i == t.by && t.time < flight ~/ 2) continue;
+        if ((c.x - x).abs() > _reach || (c.y - y).abs() > _reach) continue;
+        c.holds = t.thing;
+        _bang(c.x ~/ one, c.y ~/ one, 200, i);
+        return true;
+      }
+      final edge = tx <= 0 || ty <= 0 || tx >= wide - 1 || ty >= high - 1, at = ty * wide + tx;
+      if (tx >= 0 && ty >= 0 && tx < wide && ty < high && !isFloor(kindAt(tx, ty)) && !'|-'.contains(kindAt(tx, ty))) {
+        // Into a pot on the way, or onto what is where it comes down.
+        final pot = Thing.potOf(things[at] ?? 0) != null;
+        if ((pot || edge || t.time >= flight) && _land(t, at)) return true;
+      }
+      if (edge) {
+        t.vx = t.vy = 0;
+        return _drop(t);
+      }
+      t
+        ..x = x
+        ..y = y;
+      return t.time >= flight && _drop(t);
+    });
+  }
+
+  static const _reach = 34 * one;
+
+  /// Whether it found a place on a counter.
+  bool _land(Toss t, int at) {
+    final there = things[at] ?? Thing.none, kind = kindAt(at % wide, at ~/ wide);
+    if (there == 0 && (kind == '#' || kind == 'C' && _onBoard(t.thing))) {
+      _put(at, t.thing);
+    } else if (there != 0 && !ovens.containsKey(at)) {
+      final both = _join(cooks[t.by], t.thing, there);
+      if (both == null) return false;
+      _put(at, both.$2);
+    } else if (kind != 'B') {
+      return false;
+    }
+    _bang((at % wide * 2 + 1) * tile ~/ 2, (at ~/ wide * 2 + 1) * tile ~/ 2, 330, t.by);
+    return true;
+  }
+
+  /// On the floor, beside a counter when it would be on it. True when it is gone
+  /// for good.
+  bool _drop(Toss t) {
+    var (tx, ty) = (t.x ~/ (tile * one), t.y ~/ (tile * one));
+    if (!isFloor(kindAt(tx, ty)) || kindAt(tx, ty) == 'w') {
+      final near = [
+        for (var y = 1; y < high - 1; y++)
+          for (var x = 1; x < wide - 1; x++)
+            if (isFloor(kindAt(x, y)) && !'w*'.contains(kindAt(x, y))) (x, y),
+      ];
+      int far((int, int) at) => ((at.$1 * 2 + 1) * _half - t.x).abs() + ((at.$2 * 2 + 1) * _half - t.y).abs();
+      if (kindAt(tx, ty) != 'w') {
+        (tx, ty) = near.reduce((a, b) => far(b) < far(a) ? b : a);
+        t
+          ..x = (tx * 2 + 1) * _half
+          ..y = (ty * 2 + 1) * _half;
+      }
+    }
+    _bang(t.x ~/ one, t.y ~/ one, 330, t.by);
+    if (kindAt(tx, ty) == 'w' || erupts(tx, ty)) return true;
+    t
+      ..lies = true
+      ..time = 0
+      ..vx = 0
+      ..vy = 0;
+    return false;
+  }
+
+  /// Takes what lies on the floor, when there is nothing to take in front.
+  bool _pick(int seat, Cook c, int? at) {
+    if (c.holds != 0 || at != null && (things[at] != null || !'#HBC'.contains(kindAt(at % wide, at ~/ wide)))) return false;
+    int far(Toss t) => (t.x - c.x).abs() + (t.y - c.y).abs();
+    final near = tosses.where((t) => t.lies && far(t) < 70 * one).fold<Toss?>(null, (a, b) => a == null || far(b) < far(a) ? b : a);
+    if (near == null) return false;
+    tosses.remove(near);
+    c.holds = near.thing;
+    _bang(c.x ~/ one, c.y ~/ one, 200, seat);
+    return true;
+  }
+
+  static bool _onBoard(int thing) => (Thing.rawFood(thing)?.chops ?? false) || Thing.choppedFood(thing) != null || Thing.onDough(thing) != null;
 
   /// What a cook had in its hands: food is gone, but all the rest comes back.
   void _lose(Cook c) {
@@ -828,7 +949,7 @@ class Kitchen implements Fast {
         } else if (there == 0) {
           // On a board only what can be chopped, and a chopped one can be put
           // back. On a stove only pots and pans.
-          final goes = switch (kind) { 'C' => (Thing.rawFood(c.holds)?.chops ?? false) || Thing.choppedFood(c.holds) != null || Thing.onDough(c.holds) != null, '#' => true, _ => Thing.potOf(c.holds) != null };
+          final goes = switch (kind) { 'C' => _onBoard(c.holds), '#' => true, _ => Thing.potOf(c.holds) != null };
           if (!goes) break;
           _put(at, c.holds);
           c.holds = Thing.none;

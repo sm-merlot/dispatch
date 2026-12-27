@@ -120,7 +120,7 @@ class KitchenMeeting extends Meeting {
       painter: (g, frame) => KitchenPainter(g, sparks, names: [nicknames.of(_of(mine))], me: 0, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: _hud,
-      buttons: (_) => _buttons,
+      buttons: (g) => _buttons(g, 0),
       go: tr('Cook!'),
       ending: _ending,
       onAgain: onAgain,
@@ -141,7 +141,7 @@ class KitchenMeeting extends Meeting {
       painter: (g, frame) => KitchenPainter(g, sparks, names: names, me: play.me, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: _hud,
-      buttons: (_) => _buttons,
+      buttons: (g) => _buttons(g, play.me),
       go: tr('Cook!'),
       ending: _ending,
       onOver: (g) => onOver((won: const [], points: [g.points])),
@@ -149,10 +149,13 @@ class KitchenMeeting extends Meeting {
     );
   }
 
-  static List<ArenaButton> get _buttons => [
+  static List<ArenaButton> _buttons(Kitchen g, int me) => [
         (bit: 32, pad: Pad.south, icon: Icons.back_hand, label: tr('Grab or drop'), on: true),
         (bit: 16, pad: Pad.east, icon: Icons.double_arrow, label: tr('Dash'), on: true),
-        (bit: 64, pad: Pad.west, icon: Icons.restaurant, label: tr('Chop or wash up'), on: true),
+        if (g.throws(g.cooks[me]))
+          (bit: 64, pad: Pad.west, icon: Icons.sports_baseball, label: tr('Throw'), on: true)
+        else
+          (bit: 64, pad: Pad.west, icon: Icons.restaurant, label: tr('Chop or wash up'), on: true),
       ];
 
   static (String, String?) _ending(Kitchen g) => (

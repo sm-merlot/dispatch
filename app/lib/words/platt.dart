@@ -2135,4 +2135,5 @@ const inPlatt = {
   'Washes up twice as fast, and smells so clean that guests tip well for longer': 'Wèscht zweimòl so schnèll ab, ùnn rìescht so suuwer, dass d’ Gäscht länger gudd Trìnkgèld gìnn',
   'Cook and serve what guests order before they lose patience. Each order shows what goes in. In most kitchens somebody has to wash up': 'Koch ùnn serwìer, was d’ Gäscht beschdélle, bevòr se d’ Geduld verlìere. Ùff jéédere Beschdéllùng schdéht, was rìnkùmmt. Ìn de mènschde Kische mùss èbber abwèsche',
   'Chop or wash up': 'Schniede odder abwèsche',
+  'Throw': 'Wèrfe',
 };
