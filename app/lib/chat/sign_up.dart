@@ -79,6 +79,16 @@ class SignUp {
         _ => throw SignUpError(tr('This link doesn\'t lead to an invitation.')),
       };
 
+  /// The server's rules and what it does with data. Null when it has no such page.
+  Future<Uri?> rules() async {
+    final page = link.replace(path: '/privacy');
+    try {
+      return (await _http.get(page).timeout(const Duration(seconds: 20))).statusCode == 200 ? page : null;
+    } on Exception {
+      return null;
+    }
+  }
+
   /// Makes the account, or sets the new password. The address to sign in with.
   Future<String> make(String name, String password) async => switch (await _ask({'name': name, 'password': password, 'again': password})) {
         {'address': final String address} => address,

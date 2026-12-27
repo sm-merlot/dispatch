@@ -16,6 +16,8 @@ permissions:
 jobs:
   test:
     # The image pins Go (keep it in step with go.mod) and has gcc for -race.
+    # Our own machines: nothing from a fork runs on them.
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: homelab-2gb
     container: golang:1.27.5
     defaults:

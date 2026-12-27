@@ -19,7 +19,7 @@ Future<bool> reportPerson(BuildContext context, ChatClient client, String who, S
     messenger.showSnackBar(SnackBar(
         content: Text(switch (e.message) {
       'service-unavailable' || 'feature-not-implemented' => tr('Your chat server takes no reports. Tell whoever runs it, or block this person.'),
-      'resource-constraint' => tr('That were many reports for one day. Try again tomorrow.'),
+      'resource-constraint' => tr('That is a lot of reports for one day. Try again tomorrow.'),
       _ => tr('Can\'t reach the chat server. Try again in a moment.'),
     })));
     return false;

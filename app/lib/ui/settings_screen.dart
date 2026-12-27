@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_name.dart';
 import '../calls/system.dart';
@@ -243,6 +244,11 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   title: Text(tr('Licenses')),
                   onTap: () => showLicensePage(context: context, applicationName: appName),
+                ),
+                ListTile(
+                  title: Text(tr('Source code')),
+                  trailing: const Icon(Icons.open_in_new),
+                  onTap: () => unawaited(launchUrl(Uri.https('github.com', '/sm-merlot/dispatch'), mode: LaunchMode.externalApplication)),
                 ),
                 const SizedBox(height: 16),
               ],

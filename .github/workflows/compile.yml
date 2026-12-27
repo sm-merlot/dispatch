@@ -22,6 +22,8 @@ defaults:
 
 jobs:
   apple:
+    # Our own machines: nothing from a fork runs on them.
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: homelab-m1
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +42,8 @@ jobs:
       - run: flutter build ios --debug --no-codesign
 
   android:
+    # Our own machines: nothing from a fork runs on them.
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: homelab-m1-android
     steps:
       - uses: actions/checkout@v7

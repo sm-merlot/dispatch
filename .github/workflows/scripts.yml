@@ -17,6 +17,8 @@ permissions:
 
 jobs:
   test:
+    # Our own machines: nothing from a fork runs on them.
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: homelab-1gb
     container: node:24
     # Container jobs default to sh; these scripts are bash.

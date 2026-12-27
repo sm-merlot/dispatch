@@ -58,6 +58,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 
   /// With an account they have, but not on this device.
   bool _have = false;
+  Uri? _rules;
 
   /// The account is made, but signing in did not work yet.
   ChatAccount? _made;
@@ -67,6 +68,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   void initState() {
     super.initState();
     unawaited(_look());
+    unawaited(_way.rules().then((page) {
+      if (mounted) setState(() => _rules = page);
+    }));
   }
 
   @override
@@ -270,10 +274,11 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                     if (fresh) ...[
                       const SizedBox(height: 16),
                       Text(tr('With an account you agree to the rules: no threats, no hate, nothing illegal.'), style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
-                      TextButton(
-                        onPressed: () => unawaited(launchUrl(widget.link.replace(path: '/privacy'), mode: LaunchMode.externalApplication)),
-                        child: Text(tr('The rules, and what happens with your data')),
-                      ),
+                      if (_rules case final page?)
+                        TextButton(
+                          onPressed: () => unawaited(launchUrl(page, mode: LaunchMode.externalApplication)),
+                          child: Text(tr('The rules, and what happens with your data')),
+                        ),
                     ],
                   ],
                 ],

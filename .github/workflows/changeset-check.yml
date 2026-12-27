@@ -27,7 +27,8 @@ permissions:
 jobs:
   changeset:
     # The Version Packages PR consumes changesets rather than adding them.
-    if: github.event.pull_request.head.ref != 'changeset-release/main'
+    # Our own machines: nothing from a fork runs on them.
+    if: github.event.pull_request.head.repo.fork != true && github.event.pull_request.head.ref != 'changeset-release/main'
     runs-on: homelab-1gb
     # Same image as release.yml, already cached on the runners and has git.
     container: node:24

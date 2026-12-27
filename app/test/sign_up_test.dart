@@ -59,6 +59,7 @@ void main() {
   late Map<String, Object?> Function(Map<String, String> said) answers;
   late List<ChatAccount> tried;
   Map<String, Object?> about = {};
+  var rules = true;
 
   Future<void> show(WidgetTester t, Widget Function(ChatClient) screen, {bool signedIn = false, String? tapped}) async {
     t.view
@@ -82,6 +83,7 @@ void main() {
       return given;
     });
     final web = MockClient((request) async {
+      if (request.url.path == '/privacy') return http.Response('', rules ? 200 : 404);
       expect((request.url, request.headers['Accept']), (_page, 'application/json'));
       if (request.method == 'POST') posted.add(request.bodyFields);
       final said = request.method == 'POST' ? answers(request.bodyFields) : about;
@@ -166,6 +168,15 @@ void main() {
     expect(posted.last, {'name': 'ana', 'password': 'long enough 1', 'again': 'long enough 1'});
     expect((kept.all.single.address, kept.all.single.password), ('ana@example.org', 'long enough 1'));
     expect(find.byType(SignUpScreen), findsNothing);
+  });
+
+  testWidgets('the rules are linked only where the server has them', (t) async {
+    about = {'host': 'example.org', 'shortest': 8};
+    for (rules in [false, true]) {
+      await show(t, (_) => const SizedBox(), tapped: 'com.scme0.dispatch://invite?link=${Uri.encodeComponent('$_page')}');
+      expect(find.text('The rules, and what happens with your data'), rules ? findsOneWidget : findsNothing);
+      await t.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('made, but not signed in: the account is not made twice', (t) async {
