@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' show Point;
 
 import 'package:client/chat/client.dart';
@@ -97,9 +98,14 @@ void main() {
     expect(now.cabinet.wins[ana]![GameKind.ticTacToe], (won: 2, lost: 0));
     expect(now.cabinet.wins[ana]![GameKind.chess], (won: 0, lost: 1));
 
-    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: CabinetScreen(client: client, fresh: const {Trophy.chef}))));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    // In the running app: without it the account is closed.
+    final navigator = t.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => CabinetScreen(client: client, fresh: const {Trophy.chef}))));
     await t.pumpAndSettle();
+    for (var i = 0; i < 200 && find.textContaining('Trophies').evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pumpAndSettle();
+    }
     expect((find.text('Trophies · ${now.trophies.length}/${Trophy.values.length}').evaluate().length, find.text('New').evaluate().length), (1, 1));
     // The secret ones say nothing.
     await t.scrollUntilVisible(find.text('High scores'), 200, scrollable: find.byType(Scrollable).first);
@@ -118,8 +124,7 @@ void main() {
 
     // After a game it is told, once.
     await prefs(t);
-    late BuildContext context;
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (c) { context = c; return const SizedBox(); }))));
+    final context = t.element(find.byType(CabinetScreen));
     for (final told in [1, 0]) {
       await t.runAsync(() => tellTrophies(context, client));
       await t.pumpAndSettle();
