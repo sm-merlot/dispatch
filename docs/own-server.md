@@ -38,4 +38,4 @@ They come from GIPHY and need a key. Make one at developers.giphy.com and enter 
 
 ## What the app counts
 
-Once a day the app sends to `board.merlot.family` how often features were used (stickers, calls, games and so on), with the app's version and language and the kind of device. There are no names, addresses, chats, contents or ids in it, and nothing goes through your server. Everybody can turn it off in the settings, under "Count what is used".
+Once a day the app sends to `board.merlot.family` how often features were used (stickers, calls, games and so on), with the app's version and language and the kind of device. With them goes a short code made from the name of your chat server: it tells servers apart, but fits thousands of names. There are no names, addresses, chats, contents or ids in it, and nothing goes through your server. Everybody can turn it off in the settings, under "Count what is used".

@@ -35,3 +35,7 @@ go vet ./... && go test -race ./...                  # in server/
 ## Releases
 
 Versions come from changesets, as in the other projects: see [.changeset/README.md](.changeset/README.md).
+
+## Licence
+
+[GPL-3.0](LICENSE): the encryption (`libsignal_protocol_dart`) is under it, and so is the app. Our copy of moxxmpp is MIT, the fonts are under the Open Font License. Bring your own chat server: [docs/own-server.md](docs/own-server.md).

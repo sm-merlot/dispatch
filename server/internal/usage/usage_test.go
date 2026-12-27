@@ -62,6 +62,31 @@ func TestUsage(t *testing.T) {
 	}
 }
 
+func TestServers(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "usage.json")
+	// From before there were servers in it.
+	if err := os.WriteFile(file, []byte(`{"used":{},"reports":{},"versions":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := start(t, file)
+	for _, servers := range []string{`["1a2b"]`, `["1a2b","1a2b","ffff"]`, `["example.org","1A2B","1a2b3c"]`, `null`} {
+		if c := send(s, `{"system":"ios","language":"en","version":"0.96.0","servers":`+servers+`}`); c != http.StatusNoContent {
+			t.Fatal(servers, c)
+		}
+	}
+	m := metrics(start(t, file))
+	if !strings.Contains(m, `{server="1a2b"} 2`) || !strings.Contains(m, `{server="ffff"} 1`) || strings.Count(m, "{server=") != 2 {
+		t.Error(m)
+	}
+	for i := range serversKept {
+		s.taken = 0
+		send(s, fmt.Sprintf(`{"system":"ios","language":"en","version":"0.96.0","servers":["%04x"]}`, i))
+	}
+	if n := strings.Count(metrics(s), "{server="); n != serversKept {
+		t.Error(n)
+	}
+}
+
 func TestTooMany(t *testing.T) {
 	s := start(t, filepath.Join(t.TempDir(), "usage.json"))
 	last := 0

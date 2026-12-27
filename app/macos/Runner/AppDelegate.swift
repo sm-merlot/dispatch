@@ -27,9 +27,10 @@ class AppDelegate: FlutterAppDelegate {
     Push.shared.silent(userInfo) {}
   }
 
-  /// From the share extension. The app may have been in front already.
+  /// From the share extension, or the page of an invitation. The app may have been in front already.
   override func application(_ application: NSApplication, open urls: [URL]) {
     Share.look()
+    Links.opened(urls)
   }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

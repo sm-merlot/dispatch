@@ -106,6 +106,18 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                               if (mounted) ref.invalidate(serverAccountsProvider);
                             },
                     ),
+                    if (value.reports.isNotEmpty) header(tr('Reports')),
+                    for (final r in value.reports)
+                      ListTile(
+                        leading: Icon(Icons.flag_outlined, color: theme.colorScheme.error),
+                        title: Text(tr('{0} about {1}', [r.by, r.about])),
+                        subtitle: Text([if (r.at case final at?) words.formatMediumDate(at), if (r.text.isNotEmpty) r.text].join('\n')),
+                        trailing: IconButton(
+                          onPressed: _busy ? null : () => unawaited(_do((admin) => admin.settled(r.id))),
+                          tooltip: tr('Dealt with'),
+                          icon: const Icon(Icons.check),
+                        ),
+                      ),
                     if (value.links.isNotEmpty) header(tr('Links that still work')),
                     for (final l in value.links)
                       if (l.group case final group?)

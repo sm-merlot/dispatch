@@ -83,6 +83,7 @@ import 'found.dart';
 import 'search_screen.dart' show jumpProvider;
 import 'brawl/score_view.dart';
 import 'fast/room_screen.dart' show InviteCard;
+import 'report.dart';
 import 'theme_card.dart';
 import 'theme.dart';
 import 'words.dart';
@@ -564,6 +565,10 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onRetry: () => client.retry(chat, m.id),
                                   onEdit: rows[i].length == 1 && client.canEdit(chat, m, busy: state?.state == SessionState.busy) ? () => client.startEdit(chat, m) : null,
                                   onDelete: agent ? null : () => _delete(context, client, chat, peer.title, rows[i], gone),
+                                  onReport: agent || client.isBot(chat) || rows[i].first.mine || m.retracted || m.secrecy == Secrecy.unreadable
+                                      ? null
+                                      : () => unawaited(reportPerson(context, client, m.sender ?? chat, m.sender == null ? peer.title : nameOf(client, m.sender!),
+                                          said: [for (final m in rows[i].reversed) m.body].join('\n'))),
                                   // A shared place that moves on belongs to its chat.
                                   onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null || GameMessage.parse(m.body) != null
                                       ? null
@@ -991,6 +996,7 @@ class _Bubble extends StatefulWidget {
     this.onReply,
     this.onEdit,
     this.onDelete,
+    this.onReport,
     this.onForward,
     this.onStar,
     this.preview,
@@ -1005,6 +1011,7 @@ class _Bubble extends StatefulWidget {
   final String Function(String address) nameOf;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final VoidCallback? onReport;
   final VoidCallback? onForward;
   final VoidCallback? onStar;
 
@@ -1171,6 +1178,7 @@ class _BubbleState extends State<_Bubble> {
         : _MoreButton(
             onEdit: widget.onEdit,
             onDelete: widget.onDelete,
+            onReport: widget.onReport,
             onForward: widget.onForward,
             onStar: widget.onStar,
             starred: widget.starred,
@@ -1428,8 +1436,8 @@ class _Reactions extends StatelessWidget {
 /// Beside a message.
 class _MoreButton extends StatelessWidget {
   const _MoreButton(
-      {required this.onEdit, required this.onDelete, required this.onForward, required this.onStar, required this.starred, required this.color});
-  final VoidCallback? onEdit, onDelete, onForward, onStar;
+      {required this.onReport, required this.onEdit, required this.onDelete, required this.onForward, required this.onStar, required this.starred, required this.color});
+  final VoidCallback? onEdit, onDelete, onForward, onStar, onReport;
   final bool starred;
   final Color color;
 
@@ -1447,6 +1455,8 @@ class _MoreButton extends StatelessWidget {
             MenuItemButton(leadingIcon: const Icon(Icons.edit_outlined), onPressed: onEdit, child: Text(tr('Edit'))),
           if (onDelete != null)
             MenuItemButton(leadingIcon: const Icon(Icons.delete_outline), onPressed: onDelete, child: Text(tr('Delete'))),
+          if (onReport != null)
+            MenuItemButton(leadingIcon: const Icon(Icons.flag_outlined), onPressed: onReport, child: Text(tr('Report'))),
         ],
         builder: (_, menu, _) => IconButton(
           onPressed: () => menu.isOpen ? menu.close() : menu.open(),

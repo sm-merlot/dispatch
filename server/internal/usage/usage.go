@@ -42,6 +42,10 @@ var (
 	systems   = []string{"android", "ios", "macos"}
 	languages = []string{"en", "fr", "de"}
 
+	// A chat server, as four digits of a hash of its name: enough to tell servers
+	// apart, too few to be sure of a name.
+	aServer = regexp.MustCompile(`^[0-9a-f]{4}$`)
+
 	aVersion = regexp.MustCompile(`^\d{1,3}\.\d{1,3}\.\d{1,3}$`)
 )
 
@@ -52,6 +56,11 @@ const (
 	perHour = 500
 	// How many versions are kept apart. The oldest goes first.
 	versionsKept = 30
+	// How many chat servers are kept apart. Further ones are not counted: the
+	// address is open to all, who could make them up.
+	serversKept = 500
+	// An app has only so many accounts.
+	serversEach = 5
 )
 
 // Report is what an app sends. It has no id, and nothing here is kept but the
@@ -61,6 +70,7 @@ type Report struct {
 	Language string         `json:"language"`
 	Version  string         `json:"version"`
 	Counts   map[string]int `json:"counts"`
+	Servers  []string       `json:"servers"`
 }
 
 type sums struct {
@@ -68,6 +78,7 @@ type sums struct {
 	Reports map[string]int `json:"reports"` // by "system language"
 	// What was used, by the version of the app.
 	Versions map[string]map[string]int `json:"versions"`
+	Servers  map[string]int            `json:"servers"` // reports, by the chat server's code
 }
 
 // Server keeps the sums in File.
@@ -83,7 +94,7 @@ type Server struct {
 
 // Start reads what was counted before.
 func (s *Server) Start() error {
-	s.sums = sums{map[string]int{}, map[string]int{}, map[string]map[string]int{}}
+	s.sums = sums{map[string]int{}, map[string]int{}, map[string]map[string]int{}, map[string]int{}}
 	raw, err := os.ReadFile(s.File)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -114,7 +125,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many reports, try again later", http.StatusTooManyRequests)
 		return
 	}
-	next := sums{maps.Clone(s.sums.Used), maps.Clone(s.sums.Reports), maps.Clone(s.sums.Versions)}
+	next := sums{maps.Clone(s.sums.Used), maps.Clone(s.sums.Reports), maps.Clone(s.sums.Versions), maps.Clone(s.sums.Servers)}
+	if next.Servers == nil {
+		next.Servers = map[string]int{} // a file from before
+	}
 	version := maps.Clone(next.Versions[in.Version])
 	if version == nil {
 		version = map[string]int{}
@@ -130,6 +144,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	next.Reports[in.System+" "+in.Language]++
+	slices.Sort(in.Servers)
+	codes := slices.Compact(in.Servers)
+	for _, code := range codes[:min(serversEach, len(codes))] {
+		if _, known := next.Servers[code]; aServer.MatchString(code) && (known || len(next.Servers) < serversKept) {
+			next.Servers[code]++
+		}
+	}
 	if err := s.save(next); err != nil {
 		s.Log.Error("usage", "err", err)
 		http.Error(w, "can't save", http.StatusInternalServerError)
@@ -187,6 +208,12 @@ func (s *Server) Metrics(w io.Writer) {
 				fmt.Fprintf(w, "dispatch_used_in_version{version=%q,feature=%q} %d\n", v, f, n)
 			}
 		}
+	}
+	if len(s.sums.Servers) > 0 {
+		fmt.Fprint(w, "# HELP dispatch_usage_server_reports Reports from apps on a chat server, by a code for it.\n# TYPE dispatch_usage_server_reports gauge\n")
+	}
+	for _, code := range slices.Sorted(maps.Keys(s.sums.Servers)) {
+		fmt.Fprintf(w, "dispatch_usage_server_reports{server=%q} %d\n", code, s.sums.Servers[code])
 	}
 	fmt.Fprint(w, "# HELP dispatch_usage_reports_total Reports from apps, at most one a day from each.\n# TYPE dispatch_usage_reports_total counter\n")
 	for _, sys := range systems {

@@ -56,6 +56,8 @@ object Update {
     class Newest(val version: String, val code: Long, val digest: String)
 
     fun attach(activity: Activity, messenger: BinaryMessenger) {
+        // Google Play brings the updates itself, and wants no app to do it.
+        if (BuildConfig.PLAY) return
         this.activity = activity
         MethodChannel(messenger, "dispatch/update").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -90,7 +92,7 @@ object Update {
 
     private fun allowed(context: Context) = Build.VERSION.SDK_INT >= 26 && context.packageManager.canRequestPackageInstalls()
 
-    fun on(context: Context) = settings(context).getBoolean("on", false) && allowed(context)
+    fun on(context: Context) = !BuildConfig.PLAY && settings(context).getBoolean("on", false) && allowed(context)
 
     private fun set(activity: Activity, on: Boolean, result: MethodChannel.Result) {
         if (on && Build.VERSION.SDK_INT >= 26 && !allowed(activity)) {

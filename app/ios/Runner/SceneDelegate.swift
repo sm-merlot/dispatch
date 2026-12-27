@@ -20,12 +20,14 @@ class SceneDelegate: FlutterSceneDelegate {
       self.window = window
       window.makeKeyAndVisible()
     }
+    Links.opened(connectionOptions.urlContexts.map(\.url))
     super.scene(scene, willConnectTo: session, options: connectionOptions)
   }
 
-  /// From the share extension. The app may have been in front already.
+  /// From the share extension, or the page of an invitation. The app may have been in front already.
   override func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
     Share.look()
+    Links.opened(contexts.map(\.url))
     super.scene(scene, openURLContexts: contexts)
   }
 }

@@ -21,6 +21,7 @@ enum Share {
       call.method == "take" ? result(take()) : result(FlutterMethodNotImplemented)
     }
     self.channel = channel
+    Links.attach(messenger)
     NotificationCenter.default.addObserver(forName: becameActive, object: nil, queue: .main) { _ in look() }
   }
 
@@ -52,5 +53,27 @@ enum Share {
       try? manager.removeItem(at: shared)
     }
     return texts.isEmpty && files.isEmpty ? nil : ["text": texts.joined(separator: "\n"), "files": files]
+  }
+}
+
+/// The invitation that opened the app, kept until lib/chat/sign_up.dart takes it.
+enum Links {
+  private static var channel: FlutterMethodChannel?
+  private static var waiting: String?
+
+  static func attach(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "dispatch/links", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "take" else { return result(FlutterMethodNotImplemented) }
+      result(waiting)
+      waiting = nil
+    }
+    self.channel = channel
+  }
+
+  static func opened(_ urls: [URL]) {
+    guard let link = urls.first(where: { $0.host == "invite" }) else { return }
+    waiting = link.absoluteString
+    channel?.invokeMethod("opened", arguments: nil)
   }
 }

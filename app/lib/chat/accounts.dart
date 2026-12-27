@@ -17,7 +17,10 @@ typedef ServerAccount = ({String user, DateTime? created, bool locked, bool fixe
 /// the start; so many have [joined].
 typedef AccountLink = ({String token, String url, String? user, DateTime ends, String? group, int most, int joined});
 
-typedef ServerAccounts = ({List<ServerAccount> all, List<AccountLink> links});
+/// Somebody told about somebody.
+typedef AccountReport = ({String id, String by, String about, String text, DateTime? at});
+
+typedef ServerAccounts = ({List<ServerAccount> all, List<AccountLink> links, List<AccountReport> reports});
 
 /// What the server's mod_accounts does. Throws [LinkError].
 class AccountsAdmin {
@@ -51,6 +54,10 @@ class AccountsAdmin {
             (token: '${l.attributes['token']}', url: '${l.attributes['url']}', user: l.attributes['user'] as String?, ends: ends,
               group: l.attributes['group'] as String?, most: int.tryParse('${l.attributes['most']}') ?? 1, joined: int.tryParse('${l.attributes['joined']}') ?? 0),
       ]..sort((a, b) => a.ends.compareTo(b.ends)),
+      reports: [
+        for (final r in found?.findTags('report') ?? const <XMLNode>[])
+          (id: '${r.attributes['id']}', by: '${r.attributes['by']}', about: '${r.attributes['about']}', text: r.innerText(), at: _time(r.attributes['at'])),
+      ],
     );
   }
 
@@ -81,6 +88,20 @@ class AccountsAdmin {
   Future<void> withdraw(String token) => _ask('set', 'withdraw', {'token': token});
   Future<void> lock(String user, bool on) => _ask('set', on ? 'lock' : 'unlock', {'user': user});
   Future<void> delete(String user) => _ask('set', 'delete', {'user': user});
+
+  /// Joins the group of a link.
+  Future<void> join(String token) => _ask('set', 'join', {'token': token});
+
+  /// Deletes one's own account.
+  Future<void> leave(String password) => _ask('set', 'leave', {'password': password});
+
+  /// Tells those who manage the server about somebody, or what they wrote.
+  Future<void> report(String about, String text) => _client.ask(Stanza.iq(type: 'set', children: [
+        XMLNode.xmlns(tag: 'report', xmlns: accountsNs, attributes: {'about': about}, children: [XMLNode(tag: 'text', text: text)]),
+      ]));
+
+  /// A report is dealt with.
+  Future<void> settled(String report) => _ask('set', 'settled', {'report': report});
 
   /// One's own. The other devices are signed out.
   Future<void> password(String old, String now) => _ask('set', 'password', {'old': old, 'new': now});

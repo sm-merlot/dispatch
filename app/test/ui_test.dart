@@ -55,6 +55,7 @@ import 'package:client/ui/dressed_row.dart';
 import 'package:client/ui/emoji_picker.dart';
 import 'package:client/ui/location_view.dart';
 import 'package:client/ui/map_view.dart';
+import 'package:client/ui/setup_screen.dart';
 import 'package:client/ui/session_icon.dart' show PersonIcon;
 import 'package:client/ui/steps_view.dart';
 import 'package:client/xmpp/map_server.dart';
@@ -723,7 +724,8 @@ void main() {
   testWidgets('setup checks the server before saving', (t) async {
     final store = MemoryStore();
     final feed = await open(t, store: store);
-    await t.tap(find.text('Connect to a board server'));
+    // From Settings, once there is an account.
+    unawaited(t.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(builder: (_) => const SetupScreen())));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'http://board.example.org');
     await t.enterText(find.byType(TextField).last, 'secret');
@@ -812,7 +814,7 @@ void main() {
       expect(link.notified.last, {'id': id});
       expect(link.notified, hasLength(4));
       expect(account.account, isNull);
-      expect(find.text('Connect to a board server'), findsOneWidget);
+      expect(find.text('I have an invitation'), findsOneWidget);
       await close(t);
     });
   }

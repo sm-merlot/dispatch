@@ -21,6 +21,7 @@ import 'games/game_panel.dart';
 import 'games/games_screen.dart';
 import 'account_screen.dart';
 import 'blocked_screen.dart';
+import 'report.dart';
 import 'chat_options.dart';
 import 'chat_screen.dart';
 import 'dressed_row.dart';
@@ -549,6 +550,13 @@ class PersonMenu extends ConsumerWidget {
                     if (await blockPerson(context, client, person.address, person.title)) open.close();
                   },
                   child: Text(tr('Block')),
+                ),
+                PopupMenuItem(
+                  value: () async {
+                    final open = ref.read(openChatProvider.notifier);
+                    if (await reportPerson(context, client, person.address, person.title)) open.close();
+                  },
+                  child: Text(tr('Report')),
                 ),
               ],
           ],
