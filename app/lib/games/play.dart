@@ -34,17 +34,17 @@ extension Games on ChatClient {
       [for (final m in store.aboutGames(chat)) if (m.delivery == Delivery.failed && GameMessage.parse(m.body)?.id == game.id) m.id];
 
   /// Asks the chat for a game. Returns its id.
-  String startGame(String chat, GameKind kind, {String? word, Sketch? sketch, String? after}) {
+  String startGame(String chat, GameKind kind, {String? word, Sketch? sketch, String? after, Level? level, bool computerBegins = false}) {
     usedGame(kind, finished: false);
     final id = GameMessage.newId();
-    final text = GameMessage(kind: kind, id: id, after: after, word: word == null ? null : hideWord(word), sketch: sketch?.text, rules: kind.rules).text();
+    final text = GameMessage(kind: kind, id: id, after: after, word: word == null ? null : hideWord(word), sketch: sketch?.text, rules: kind.rules, level: level, computerBegins: computerBegins).text();
     sendAside(chat, isModel(chat) ? '$text${_fold(chat, [(who: account, at: DateTime.now(), body: text)])[id]!.howTo}' : text);
     return id;
   }
 
   /// Does something in a game, if the rules allow it.
-  void playGame(String chat, Game game, String play) {
-    GameMessage message(bool over) => GameMessage(kind: game.kind, id: game.id, move: game.moves + 1, play: play, over: over);
+  void playGame(String chat, Game game, String play, {bool computer = false}) {
+    GameMessage message(bool over) => GameMessage(kind: game.kind, id: game.id, move: game.moves + 1, play: play, over: over, byComputer: computer);
     String key(Game g) => '${g.moves} ${g.asides} ${g.offers} ${g.over}';
     final said = _said(chat);
     final before = _fold(chat, said)[game.id];
@@ -127,6 +127,7 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
 /// notification.
 String gameLine(GameMessage game, ChatMessage m) {
   if (game.move == null || game.over) return GameMessage.saidIn(m.body.split('\n').first)!;
+  if (game.byComputer) return '🕹 ${game.kind.title}: ${tr('your turn')}';
   if (game.play == GameMessage.draw) return '🕹 ${game.kind.title}: ${tr('a draw?')}';
   if (game.kind.guessing) return '🕹 ${game.kind.title}: ${tr('a guess')}';
   if (game.kind == GameKind.know) return '🕹 ${game.kind.title} ${m.mine ? tr('You have answered') : m.sender == null ? tr('They have answered') : tr('Somebody has answered')}';

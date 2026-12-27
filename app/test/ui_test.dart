@@ -16,6 +16,7 @@ import 'package:client/chat/peer.dart';
 import 'package:client/chat/poll.dart';
 import 'package:client/games/battleships.dart';
 import 'package:client/games/chess.dart';
+import 'package:client/games/computer.dart';
 import 'package:client/games/game.dart';
 import 'package:client/games/play.dart';
 import 'package:client/games/guessing.dart';
@@ -23,6 +24,7 @@ import 'package:client/games/position.dart';
 import 'package:client/games/rows.dart';
 import 'package:client/stickers/own.dart';
 import 'package:client/ui/stickers.dart';
+import 'package:client/ui/games/computer_player.dart';
 import 'package:client/ui/games/boards.dart' as games;
 import 'package:client/ui/games/game_panel.dart';
 import 'package:client/games/know.dart' show Answers;
@@ -2577,6 +2579,10 @@ void main() {
     await t.pumpAndSettle();
     await look(t, 'games-alone');
     await pickGame(t, 'Four in a row');
+    await t.tap(find.text('None, I play both sides'));
+    await t.pump();
+    await t.tap(find.text('Start'));
+    await t.pumpAndSettle();
     expect(find.text('Player 1'), findsWidgets);
     expect(clientOf(t).games('me@example.org').values.single.kind, GameKind.fourInARow);
     await t.tap(find.byTooltip('Close game').first);
@@ -3266,6 +3272,60 @@ void main() {
     await t.tap(find.byTooltip('Attach'));
     await t.pumpAndSettle();
     expect(find.text('Take a photo'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('against the computer: it answers, wins, and begins the next one', (t) async {
+    final link = FakeLink(), thought = <Level>[];
+    // Takes the first that is free.
+    Future<String> think(Thought now) async {
+      thought.add(now.level);
+      return now.position!.allowed.first;
+    }
+
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, more: [thinkProvider.overrideWithValue(think)]);
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Your games'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Play alone'));
+    await t.pumpAndSettle();
+    await pickGame(t, 'Tic-tac-toe');
+    await look(t, 'computer-levels');
+    await t.tap(find.text('Hard'));
+    await t.pump();
+    await t.tap(find.text('Start'));
+    await t.pumpAndSettle();
+    Game game() => clientOf(t).games('me@example.org').values.last;
+    expect((find.text('Tic-tac-toe · Hard').evaluate().length, find.text('Your turn').evaluate().isNotEmpty), (1, true));
+    void play(String move) => clientOf(t).playGame('me@example.org', game(), move);
+    play('9');
+    await t.pump();
+    expect(find.text('The computer\'s turn'), findsWidgets);
+    expect(game().moves, 1);
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    expect((game().moves, game().turnOf('me@example.org')), (2, true));
+    play('5');
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    play('4');
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    await t.pumpAndSettle();
+    await look(t, 'computer-won');
+    expect((game().ending?.winner, thought.length, thought.toSet().single), (Game.computer, 3, Level.hard));
+    expect(find.text('The computer won'), findsWidgets);
+    await t.tap(find.text('Rematch').first);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    // Now it had the first move.
+    expect((game().level, game().moves, game().turnOf('me@example.org')), (Level.hard, 1, true));
     await close(t);
   });
 

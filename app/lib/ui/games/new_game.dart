@@ -13,7 +13,6 @@ import '../../games/invite.dart';
 import '../../games/play.dart';
 import '../../games/position.dart';
 import '../../games/rows.dart';
-import '../../games/table.dart';
 import '../../games/word_by_word.dart';
 import '../../games/word_list.dart';
 import '../brawl/brawl_screen.dart';
@@ -34,8 +33,9 @@ import '../../words/tr.dart';
 /// begun in [chat], or null.
 Future<String?> newGame(BuildContext context, ChatClient client, String chat) async {
   final navigator = Navigator.of(context);
-  // Nobody can hide ships from themselves, or guess what they say.
-  bool fits(GameKind kind) => (kind.forBots || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && !kind.guessing && kind != GameKind.know || chat != client.account);
+  // The computer plays what agents play.
+  final alone = chat == client.account;
+  bool fits(GameKind kind) => kind.forBots || !alone && !client.isModel(chat);
   // Three are enough to find them again.
   final last = {for (final g in client.games(chat).values.toList().reversed) g.kind}.where(fits).take(3).toList();
   // Those need eyes and thumbs.
@@ -82,6 +82,12 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     await navigator.push(MaterialPageRoute<void>(builder: (_) => kind == FastKind.dustUp ? BrawlScreen(client: client, chat: chat) : StartScreen(kind, client: client, chat: chat)));
     return null;
   }
+  if (alone) {
+    final chosen = await showDialog<ChosenRules>(context: navigator.context, builder: (_) => RulesDialog(kind as GameKind, group: false, alone: true));
+    if (chosen == null) return null;
+    final word = (kind as GameKind).atTable ? chosen.setup.text : kind == GameKind.battleships ? Fleet.any().text : null;
+    return client.startGame(chat, kind, word: word, level: chosen.level);
+  }
   switch (kind as GameKind) {
     case GameKind.hangman:
       final word = await showDialog<String>(context: navigator.context, builder: (_) => const _WordDialog());
@@ -95,7 +101,8 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     case GameKind.know:
       return newKnow(navigator.context, client, chat);
     case final kind when kind.atTable:
-      final setup = await showDialog<Setup>(context: navigator.context, builder: (_) => RulesDialog(kind, group: client.groups.has(chat)));
+      final chosen = await showDialog<ChosenRules>(context: navigator.context, builder: (_) => RulesDialog(kind, group: client.groups.has(chat)));
+      final setup = chosen?.setup;
       // An agent is told which words it could lay.
       if (setup != null && kind == GameKind.words && client.isModel(chat) && navigator.mounted) {
         await ProviderScope.containerOf(navigator.context).read(wordListProvider(WordByWord.lettersOf(setup)).future).then<void>((_) {}, onError: (_) {});

@@ -71,7 +71,7 @@ class GamesScreen extends ConsumerWidget {
 
   Widget _tile(BuildContext context, WidgetRef ref, Contact chat, Game game) => ListTile(
         leading: Icon(Icons.sports_esports_outlined, color: game.turnOf(client.account) ? Theme.of(context).colorScheme.primary : null),
-        title: Text('${game.kind.title} · ${chat.isMe ? tr('You') : chat.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text('${game.kind.title} · ${game.level != null ? tr('The computer') : chat.isMe ? tr('You') : chat.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(gameWords(game, client.account, (a) => nameOf(client, a)), maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: Text(MaterialLocalizations.of(context).formatCompactDate(game.at.toLocal()), style: Theme.of(context).textTheme.bodySmall),
         onTap: () => _open(context, ref, chat, game.id),

@@ -2101,4 +2101,9 @@ const inGerman = {
   'You\'ll see the answers once {0} is done.': 'Du siehst die Antworten, sobald {0} fertig ist.',
   'Mortgaged: no rent': 'Hypothek: keine Miete',
   'Only people in this group can read your messages.': 'Nur Leute in dieser Gruppe können deine Nachrichten lesen.',
+  'The computer': 'Der Computer',
+  'Easy': 'Leicht',
+  'Hard': 'Schwer',
+  'Computer': 'Computer',
+  'None, I play both sides': 'Keiner, ich spiele beide Seiten',
 };

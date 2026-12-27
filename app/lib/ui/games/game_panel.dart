@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/client.dart';
+import '../../games/battleships.dart';
 import '../../games/dots.dart';
 import '../../games/game.dart';
 import '../../games/last_card.dart';
@@ -14,6 +15,7 @@ import '../../games/table.dart';
 import '../../games/word_by_word.dart';
 import '../group_screen.dart' show nameOf;
 import 'boards.dart';
+import 'computer_player.dart';
 import 'dots_view.dart';
 import 'game_sign.dart';
 import 'guess_views.dart';
@@ -80,6 +82,13 @@ Future<void> _again(BuildContext context, WidgetRef ref, ChatClient client, Stri
     id = await newKnow(context, client, chat);
   } else if (game.kind.guessing) {
     id = await newGame(context, client, chat);
+  } else if (game.level case final level?) {
+    // On a board they take turns to begin.
+    final board = game.table == null, begins = board && !game.first.computerBegins;
+    final fleet = game.kind != GameKind.battleships ? null : begins ? await askFleet(context) : Fleet.any();
+    id = game.kind == GameKind.battleships && fleet == null
+        ? null
+        : client.startGame(chat, game.kind, word: fleet?.text ?? game.table?.setup.again.text, after: game.id, level: level, computerBegins: begins);
   } else if (game.kind == GameKind.battleships) {
     final fleet = await askFleet(context);
     id = fleet == null ? null : client.startGame(chat, game.kind, word: fleet.text, after: game.id);
@@ -118,6 +127,7 @@ class GamePanel extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (game.level != null && chat == me) ComputerPlayer(game, key: ValueKey(('computer', game.id)), client: client, chat: chat),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
           child: Row(
@@ -126,7 +136,7 @@ class GamePanel extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(game.kind.title, style: theme.textTheme.titleMedium),
+                    Text(game.level == null ? game.kind.title : '${game.kind.title} · ${game.level!.title}', style: theme.textTheme.titleMedium),
                     Semantics(
                       liveRegion: true,
                       child: Text(
@@ -142,7 +152,7 @@ class GamePanel extends ConsumerWidget {
                 PopupMenuButton<void>(
                   tooltip: tr('Game options'),
                   itemBuilder: (_) => [
-                    if (game.kind == GameKind.chess && game.offers == null) PopupMenuItem(onTap: () => play(GameMessage.draw), child: Text(tr('Offer a draw'))),
+                    if (game.kind == GameKind.chess && game.offers == null && game.level == null) PopupMenuItem(onTap: () => play(GameMessage.draw), child: Text(tr('Offer a draw'))),
                     if (game.table case final table?) PopupMenuItem(onTap: () => unawaited(_rules(context, table.setup)), child: Text(tr('Rules'))),
                     PopupMenuItem(onTap: () => _resign(context, play), child: Text(game.kind.guessing ? tr('Reveal the answer') : tr('Give up'))),
                   ],
@@ -182,7 +192,7 @@ class GamePanel extends ConsumerWidget {
                       flex: fits ? 1 : 0,
                       child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
-                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over && !other ? play : null, bot: client.isModel(chat), fits: fits),
+                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over && !other ? play : null, bot: client.isModel(chat) || game.level != null, fits: fits),
                       ),
                     ),
                     if (!game.over && !other && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Start'))),
