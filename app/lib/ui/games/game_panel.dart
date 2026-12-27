@@ -11,8 +11,10 @@ import '../../games/dots.dart';
 import '../../games/game.dart';
 import '../../games/last_card.dart';
 import '../../games/play.dart';
+import '../../games/rent.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
+import '../../sound/sounds.dart';
 import '../group_screen.dart' show nameOf;
 import 'boards.dart';
 import 'computer_player.dart';
@@ -100,6 +102,40 @@ Future<void> _again(BuildContext context, WidgetRef ref, ChatClient client, Stri
   if (id != null) open.open(chat, id);
 }
 
+/// Says when somebody moved in the open game, and how it ended.
+class _Heard extends StatefulWidget {
+  const _Heard(this.game, {super.key, required this.me});
+  final Game game;
+  final String me;
+
+  @override
+  State<_Heard> createState() => _HeardState();
+}
+
+class _HeardState extends State<_Heard> {
+  late int _moves = widget.game.moves;
+  late bool _over = widget.game.over;
+  late (int, int)? _dice = _thrown;
+  (int, int)? get _thrown => switch (widget.game.table?.round) { final RentDay r => r.dice, _ => null };
+
+  @override
+  void didUpdateWidget(_Heard old) {
+    super.didUpdateWidget(old);
+    final game = widget.game, moved = game.moves != _moves;
+    if (game.over && !_over) {
+      sounds.play(switch (game.ending!.winner) { null => Sfx.over, final who when who == widget.me => Sfx.win, _ => game.sideOf(widget.me) == null ? Sfx.over : Sfx.lose });
+    } else if (moved) {
+      sounds.play(switch (game.kind) { GameKind.gin || GameKind.lastCard => Sfx.card, GameKind.rent => _thrown == null || _thrown == _dice ? Sfx.coin : Sfx.dice, _ => Sfx.place }, loud: 0.8);
+    }
+    _moves = game.moves;
+    _dice = _thrown;
+    _over = game.over;
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 /// A game to play: whose turn it is, the board, and what else can be done.
 class GamePanel extends ConsumerWidget {
   const GamePanel({super.key, required this.client, required this.chat, required this.game, this.onFold});
@@ -127,6 +163,7 @@ class GamePanel extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _Heard(game, me: me, key: ValueKey(('heard', game.id))),
         if (game.level != null && chat == me) ComputerPlayer(game, key: ValueKey(('computer', game.id)), client: client, chat: chat),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),

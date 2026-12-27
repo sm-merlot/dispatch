@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../chat/client.dart';
 import '../../games/daily.dart';
 import '../../games/word_by_word.dart';
+import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import '../games/duel_view.dart';
 import 'solo.dart';
@@ -49,6 +50,7 @@ class _DailyScreenState extends State<DailyScreen> with WidgetsBindingObserver {
   void _guess(String move) {
     final next = _now!.guess(move);
     unawaited(SoloStore.keep('daily ${next.letters.code}', next.text));
+    sounds.play(!next.over ? Sfx.place : next.won ? Sfx.win : Sfx.lose);
     setState(() => _now = next);
   }
 

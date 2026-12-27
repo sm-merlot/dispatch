@@ -1032,7 +1032,7 @@ void main() {
     await t.tap(find.text('Hangman'), warnIfMissed: false);
     await t.pumpAndSettle();
     expect(find.text('Needs other players'), findsOneWidget);
-    expect(find.text('Live'), findsNothing);
+    expect(find.text('Multiplayer'), findsNothing);
     await t.ensureVisible(find.text('Tic-tac-toe'));
     await t.pumpAndSettle();
     await t.tap(find.text('Tic-tac-toe'));

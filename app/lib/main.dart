@@ -12,6 +12,7 @@ import 'games/cup.dart';
 import 'emoji/data.dart' show emojiLicense;
 import 'emoji/data_french.dart' show cldrLicense;
 import 'push/reader.dart';
+import 'sound/sounds.dart';
 import 'state.dart';
 import 'ui/account_screen.dart';
 import 'ui/app_lock.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
   await favourite.load();
   await lastSeat.load();
   await cups.load();
+  await sounds.load();
   final container = ProviderContainer();
   // First, or the app would open in the wrong colours.
   await container.read(lookProvider.future).then((_) {}, onError: (_) {});

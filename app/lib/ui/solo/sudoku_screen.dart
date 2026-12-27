@@ -8,6 +8,7 @@ import '../../chat/client.dart';
 import '../../games/daily.dart' show Daily;
 import '../../games/game.dart' show Level;
 import '../../games/sudoku.dart';
+import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import 'solo.dart';
 
@@ -97,6 +98,7 @@ class _SudokuScreenState extends State<SudokuScreen> with WidgetsBindingObserver
     _before.add(game.text);
     setState(() => what(game, at));
     unawaited(SoloStore.keep(_key, game.text));
+    sounds.play(game.won ? Sfx.win : Sfx.place, loud: 0.7);
     if (!game.won) return;
     _tick?.cancel();
     if (_best == null || game.seconds < _best!) {

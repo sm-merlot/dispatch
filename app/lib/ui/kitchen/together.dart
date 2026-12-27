@@ -24,7 +24,7 @@ class KitchenMeeting extends Meeting {
   static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
 
   @override
-  String get about => tr('Cook and serve what guests order before they lose patience. Three of the same make a soup, lettuce and tomato a salad');
+  String get about => tr('Cook and serve what guests order before they lose patience. Each order shows what goes in. In most kitchens somebody has to wash up');
 
   @override
   Guest get mine => {'as': favourite.value.name};
@@ -52,7 +52,7 @@ class KitchenMeeting extends Meeting {
         Fighter.baton => tr('Talks to the guests: who waits in vain costs nothing'),
         Fighter.digger => tr('Digs itself out quickly after an accident'),
         Fighter.shiraz => tr('A drop of wine in every soup: guests pay more for it'),
-        Fighter.pretzel => tr('Salts the salad: guests pay more for it'),
+        Fighter.pretzel => tr('Salts everything but the soup: guests pay more for it'),
         Fighter.zwerg => tr('Chops half as fast again as the others'),
         Fighter.cigo => tr('Flies over water and volcanoes'),
         Fighter.graoully => tr('Breathes fire at a full pot: half done already'),
@@ -60,7 +60,7 @@ class KitchenMeeting extends Meeting {
         Fighter.tripel => tr('One on the house: when it serves, the others wait longer'),
         Fighter.klomp => tr('Wood floats: it walks on water'),
         Fighter.fiets => tr('Delivers: is quickest with something in its hands'),
-        Fighter.bath => tr('Smells so clean that guests tip well for longer'),
+        Fighter.bath => tr('Washes up twice as fast, and smells so clean that guests tip well for longer'),
         Fighter.pie => tr('Knows what tastes good: a bit more for every dish'),
         Fighter.melusine => tr('Best water in town: guests pay more for soup'),
         Fighter.freya => tr('Guests forgive her for being late'),
@@ -88,7 +88,7 @@ class KitchenMeeting extends Meeting {
         2 => tr('The narrow door'),
         3 => tr('The rocking ship'),
         4 => tr('The ice rink'),
-        5 => tr('The conveyor belts'),
+        5 => tr('The diner'),
         6 => tr('The volcano'),
         7 => tr('The madhouse'),
         8 => tr('The barbecue, with a thief'),
@@ -106,7 +106,7 @@ class KitchenMeeting extends Meeting {
   Map<String, Object?> get rules => {'level': _level};
 
   @override
-  Widget rulesView(BuildContext context, int bots, VoidCallback onChange) => Choice(tr('Which kitchen'), [(-1, tr('Surprise me')), for (var i = 0; i < Kitchen.levels; i++) (i, _kitchen(i))], _level, (n) {
+  Widget rulesView(BuildContext context, int bots, VoidCallback onChange) => Choice(tr('Which kitchen'), [(-1, tr('Surprise me')), for (var i = 0; i < Kitchen.levels; i++) (i, '${_kitchen(i)} ${{for (final d in Kitchen.menuAt(i)) d.sign}.join()}')], _level, (n) {
         _level = n;
         onChange();
       });
@@ -152,7 +152,7 @@ class KitchenMeeting extends Meeting {
   static List<ArenaButton> get _buttons => [
         (bit: 32, pad: Pad.south, icon: Icons.back_hand, label: tr('Grab or drop'), on: true),
         (bit: 16, pad: Pad.east, icon: Icons.double_arrow, label: tr('Dash'), on: true),
-        (bit: 64, pad: Pad.west, icon: Icons.restaurant, label: tr('Chop'), on: true),
+        (bit: 64, pad: Pad.west, icon: Icons.restaurant, label: tr('Chop or wash up'), on: true),
       ];
 
   static (String, String?) _ending(Kitchen g) => (
@@ -163,6 +163,12 @@ class KitchenMeeting extends Meeting {
         ].join('\n'),
       );
 
+  static String _needs(Dish d) => d.soup
+      ? d.parts.first.food.sign * Kitchen.inPot
+      : d == Dish.pizza
+          ? d.foods.map((f) => f.sign).join()
+          : [for (final p in d.parts) '${p.food.sign}${p.way == Way.pan ? '🍳' : p.way == Way.pot ? '🍲' : ''}'].join(' ');
+
   static List<Widget> _hud(Kitchen g) {
     final left = (Kitchen.lasts - g.time) ~/ 60;
     return [
@@ -170,7 +176,11 @@ class KitchenMeeting extends Meeting {
       for (final o in g.orders)
         _Slip(
           left: o.left / (75 * 60),
-          child: Text(o.dish.soup == null ? '🥗' : '🍲 ${o.dish.soup!.sign}', style: const TextStyle(fontSize: 18)),
+          // What it is, and what goes in: 🍳 where it has to be fried first.
+          child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+            Text(o.dish.sign, style: const TextStyle(fontSize: 18)),
+            Text(_needs(o.dish), style: const TextStyle(fontSize: 11, color: Color(0xff3e2f25))),
+          ]),
         ),
     ];
   }

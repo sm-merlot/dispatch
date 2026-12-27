@@ -55,12 +55,10 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
           for (final (title, games) in <(String, List<Object>)>[
-            (tr('Recently played'), last),
-            (tr('Take turns'), [...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses].where((k) => fits(k) && !last.contains(k)).toList()),
-            (tr('On your own'), [if (alone) ...SoloKind.values]),
-            (tr('Live'), [if (live) ...FastKind.values]),
-            // Not here: said, so that they don't seem to be gone.
-            (tr('Needs other players'), GameKind.values.where((k) => !fits(k)).toList()),
+            (tr('Recent'), last),
+            (tr('Single player'), [if (alone) ...SoloKind.values]),
+            (tr('Turn based'), [for (final can in const [true, false]) ...[...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses].where((k) => fits(k) == can && !last.contains(k))]),
+            (tr('Multiplayer'), [if (live) ...FastKind.values]),
           ])
             if (games.isNotEmpty) ...[
               Padding(
@@ -128,7 +126,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
 class _GameTile extends StatelessWidget {
   const _GameTile(this.game, {this.off = false});
 
-  /// To see, but not to choose.
+  /// To see, but not to choose, so that it doesn't seem to be gone.
   final bool off;
 
   /// A [GameKind], a [FastKind] or a [SoloKind].
@@ -176,13 +174,15 @@ class _GameTile extends StatelessWidget {
       final SoloKind kind => (kind.title, kind.about, FittedBox(child: Text(kind.sign))),
       _ => throw ArgumentError(game),
     };
+    final hint = off ? tr('Needs other players') : about;
     return Tooltip(
-      message: about,
+      message: hint,
+      triggerMode: off ? TooltipTriggerMode.tap : null,
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
         enabled: !off,
-        hint: about,
+        hint: hint,
         child: Opacity(
           opacity: off ? 0.4 : 1,
           child: Material(

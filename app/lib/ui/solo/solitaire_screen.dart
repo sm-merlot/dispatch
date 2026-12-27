@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../chat/client.dart';
 import '../../games/solitaire.dart';
+import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import '../games/playing_card.dart';
 import 'solo.dart';
@@ -55,6 +56,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
     final game = _game;
     if (next == null || game == null) return unawaited(HapticFeedback.heavyImpact());
     unawaited(HapticFeedback.selectionClick());
+    sounds.play(next.won ? Sfx.win : Sfx.card);
     _before.add(game);
     _set(next);
     if (next.won) {

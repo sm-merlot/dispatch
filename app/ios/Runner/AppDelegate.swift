@@ -17,6 +17,7 @@ import UIKit
     Video.attach(engine.binaryMessenger)
     Lock.attach(engine.binaryMessenger)
     Cutout.attach(engine.binaryMessenger)
+    Sounds.attach(engine.binaryMessenger)
     Share.attach(engine.binaryMessenger)
     // A game with a controller: nobody touches the screen (lib/ui/fast/controller.dart).
     FlutterMethodChannel(name: "dispatch/awake", binaryMessenger: engine.binaryMessenger).setMethodCallHandler { call, result in

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../chat/client.dart';
 import '../../games/merge.dart' show Way;
 import '../../games/snake.dart';
+import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import 'solo.dart';
 
@@ -61,10 +62,14 @@ class _SnakeScreenState extends State<SnakeScreen> with WidgetsBindingObserver {
     final eaten = _game.eaten;
     _game.step();
     _steps++;
-    if (_game.eaten > eaten) unawaited(HapticFeedback.lightImpact());
+    if (_game.eaten > eaten) {
+      unawaited(HapticFeedback.lightImpact());
+      sounds.play(Sfx.pop);
+    }
     if (_game.over) {
       _stop();
       unawaited(HapticFeedback.heavyImpact());
+      sounds.play(Sfx.lose);
       if (_game.eaten > _best) {
         _best = _game.eaten;
         _record = true;
