@@ -139,6 +139,8 @@ class _Cooks extends Ear {
     for (final b in bangs) {
       final side = b.x / (Kitchen.wide * Kitchen.tile) * 2 - 1, near = Ear._near(b.seat == seat);
       if (b.power == 300) sounds.play(Sfx.chop, loud: near, side: side);
+      if (b.power == 320) sounds.play(Sfx.swing, loud: near, side: side);
+      if (b.power == 330) sounds.play(Sfx.place, loud: near, side: side);
       if (b.power == 310) sounds.play(Sfx.wash, loud: near, side: side);
       if (b.power == 200 && g.served == served) sounds.play(Sfx.pick, loud: near, side: side);
       if (b.power == 3500) sounds.play(Sfx.swing, side: side);

@@ -1716,6 +1716,32 @@ void main() {
     });
   }
 
+  testWidgets('finds the links and files of an agent again, with what they are for', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pumpAndSettle();
+    link.receive(from('home', '1', 'Two things are done.\n- The pull request: https://example.org/pull/7\n- **[The docs](https://example.org/docs)**'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Media, files and links'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Links'));
+    await t.pumpAndSettle();
+    expect(find.text('https://example.org/pull/7'), findsOneWidget);
+    expect(find.textContaining(RegExp(r' · The pull request$')), findsOneWidget);
+    expect(find.textContaining(RegExp(r' · The docs$')), findsOneWidget);
+    await look(t, 'agent-links');
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await close(t);
+  });
+
   testWidgets('clears the chat with an agent, once asked', (t) async {
     final link = FakeLink();
     final feed = await open(t, account: MemoryAccount(signedIn), link: link);

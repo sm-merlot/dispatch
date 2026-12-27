@@ -2140,4 +2140,5 @@ const inGerman = {
   'Everyone\'s ready': 'Alle sind bereit',
   'Just you? Play alone in your own chat, or under Your games': 'Nur du? Alleine spielst du in deinem eigenen Chat oder unter „Deine Spiele“',
   'Game sounds': 'Spielgeräusche',
+  'Throw': 'Werfen',
 };

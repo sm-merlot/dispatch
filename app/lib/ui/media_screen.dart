@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../chat/client.dart';
-import '../chat/store.dart';
 import '../voice/voice.dart';
 import 'chat_screen.dart' show FileView, openLink;
 import 'pictures.dart';
@@ -11,24 +10,31 @@ import '../words/tr.dart';
 
 /// All that a chat holds besides words: pictures and videos, files, links.
 class MediaScreen extends StatelessWidget {
-  const MediaScreen({super.key, required this.client, required this.person});
+  const MediaScreen({super.key, required this.client, required this.chat, required this.title});
   final ChatClient client;
-  final Contact person;
+  final String chat, title;
 
-  static final _link = RegExp(r'https?://[^\s<>"]*[^\s<>".,;:!?)\]}\x27]');
+  static final _link = RegExp(r'https?://[^\s<>"]*[^\s<>".,;:!?)\]}\x27*`]');
+
+  /// The line it stands in, without what is only for the look of it: what the
+  /// link is for.
+  static String _about(String body, String url) {
+    final line = body.split('\n').firstWhere((l) => l.contains(url), orElse: () => '');
+    return line.replaceAll(_link, '').replaceAll(RegExp(r'\(\s*\)|<\s*>|[*`\[\]]|^[\s\-•#>]+|[\s:,–—-]+[.]?\s*$'), '').trim();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final messages = client.store.withFiles(person.address);
+    final messages = client.store.withFiles(chat);
     // Newest first, and those of one message in their order.
     final urls = [for (final m in messages) ...m.urls];
     final seen = [for (final u in urls) if (isPicture(u) || isVideo(u)) u];
     final pictures = [for (final u in seen) if (isPicture(u)) u];
     final files = [for (final u in urls) if (!isPicture(u) && !isVideo(u)) u];
     final links = {
-      for (final f in client.store.search('http', {person.address}, most: 500))
+      for (final f in client.store.search('http', {chat}, most: 500))
         for (final m in _link.allMatches(f.message.body))
-          if (!f.message.urls.contains(m[0])) m[0]!: f.message.at,
+          if (!f.message.urls.contains(m[0])) m[0]!: (at: f.message.at, about: _about(f.message.body, m[0]!)),
     };
     final ink = Theme.of(context).colorScheme.onSurface;
     Widget none(String what) => Center(child: Text(what));
@@ -36,7 +42,7 @@ class MediaScreen extends StatelessWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(person.title),
+          title: Text(title),
           bottom: TabBar(tabs: [Tab(text: tr('Media')), Tab(text: tr('Files')), Tab(text: tr('Links'))]),
         ),
         body: SafeArea(
@@ -80,11 +86,11 @@ class MediaScreen extends StatelessWidget {
                   ? none(tr('No links on this device.'))
                   : ListView(
                       children: [
-                        for (final MapEntry(key: url, value: at) in links.entries)
+                        for (final MapEntry(key: url, value: (:at, :about)) in links.entries)
                           ListTile(
                             leading: const Icon(Icons.link),
                             title: Text(url, maxLines: 2, overflow: TextOverflow.ellipsis),
-                            subtitle: Text(MaterialLocalizations.of(context).formatCompactDate(at.toLocal())),
+                            subtitle: Text([MaterialLocalizations.of(context).formatCompactDate(at.toLocal()), if (about.isNotEmpty) about].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
                             onTap: () => openLink(url),
                           ),
                       ],

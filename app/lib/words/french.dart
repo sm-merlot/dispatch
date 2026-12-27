@@ -2147,4 +2147,5 @@ const _french = {
   'Everyone\'s ready': 'Tout le monde est prêt',
   'Just you? Play alone in your own chat, or under Your games': 'Personne d’autre\u00A0? Pour jouer seul, va dans ton propre chat ou sous «\u00A0Tes parties\u00A0»',
   'Game sounds': 'Sons des jeux',
+  'Throw': 'Lancer',
 };

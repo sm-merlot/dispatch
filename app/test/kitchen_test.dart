@@ -238,6 +238,106 @@ void main() {
     expect((c.holds, k.things[stove]), (0, Thing.pot(0)));
   });
 
+  test('food is thrown: caught, onto a board, into a pot, or on the floor', () {
+    // One in the left of the diner, and one on the right.
+    (Kitchen, Cook, Cook) two(int thing, {int x = 9, int holds = 0, int level = Kitchen.diner}) {
+      final k = Kitchen(level, [Fighter.dot, Fighter.brick], seed: 1);
+      for (final (c, at) in [(k.cooks[0], 6), (k.cooks[1], x)]) {
+        c
+          ..x = (at * 64 + 32) * 256
+          ..y = (5 * 64 + 32) * 256
+          ..fx = 1
+          ..fy = 0
+          ..holds = 0;
+      }
+      k.cooks[0].holds = thing;
+      k.cooks[1].holds = holds;
+      return (k, k.cooks[0], k.cooks[1]);
+    }
+
+    final onion = Thing.raw(Food.onion);
+    var (k, a, b) = two(onion);
+    k.step([64, 0]);
+    expect((a.holds, k.tosses.length), (0, 1));
+    final twin = k.copy();
+    for (var i = 0; i < Kitchen.flight; i++) {
+      k.step([64, 0]);
+      twin.step([64, 0]);
+    }
+    expect((b.holds, k.tosses.length, twin.check), (onion, 0, k.check));
+
+    // With full hands nobody catches anything. Then it lies there.
+    (k, a, b) = two(onion, holds: Thing.plate);
+    k.step([64, 0]);
+    for (var i = 0; i < Kitchen.flight + 2; i++) {
+      k.step([0, 0]);
+    }
+    expect((b.holds, k.tosses.single.lies), (Thing.plate, true));
+    a
+      ..x = k.tosses.single.x
+      ..y = k.tosses.single.y;
+    k.step([32, 0]);
+    expect((a.holds, k.tosses.length), (onion, 0));
+
+    // And not for ever.
+    (k, a, b) = two(onion, x: 2);
+    k.step([64, 0]);
+    for (var i = 0; i < Kitchen.lost + 40; i++) {
+      k.step([0, 0]);
+    }
+    expect(k.tosses, isEmpty);
+
+    // Plates and pots aren't thrown.
+    for (final heavy in [Thing.plate, Thing.pot(0), Thing.dirty(2)]) {
+      (k, a, b) = two(heavy);
+      k.step([64, 0]);
+      expect((a.holds, k.tosses.length), (heavy, 0));
+    }
+
+    // Down: a pan is there, below 7 a board, and below 6 a counter.
+    for (final (x, thing) in [(8, Thing.chopped(Food.meat)), (7, onion), (6, onion), (11, onion)]) {
+      (k, a, b) = two(thing, x: 2);
+      a
+        ..x = (x * 64 + 32) * 256
+        ..fx = 0
+        ..fy = 1;
+      final at = 6 * Kitchen.wide + x;
+      k.step([64, 0]);
+      for (var i = 0; i < Kitchen.flight + 2; i++) {
+        k.step([0, 0]);
+      }
+      final kind = k.kindAt(x, 6);
+      if (kind == 'F') {
+        expect(k.pots[Thing.potOf(k.things[at]!)!].food, Food.meat);
+      } else if (kind == 'B') {
+        expect(k.things.containsKey(at), false);
+      } else {
+        expect(k.things[at], thing, reason: kind);
+      }
+      expect(k.tosses, isEmpty, reason: kind);
+    }
+  });
+
+  test('whatever is thrown in any kitchen lands somewhere', () {
+    for (var level = 0; level < Kitchen.levels; level++) {
+      final k = Kitchen(level, [Fighter.dot, Fighter.roo], seed: 2);
+      var n = 0;
+      for (var t = 0; t < 6000; t++) {
+        for (final c in k.cooks) {
+          if (c.holds == 0 && t % 45 == 0) c.holds = Thing.raw(Food.values[n++ % Food.values.length]);
+        }
+        final way = const [1, 5, 4, 6, 2, 10, 8, 9][t ~/ 45 % 8];
+        k.step([way | (t % 45 == 20 ? 64 : 0), 15 - way | (t % 45 == 30 ? 64 : 0)]);
+        for (final o in k.tosses.where((o) => o.lies)) {
+          final (x, y) = (o.x ~/ (64 * 256), o.y ~/ (64 * 256));
+          final kind = k.kindAt(x, y);
+          expect(Kitchen.isFloor(kind) || '|-'.contains(kind), true, reason: '$level: $x, $y');
+        }
+      }
+      expect(n, greaterThan(100));
+    }
+  });
+
   test('plates come back dirty, are washed, and none is ever lost', () {
     final k = Kitchen(Kitchen.diner, [Fighter.dot, Fighter.brick, Fighter.nata], seed: 3), robots = [for (var i = 0; i < 3; i++) Robot(i)];
     int plates() => k.clean + k.returned + k.sink + k.rinsed + k.eating + [...k.things.values, for (final c in k.cooks) c.holds].fold(0, (n, t) => n + (Thing.isPlate(t) ? 1 : Thing.dirtyOnes(t)));

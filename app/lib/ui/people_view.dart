@@ -517,7 +517,7 @@ class PersonMenu extends ConsumerWidget {
           ),
           PopupMenuItem(
             value: () => Navigator.of(context)
-                .push(MaterialPageRoute<void>(builder: (_) => MediaScreen(client: client, person: person))),
+                .push(MaterialPageRoute<void>(builder: (_) => MediaScreen(client: client, chat: person.address, title: person.title))),
             child: Text(tr('Media, files and links')),
           ),
           if (person.isGroup)
