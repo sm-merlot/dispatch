@@ -67,7 +67,8 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
   }
 
   /// A model has its own LoRAs: those it doesn't have go.
-  void _model(PictureMenu menu, String? name) => _set(_now.withModel(name).fitting(menu, _kind));
+  void _model(PictureMenu menu, String? name) => _set(_now.withModel(name).fitting(menu, _kind, hidden: _hidden));
+  bool get _hidden => widget.client.showsHiddenLoras(widget.chat);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: widget.client, builder: (context, _) => _sheet(context));
@@ -79,8 +80,9 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
     final models = menu?.of(_kind) ?? const [];
     final usual = models.where((m) => m.usual.contains(_kind)).firstOrNull ?? models.firstOrNull;
     final model = now.model == null ? usual : models.where((m) => m.name == now.model).firstOrNull;
-    final loras = menu == null ? const <PictureLora>[] : now.lorasIn(menu, _kind);
+    final loras = menu == null ? const <PictureLora>[] : now.lorasIn(menu, _kind, hidden: _hidden);
     final few = loras.length <= 8; // all of them fit here
+    final arranges = (menu?.arranges ?? false) && now.lorasIn(menu!, _kind, hidden: true).isNotEmpty;
     Widget title(String text) => Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 4),
           child: Semantics(header: true, child: Text(text, style: theme.textTheme.titleSmall)),
@@ -133,11 +135,11 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
                 if (models.length > 1) (tr('Compare all'), now.model == PictureOptions.all, () => _model(menu!, PictureOptions.all)),
               ]),
             ],
-            if (loras.isNotEmpty) ...[
+            if (loras.isNotEmpty || arranges) ...[
               title(tr('LoRAs')),
               for (final l in loras)
                 if (few || now.loras.containsKey(l.name)) _lora(l, now.loras[l.name]),
-              if (!few)
+              if (!few || arranges)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: OutlinedButton.icon(
@@ -149,8 +151,8 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
                       constraints: const BoxConstraints(maxWidth: 640),
                       builder: (_) => LoraSheet(client: widget.client, chat: widget.chat, kind: _kind),
                     ),
-                    icon: const Icon(Icons.add),
-                    label: Text(tr('Add LoRAs ({0})', [loras.length])),
+                    icon: Icon(few ? Icons.tune : Icons.add),
+                    label: Text(few ? tr('Manage LoRAs') : tr('Add LoRAs ({0})', [loras.length])),
                   ),
                 ),
             ],
@@ -239,6 +241,13 @@ class _LoraSheetState extends State<LoraSheet> {
   /// Null for all groups.
   String? _group;
 
+  /// Puts the hidden ones on the list, or away again.
+  void _turn() {
+    final on = !widget.client.showsHiddenLoras(widget.chat);
+    unawaited(HapticFeedback.mediumImpact());
+    widget.client.showHiddenLoras(widget.chat, on);
+  }
+
   @override
   void dispose() {
     _search.dispose();
@@ -252,14 +261,14 @@ class _LoraSheetState extends State<LoraSheet> {
           final theme = Theme.of(context);
           final menu = widget.client.pictureMenu(widget.chat);
           final now = widget.client.pictureOptions(widget.chat, widget.kind);
-          final all = inGroups(menu == null ? const [] : now.lorasIn(menu, widget.kind));
+          final hidden = widget.client.showsHiddenLoras(widget.chat);
+          final all = inGroups(menu == null ? const [] : now.lorasIn(menu, widget.kind, hidden: hidden));
           final group = all.any((g) => g.$1 == _group) ? _group : null;
           final found = [
             for (final (name, loras) in all)
               if (group == null || group == name)
                 if (loras.where((l) => l.matches(_search.text)).toList() case final some when some.isNotEmpty) (name, some),
           ];
-          String title(String group) => group.isEmpty ? tr('Other') : tr(group == 'Light' ? 'Lighting' : group);
           return Padding(
             // Above the keyboard.
             padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -272,7 +281,15 @@ class _LoraSheetState extends State<LoraSheet> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(now.loras.isEmpty ? tr('LoRAs') : tr('LoRAs, {0} selected', [now.loras.length]), style: theme.textTheme.titleLarge),
+                        // Not said anywhere on the screen, that is the point of it.
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onLongPress: (menu?.arranges ?? false) ? _turn : null,
+                          child: Row(spacing: 8, children: [
+                            Flexible(child: Text(now.loras.isEmpty ? tr('LoRAs') : tr('LoRAs, {0} selected', [now.loras.length]), style: theme.textTheme.titleLarge)),
+                            if (hidden) Icon(Icons.visibility_outlined, size: 20, semanticLabel: tr('Sensitive LoRAs are shown')),
+                          ]),
+                        ),
                       ),
                       TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done'))),
                     ],
@@ -304,7 +321,7 @@ class _LoraSheetState extends State<LoraSheet> {
                       children: [
                         ChoiceChip(label: Text(tr('All')), selected: group == null, onSelected: (_) => setState(() => _group = null)),
                         for (final (name, _) in all)
-                          ChoiceChip(label: Text(title(name)), selected: group == name, onSelected: (_) => setState(() => _group = name)),
+                          ChoiceChip(label: Text(loraGroupWords(name)), selected: group == name, onSelected: (_) => setState(() => _group = name)),
                       ],
                     ),
                   ),
@@ -320,11 +337,11 @@ class _LoraSheetState extends State<LoraSheet> {
                                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
                                     child: Semantics(
                                       header: true,
-                                      child: Text(title(name), style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+                                      child: Text(loraGroupWords(name), style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
                                     ),
                                   ),
                                 ),
-                              SliverList.builder(itemCount: loras.length, itemBuilder: (_, i) => _row(loras[i], now)),
+                              SliverList.builder(itemCount: loras.length, itemBuilder: (_, i) => _row(loras[i], now, menu!)),
                             ],
                             const SliverToBoxAdapter(child: SizedBox(height: 24)),
                           ],
@@ -336,13 +353,171 @@ class _LoraSheetState extends State<LoraSheet> {
         },
       );
 
-  Widget _row(PictureLora l, PictureOptions now) => CheckboxListTile(
+  Widget _row(PictureLora l, PictureOptions now, PictureMenu menu) => CheckboxListTile(
         controlAffinity: ListTileControlAffinity.leading,
         dense: true,
         value: now.loras.containsKey(l.name),
-        title: Text(l.short),
+        title: l.place.hidden
+            ? Row(spacing: 6, children: [
+                Flexible(child: Text(l.short)),
+                Icon(Icons.visibility_off_outlined, size: 16, semanticLabel: tr('Sensitive')),
+              ])
+            : Text(l.short),
         subtitle: l.words.isEmpty ? null : Text(l.words, maxLines: 1, overflow: TextOverflow.ellipsis),
+        secondary: !menu.arranges
+            ? null
+            : IconButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => LoraDialog(l, client: widget.client, chat: widget.chat, groups: {
+                    ...PictureLora.groups,
+                    for (final m in menu.models)
+                      for (final other in m.loras)
+                        if (other.group.isNotEmpty && (!other.place.hidden || widget.client.showsHiddenLoras(widget.chat))) other.group,
+                  }),
+                ),
+                tooltip: tr('Options for {0}', [l.label]),
+                icon: const Icon(Icons.more_vert),
+              ),
         onChanged: (on) => widget.client.setPictureOptions(widget.chat, widget.kind, now.withLora(l.name, on! ? l.strength.clamp(0, 1.5) : null)),
+      );
+}
+
+String loraGroupWords(String group) => switch (group) { '' => tr('Other'), pinnedLoras => tr('Pinned'), 'Light' => tr('Lighting'), _ when PictureLora.groups.contains(group) => tr(group), _ => group };
+
+/// Its name, its group, and whether it is on the list.
+class LoraDialog extends StatefulWidget {
+  const LoraDialog(this.lora, {super.key, required this.client, required this.chat, required this.groups});
+  final PictureLora lora;
+  final ChatClient client;
+  final String chat;
+
+  /// Those there are, to choose from.
+  final Set<String> groups;
+
+  @override
+  State<LoraDialog> createState() => _LoraDialogState();
+}
+
+class _LoraDialogState extends State<LoraDialog> {
+  late final _title = TextEditingController(text: widget.lora.place.title);
+  late final _group = TextEditingController(text: switch (widget.lora.place.group) { '' => '', final own => loraGroupWords(own) });
+  late bool _pinned = widget.lora.place.pinned, _hidden = widget.lora.place.hidden;
+  bool _busy = false;
+  String _error = '';
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _group.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    final said = _group.text.trim(), l = widget.lora;
+    final group = widget.groups.where((g) => loraGroupWords(g).toLowerCase() == said.toLowerCase()).firstOrNull ?? said;
+    final title = _title.text.trim();
+    final kept = await widget.client.placeLora(widget.chat, l.name,
+        LoraPlace(title: title == l.ownLabel ? '' : title, group: group == l.ownGroup ? '' : group, pinned: _pinned, hidden: _hidden));
+    if (!mounted) return;
+    if (kept) return Navigator.pop(context);
+    setState(() {
+      _busy = false;
+      _error = tr('Not saved: the bot isn\'t answering.');
+    });
+  }
+
+  Future<void> _delete() async {
+    final name = widget.lora.label;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Delete {0}?', [name])),
+        content: Text(tr('This deletes its files on the computer that makes the pictures, for all models. It can\'t be undone.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Delete'), style: TextStyle(color: Theme.of(context).colorScheme.error))),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    final gone = await widget.client.deleteLora(widget.chat, widget.lora.name);
+    if (!mounted) return;
+    if (gone) return Navigator.pop(context);
+    setState(() {
+      _busy = false;
+      _error = tr('It may not be deleted: there was no answer.');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.lora.ownLabel),
+        scrollable: true,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            TextField(
+              controller: _title,
+              maxLength: 60,
+              decoration: InputDecoration(
+                  labelText: tr('Name'), hintText: widget.lora.ownLabel, floatingLabelBehavior: FloatingLabelBehavior.always, counterText: '', border: const OutlineInputBorder()),
+            ),
+            TextField(
+              controller: _group,
+              maxLength: 60,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                  labelText: tr('Group'), hintText: loraGroupWords(widget.lora.ownGroup), floatingLabelBehavior: FloatingLabelBehavior.always, counterText: '', border: const OutlineInputBorder()),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final g in widget.groups)
+                  ChoiceChip(label: Text(loraGroupWords(g)), selected: _group.text.trim() == loraGroupWords(g), onSelected: (on) => setState(() => _group.text = on ? loraGroupWords(g) : '')),
+              ],
+            ),
+            SwitchListTile(contentPadding: EdgeInsets.zero, value: _pinned, title: Text(tr('Pin to top')), onChanged: (on) => setState(() => _pinned = on)),
+            // Else nothing says that there are any.
+            if (widget.client.showsHiddenLoras(widget.chat))
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _hidden,
+                title: Text(tr('Sensitive')),
+                subtitle: Text(tr('Only on the list while you show sensitive LoRAs.')),
+                onChanged: (on) => setState(() => _hidden = on),
+              ),
+            if (widget.client.pictureMenu(widget.chat)?.deletes ?? false)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _delete,
+                  style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(tr('Delete…')),
+                ),
+              ),
+            if (_error.isNotEmpty)
+              Semantics(
+                liveRegion: true,
+                child: Text(_error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: _busy ? null : _save, child: Text(tr('Save'))),
+        ],
       );
 }
 
@@ -359,6 +534,12 @@ class ChosenOptions extends StatelessWidget {
     final o = client.pictureOptions(chat, kind);
     if (o.isEmpty) return const SizedBox.shrink();
     final menu = client.pictureMenu(chat);
+    // Its name on this list, if the user gave it one.
+    final own = {
+      for (final m in menu?.models ?? const <PictureModel>[])
+        for (final l in m.loras)
+          if (l.place.title.isNotEmpty) l.name: l.place.title,
+    };
     String model(String name) =>
         name == PictureOptions.all ? tr('All models') : menu?.models.where((m) => m.name == name).firstOrNull?.label ?? name;
     Widget chip(String label, PictureOptions without) => InputChip(
@@ -377,8 +558,8 @@ class ChosenOptions extends StatelessWidget {
           children: [
             if (o.model case final name?)
               // Its LoRAs may not be the usual model's.
-              chip(model(name), menu == null ? o.withModel(null) : o.withModel(null).fitting(menu, kind)),
-            for (final l in o.loras.entries) chip('${l.key} ${strengthWords(l.value)}', o.withLora(l.key, null)),
+              chip(model(name), menu == null ? o.withModel(null) : o.withModel(null).fitting(menu, kind, hidden: client.showsHiddenLoras(chat))),
+            for (final l in o.loras.entries) chip('${own[l.key] ?? l.key} ${strengthWords(l.value)}', o.withLora(l.key, null)),
             if (o.size case (final w, final h) && final size)
               chip(_sizes.where((s) => s.$2 == size).firstOrNull?.$1 ?? '$w×$h', o.withSize(null)),
             if (o.steps case final steps?) chip(tr('{0} steps', [steps]), o.withSteps(null)),

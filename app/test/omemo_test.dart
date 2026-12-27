@@ -287,6 +287,23 @@ void main() {
     // Kept for the next start.
     expect(ChatStore(a.db).pictureMenu(images), contains('krea'));
 
+    // How the user wants to see one goes to the bot, which answers with all.
+    hub.log.clear();
+    final placed = a.client.placeLora(images, 'film', const LoraPlace(title: 'Reel', hidden: true));
+    await answer('${(await asked()).attributes['id']}', '{"ready":false,"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[{"name":"film","own":{"title":"Reel","hidden":true}}]}]}');
+    expect(await placed, isTrue);
+    expect(a.client.pictureMenu(images)!.models.single.loras.single.label, 'Reel');
+    expect(a.client.pictureOptions(images, PictureKind.fresh).isEmpty, isTrue);
+    expect(hub.log.join(), isNot(contains('Reel')));
+
+    // And one can be deleted there. The answer is what is left.
+    hub.log.clear();
+    final deleted = a.client.deleteLora(images, 'film');
+    await answer('${(await asked()).attributes['id']}', '{"ready":true,"can":["delete"],"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[]}]}');
+    expect(await deleted, isTrue);
+    expect((a.client.pictureMenu(images)!.models.single.loras.length, a.client.pictureMenu(images)!.deletes), (0, true));
+    expect(hub.log.join(), isNot(contains('film')));
+
     // The keys still work after messages that some devices never read.
     a.client.send(images, 'a cat');
     await until(() => b.texts(alice).contains('a cat') && a2.texts(images).contains('a cat'), 'arrives');

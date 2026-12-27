@@ -2023,4 +2023,12 @@ const _french = {
   'Find the hidden games': 'Trouve les jeux cachés',
   'Your whole address, with the @ and the server after it. Not sure? Ask whoever invited you.': 'Ton adresse complète, avec le @ et le serveur après. Un doute ? Demande à la personne qui t’a invité.',
   'The server is missing. Add @ and its name, as in name@example.org.': 'Il manque le serveur. Ajoute @ et son nom, comme dans nom@exemple.org.',
+  'Manage LoRAs': 'Gérer les LoRAs',
+  'Not saved: the bot isn\'t answering.': 'Non enregistré : le bot ne répond pas.',
+  'Pin to top': 'Épingler en haut',
+  'Sensitive': 'Sensible',
+  'Only on the list while you show sensitive LoRAs.': 'Seulement dans la liste quand tu affiches les LoRAs sensibles.',
+  'Sensitive LoRAs are shown': 'Les LoRAs sensibles sont affichés',
+  'This deletes its files on the computer that makes the pictures, for all models. It can\'t be undone.': 'Ses fichiers seront supprimés sur l’ordinateur qui fait les images, pour tous les modèles. C’est définitif.',
+  'It may not be deleted: there was no answer.': 'Il n’est peut-être pas supprimé : pas de réponse.',
 };

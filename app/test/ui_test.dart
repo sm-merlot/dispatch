@@ -4981,6 +4981,7 @@ void main() {
       await t.scrollUntilVisible(find.text('Images'), 200, scrollable: find.byType(Scrollable).first);
       expect(find.textContaining('2 h '), findsOneWidget);
       final client = ProviderScope.containerOf(t.element(find.text('Images'))).read(chatProvider)!;
+      client.setPictureOptions(bot, PictureKind.fresh, const PictureOptions(steps: 9));
       await client.clearChat(bot);
       await t.pumpAndSettle();
       expect(find.text('Your picture'), findsNothing);
@@ -5378,6 +5379,90 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(Slider), findsOneWidget);
       debugDisableShadows = true;
+      await close(t);
+    });
+
+    testWidgets('LoRAs are renamed, put in groups, hidden and brought back', (t) async {
+      if (shots != null) await fonts(t);
+      const bot = 'images@chat.merlot.family';
+      final link = FakeLink()
+        ..clears = []
+        ..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      final client = clientOf(t);
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["arrange","delete"],"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":['
+          '{"name":"film-grain","own":{"title":"Old film","pinned":true}},{"name":"style-clay","own":{"group":"Favourites"}},{"name":"style-ink"},'
+          '{"name":"photo-phone","own":{"hidden":true}},{"name":"photo-night","own":{"hidden":true,"title":"Night","group":"After dark"}}]}]}');
+      await t.tap(find.text('Images'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Picture options'));
+      await t.pumpAndSettle();
+      expect(find.byType(CheckboxListTile), findsNWidgets(3));
+      await t.ensureVisible(find.text('Manage LoRAs'));
+      await t.tap(find.text('Manage LoRAs'));
+      await t.pumpAndSettle();
+      Finder chip(String text) => find.widgetWithText(ChoiceChip, text);
+      Finder row(String text) => find.descendant(of: find.byType(LoraSheet), matching: find.widgetWithText(CheckboxListTile, text));
+      for (final group in ['Pinned', 'Style', 'Favourites']) {
+        expect(chip(group), findsOneWidget, reason: group);
+      }
+      expect((chip('After dark').evaluate().length, row('Night').evaluate().length), (0, 0));
+      await picture(t, 'loras-arranged');
+      // Holding the title puts the hidden ones on the list, and away again.
+      Future<void> hold() async {
+        await t.longPress(find.descendant(of: find.byType(LoraSheet), matching: find.textContaining('LoRAs')));
+        await t.pumpAndSettle();
+      }
+
+      await hold();
+      expect(chip('After dark'), findsOneWidget);
+      await t.tap(row('Night'));
+      await t.pumpAndSettle();
+      await t.tap(row('Old film'));
+      await t.pumpAndSettle();
+      await picture(t, 'loras-hidden');
+      Iterable<String> chosen() => client.pictureOptions(bot, PictureKind.fresh).loras.keys;
+      expect(chosen(), ['photo-night', 'film-grain']);
+      await hold();
+      expect((row('Night').evaluate().length, chosen().join()), (0, 'film-grain'));
+      // So does clearing the chat, with all that is chosen.
+      await hold();
+      expect(row('Night'), findsOneWidget);
+      await client.clearChat(bot);
+      await t.pumpAndSettle();
+      expect((row('Night').evaluate().length, chosen().length), (0, 0));
+      // This server knows no keys of the bot, so it can't be told.
+      await t.tap(find.byTooltip('Options for Old film'));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Old film'), findsOneWidget);
+      await t.tap(find.descendant(of: find.byType(LoraDialog), matching: chip('Favourites')));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Favourites'), findsOneWidget);
+      await picture(t, 'loras-dialog');
+      expect((find.text('Sensitive').evaluate().length, find.text('After dark').evaluate().length), (0, 0));
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect(find.descendant(of: find.byType(LoraDialog), matching: find.text('Not saved: the bot isn\'t answering.')), findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      // One is only marked while the others are shown.
+      await hold();
+      expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
+      await t.tap(find.byTooltip('Options for Night'));
+      await t.pumpAndSettle();
+      expect(t.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Sensitive')).value, isTrue);
+      await picture(t, 'loras-sensitive');
+      await t.ensureVisible(find.text('Delete…'));
+      await t.tap(find.text('Delete…'));
+      await t.pumpAndSettle();
+      expect(find.text('Delete Night?'), findsOneWidget);
+      await picture(t, 'loras-delete');
+      await t.tap(find.text('Delete'));
+      await t.pumpAndSettle();
+      expect(find.text('It may not be deleted: there was no answer.'), findsOneWidget);
       await close(t);
     });
 

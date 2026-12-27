@@ -2016,4 +2016,12 @@ const inGerman = {
   'Find the hidden games': 'Finde die versteckten Spiele',
   'Your whole address, with the @ and the server after it. Not sure? Ask whoever invited you.': 'Deine ganze Adresse, mit dem @ und dem Server dahinter. Nicht sicher? Frag, wer dich eingeladen hat.',
   'The server is missing. Add @ and its name, as in name@example.org.': 'Der Server fehlt. Ergänze @ und seinen Namen, wie in name@example.org.',
+  'Manage LoRAs': 'LoRAs verwalten',
+  'Not saved: the bot isn\'t answering.': 'Nicht gespeichert: Der Bot antwortet nicht.',
+  'Pin to top': 'Oben anheften',
+  'Sensitive': 'Sensibel',
+  'Only on the list while you show sensitive LoRAs.': 'Nur auf der Liste, solange du sensible LoRAs anzeigst.',
+  'Sensitive LoRAs are shown': 'Sensible LoRAs werden angezeigt',
+  'This deletes its files on the computer that makes the pictures, for all models. It can\'t be undone.': 'Das löscht seine Dateien auf dem Computer, der die Bilder macht, für alle Modelle. Das lässt sich nicht rückgängig machen.',
+  'It may not be deleted: there was no answer.': 'Es ist vielleicht nicht gelöscht: Es kam keine Antwort.',
 };
