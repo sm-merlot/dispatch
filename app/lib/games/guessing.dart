@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'game.dart' show Level;
+import 'table.dart';
 
 /// A word that is not to be read at a glance: it is there for the app, and in
 /// the message like all else.
@@ -76,25 +77,133 @@ class Sketch {
   }
 }
 
-/// Draw and guess: the others say what it is.
+/// Something drawn, and what those who guess said it is.
 class Drawing {
-  const Drawing(this.word, this.sketch, [this.tried = const []]);
+  const Drawing(this.by, this.level, this.word, this.sketch, this.tried);
+
+  /// The seat of who drew it.
+  final int by;
+  final Level level;
   final String word;
   final Sketch sketch;
-  final List<String> tried;
 
-  static const longest = 40;
+  /// By seat. Who passed has [passed] at the end.
+  final List<List<String>> tried;
 
-  bool get found => tried.isNotEmpty && sameWord(tried.last, word);
+  static const longest = 40, passed = '';
 
-  Drawing? guess(String what) {
-    final said = what.trim();
-    if (said.isEmpty || said.length > longest || tried.any((t) => sameWord(t, said))) return null;
-    return Drawing(word, sketch, [...tried, said]);
+  bool foundBy(int seat) => tried[seat].isNotEmpty && _close(tried[seat].last, word);
+  bool get found => [for (var i = 0; i < tried.length; i++) i].any(foundBy);
+
+  /// One slip is no reason to lose a guess, unless the word is short.
+  static bool _close(String said, String word) {
+    final a = _core(said), b = _core(word);
+    if (a.isEmpty || a == b || b.length < 5 || (a.length - b.length).abs() > 1) return a.isNotEmpty && a == b;
+    var from = 0;
+    while (from < a.length && from < b.length && a[from] == b[from]) {
+      from++;
+    }
+    var end = 0;
+    while (end < min(a.length, b.length) - from && a[a.length - 1 - end] == b[b.length - 1 - end]) {
+      end++;
+    }
+    final left = a.substring(from, a.length - end), right = b.substring(from, b.length - end);
+    return max(left.length, right.length) <= 1 || left.length == 2 && left == right.split('').reversed.join();
   }
 }
 
-/// Things to draw, when nothing comes to mind.
+/// Draw and guess: one draws, the others each have some guesses, and then the
+/// next one draws. The fewer guesses, the more points. Who draws gets points
+/// too, more for a harder word, when somebody finds it.
+class Drawings extends Round {
+  Drawings._(this.setup, this.count, this.now, this.last, this.scores, this.out);
+  factory Drawings.deal(Setup setup, int players) => Drawings._(setup, 0, null, null, List.filled(players, 0), const {});
+
+  /// The choices: how often everyone draws, and how many guesses there are.
+  static const rounds = 'rounds', tries = 'tries';
+
+  final Setup setup;
+  int get ofRounds => (setup.choices[rounds] ?? 3).clamp(1, 9);
+  int get ofTries => (setup.choices[tries] ?? 5).clamp(1, 9);
+
+  /// How many were drawn before this one, also by those who left.
+  final int count;
+
+  /// Null while it is being drawn.
+  final Drawing? now;
+
+  /// The one before.
+  final Drawing? last;
+  @override
+  final List<int> scores;
+  @override
+  final Set<int> out;
+
+  /// From 1.
+  int get round => count ~/ scores.length + 1;
+
+  /// Everything says which drawing it is about.
+  @override
+  bool get together => true;
+  @override
+  int get turn => now == null ? count % scores.length : [for (var i = 0; i < scores.length; i++) if (canAct(i)) i].firstOrNull ?? 0;
+  @override
+  bool canAct(int seat) => end == null && !out.contains(seat) && (now == null ? seat == count % scores.length : seat != now!.by && !_done(now!, seat));
+  bool _done(Drawing d, int seat) => d.foundBy(seat) || d.tried[seat].length >= ofTries || d.tried[seat].lastOrNull == Drawing.passed;
+  int triesLeft(int seat) => ofTries - now!.tried[seat].length;
+
+  @override
+  ({int? winner})? get end => count >= ofRounds * scores.length ? (winner: leader(scores, out)) : null;
+
+  /// Which points a seat got for [d].
+  int pointsFor(Drawing d, int seat) => seat == d.by ? (d.found ? d.level.index + 1 : 0) : d.foundBy(seat) ? ofTries + 1 - d.tried[seat].length : 0;
+
+  /// What there is to draw now, in English: the same when it is asked again.
+  String wordFor(Level level) {
+    final all = [...thingsToDraw[level]!];
+    Dice(setup.seed).shuffle(all);
+    return all[count % all.length];
+  }
+
+  String draws(Level level, String word, Sketch sketch) => '$count.${level.index}.${hideWord(word)}.${sketch.text}';
+  String says(String guess) => '$count.${hideWord(guess.trim())}';
+  String get passes => '$count';
+
+  /// Whether a move is a new drawing.
+  static bool isDrawing(String move) => move.split('.').length == 4;
+
+  @override
+  Drawings? play(int seat, String move) {
+    final parts = move.split('.');
+    if (!canAct(seat) || parts.first != '$count') return null;
+    if (now case final d?) {
+      if (parts.length > 2) return null;
+      final said = parts.length == 1 ? Drawing.passed : showWord(parts[1])?.trim();
+      if (said == null || said.length > Drawing.longest || parts.length == 2 && (_core(said).isEmpty || d.tried[seat].any((t) => sameWord(t, said)))) return null;
+      return _next(Drawing(d.by, d.level, d.word, d.sketch, [for (final (i, t) in d.tried.indexed) i == seat ? [...t, said] : t]), out);
+    }
+    if (parts.length != 4) return null;
+    final level = Level.values.where((l) => '${l.index}' == parts[1]).firstOrNull, word = showWord(parts[2])?.trim(), sketch = Sketch.parse(parts[3]);
+    if (level == null || word == null || _core(word).isEmpty || word.length > Drawing.longest || sketch == null) return null;
+    return Drawings._(setup, count, Drawing(seat, level, word, sketch, List.filled(scores.length, const [])), last, scores, out);
+  }
+
+  @override
+  Drawings leave(int seat) => _next(now, {...out, seat});
+
+  /// On to the next drawing, once nobody has anything left to do with [d].
+  Drawings _next(Drawing? d, Set<int> out) {
+    final all = scores.length;
+    if (d != null && [for (var i = 0; i < all; i++) i].any((i) => i != d.by && !out.contains(i) && !_done(d, i))) return Drawings._(setup, count, d, last, scores, out);
+    var next = d == null ? count : count + 1;
+    while (next < ofRounds * all && out.contains(next % all)) {
+      next++;
+    }
+    return Drawings._(setup, next, null, d ?? last, d == null ? scores : [for (final (i, s) in scores.indexed) s + pointsFor(d, i)], out);
+  }
+}
+
+/// Things to draw.
 const thingsToDraw = {
   Level.easy: [
     'Cat', 'Snail', 'Butterfly', 'House', 'Tent', 'Island', 'Mountain', 'Rainbow', 'Snowman', 'Pizza', 'Ice cream', //

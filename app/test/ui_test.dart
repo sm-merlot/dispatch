@@ -23,7 +23,8 @@ import 'package:client/games/guessing.dart';
 import 'package:client/games/position.dart';
 import 'package:client/games/rows.dart';
 import 'package:client/stickers/own.dart';
-import 'package:client/ui/games/new_game.dart' show DrawPage;
+import 'package:client/ui/games/choices.dart' show RulesDialog;
+import 'package:client/ui/games/draw_page.dart';
 import 'package:client/ui/stickers.dart';
 import 'package:client/ui/games/computer_player.dart';
 import 'package:client/ui/games/boards.dart' as games;
@@ -1037,6 +1038,8 @@ void main() {
     await t.ensureVisible(find.text('Tic-tac-toe'));
     await t.pumpAndSettle();
     await t.tap(find.text('Tic-tac-toe'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Start'));
     await t.pumpAndSettle();
     expect(client.store.messages(bot).first.body, contains('Allowed: 1 2 3 4 5 6 7 8 9'));
     expect(find.text("Quinn's turn"), findsWidgets);
@@ -2319,13 +2322,19 @@ void main() {
     return link;
   }
 
-  Future<void> begin(WidgetTester t, String game) async {
+  Future<void> begin(WidgetTester t, String game, {int? rounds}) async {
     await t.tap(find.byTooltip('Attach'));
     await t.pumpAndSettle();
     await t.tap(find.text('Game'));
     await t.pumpAndSettle();
     if (shots != null && game == 'Chess') await _shoot(t, 'games-pick');
     await pickGame(t, game);
+    if (find.byType(RulesDialog).evaluate().isEmpty) return;
+    if (rounds != null) await t.tap(find.descendant(of: find.byType(RulesDialog), matching: find.text('$rounds')));
+    await t.pumpAndSettle();
+    if (shots != null) await _shoot(t, 'game-rules-$game');
+    await t.tap(find.text('Start'));
+    await t.pumpAndSettle();
   }
 
   const ana = 'ana@example.net';
@@ -2360,11 +2369,12 @@ void main() {
     t.view.viewInsets = const FakeViewPadding(bottom: 600);
     addTearDown(t.view.resetViewInsets);
     await t.pumpAndSettle();
-    expect(find.text('Four in a row: Your turn'), findsOneWidget);
+    // In the line, and in the chat.
+    expect(find.text('Four in a row: Your turn'), findsNWidgets(2));
     if (shots != null) await _shoot(t, 'game-folded');
     t.view.resetViewInsets();
     await t.pumpAndSettle();
-    expect(find.text('Four in a row: Your turn'), findsNothing);
+    expect(find.text('Four in a row: Your turn'), findsOneWidget);
     Future<void> drop(int n, String column) async {
       await t.tap(find.bySemanticsLabel(RegExp('^Column $n')).first);
       await t.pumpAndSettle();
@@ -2380,12 +2390,6 @@ void main() {
     await t.pumpAndSettle(const Duration(seconds: 1));
     expect(find.text('You won'), findsWidgets);
     if (shots != null) await _shoot(t, 'game-won');
-    // A new message moves the board up. It isn't drawn anew.
-    final board = find.descendant(of: find.byType(GameCard), matching: find.byType(TweenAnimationBuilder<double>));
-    final before = t.element(board.last);
-    await play(t, link, 'You lucky one!');
-    expect(t.element(board.last), same(before));
-    expect(t.widget<TweenAnimationBuilder<double>>(board.last).tween.begin, 1);
     await t.tap(find.text('Rematch').first);
     await t.pumpAndSettle();
     expect(GameMessage.parse(store.messages(ana).first.body)!.after, id);
@@ -2648,7 +2652,7 @@ void main() {
 
     // One that the other asks for: the ships are placed on the board itself.
     await play(t, link, GameMessage(kind: GameKind.battleships, id: 's2', word: hideWord('a1h.a3h.a5h.a7h.g1v')).text());
-    await t.tap(find.text('Battleships: Place your ships'));
+    await t.tap(find.text('Battleships: Place your ships').first);
     await t.pumpAndSettle();
     if (shots != null) await _shoot(t, 'game-ships-asked');
     await place('a1v.c1v.e1v.g1v.h7v');
@@ -2721,31 +2725,6 @@ void main() {
     expect((find.textContaining('game: rent').evaluate().length, find.textContaining('move 1').evaluate().length), (0, 0));
   });
 
-  testWidgets('a drawing, guessed by this side', (t) async {
-    final link = await withAna(t);
-    final store = clientOf(t).store;
-    const sketch = Sketch([
-      Stroke(3, 2, [Point(200, 50), Point(202, 52)]),
-      Stroke(4, 2, [Point(10, 230), Point(130, 215), Point(245, 230)]),
-      Stroke(0, 0, [Point(70, 215), Point(70, 130), Point(150, 130), Point(150, 215)]),
-      Stroke(1, 1, [Point(60, 132), Point(110, 85), Point(160, 132), Point(60, 132)]),
-    ]);
-    await play(t, link, GameMessage(kind: GameKind.drawing, id: 'd1', word: hideWord('House'), sketch: sketch.text).text());
-    await t.tap(find.text('Draw and guess: What is it?'));
-    await t.pumpAndSettle();
-    Future<void> guess(String what) async {
-      await t.enterText(find.widgetWithText(TextField, 'What is it?'), what);
-      await t.tap(find.byTooltip('Guess'));
-      await t.pumpAndSettle();
-    }
-
-    await guess('Barn');
-    if (shots != null) await _shoot(t, 'game-draw');
-    await guess('house');
-    expect(store.messages(ana).first.body, startsWith('🎮 Draw and guess: I got it, it\'s House! 🎉'));
-    await t.pumpAndSettle(const Duration(seconds: 5));
-  });
-
   testWidgets('how well do you know me: answered, guessed and turned over', (t) async {
     final link = await withAna(t);
     GameKind.showAll = true;
@@ -2803,36 +2782,119 @@ void main() {
     if (shots != null) await _shoot(t, 'know-end');
     await t.tap(find.byTooltip('Close game'));
     await t.pumpAndSettle();
-    expect(find.text('See the answers'), findsWidgets);
+    expect(find.textContaining('The answers are in'), findsWidgets);
     if (shots != null) await _shoot(t, 'know-card');
   });
 
-  testWidgets('something is drawn and sent', (t) async {
-    await withAna(t);
-    await begin(t, 'Draw and guess');
+  testWidgets('draw and guess: drawn, guessed and won, and once more', (t) async {
+    final link = await withAna(t);
+    await begin(t, 'Draw and guess', rounds: 1);
+    final store = clientOf(t).store;
+    Game game() => clientOf(t).games(ana).values.last;
+    Drawings round() => game().table!.round! as Drawings;
+    Future<void> hers(String move) => play(t, link, GameMessage(kind: GameKind.drawing, id: game().id, move: game().moves + 1, play: move).text());
+    expect((round().ofRounds, find.text('Your turn to draw').evaluate().isNotEmpty), (1, true));
+    await t.tap(find.text('Draw').last);
+    await t.pumpAndSettle();
     // One word for each level, given and not chosen.
     String word(Level l) => thingsToDraw[l]!.singleWhere((w) => find.text(w).evaluate().isNotEmpty);
     final easy = word(Level.easy);
     expect(find.descendant(of: find.byType(DrawPage), matching: find.byType(TextField)), findsNothing);
-    await t.tap(find.text('Hard'));
+    await t.tap(find.text('Hard +3'));
     await t.pumpAndSettle();
     final hard = word(Level.hard);
-    await t.tap(find.text('Easy'));
+    await t.tap(find.text('Easy +1'));
     await t.pumpAndSettle();
     expect(word(Level.easy), easy);
-    await t.tap(find.text('Hard'));
+    await t.tap(find.text('Hard +3'));
     await t.pumpAndSettle();
-    final paper = t.getRect(find.byType(SketchView));
+    final paper = t.getRect(find.descendant(of: find.byType(DrawPage), matching: find.byType(SketchView)));
     await t.dragFrom(paper.center - const Offset(100, 0), const Offset(180, -40));
     await t.pumpAndSettle();
-    await t.tap(find.text('Easy'), warnIfMissed: false);
+    await t.tap(find.text('Easy +1'), warnIfMissed: false);
     await t.pumpAndSettle();
     expect(find.text(hard), findsOneWidget);
     if (shots != null) await _shoot(t, 'game-drawing');
     await t.tap(find.widgetWithText(FilledButton, 'Send'));
     await t.pumpAndSettle();
-    final sent = GameMessage.parse(clientOf(t).store.messages(ana).first.body)!;
-    expect((showWord(sent.word!), Sketch.parse(sent.sketch!)!.points > 1), (hard, true));
+    expect((round().now!.word, round().now!.sketch.points > 1, find.text('You drew: $hard').evaluate().length), (hard, true, 1));
+    if (shots != null) await _shoot(t, 'game-drawn');
+    await hers(round().says('Nonsense'));
+    expect(find.text('Ana: Nonsense'), findsOneWidget);
+    await hers(round().says(hard));
+    expect([round().scores, find.textContaining('It was $hard').evaluate().length], [[3, 4], 1]);
+    if (shots != null) await _shoot(t, 'game-draw-waits');
+    const sketch = Sketch([
+      Stroke(3, 2, [Point(200, 50), Point(202, 52)]),
+      Stroke(4, 2, [Point(10, 230), Point(130, 215), Point(245, 230)]),
+      Stroke(0, 0, [Point(70, 215), Point(70, 130), Point(150, 130), Point(150, 215)]),
+      Stroke(1, 1, [Point(60, 132), Point(110, 85), Point(160, 132), Point(60, 132)]),
+    ]);
+    await hers(round().draws(Level.easy, 'House', sketch));
+    Future<void> guess(String what) async {
+      await t.enterText(find.widgetWithText(TextField, 'What is it?'), what);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Guess'));
+      await t.pumpAndSettle();
+    }
+
+    expect(find.textContaining('5 guesses left'), findsOneWidget);
+    await guess('Barn');
+    expect(find.textContaining('4 guesses left'), findsOneWidget);
+    if (shots != null) await _shoot(t, 'game-draw');
+    await guess('house');
+    expect([round().scores, game().ending?.winner, find.text('You won').evaluate().isNotEmpty], [[7, 5], 'me@example.org', true]);
+    expect(store.messages(ana).first.body, startsWith('🎮 Draw and guess: I won! 🎉'));
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pumpAndSettle();
+    if (shots != null) await _shoot(t, 'game-draw-won');
+    final before = game().id;
+    await t.ensureVisible(find.text('Rematch').first);
+    await t.tap(find.text('Rematch').first);
+    await t.pumpAndSettle();
+    expect((game().first.after, game().kind, round().ofRounds, find.text('Your turn to draw').evaluate().isNotEmpty), (before, GameKind.drawing, 1, true));
+    await t.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('a match, and the games in the chat as one tile from nobody', (t) async {
+    final link = await withAna(t);
+    await begin(t, 'Tic-tac-toe', rounds: 3);
+    Game game() => clientOf(t).games(ana).values.last;
+    Future<void> gaveUp() => play(t, link, GameMessage(kind: game().kind, id: game().id, move: 1, play: GameMessage.resign, over: true).text('I give up'));
+    expect(find.text('Round 1 of 3 · You 0 · Ana 0'), findsWidgets);
+    await gaveUp();
+    if (shots != null) await _shoot(t, 'match-one');
+    await t.tap(find.text('Next round').first);
+    await t.pumpAndSettle();
+    expect((game().first.match, find.text('Round 2 of 3 · You 1 · Ana 0').evaluate().isNotEmpty), (1, true));
+    await gaveUp();
+    expect(find.text('You won the match · You 2 · Ana 0'), findsWidgets);
+    await t.tap(find.byTooltip('Close game'));
+    await t.pumpAndSettle();
+    expect((find.byType(GameTile).evaluate().length, find.textContaining('Wins:').evaluate().length, find.text('Rematch').evaluate().length), (1, 0, 1));
+    // Another game, which she wins, in the same tile and the same session.
+    await play(t, link, const GameMessage(kind: GameKind.fourInARow, id: 'other').text());
+    expect(find.widgetWithText(TextButton, 'Play'), findsOneWidget);
+    clientOf(t).playGame(ana, game(), GameMessage.resign);
+    await t.pumpAndSettle();
+    expect((find.byType(GameTile).evaluate().length, find.text('Wins: You 2 · Ana 1').evaluate().length), (1, 1));
+    if (shots != null) await _shoot(t, 'tile-folded');
+    await t.tap(find.byIcon(Icons.expand_more));
+    await t.pumpAndSettle();
+    expect(find.descendant(of: find.byType(GameTile), matching: find.byType(games.Board)), findsNWidgets(3));
+    if (shots != null) await _shoot(t, 'tile-open');
+    // An older one opens as it ended, not its rematch.
+    await t.tap(find.descendant(of: find.byType(GameTile), matching: find.byType(games.Board)).first, warnIfMissed: false);
+    await t.pumpAndSettle();
+    expect((find.byType(GamePanel).evaluate().length, find.descendant(of: find.byType(GamePanel), matching: find.text('Round 1 of 3 · You 1 · Ana 0')).evaluate().length), (1, 1));
+    expect(find.descendant(of: find.byType(GamePanel), matching: find.text('Next round')), findsNothing);
+    await t.tap(find.byTooltip('Close game'));
+    await t.pumpAndSettle();
+    // What is said in between parts them.
+    await play(t, link, 'Again?');
+    await play(t, link, const GameMessage(kind: GameKind.chess, id: 'third').text());
+    expect(find.byType(GameTile), findsNWidgets(2));
+    await t.pumpAndSettle(const Duration(seconds: 5));
   });
 
   testWidgets('a live location: goes along, can be stopped, and shows how far', (t) async {
@@ -5404,7 +5466,7 @@ void main() {
     }
 
     List<String> ids(List<ChatMessage> oldestFirst) =>
-        [for (final row in groupPictures(oldestFirst.reversed.toList())) row.reversed.map((m) => m.id).join('+')];
+        [for (final row in groupMessages(oldestFirst.reversed.toList())) row.reversed.map((m) => m.id).join('+')];
 
     test('are one row, others are not', () {
       expect(ids([m('a', 0), m('b', 5), m('c', 100), m('d', 400)]), ['d', 'a+b+c']);

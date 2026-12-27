@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../chat/store.dart';
+import '../games/game.dart' show GameMessage;
 import '../gifs/gifs.dart';
 import '../omemo/files.dart';
 import '../voice/voice.dart' show isPicture, isSticker;
@@ -21,11 +22,11 @@ export '../voice/voice.dart' show isPicture;
 
 /// The messages, newest first, with those that are nothing but pictures sent
 /// one after another as one row: an encrypted picture is always a message of
-/// its own.
-List<List<ChatMessage>> groupPictures(List<ChatMessage> messages, {DateTime? since}) {
+/// its own. With [games] those about games, from whoever, are one as well.
+List<List<ChatMessage>> groupMessages(List<ChatMessage> messages, {DateTime? since, bool games = false}) {
   final rows = <List<ChatMessage>>[];
   for (final m in messages) {
-    if (rows.lastOrNull case final row? when _together(row.last, m) || isFromBefore(row.last, since) && isFromBefore(m, since)) {
+    if (rows.lastOrNull case final row? when _together(row.last, m) || games && isOfGame(row.last) && isOfGame(m) && DateUtils.isSameDay(row.last.at.toLocal(), m.at.toLocal()) || isFromBefore(row.last, since) && isFromBefore(m, since)) {
       row.add(m);
     } else {
       rows.add([m]);
@@ -38,6 +39,9 @@ List<List<ChatMessage>> groupPictures(List<ChatMessage> messages, {DateTime? sin
 /// keys, at [since].
 bool isFromBefore(ChatMessage m, DateTime? since) =>
     since != null && m.secrecy == Secrecy.unreadable && !m.retracted && m.at.isBefore(since);
+
+/// Says that a game began or how it ended.
+bool isOfGame(ChatMessage m) => !m.retracted && GameMessage.parse(m.body) != null;
 
 bool _only(ChatMessage m) =>
     m.urls.isNotEmpty &&

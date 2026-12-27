@@ -83,6 +83,40 @@ void main() {
     }
   });
 
+  testWidgets('a frame is around what the own cook would take', (t) async {
+    t.view
+      ..physicalSize = const Size(1688, 780)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    const half = Kitchen.tile * Kitchen.one ~/ 2;
+    final k = Kitchen(0, [Fighter.spike, Fighter.dot], seed: 5), me = k.cooks.first;
+    me
+      ..x = 5 * half
+      ..y = 3 * half
+      ..fy = -1;
+    expect((k.facing(me), k.within(me, k.facing(me))), (2, null));
+    Widget kitchen() => RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: CustomPaint(size: Size.infinite, painter: KitchenPainter(k, Sparks(), names: const [], me: 0))));
+    final painted = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is KitchenPainter);
+    PaintPattern frame() => paints..something((method, args) => method == #drawRRect && (args[1] as Paint).color.toARGB32() == 0xffffe04a);
+    await t.pumpWidget(kitchen());
+    expect(painted, frame());
+    await ui.picture(t, 'kitchen-frame');
+    // Food on the floor, with nothing in front.
+    me
+      ..y = 7 * half
+      ..fy = 1;
+    k.tosses.add(Toss(Thing.raw(Food.onion), 1, 6 * half, 7 * half, 0, 0)..lies = true);
+    expect((k.facing(me), k.within(me, null)), (null, k.tosses.single));
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(kitchen());
+    expect(painted, frame());
+    await ui.picture(t, 'kitchen-frame-floor');
+    k.tosses.clear();
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(kitchen());
+    expect(painted, isNot(frame()));
+  });
+
   testWidgets('four in a kitchen, with their names', (t) async {
     final s = await meet(t, FastKind.kitchen, ana: {'as': 'brick'}, others: 3);
     await t.ensureVisible(find.textContaining('Two rooms'));

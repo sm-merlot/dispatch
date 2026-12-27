@@ -8,7 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../chat/client.dart';
 import '../../games/battleships.dart';
 import '../../games/dots.dart';
+import '../../chat/store.dart';
 import '../../games/game.dart';
+import '../../games/guessing.dart';
+import '../../games/session.dart';
 import '../../games/play.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
@@ -21,22 +24,24 @@ import 'game_sign.dart';
 import 'guess_views.dart';
 import 'know_view.dart';
 import 'question_sets.dart';
-import 'new_game.dart';
 import 'sea.dart';
 import 'choices.dart';
 import 'table_view.dart';
 import 'word_view.dart';
 import '../../words/tr.dart';
 
-/// The game that is open, beside its chat or on top of it.
-class OpenGame extends Notifier<({String chat, String id})?> {
+/// The game that is open, beside its chat or on top of it. [still]: that one, and
+/// not its latest rematch.
+typedef Opened = ({String chat, String id, bool still});
+
+class OpenGame extends Notifier<Opened?> {
   @override
-  ({String chat, String id})? build() => null;
-  void open(String chat, String id) => state = (chat: chat, id: id);
+  Opened? build() => null;
+  void open(String chat, String id, {bool still = false}) => state = (chat: chat, id: id, still: still);
   void close() => state = null;
 }
 
-final openGameProvider = NotifierProvider<OpenGame, ({String chat, String id})?>(OpenGame.new);
+final openGameProvider = NotifierProvider<OpenGame, Opened?>(OpenGame.new);
 
 /// The lines above a chat that were put away, with the game as it was then.
 class PutAway extends Notifier<Set<(String, int)>> {
@@ -58,13 +63,13 @@ Game? _waiting(Map<String, Game> games, String me, Set<(String, int)> away) {
 /// move one is forgotten.
 Iterable<Game> runningGames(Map<String, Game> games, String me) {
   final month = DateTime.now().subtract(const Duration(days: 30));
-  return games.values.toList().reversed.where((g) => !g.over && g.at.isAfter(month) && (g.sideOf(me) != null || g.by == me || g.kind.guessing));
+  return games.values.toList().reversed.where((g) => !g.over && g.at.isAfter(month) && (g.sideOf(me) != null || g.by == me));
 }
 
 /// The open one of [games], or its latest rematch.
-Game? openGame(Map<String, Game> games, String? id) {
-  var game = games[id];
-  while (game != null) {
+Game? openGame(Map<String, Game> games, Opened open) {
+  var game = games[open.id];
+  while (game != null && !open.still) {
     final next = games.values.where((g) => g.first.after == game!.id).lastOrNull;
     if (next == null) break;
     game = next;
@@ -72,28 +77,27 @@ Game? openGame(Map<String, Game> games, String? id) {
   return game;
 }
 
-/// The other games have a rematch, those to guess need a new word.
+/// The same game once more: the next round of its match, or a new one like it.
 Future<void> _again(BuildContext context, WidgetRef ref, ChatClient client, String chat, Game game) async {
   final open = ref.read(openGameProvider.notifier);
   final String? id;
+  final match = switch (Match.around(client.games(chat), game)) { final m? when m.over => m.of, _ => 1 };
   if (game.kind == GameKind.know) {
     id = await newKnow(context, client, chat);
-  } else if (game.kind.guessing) {
-    id = await newGame(context, client, chat);
   } else if (game.level case final level?) {
     // On a board they take turns to begin.
     final board = game.table == null, begins = board && !game.first.computerBegins;
     final fleet = game.kind != GameKind.battleships ? null : begins ? await askFleet(context) : Fleet.any();
     id = game.kind == GameKind.battleships && fleet == null
         ? null
-        : client.startGame(chat, game.kind, word: fleet?.text ?? game.table?.setup.again.text, after: game.id, level: level, computerBegins: begins);
+        : client.startGame(chat, game.kind, word: fleet?.text ?? game.table?.setup.again.text, after: game.id, match: match, level: level, computerBegins: begins);
   } else if (game.kind == GameKind.battleships) {
     final fleet = await askFleet(context);
-    id = fleet == null ? null : client.startGame(chat, game.kind, word: fleet.text, after: game.id);
+    id = fleet == null ? null : client.startGame(chat, game.kind, word: fleet.text, after: game.id, match: match);
   } else if (game.table case final table?) {
-    id = client.startGame(chat, game.kind, word: table.setup.again.text, after: game.id);
+    id = client.startGame(chat, game.kind, word: table.setup.again.text, after: game.id, match: match);
   } else {
-    id = client.startGame(chat, game.kind, after: game.id);
+    id = client.startGame(chat, game.kind, after: game.id, match: match);
   }
   if (id != null) open.open(chat, id);
 }
@@ -151,6 +155,7 @@ class GamePanel extends ConsumerWidget {
 
     final mine = game.turnOf(me), other = game.tooNew || game.tooOld, plays = game.sideOf(me) != null;
     final asked = game.offers != null && game.offers != me && plays;
+    final all = client.games(chat), match = Match.around(all, game), followed = all.values.any((g) => g.first.after == game.id);
     final others = runningGames(client.games(chat), me).where((g) => g.id != game.id).toList();
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -174,6 +179,7 @@ class GamePanel extends ConsumerWidget {
                         style: theme.textTheme.bodySmall?.copyWith(color: mine ? theme.colorScheme.primary : null, fontWeight: mine ? FontWeight.w600 : null),
                       ),
                     ),
+                    if (match != null) Text(matchWords(match, me, name), style: theme.textTheme.bodySmall),
                   ],
                 ),
               ),
@@ -184,7 +190,7 @@ class GamePanel extends ConsumerWidget {
                   itemBuilder: (_) => [
                     if (game.kind == GameKind.chess && game.offers == null && game.level == null) PopupMenuItem(onTap: () => play(GameMessage.draw), child: Text(tr('Offer a draw'))),
                     if (game.table case final table?) PopupMenuItem(onTap: () => unawaited(_rules(context, table.setup)), child: Text(tr('Rules'))),
-                    PopupMenuItem(onTap: () => _resign(context, play), child: Text(game.kind.guessing ? tr('Reveal the answer') : tr('Give up'))),
+                    PopupMenuItem(onTap: () => _resign(context, play), child: Text(tr('Give up'))),
                   ],
                 ),
               if (onFold != null) IconButton(onPressed: onFold, tooltip: tr('Minimise'), icon: const Icon(Icons.expand_less)),
@@ -202,9 +208,7 @@ class GamePanel extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 12,
                 children: [
-                  if (game.drawing case final drawing?)
-                    DrawingView(drawing, guessers: [for (final g in game.guessers) g == me ? tr('You') : name(g)], mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
-                  else if (game.know case final know?)
+                  if (game.know case final know?)
                     KnowView(
                       know,
                       key: ValueKey(game.id),
@@ -237,11 +241,11 @@ class GamePanel extends ConsumerWidget {
                         }
                       }, child: Text(tr('Not sent. Send again'))),
                   if (asked && !game.over) FilledButton(onPressed: () => play(GameMessage.draw), child: Text(tr('Accept draw'))),
-                  if (game.kind.offered && (game.tooOld || game.over && !game.tooNew && game.know == null && (plays || game.kind.guessing)))
+                  if (game.kind.offered && (game.tooOld || game.over && !game.tooNew && game.know == null && plays && !followed))
                     FilledButton.icon(
                       onPressed: () => _again(context, ref, client, chat, game),
                       icon: const Icon(Icons.replay),
-                      label: Text(game.kind.guessing || game.tooOld ? tr('New game') : tr('Rematch')),
+                      label: Text(game.tooOld ? tr('New game') : _againWords(match)),
                     ),
                 ],
               ),
@@ -272,11 +276,11 @@ class GamePanel extends ConsumerWidget {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(game.kind.guessing ? tr('Reveal the answer?') : tr('Give up?')),
-        content: Text(game.kind.guessing ? tr('This ends the game.') : tr('You lose this game.')),
+        title: Text(tr('Give up?')),
+        content: Text(tr('You lose this game.')),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Keep playing'))),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(game.kind.guessing ? tr('Reveal the answer') : tr('Give up'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Give up'))),
         ],
       ),
     );
@@ -310,7 +314,7 @@ class _GameDockState extends ConsumerState<GameDock> {
     if (games.isEmpty) return const SizedBox.shrink();
     if (widget.client.isModel(chat)) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? widget.client.remind(chat) : null);
     final now = ref.watch(openGameProvider);
-    final open = now?.chat == chat ? openGame(games, now!.id) : null;
+    final open = now?.chat == chat ? openGame(games, now!) : null;
     if (widget.beside && open != null) return const SizedBox.shrink();
     final game = open ?? _waiting(games, me, ref.watch(putAwayProvider));
     if (game == null) return const SizedBox.shrink();
@@ -390,7 +394,7 @@ class GameButton extends ConsumerWidget {
     final me = client.account, all = client.games(chat);
     if (all.isEmpty) return const SizedBox.shrink();
     final now = ref.watch(openGameProvider);
-    if (now?.chat == chat && openGame(all, now!.id) != null) return const SizedBox.shrink();
+    if (now?.chat == chat && openGame(all, now!) != null) return const SizedBox.shrink();
     // The line above the chat leads to that one.
     final line = _waiting(all, me, ref.watch(putAwayProvider));
     final games = runningGames(all, me).where((g) => g.id != line?.id).toList();
@@ -437,77 +441,157 @@ class _GamesMenu extends ConsumerWidget {
   }
 }
 
-/// A game in the chat: what became of it, and the way to it. For the message
-/// that began it, and the one that ended it.
-class GameCard extends ConsumerWidget {
-  const GameCard(this.message, {super.key, required this.client, required this.chat, required this.color, required this.text});
-  final GameMessage message;
+/// How a match stands, or who won it.
+String matchWords(Match match, String me, String Function(String address) nameOf) {
+  final how = !match.over
+      ? tr('Round {0} of {1}', [match.round, match.of])
+      : switch (match.winner) { null => tr('The match is a draw'), final who when who == me => tr('You won the match'), final who => tr('{0} won the match', [nameOf(who)]) };
+  return '$how · ${winsWords(match.wins, nameOf)}';
+}
+
+String winsWords(Wins wins, String Function(String address) nameOf) => [for (final w in wins) '${nameOf(w.who)} ${w.wins}'].join(' · ');
+
+String _againWords(Match? match) => match != null && !match.over ? tr('Next round') : tr('Rematch');
+
+/// The messages that began and ended games, when nothing else was said between
+/// them: a line in the middle of the chat, as they are from the app and from
+/// nobody in particular. It is about the latest, and opens to show them all.
+class GameTile extends ConsumerStatefulWidget {
+  const GameTile(this.messages, {super.key, required this.client, required this.chat, required this.newest, required this.onDelete});
+
+  /// The oldest first.
+  final List<ChatMessage> messages;
   final ChatClient client;
   final String chat;
-  final Color color;
 
-  /// The line for people.
-  final String text;
+  /// Nothing came after it.
+  final bool newest;
+  final VoidCallback onDelete;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final games = client.games(chat);
-    final game = games[message.id];
-    final open = ref.watch(openGameProvider);
-    final style = TextStyle(color: color, fontSize: 15, height: 1.35);
-    final ends = message.move != null;
-    if (game == null) return Text(text, style: style);
-    final me = client.account;
-    final here = open?.chat == chat && openGame(games, open!.id)?.id == game.id;
-    final again = games.values.any((g) => g.first.after == game.id);
-    return SizedBox(
-      width: 220,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: [
-          Text(ends ? GameMessage.saidIn(text) ?? text : '${GameMessage.shown}${game.kind.title}', style: style.copyWith(fontWeight: FontWeight.w600)),
-          // Once is enough.
-          if (ends || !game.over && !here)
-            ExcludeSemantics(
-              child: IgnorePointer(
-                child: SizedBox(
-                  height: 150,
-                  child: Center(
-                    child: switch (game) {
-                      Game(:final drawing?) => AspectRatio(aspectRatio: 1, child: SketchView(drawing.sketch)),
-                      Game(table: GameTable(:final WordByWord round)) => WordBoard(round),
-                      Game(table: GameTable(:final Dots round)) => DotsView(round),
-                      Game(kind: GameKind.dots || GameKind.duel || GameKind.signs) => SizedBox.square(dimension: 110, child: GameSign(game.kind)),
-                      Game(table: _?) => const SizedBox.square(dimension: 72, child: WordTile('W', worth: 4)),
-                      Game(know: _?) => Icon(Icons.favorite_outline, size: 72, color: color),
-                      _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),
-                    },
-                  ),
+  ConsumerState<GameTile> createState() => _GameTileState();
+}
+
+class _GameTileState extends ConsumerState<GameTile> {
+  bool _unfolded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), quiet = theme.colorScheme.onSurfaceVariant, client = widget.client, chat = widget.chat, me = client.account;
+    final small = theme.textTheme.bodySmall?.copyWith(color: quiet);
+    String name(String address) => nameOf(client, address);
+    final games = client.games(chat), now = ref.watch(openGameProvider);
+    final open = now?.chat == chat ? openGame(games, now!) : null;
+    // Each once, where it was last heard of.
+    final all = <String, ChatMessage>{};
+    for (final m in widget.messages) {
+      final id = GameMessage.parse(m.body)!.id;
+      all
+        ..remove(id)
+        ..[id] = m;
+    }
+    final MapEntry(key: id, value: message) = all.entries.last;
+    final game = games[id], match = game == null ? null : Match.around(games, game);
+    final ended = [for (final id in all.keys) if (games[id] case final g? when g.over) g.at];
+    final session = ended.isEmpty ? null : client.session(chat, ended.reduce((a, b) => a.isAfter(b) ? a : b));
+    final failed = [for (final m in widget.messages) if (m.delivery == Delivery.failed) m.id];
+    // Of a game that can't be followed there is only the line for people.
+    InlineSpan line(Game? g, ChatMessage m) => g == null
+        ? TextSpan(text: _said(m).substring(GameMessage.shown.length))
+        : TextSpan(children: [TextSpan(text: '${g.kind.title}${g.kind.colon}'), TextSpan(text: gameWords(g, me, name), style: const TextStyle(fontWeight: FontWeight.w600))]);
+    final again = game != null && game.over && !game.tooNew && widget.newest && game.kind.offered && game.sideOf(me) != null && !games.values.any((g) => g.first.after == id);
+    final opener = ref.read(openGameProvider.notifier);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Material(
+            color: theme.colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: game == null && all.length == 1 ? null : () => setState(() => _unfolded = !_unfolded),
+              onLongPress: widget.onDelete,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 2,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 8,
+                      children: [
+                        Icon(Icons.sports_esports_outlined, size: 16, color: quiet),
+                        Flexible(child: Text.rich(line(game, message), style: theme.textTheme.bodyMedium?.copyWith(color: quiet))),
+                        if (game != null || all.length > 1)
+                          Icon(_unfolded ? Icons.expand_less : Icons.expand_more, size: 18, color: quiet, semanticLabel: _unfolded ? tr('Show less') : tr('Show more')),
+                      ],
+                    ),
+                    if (match != null) Text(matchWords(match, me, name), textAlign: TextAlign.center, style: small),
+                    // A match alone has said it already.
+                    if (session != null && session.wins.length > 1 && session.games > (match?.played ?? 1))
+                      Text(tr('Wins: {0}', [winsWords(session.wins, name)]), textAlign: TextAlign.center, style: small),
+                    if (_unfolded)
+                      for (final MapEntry(key: id, value: m) in all.entries)
+                        InkWell(
+                          onTap: games[id] == null ? null : () => opener.open(chat, id, still: true),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              spacing: 12,
+                              children: [
+                                if (games[id] case final g?) ExcludeSemantics(child: IgnorePointer(child: SizedBox.square(dimension: 72, child: FittedBox(child: SizedBox(width: 150, height: 150, child: Center(child: _picture(g, me))))))),
+                                Expanded(child: Text.rich(line(games[id], m), style: theme.textTheme.bodyMedium)),
+                                Text(TimeOfDay.fromDateTime(m.at.toLocal()).format(context), style: small),
+                              ],
+                            ),
+                          ),
+                        ),
+                    if (failed.isNotEmpty)
+                      TextButton(
+                        style: _slim,
+                        onPressed: () {
+                          for (final id in failed) {
+                            client.retry(chat, id);
+                          }
+                        },
+                        child: Text(tr('Not sent. Send again')),
+                      ),
+                    if (game != null && !game.over && open?.id != id)
+                      TextButton(style: _slim, onPressed: () => opener.open(chat, id), child: Text(game.turnOf(me) ? tr('Play') : tr('View')))
+                    else if (again)
+                      TextButton(
+                        style: _slim,
+                        onPressed: () => _again(context, ref, client, chat, game),
+                        child: Text(game.know != null ? tr('More questions') : _againWords(match)),
+                      ),
+                  ],
                 ),
               ),
             ),
-          if (!ends) Text(gameWords(game, me, (a) => nameOf(client, a)), style: style),
-          if (!here && game.over && game.know?.done == true)
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
-              onPressed: () => ref.read(openGameProvider.notifier).open(chat, game.id),
-              child: Text(tr('See the answers')),
-            )
-          else if (!here && !game.over)
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
-              onPressed: () => ref.read(openGameProvider.notifier).open(chat, game.id),
-              child: Text(game.turnOf(me) ? tr('Play') : tr('View')),
-            )
-          else if (ends && !again && game.kind.offered && (game.sideOf(me) != null || game.kind.guessing))
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
-              onPressed: () => _again(context, ref, client, chat, game),
-              child: Text(game.kind.guessing ? tr('New game') : game.know != null ? tr('More questions') : tr('Rematch')),
-            ),
-        ],
+          ),
+        ),
       ),
     );
   }
+
+  static const _slim = ButtonStyle(visualDensity: VisualDensity.compact);
+
+  static String _said(ChatMessage m) {
+    final line = m.body.split('\n').first;
+    return GameMessage.saidIn(line) ?? line;
+  }
+
+  /// How it stands, in small.
+  static Widget _picture(Game game, String me) => switch (game) {
+        Game(table: GameTable(round: Drawings(:final now, :final last))) when (now ?? last) != null => AspectRatio(aspectRatio: 1, child: SketchView((now ?? last)!.sketch)),
+        Game(table: GameTable(:final WordByWord round)) => WordBoard(round),
+        Game(table: GameTable(:final Dots round)) => DotsView(round),
+        Game(kind: GameKind.words) => const SizedBox.square(dimension: 72, child: WordTile('W', worth: 4)),
+        Game(table: _?) => SizedBox.square(dimension: 110, child: GameSign(game.kind)),
+        Game(know: _?) => const Icon(Icons.favorite_outline, size: 72),
+        _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),
+      };
 }

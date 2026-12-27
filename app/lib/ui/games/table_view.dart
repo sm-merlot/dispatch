@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../games/game.dart';
 import '../../games/dots.dart';
+import '../../games/guessing.dart';
 import '../../games/signs.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
@@ -10,6 +11,7 @@ import '../../words/tr.dart';
 import 'choices.dart';
 import 'dots_view.dart';
 import 'duel_view.dart';
+import 'guess_views.dart';
 import 'signs_view.dart';
 import 'tokens.dart';
 import 'word_view.dart';
@@ -76,6 +78,7 @@ class TableView extends StatelessWidget {
             final WordByWord r => WordView(r, key: ValueKey(game.id), seat: table.seatOf(me), onPlay: onPlay),
             final Dots r => DotsView(r, key: ValueKey(game.id), names: names, onPlay: onPlay),
             final WordDuel r => DuelView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
+            final Drawings r => DrawingsView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
             final Signs r => SignsView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
             _ => const SizedBox(),
           },

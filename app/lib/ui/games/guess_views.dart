@@ -3,42 +3,97 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../games/guessing.dart';
+import 'draw_page.dart';
 import '../../words/tr.dart';
 
-/// Draw and guess: the drawing, what was tried, and a box to guess in.
-class DrawingView extends StatelessWidget {
-  const DrawingView(this.game, {super.key, required this.guessers, required this.mine, this.onGuess});
-  final Drawing game;
+/// Draw and guess, for who sits at [seat]. Without it one looks on.
+class DrawingsView extends StatelessWidget {
+  const DrawingsView(this.game, {super.key, required this.seat, required this.names, this.onPlay});
+  final Drawings game;
+  final int? seat;
+  final List<String> names;
 
-  /// Who made each guess, by name.
-  final List<String> guessers;
-  final bool mine;
-  final void Function(String)? onGuess;
+  /// Null when there is nothing to do for the user.
+  final void Function(String move)? onPlay;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), play = onPlay, now = game.now;
+    Widget paper(Drawing d, double size, {bool draws = false}) =>
+        ConstrainedBox(constraints: BoxConstraints(maxWidth: size), child: AspectRatio(aspectRatio: 1, child: SketchView(d.sketch, key: ValueKey(d.word), draws: draws)));
+    // Others see what was guessed only when they are done themselves.
+    Widget guesses(Drawing d, bool Function(int seat) shown) => Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final (i, tried) in d.tried.indexed)
+              if (shown(i))
+                for (final (n, guess) in tried.indexed)
+                  if (guess != Drawing.passed)
+                    Chip(
+                      label: Text('${names[i]}: $guess'),
+                      visualDensity: VisualDensity.compact,
+                      avatar: n == tried.length - 1 && d.foundBy(i) ? const Icon(Icons.check) : null,
+                    ),
+          ],
+        );
+    final title = Text(tr('Round {0} of {1}', [min(game.round, game.ofRounds), game.ofRounds]), style: theme.textTheme.bodySmall);
+    if (now != null) {
+      final guessing = seat != null && play != null, own = seat == now.by, left = guessing ? game.triesLeft(seat!) : 0;
+      return Column(
         mainAxisSize: MainAxisSize.min,
         spacing: 10,
         children: [
-          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340), child: AspectRatio(aspectRatio: 1, child: SketchView(game.sketch, draws: !mine && !game.found))),
-          if (mine) Text(tr('You drew: {0}', [game.word]), style: Theme.of(context).textTheme.titleMedium),
-          if (game.tried.isNotEmpty)
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
+          // Else it would be gone before the next one is drawn.
+          if (game.last case final last? when now.tried.every((t) => t.isEmpty)) Text(_ended(last), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+          if (guessing)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
               children: [
-                for (final (i, guess) in game.tried.indexed)
-                  Chip(
-                    label: Text('${guessers[i]}: $guess'),
-                    visualDensity: VisualDensity.compact,
-                    avatar: sameWord(guess, game.word) ? const Icon(Icons.check) : null,
-                  ),
+                Flexible(child: Text('${title.data} · ${left == 1 ? tr('Last guess') : tr('{0} guesses left', [left])}')),
+                TextButton(onPressed: () => play(game.passes), child: Text(tr('Pass'))),
               ],
-            ),
-          if (onGuess case final guess?) GuessField(hint: tr('What is it?'), onGuess: guess),
+            )
+          else
+            title,
+          paper(now, guessing ? 300 : 340, draws: guessing),
+          if (own) Text(tr('You drew: {0}', [now.word]), style: theme.textTheme.titleMedium)
+          else if (seat != null && !guessing) Text(tr('It was {0}', [now.word]), style: theme.textTheme.titleMedium),
+          guesses(now, (i) => !guessing || i == seat),
+          if (guessing) GuessField(key: ValueKey(game.count), hint: tr('What is it?'), onGuess: (w) => play(game.says(w))),
         ],
       );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 10,
+      children: [
+        if (game.last case final last?) ...[
+          paper(last, play == null ? 260 : 180),
+          Text(_ended(last), textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
+          guesses(last, (_) => true),
+        ],
+        if (game.end == null) title,
+        if (play != null)
+          FilledButton.icon(
+            onPressed: () async {
+              final made = await Navigator.of(context).push(MaterialPageRoute<String>(fullscreenDialog: true, builder: (_) => DrawPage(game)));
+              if (made != null) play(made);
+            },
+            icon: const Icon(Icons.draw_outlined),
+            label: Text(tr('Draw')),
+          ),
+      ],
+    );
+  }
+
+  /// What it was, and who got points for it.
+  String _ended(Drawing d) {
+    final points = [for (final (i, name) in names.indexed) if (game.pointsFor(d, i) case final n when n > 0) '$name +$n'];
+    return '${tr('It was {0}', [d.word])}\n${points.isEmpty ? tr('Nobody got it') : points.join(' · ')}';
+  }
 }
 
 /// A drawing on its paper.

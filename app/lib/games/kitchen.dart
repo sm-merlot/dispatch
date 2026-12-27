@@ -760,11 +760,17 @@ class Kitchen implements Fast {
     return false;
   }
 
+  /// What lies on the floor and would be picked up, before what is at [at], the
+  /// tile in front.
+  Toss? within(Cook c, int? at) {
+    if (c.holds != 0 || at != null && (things[at] != null || !'#HBC'.contains(kindAt(at % wide, at ~/ wide)))) return null;
+    int far(Toss t) => (t.x - c.x).abs() + (t.y - c.y).abs();
+    return tosses.where((t) => t.lies && far(t) < 70 * one).fold<Toss?>(null, (a, b) => a == null || far(b) < far(a) ? b : a);
+  }
+
   /// Takes what lies on the floor, when there is nothing to take in front.
   bool _pick(int seat, Cook c, int? at) {
-    if (c.holds != 0 || at != null && (things[at] != null || !'#HBC'.contains(kindAt(at % wide, at ~/ wide)))) return false;
-    int far(Toss t) => (t.x - c.x).abs() + (t.y - c.y).abs();
-    final near = tosses.where((t) => t.lies && far(t) < 70 * one).fold<Toss?>(null, (a, b) => a == null || far(b) < far(a) ? b : a);
+    final near = within(c, at);
     if (near == null) return false;
     tosses.remove(near);
     c.holds = near.thing;

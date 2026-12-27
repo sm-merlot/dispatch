@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../games/dots.dart';
 import '../../games/game.dart';
+import '../../games/guessing.dart';
 import '../../games/signs.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
@@ -57,6 +58,10 @@ List<Choice> _choicesOf(GameKind kind) {
           option(1, '✊ ✋ ✌️ 🦎 👽', tr('Rock beats scissors and lizard, paper beats rock and alien, scissors beat paper and lizard, the lizard beats paper and alien, the alien beats rock and scissors')),
         ]),
       ],
+    GameKind.drawing => [
+        (key: Drawings.rounds, ask: tr('Rounds'), options: [for (final n in const [3, 1, 2, 5]) option(n, '$n', n == 1 ? tr('Everyone draws once') : tr('Everyone draws {0} times', [n]))]),
+        (key: Drawings.tries, ask: tr('Guesses for each drawing'), options: [for (final n in const [5, 3, 8]) option(n, '$n', tr('{0} guesses for each drawing. The fewer you need, the more points. If someone gets it, who drew it gets 1 to 3 points: more for a harder word', [n]))]),
+      ],
     _ => const [],
   };
 }
@@ -67,7 +72,7 @@ List<String> rulesOf(GameKind kind, Setup setup) => [
     ];
 
 /// What was chosen for a new game. [level]: against the computer.
-typedef ChosenRules = ({Setup setup, Level? level});
+typedef ChosenRules = ({Setup setup, int match, Level? level});
 
 /// Asks for the rules of a new game. [alone]: and against whom.
 class RulesDialog extends StatefulWidget {
@@ -84,8 +89,15 @@ class _RulesDialogState extends State<RulesDialog> {
   static Level _last = Level.medium;
   late Level? _level = widget.alone ? _last : null;
   late int _seats = widget.group ? widget.kind.mostSeats : 2;
+  int _match = 1;
   late final _all = _choicesOf(widget.kind);
   late final _chosen = {for (final c in _all) c.key: c.options.first.value};
+
+  /// Numbers go up, whichever is the usual one.
+  static List<(int, String)> _inOrder(Choice c) {
+    final all = [for (final o in c.options) (o.value, o.label)];
+    return all.every((o) => o.$2 == '${o.$1}') ? (all..sort((a, b) => a.$1 - b.$1)) : all;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +131,8 @@ class _RulesDialogState extends State<RulesDialog> {
               ),
             if (widget.group && widget.kind.mostSeats > 2)
               choose(tr('Players'), [for (var n = 2; n <= widget.kind.mostSeats; n++) (n, '$n')], _seats, (n) => _seats = n),
-            for (final c in _all) choose(c.ask, [for (final o in c.options) (o.value, o.label)], _chosen[c.key]!, (v) => _chosen[c.key] = v),
+            if (widget.kind.inMatches) choose(tr('Rounds'), [for (final n in Match.choices) (n, '$n')], _match, (n) => _match = n),
+            for (final c in _all) choose(c.ask, _inOrder(c), _chosen[c.key]!, (v) => _chosen[c.key] = v),
           ],
         ),
       ),
@@ -128,7 +141,7 @@ class _RulesDialogState extends State<RulesDialog> {
         FilledButton(
           onPressed: () {
             if (_level case final level?) _last = level;
-            Navigator.of(context).pop<ChosenRules>((setup: Setup(seats: _seats, seed: Setup.newSeed(), choices: _chosen), level: _level));
+            Navigator.of(context).pop<ChosenRules>((setup: Setup(seats: _seats, seed: Setup.newSeed(), choices: _chosen), match: _match, level: _level));
           },
           child: Text(tr('Start')),
         ),

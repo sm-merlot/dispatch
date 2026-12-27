@@ -35,17 +35,14 @@ enum GameKind {
   /// Another number whenever the same moves lead to something else, or there are
   /// new ones: only apps with the same can play together. Goes along with who
   /// asks for a game, unless it is 1.
-  int get rules => 1;
+  int get rules => this == drawing ? 2 : 1;
 
   /// After its name, which can be a question.
   String get colon => english.endsWith('?') ? ' ' : ': ';
 
-  /// Everyone guesses, and nobody has to wait for a turn.
-  bool get guessing => this == drawing;
-
   /// Whether an agent can play it: it has no eyes for a drawing, and could read
   /// an answer.
-  bool get forBots => !guessing && this != know;
+  bool get forBots => this != drawing && this != know;
 
   static const quick = [ticTacToe, fourInARow, dots, signs];
   static const boards = [chess, battleships];
@@ -60,12 +57,17 @@ enum GameKind {
 
   /// For two or more, with rules that are chosen at the start.
   bool get atTable => mostSeats > 0;
-  int get mostSeats => switch (this) { words || dots => 4, duel || signs => 6, _ => 0 };
+  int get mostSeats => switch (this) { words || dots => 4, duel || signs || drawing => 6, _ => 0 };
+
+  /// Short enough for a match of several. The others have rounds of their own,
+  /// or take long.
+  bool get inMatches => const [ticTacToe, fourInARow, chess, battleships, dots, duel].contains(this);
 
   Round _deal(Setup setup, int players) => switch (this) {
         words => WordByWord.deal(setup, players),
         dots => Dots.deal(setup, players),
         duel => WordDuel.deal(setup, players),
+        drawing => Drawings.deal(setup, players),
         _ => Signs.deal(setup, players),
       };
 
@@ -106,7 +108,7 @@ enum Level {
 /// with how to answer: see [Game.howTo]. Which of them count is up
 /// to [Game.all].
 class GameMessage {
-  const GameMessage({required this.kind, required this.id, this.move, this.play, this.over = false, this.after, this.word, this.sketch, this.rules = 1, this.level, this.computerBegins = false, this.byComputer = false});
+  const GameMessage({required this.kind, required this.id, this.move, this.play, this.over = false, this.after, this.word, this.match = 1, this.rules = 1, this.level, this.computerBegins = false, this.byComputer = false});
   final GameKind kind;
 
   /// Of the game, not the message.
@@ -123,7 +125,9 @@ class GameMessage {
   /// To be guessed, or the ships of who asks, or the questions, hidden from a
   /// quick look.
   final String? word;
-  final String? sketch;
+
+  /// It is the first of a match of so many: see [Match].
+  final int match;
 
   /// Of the app that asks: see [GameKind.rules].
   final int rules;
@@ -154,7 +158,7 @@ class GameMessage {
         if (over) 'over: yes',
         if (after != null) 'after: $after',
         if (word != null) 'word: $word',
-        if (sketch != null) 'sketch: $sketch',
+        if (match != 1) 'match: $match',
         if (rules != 1) 'rules: $rules',
         if (level != null) 'computer: ${level!.name}',
         if (computerBegins) 'begins: computer',
@@ -203,7 +207,7 @@ class GameMessage {
     final kind = GameKind.values.where((k) => k.id == said['game']).firstOrNull;
     final id = said['id'], move = int.tryParse(said['move'] ?? '');
     if (kind == null || id == null || said.containsKey('move') != said.containsKey('play') || said.containsKey('move') && move == null) return null;
-    return GameMessage(kind: kind, id: id, move: move, play: said['play'], over: said['over'] == 'yes', after: said['after'], word: said['word'], sketch: said['sketch'], rules: int.tryParse(said['rules'] ?? '') ?? 1,
+    return GameMessage(kind: kind, id: id, move: move, play: said['play'], over: said['over'] == 'yes', after: said['after'], word: said['word'], match: (int.tryParse(said['match'] ?? '') ?? 1).clamp(1, Match.most), rules: int.tryParse(said['rules'] ?? '') ?? 1,
         level: Level.values.where((l) => l.name == said['computer']).firstOrNull, computerBegins: said['begins'] == 'computer', byComputer: said['by'] == 'computer');
   }
 }
@@ -215,7 +219,6 @@ typedef Ending = ({String? winner, String how});
 class Game {
   Game._(this.first, this.by, this.other, this.at)
       : position = first.kind.start(first),
-        drawing = first.kind == GameKind.drawing ? Drawing(showWord(first.word!)!, Sketch.parse(first.sketch!)!) : null,
         know = first.kind == GameKind.know ? Know.start(first.word) : null,
         table = first.kind.atTable ? GameTable.lay(Setup.read(showWord(first.word!)!)!, [by, if (other != null && other != by) other], first.kind._deal) : null;
 
@@ -238,12 +241,8 @@ class Game {
 
   /// For two on a board.
   Position? position;
-  Drawing? drawing;
   Know? know;
   GameTable? table;
-
-  /// Who made each guess.
-  final guessers = <String>[];
 
   /// Who asked for a draw, until the next move.
   String? offers;
@@ -256,17 +255,16 @@ class Game {
   bool get tooNew => first.rules > kind.rules;
   bool get tooOld => first.rules < kind.rules;
 
-  /// What is to be guessed.
-  String? get word => drawing?.word;
-
   /// 0 for who begins, or their seat at a table.
   int? sideOf(String who) => table != null ? table!.seatOf(who) : who == other ? 0 : who == by ? 1 : null;
   String? playerOf(int side) => table != null ? table!.seated.elementAtOrNull(side) : side == 0 ? other : by;
 
+  /// The addresses of all who play.
+  List<String> get players => table?.seated ?? [by, if (other != null && other != by) other!];
+
   /// Whether [who] can do something now.
   bool turnOf(String who) {
     if (over || tooNew || tooOld) return false;
-    if (kind.guessing) return who != by;
     if (table case final now?) return now.round == null ? now.canJoin(who) : now.waitsFor.contains(who);
     if (know case final now?) return (sideOf(who) != null || other == null) && !now.said.containsKey(sideOf(who) ?? 0);
     return position!.turn == 0 ? who == other || other == null && who != by : who == by;
@@ -327,7 +325,6 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
 
   static bool _sound(GameMessage m) => switch (m.kind) {
         GameKind.battleships => Fleet.read(m.word ?? '') != null,
-        GameKind.drawing => (showWord(m.word ?? '')?.trim() ?? '').isNotEmpty && Sketch.parse(m.sketch ?? '') != null,
         GameKind.know => Know.start(m.word) != null,
         final kind when kind.atTable => switch (Setup.read(showWord(m.word ?? '') ?? '')) { final s? => s.seats <= kind.mostSeats, null => false },
         _ => true,
@@ -360,24 +357,6 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
       // Only that it is over can be said for sure.
       if (m.over) ending = (winner: null, how: '');
       return m.over;
-    }
-    if (kind.guessing) {
-      // Who set it can only give the answer away.
-      if (who == by) {
-        if (play != GameMessage.resign) return false;
-        ending = (winner: null, how: '');
-        moves++;
-        return true;
-      }
-      final said = showWord(play);
-      if (said == null) return false;
-      final next = drawing!.guess(said);
-      if (next == null) return false;
-      drawing = next;
-      if (next.found) ending = (winner: who, how: '');
-      guessers.add(who);
-      moves++;
-      return true;
     }
     if (table case final now?) return _atTable(now, who, m);
     // With oneself, one plays both sides.
@@ -436,4 +415,45 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
     moves++;
     return true;
   }
+}
+
+/// Several games of one kind in a row, each the rematch of the one before. The
+/// first says of how many. Who wins the most of them wins the match, and it is
+/// over as soon as nobody can catch up.
+class Match {
+  Match._(this.of, this.games);
+
+  /// The one that [game] is in, as it was then. Null when it is in none.
+  static Match? around(Map<String, Game> games, Game game) {
+    final row = [game];
+    while (row.first.first.match == 1) {
+      final before = games[row.first.first.after];
+      if (before == null || row.contains(before) || before.kind != game.kind) return null;
+      row.insert(0, before);
+    }
+    final match = Match._(row.first.first.match, row);
+    // What comes after the end is not in it.
+    return row.length > 1 && Match._(match.of, row.sublist(0, row.length - 1)).over ? null : match;
+  }
+
+  static const choices = [1, 3, 5, 9], most = 9;
+
+  final int of;
+
+  /// The last one is that which it was asked for.
+  final List<Game> games;
+
+  int get round => games.length;
+  int get played => games.where((g) => g.over).length;
+
+  /// How often each won, the most first.
+  late final List<({String who, int wins})> wins = [
+    for (final who in {for (final g in games) ...g.players}) (who: who, wins: games.where((g) => g.ending?.winner == who).length),
+  ]..sort((a, b) => b.wins.compareTo(a.wins));
+
+  int get _ahead => switch (wins) { [final a, final b, ...] => a.wins - b.wins, [final a] => a.wins, _ => 0 };
+  bool get over => played >= of || _ahead > of - played;
+
+  /// Null for a draw, or while it goes on.
+  String? get winner => over && _ahead > 0 ? wins.first.who : null;
 }
