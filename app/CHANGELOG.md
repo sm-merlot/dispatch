@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.103.0
+
+### Minor Changes
+
+- 099607d: "Your games" has a button to play alone
+
 ## 0.102.0
 
 ### Minor Changes
