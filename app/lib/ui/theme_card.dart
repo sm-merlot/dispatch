@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
-import 'look_screen.dart' show ThemePreview;
 import 'looks.dart';
+import 'theme.dart';
 import '../words/tr.dart';
 
 /// A theme that was sent, as it looks, with what can be done with it.
@@ -32,7 +32,7 @@ class ThemeCard extends ConsumerWidget {
         children: [
           Text(shared.line, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
-          ThemePreview(style),
+          _Sample(style),
           if (!mine)
             Wrap(
               alignment: WrapAlignment.end,
@@ -53,4 +53,51 @@ class ThemeCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The colours, letters and background of a theme, like a card of paint
+/// samples. Not a small chat: among messages that looks like somebody else's.
+class _Sample extends StatelessWidget {
+  const _Sample(this.style);
+  final Style style;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+        data: appTheme(style, Theme.of(context).brightness),
+        child: Builder(builder: (context) {
+          final scheme = Theme.of(context).colorScheme, chat = ChatLook.of(context);
+          Widget letters({required bool mine}) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                decoration: chat.bubble(mine: mine, last: true),
+                child: Text('Aa', style: chat.text(chat.ink(mine: mine)).copyWith(fontSize: 24)),
+              );
+          return ExcludeSemantics(
+            child: Material(
+              color: scheme.surface,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: scheme.outlineVariant)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ChatBackground(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 20, children: [letters(mine: false), letters(mine: true)]),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 20,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final color in [scheme.primary, scheme.primaryContainer, scheme.secondaryContainer, scheme.tertiary, scheme.surfaceContainer]) Expanded(child: ColoredBox(color: color)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      );
 }

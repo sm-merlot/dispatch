@@ -5885,6 +5885,8 @@ void main() {
     await t.pumpAndSettle();
     ChatLook look() => Theme.of(t.element(find.text('🎨 Beach'))).extension<ChatLook>()!;
     expect(look().pattern, Pattern.fish);
+    // Not a chat within the chat.
+    expect(find.text('The build is ready'), findsNothing);
     if (shots != null) await _shoot(t, 'theme-card');
     final prefs = await SharedPreferences.getInstance();
     List<Object?> names() => [for (final o in jsonDecode(prefs.getString('look_own')!) as List) (o as Map)['name']];
