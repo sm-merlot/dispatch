@@ -23,6 +23,7 @@ import '../party/together.dart';
 import 'arena.dart';
 import 'nicknames.dart';
 import 'setup.dart';
+import 'sparks.dart' show botSign;
 import 'talk_view.dart';
 
 /// What it is called, what can be chosen before it, if anything, and where it is
@@ -266,7 +267,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     _rest();
     _ready = false;
     _bot = null;
-    final game = _meeting.game(room, guests, bots, [for (final g in guests) _calledIn(g), for (final b in bots) _botName(b)], how, seed, onOver: (o) => _played(room.me, guests, seed, o), onEnd: () {
+    final game = _meeting.game(room, guests, bots, [for (final g in guests) _calledIn(g), for (final b in bots) '$botSign${_botName(b)}'], how, seed, onOver: (o) => _played(room.me, guests, seed, o), onEnd: () {
       if (!mounted) return;
       // In the middle of it: out of the room too.
       if (room.playing) return Navigator.of(context).pop();

@@ -16,6 +16,7 @@ import 'package:client/games/result.dart';
 import 'package:client/games/room.dart';
 import 'package:client/ui/brawl/painter.dart' show BrawlPainter;
 import 'package:client/ui/fast/room_screen.dart';
+import 'package:client/ui/football/painter.dart' show PitchPainter;
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
 import 'package:client/xmpp/map_server.dart';
@@ -384,7 +385,8 @@ void main() {
     await t.pump();
     s.ticks(0, List.filled(300, [0, 0]));
     await frames(t, 200);
-    expect(find.text('Salty'), findsNothing); // painted above its head
+    final pitch = t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<PitchPainter>().single;
+    expect([...pitch.names.take(3), pitch.names.length], ['You', 'Ana', '🤖 Salty', 4]);
     await ui.picture(t, 'lobby-game');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
