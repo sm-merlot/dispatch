@@ -14,7 +14,10 @@ import 'boards.dart';
 /// Word by word, for who sits at [seat]: the board, and their tiles below it.
 /// Tiles can be tried out while the others play. Without [seat] one looks on.
 class WordView extends ConsumerStatefulWidget {
-  const WordView(this.round, {super.key, required this.seat, this.onPlay});
+  const WordView(this.round, {super.key, required this.seat, this.onPlay, this.fits = false});
+
+  /// Whether the height is given: then the board takes what the rest leaves.
+  final bool fits;
   final WordByWord round;
   final int? seat;
 
@@ -146,41 +149,42 @@ class _WordViewState extends ConsumerState<WordView> {
       Laid(problem: _?) => '',
       _ => tr('{0}: {1} points', [words, laid.points]),
     };
+    final board = DragTarget<int>(
+      onAcceptWithDetails: (d) {
+        if (_cellAt(d.offset) case final cell?) unawaited(_put(d.data, cell));
+      },
+      builder: (context, _, _) => AspectRatio(
+        aspectRatio: 1,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final cell = box.maxWidth / WordByWord.side;
+            return GestureDetector(
+              key: _board,
+              onTapUp: (d) => _tapCell((d.localPosition.dy ~/ cell).clamp(0, 14) * 15 + (d.localPosition.dx ~/ cell).clamp(0, 14)),
+              child: Stack(
+                children: [
+                  Positioned.fill(child: WordBoard(round, tried: _tiles, wrong: _wrong.isNotEmpty, onTap: _chosen == null && _laid.isEmpty ? null : _tapCell)),
+                  // Those that can still be moved.
+                  for (final MapEntry(key: at, value: l) in _laid.entries)
+                    Positioned(
+                      left: at % 15 * cell,
+                      top: at ~/ 15 * cell,
+                      width: cell,
+                      height: cell,
+                      child: _drag(l.slot, l.letter, const SizedBox.expand(), onTap: () => _tapCell(at)),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       spacing: 8,
       children: [
-        DragTarget<int>(
-          onAcceptWithDetails: (d) {
-            if (_cellAt(d.offset) case final cell?) unawaited(_put(d.data, cell));
-          },
-          builder: (context, _, _) => AspectRatio(
-            aspectRatio: 1,
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final cell = box.maxWidth / WordByWord.side;
-                return GestureDetector(
-                  key: _board,
-                  onTapUp: (d) => _tapCell((d.localPosition.dy ~/ cell).clamp(0, 14) * 15 + (d.localPosition.dx ~/ cell).clamp(0, 14)),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: WordBoard(round, tried: _tiles, wrong: _wrong.isNotEmpty, onTap: _chosen == null && _laid.isEmpty ? null : _tapCell)),
-                      // Those that can still be moved.
-                      for (final MapEntry(key: at, value: l) in _laid.entries)
-                        Positioned(
-                          left: at % 15 * cell,
-                          top: at ~/ 15 * cell,
-                          width: cell,
-                          height: cell,
-                          child: _drag(l.slot, l.letter, const SizedBox.expand(), onTap: () => _tapCell(at)),
-                        ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
+        widget.fits ? Flexible(child: board) : board,
         Semantics(
           liveRegion: true,
           child: Text(said, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(color: _wrong.isEmpty ? null : theme.colorScheme.error)),

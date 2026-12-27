@@ -67,7 +67,7 @@ typedef Option = (String move, String about);
           'Get rid of all cards: the colour or the sign has to match. A card is its colour (c, t, a or v) and its sign: a number, S to skip, R to turn around, D to draw two. wW is any colour, and wF makes me draw four as well.',
           'On top lies ${r.pile.last}, and the colour is ${r.color}. Your cards: ${r.hands[seat].join(' ')}. I have ${r.hands[1 - seat].length}.',
         ],
-        options: _lastCard(r, seat),
+        options: _lastCard(r, seat, chance),
       ),
     _ => throw UnsupportedError('$round is not for agents'),
   };
@@ -120,17 +120,19 @@ List<Option> _gin(GinRummy r, int seat) {
   ];
 }
 
-List<Option> _lastCard(LastCard r, int seat) {
+List<Option> _lastCard(LastCard r, int seat, Random chance) {
   final hand = r.hands[seat];
+  // Now and then it forgets to say it.
+  final calls = r.asksToCall && hand.length == 2 && chance.nextInt(3) > 0;
   String most() {
     int count(String color) => hand.where((c) => c[0] == color).length;
     return LastCard.colors.reduce((a, b) => count(b) > count(a) ? b : a);
   }
 
   return [
-    if (r.catchable case final who? when who != seat) (LastCard.catchOut(who), 'I forgot to say that I have one card left: makes me draw two. You are still on then'),
+    if (r.catchable case final who? when who != seat && !r.said) (LastCard.catchOut(who), 'I forgot to say that I have one card left: makes me draw two. You are still on then'),
     for (final c in {...hand})
-      if (r.fits(c)) (LastCard.put(c, color: LastCard.wild(c) ? most() : null, call: r.asksToCall && hand.length == 2), LastCard.wild(c) ? 'and the colour is ${most()} then' : 'puts it down'),
+      if (r.fits(c)) (LastCard.put(c, color: LastCard.wild(c) ? most() : null, call: calls), LastCard.wild(c) ? 'and the colour is ${most()} then' : 'puts it down'),
     if (r.due > 0) (LastCard.take, 'draws ${r.due} cards') else if (r.drawn != null) (LastCard.keep, 'keeps the card you drew') else (LastCard.draw, 'draws a card'),
   ];
 }

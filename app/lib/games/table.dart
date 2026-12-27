@@ -71,6 +71,10 @@ abstract class Round {
   /// may not matter in which order it arrives.
   bool get together => false;
 
+  /// Something that can be said at any time. It isn't counted as a move, so it
+  /// may cross with one: what comes of it must not depend on which was first.
+  bool aside(String move) => false;
+
   /// Whether this one has something to do now.
   bool canAct(int seat) => end == null && seat == turn;
 

@@ -69,15 +69,18 @@ void main() {
       await tap(t, find.text('Keep it'));
     } else {
       final card = move.substring(4, 6);
-      if (round().drawn == null) {
-        final f = find.byWidgetPredicate((w) => w is ColorCard && w.card == card && !w.dim).last;
-        await t.ensureVisible(f);
-        await t.tapAt(t.getRect(f).centerLeft + const Offset(6, 0));
-        await t.pumpAndSettle();
+      final f = find.byWidgetPredicate((w) => w is ColorCard && w.card == card && !w.dim).last;
+      await t.ensureVisible(f);
+      await t.tapAt(t.getRect(f).centerLeft + const Offset(6, 0));
+      await t.pumpAndSettle();
+      if (LastCard.wild(card)) {
+        await ui.look(t, 'last-colour');
+        await tap(t, find.text('teal'));
       }
-      if (move.endsWith('!')) await tap(t, find.byType(FilterChip));
-      await tap(t, find.text('Put down'));
-      if (LastCard.wild(card)) await tap(t, find.text('teal'));
+      if (move.endsWith('!') && round().end == null && round().silent != null) {
+        await tap(t, find.text('“Last card!”'));
+        expect((round().said, find.textContaining(': “Last card!”').evaluate().length), (true, 1));
+      }
     }
     expect(now().moves, before + 1, reason: move);
   }
@@ -101,6 +104,7 @@ void main() {
       await act(t, some(round(), call: false));
     }
     final who = round().silent!, other = (who + 1) % 3;
+    await ui.look(t, 'last-say');
     set(() => me = now().table!.seated[other]);
     await t.pumpAndSettle();
     await ui.look(t, 'last-silent');

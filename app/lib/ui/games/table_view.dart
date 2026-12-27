@@ -23,7 +23,13 @@ import 'word_view.dart';
 /// A game for two or more: who plays, and the game. Before it begins, who is
 /// there and the rules.
 class TableView extends StatelessWidget {
-  const TableView(this.game, {super.key, required this.me, required this.nameOf, this.onPlay, this.onAny});
+  /// Whether the other one is an agent.
+  final bool bot;
+
+  /// See [WordView.fits].
+  final bool fits;
+
+  const TableView(this.game, {super.key, required this.me, required this.nameOf, this.onPlay, this.onAny, this.bot = false, this.fits = false});
   final Game game;
   final String me;
   final String Function(String address) nameOf;
@@ -79,9 +85,10 @@ class TableView extends StatelessWidget {
             ],
           ),
           switch (round) {
+            final WordByWord r when fits => Flexible(child: WordView(r, key: ValueKey(game.id), seat: table.seatOf(me), onPlay: onPlay, fits: true)),
             final WordByWord r => WordView(r, key: ValueKey(game.id), seat: table.seatOf(me), onPlay: onPlay),
             final GinRummy r => GinView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
-            final LastCard r => LastCardView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay, onAny: onAny),
+            final LastCard r => LastCardView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay, onAny: onAny, ahead: bot),
             final Dots r => DotsView(r, key: ValueKey(game.id), names: names, onPlay: onPlay),
             final WordDuel r => DuelView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),
             final RentDay r => RentView(r, key: ValueKey(game.id), seat: table.seatOf(me), names: names, onPlay: onPlay),

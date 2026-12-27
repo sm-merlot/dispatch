@@ -45,7 +45,7 @@ extension Games on ChatClient {
   /// Does something in a game, if the rules allow it.
   void playGame(String chat, Game game, String play) {
     GameMessage message(bool over) => GameMessage(kind: game.kind, id: game.id, move: game.moves + 1, play: play, over: over);
-    String key(Game g) => '${g.moves} ${g.offers} ${g.over}';
+    String key(Game g) => '${g.moves} ${g.asides} ${g.offers} ${g.over}';
     final said = _said(chat);
     final before = _fold(chat, said)[game.id];
     final now = _fold(chat, [...said, (who: account, at: DateTime.now(), body: message(false).text())])[game.id];
