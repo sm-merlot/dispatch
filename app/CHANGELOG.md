@@ -1,5 +1,16 @@
 # dispatch-app
 
+## 0.104.0
+
+### Minor Changes
+
+- b060fbf: Shorter and clearer texts in the whole app. Details, such as what usage statistics contain, are behind an info button
+
+### Patch Changes
+
+- b060fbf: With "Online and typing" off you no longer see when others are typing, as the setting says
+- b060fbf: Word duel: a clear "Guess" key where Enter is, tap a letter to take it out, and always one word a game
+
 ## 0.103.0
 
 ### Minor Changes
