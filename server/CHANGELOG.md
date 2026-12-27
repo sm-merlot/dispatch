@@ -1,5 +1,11 @@
 # board-server
 
+## 0.27.0
+
+### Minor Changes
+
+- e71b2b6: Talk while you play: turn on the microphone in the waiting room of a live game, and hear everybody else who did, also during the game. The sound goes straight from phone to phone
+
 ## 0.26.0
 
 ### Minor Changes

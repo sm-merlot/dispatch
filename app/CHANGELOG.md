@@ -1,5 +1,69 @@
 # dispatch-app
 
+## 0.104.0
+
+### Minor Changes
+
+- b060fbf: Shorter and clearer texts in the whole app. Details, such as what usage statistics contain, are behind an info button
+
+### Patch Changes
+
+- b060fbf: With "Online and typing" off you no longer see when others are typing, as the setting says
+- b060fbf: Word duel: a clear "Guess" key where Enter is, tap a letter to take it out, and always one word a game
+
+## 0.103.0
+
+### Minor Changes
+
+- 099607d: "Your games" has a button to play alone
+
+## 0.102.0
+
+### Minor Changes
+
+- 052dfe0: Last card: one tap plays a card, a colour is chosen below your cards instead of on top of them, and "Last card!" is said after the card, with a button of its own. After three seconds the others can catch whoever forgot
+
+### Patch Changes
+
+- e39be00: Word by word fits into its place above the chat, without scrolling
+
+## 0.101.0
+
+### Minor Changes
+
+- b4be9de: The invitation to a live game becomes its scoreboard: who won how often, and how the last one ended
+
+## 0.100.0
+
+### Minor Changes
+
+- 0f88704: More games to play with bots and agents: rock, paper, scissors, connect the dots, word duel, word by word, gin rummy and last card. When a move of theirs does not count, the app tells them
+
+### Patch Changes
+
+- a7c5253: When a game cannot be played because the apps have different rules for it, it says who has to update. Games that take turns check that now as well
+
+## 0.99.0
+
+### Minor Changes
+
+- c98e00e: Live games are set up one step at a time: who you are, with the chosen character big and with its strengths, how you want to play, and then the rest. The game remembers who you were last, and Too many cooks and the party games don't ask for it
+- e71b2b6: Talk while you play: turn on the microphone in the waiting room of a live game, and hear everybody else who did, also during the game. The sound goes straight from phone to phone
+
+### Patch Changes
+
+- 8c97773: Live games are no longer offered in chats with bots and agents, who cannot play them
+
+## 0.98.0
+
+### Minor Changes
+
+- 8ea18f7: Studs up plays better: whoever you steer turns at once and goes exactly where the stick points, there are buttons to sprint and for a lob, and a pass gets stronger the longer you hold it. The pitch is bigger, a small map shows where everybody is, and the computer is easier to beat
+
+### Patch Changes
+
+- efbd4cd: In "Note to self" and with an agent, the list of games also shows those that need other people, greyed out.
+
 ## 0.97.0
 
 ### Minor Changes
