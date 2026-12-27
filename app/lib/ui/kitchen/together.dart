@@ -16,10 +16,15 @@ import '../fast/setup.dart';
 import '../fast/sparks.dart';
 import 'painter.dart';
 
+String starsWords(int stars) => '⭐' * stars + '☆' * (Kitchen.mostStars - stars);
+
 /// Too many cooks: all against the clock.
 class KitchenMeeting extends Meeting {
   /// Any of them, when it is -1.
   int _level = -1;
+
+  /// What was reached with these people, by kitchen.
+  Map<int, int> stars = const {};
 
   static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
 
@@ -82,7 +87,7 @@ class KitchenMeeting extends Meeting {
         Fighter.durian => tr('Guests pay more, so that it goes back to the kitchen'),
       };
 
-  static String _kitchen(int level) => switch (level) {
+  static String named(int level) => switch (level) {
         0 => tr('The corner café'),
         1 => tr('Two rooms'),
         2 => tr('The narrow door'),
@@ -106,7 +111,7 @@ class KitchenMeeting extends Meeting {
   Map<String, Object?> get rules => {'level': _level};
 
   @override
-  Widget rulesView(BuildContext context, int bots, VoidCallback onChange) => Choice(tr('Which kitchen'), [(-1, tr('Surprise me')), for (var i = 0; i < Kitchen.levels; i++) (i, '${_kitchen(i)} ${{for (final d in Kitchen.menuAt(i)) d.sign}.join()}')], _level, (n) {
+  Widget rulesView(BuildContext context, int bots, VoidCallback onChange) => Choice(tr('Which kitchen'), [(-1, tr('Surprise me')), for (var i = 0; i < Kitchen.levels; i++) (i, '${named(i)} ${{for (final d in Kitchen.menuAt(i)) d.sign}.join()}${switch (stars[i]) { null => '', final n => ' ${starsWords(n)}' }}')], _level, (n) {
         _level = n;
         onChange();
       });
@@ -144,7 +149,7 @@ class KitchenMeeting extends Meeting {
       buttons: (g) => _buttons(g, play.me),
       go: tr('Cook!'),
       ending: _ending,
-      onOver: (g) => onOver((won: const [], points: [g.points])),
+      onOver: (g) => onOver((won: const [], points: [g.points, g.level, g.stars])),
       onEnd: onEnd,
     );
   }
@@ -159,7 +164,7 @@ class KitchenMeeting extends Meeting {
       ];
 
   static (String, String?) _ending(Kitchen g) => (
-        '${g.stars == 0 ? tr('The guests are hungry') : '⭐' * g.stars}  ${g.points}',
+        '${g.stars == 0 ? tr('The guests are hungry') : starsWords(g.stars)}  ${g.points}',
         [
           tr('{0} served, {1} left hungry', [g.served, g.missed]),
           if (g.nextStar case final next?) tr('Next star at {0}', [next]),
@@ -175,7 +180,7 @@ class KitchenMeeting extends Meeting {
   static List<Widget> _hud(Kitchen g) {
     final left = (Kitchen.lasts - g.time) ~/ 60;
     return [
-      _Slip(child: Text('${left ~/ 60}:${'${left % 60}'.padLeft(2, '0')}  ·  ${g.points}', style: arenaStyle.copyWith(fontSize: 18))),
+      _Slip(child: Text('${left ~/ 60}:${'${left % 60}'.padLeft(2, '0')}  ·  ${[g.points, ?g.nextStar].join('/')}  ${starsWords(g.stars)}', style: arenaStyle.copyWith(fontSize: 18))),
       for (final o in g.orders)
         _Slip(
           left: o.left / (75 * 60),

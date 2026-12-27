@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../chat/store.dart';
 import '../games/game.dart' show GameMessage;
+import '../games/invite.dart' show Invite;
 import '../gifs/gifs.dart';
 import '../omemo/files.dart';
 import '../voice/voice.dart' show isPicture, isSticker;
@@ -40,8 +41,8 @@ List<List<ChatMessage>> groupMessages(List<ChatMessage> messages, {DateTime? sin
 bool isFromBefore(ChatMessage m, DateTime? since) =>
     since != null && m.secrecy == Secrecy.unreadable && !m.retracted && m.at.isBefore(since);
 
-/// Says that a game began or how it ended.
-bool isOfGame(ChatMessage m) => !m.retracted && GameMessage.parse(m.body) != null;
+/// Says that a game began or how it ended, or asks for a live one.
+bool isOfGame(ChatMessage m) => !m.retracted && (GameMessage.parse(m.body) != null || Invite.parse(m.body) != null);
 
 bool _only(ChatMessage m) =>
     m.urls.isNotEmpty &&

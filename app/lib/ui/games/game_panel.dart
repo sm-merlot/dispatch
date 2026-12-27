@@ -12,11 +12,16 @@ import '../../chat/store.dart';
 import '../../games/game.dart';
 import '../../games/guessing.dart';
 import '../../games/session.dart';
+import '../../games/invite.dart';
+import '../../games/kitchen.dart';
 import '../../games/play.dart';
+import '../../games/result.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
 import '../../sound/sounds.dart';
+import '../fast/room_screen.dart' show RoomScreen;
 import '../group_screen.dart' show nameOf;
+import '../kitchen/together.dart';
 import 'boards.dart';
 import 'computer_player.dart';
 import 'dots_view.dart';
@@ -453,9 +458,34 @@ String winsWords(Wins wins, String Function(String address) nameOf) => [for (fin
 
 String _againWords(Match? match) => match != null && !match.over ? tr('Next round') : tr('Rematch');
 
-/// The messages that began and ended games, when nothing else was said between
-/// them: a line in the middle of the chat, as they are from the app and from
-/// nobody in particular. It is about the latest, and opens to show them all.
+/// How it went after an invitation to a live game, of which [mine] is one's own.
+/// The points of the last one are [more]. [stars]: see [Results.kitchenStars].
+({String how, String? more}) inviteWords(FastKind kind, Tally? tally, String me, String Function(String address) nameOf, {required bool mine, Map<int, int> stars = const {}}) {
+  if (tally == null) return (how: mine ? tr('Waiting for others to join') : tr('Want to join?'), more: null);
+  final last = tally.results.last, points = last.points, won = [for (final seat in last.won) last.who[seat]];
+  if (last.kitchen case final now?) return (how: '${KitchenMeeting.named(now.level)} ${starsWords(now.stars)}', more: '${tr('Points: {0}', [points.first])} · ⭐ ${stars.values.fold(0, (a, b) => a + b)}/${Kitchen.levels * Kitchen.mostStars}');
+  if (kind == FastKind.kitchen) return (how: tr('Best together: {0}', [tally.best]), more: tally.results.length < 2 ? null : tr('Last game: {0}', [points.firstOrNull ?? 0]));
+  final how = won.contains(me)
+      ? tr('You won')
+      : won.isEmpty
+          ? tr('A draw')
+          : tr('{0} won', [won.map(nameOf).join(', ')]);
+  final seat = last.who.indexOf(me), goals = [...points]..sort();
+  return (
+    how: how,
+    more: switch (kind) {
+      // One's own goals first.
+      FastKind.football when points.length == 2 => seat < 0 || last.won.contains(seat) ? goals.reversed.join(':') : goals.join(':'),
+      FastKind.party when points.length >= last.who.length => [for (final (i, who) in last.who.indexed) '${nameOf(who)} ${points[i]}'].join(' · '),
+      _ => null,
+    },
+  );
+}
+
+/// The messages that began and ended games, also those that ask for a live one,
+/// when nothing else was said between them: a line in the middle of the chat, as
+/// they are from the app and from nobody in particular. It is about the latest,
+/// and opens to show them all.
 class GameTile extends ConsumerStatefulWidget {
   const GameTile(this.messages, {super.key, required this.client, required this.chat, required this.newest, required this.onDelete});
 
@@ -480,27 +510,39 @@ class _GameTileState extends ConsumerState<GameTile> {
     final theme = Theme.of(context), quiet = theme.colorScheme.onSurfaceVariant, client = widget.client, chat = widget.chat, me = client.account;
     final small = theme.textTheme.bodySmall?.copyWith(color: quiet);
     String name(String address) => nameOf(client, address);
-    final games = client.games(chat), now = ref.watch(openGameProvider);
+    final games = client.games(chat), tallies = client.tallies(chat), now = ref.watch(openGameProvider);
     final open = now?.chat == chat ? openGame(games, now!) : null;
-    // Each once, where it was last heard of.
-    final all = <String, ChatMessage>{};
+    // Each once, where it was last heard of: by the id of the game, or the room.
+    final all = <String, ({ChatMessage m, Invite? invite})>{};
     for (final m in widget.messages) {
-      final id = GameMessage.parse(m.body)!.id;
+      final invite = Invite.parse(m.body), id = invite?.room ?? GameMessage.parse(m.body)!.id;
       all
         ..remove(id)
-        ..[id] = m;
+        ..[id] = (m: m, invite: invite);
     }
-    final MapEntry(key: id, value: message) = all.entries.last;
-    final game = games[id], match = game == null ? null : Match.around(games, game);
-    final ended = [for (final id in all.keys) if (games[id] case final g? when g.over) g.at];
+    final MapEntry(key: id, value: (m: message, :invite)) = all.entries.last;
+    final game = invite == null ? games[id] : null, match = game == null ? null : Match.around(games, game);
+    final ended = [
+      for (final MapEntry(key: id, value: (m: _, :invite)) in all.entries)
+        if (invite != null) ?tallies[id]?.results.last.at else if (games[id] case final g? when g.over) g.at,
+    ];
     final session = ended.isEmpty ? null : client.session(chat, ended.reduce((a, b) => a.isAfter(b) ? a : b));
     final failed = [for (final m in widget.messages) if (m.delivery == Delivery.failed) m.id];
-    // Of a game that can't be followed there is only the line for people.
-    InlineSpan line(Game? g, ChatMessage m) => g == null
-        ? TextSpan(text: _said(m).substring(GameMessage.shown.length))
-        : TextSpan(children: [TextSpan(text: '${g.kind.title}${g.kind.colon}'), TextSpan(text: gameWords(g, me, name), style: const TextStyle(fontWeight: FontWeight.w600))]);
+    ({String how, String? more}) invited(Invite i, ChatMessage m) => inviteWords(i.kind, tallies[i.room], me, name, mine: m.mine, stars: i.kind == FastKind.kitchen ? client.kitchenStars(chat) : const {});
+    InlineSpan line(String id, ChatMessage m, Invite? invite) {
+      final (title, how) = switch (games[id]) {
+        _ when invite != null => ('${invite.kind.title}: ', invited(invite, m).how),
+        final g? => ('${g.kind.title}${g.kind.colon}', gameWords(g, me, name)),
+        // Of a game that can't be followed there is only the line for people.
+        null => (_said(m).substring(GameMessage.shown.length), ''),
+      };
+      return TextSpan(children: [TextSpan(text: title), TextSpan(text: how, style: const TextStyle(fontWeight: FontWeight.w600))]);
+    }
+
     final again = game != null && game.over && !game.tooNew && widget.newest && game.kind.offered && game.sideOf(me) != null && !games.values.any((g) => g.first.after == id);
     final opener = ref.read(openGameProvider.notifier);
+    void join(Invite invite) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, invite)));
+    final opens = game != null || all.length > 1;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
@@ -511,7 +553,7 @@ class _GameTileState extends ConsumerState<GameTile> {
             borderRadius: BorderRadius.circular(18),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: game == null && all.length == 1 ? null : () => setState(() => _unfolded = !_unfolded),
+              onTap: opens ? () => setState(() => _unfolded = !_unfolded) : null,
               onLongPress: widget.onDelete,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -524,26 +566,39 @@ class _GameTileState extends ConsumerState<GameTile> {
                       spacing: 8,
                       children: [
                         Icon(Icons.sports_esports_outlined, size: 16, color: quiet),
-                        Flexible(child: Text.rich(line(game, message), style: theme.textTheme.bodyMedium?.copyWith(color: quiet))),
-                        if (game != null || all.length > 1)
-                          Icon(_unfolded ? Icons.expand_less : Icons.expand_more, size: 18, color: quiet, semanticLabel: _unfolded ? tr('Show less') : tr('Show more')),
+                        Flexible(child: Text.rich(line(id, message, invite), style: theme.textTheme.bodyMedium?.copyWith(color: quiet))),
+                        if (opens) Icon(_unfolded ? Icons.expand_less : Icons.expand_more, size: 18, color: quiet, semanticLabel: _unfolded ? tr('Show less') : tr('Show more')),
                       ],
                     ),
                     if (match != null) Text(matchWords(match, me, name), textAlign: TextAlign.center, style: small),
+                    if (invite != null)
+                      if (invited(invite, message).more case final more?) Text(more, textAlign: TextAlign.center, style: small),
                     // A match alone has said it already.
                     if (session != null && session.wins.length > 1 && session.games > (match?.played ?? 1))
                       Text(tr('Wins: {0}', [winsWords(session.wins, name)]), textAlign: TextAlign.center, style: small),
                     if (_unfolded)
-                      for (final MapEntry(key: id, value: m) in all.entries)
+                      for (final MapEntry(key: id, value: (:m, :invite)) in all.entries)
                         InkWell(
-                          onTap: games[id] == null ? null : () => opener.open(chat, id, still: true),
+                          onTap: invite != null ? () => join(invite) : games[id] == null ? null : () => opener.open(chat, id, still: true),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Row(
                               spacing: 12,
                               children: [
-                                if (games[id] case final g?) ExcludeSemantics(child: IgnorePointer(child: SizedBox.square(dimension: 72, child: FittedBox(child: SizedBox(width: 150, height: 150, child: Center(child: _picture(g, me))))))),
-                                Expanded(child: Text.rich(line(games[id], m), style: theme.textTheme.bodyMedium)),
+                                if (invite != null)
+                                  ExcludeSemantics(child: SizedBox.square(dimension: 72, child: Center(child: Text(invite.kind.sign, style: const TextStyle(fontSize: 40)))))
+                                else if (games[id] case final g?)
+                                  ExcludeSemantics(child: IgnorePointer(child: SizedBox.square(dimension: 72, child: FittedBox(child: SizedBox(width: 150, height: 150, child: Center(child: _picture(g, me))))))),
+                                Expanded(
+                                  child: Text.rich(
+                                    TextSpan(children: [
+                                      line(id, m, invite),
+                                      if (invite != null)
+                                        if (invited(invite, m).more case final more?) TextSpan(text: '\n$more', style: small),
+                                    ]),
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ),
                                 Text(TimeOfDay.fromDateTime(m.at.toLocal()).format(context), style: small),
                               ],
                             ),
@@ -559,7 +614,9 @@ class _GameTileState extends ConsumerState<GameTile> {
                         },
                         child: Text(tr('Not sent. Send again')),
                       ),
-                    if (game != null && !game.over && open?.id != id)
+                    if (invite != null)
+                      TextButton(style: _slim, onPressed: () => join(invite), child: Text(tr('Join')))
+                    else if (game != null && !game.over && open?.id != id)
                       TextButton(style: _slim, onPressed: () => opener.open(chat, id), child: Text(game.turnOf(me) ? tr('Play') : tr('View')))
                     else if (again)
                       TextButton(

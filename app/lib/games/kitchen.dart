@@ -499,6 +499,8 @@ class Kitchen implements Fast {
     return n;
   }
 
+  static const mostStars = 3;
+
   /// One to three when it went well, for as many as they are.
   int get stars => [for (final n in _forStars) if (points >= n) n].length;
   List<int> get _forStars => [for (final n in const [60, 130, 220]) n * (6 + people * 4) ~/ 10];

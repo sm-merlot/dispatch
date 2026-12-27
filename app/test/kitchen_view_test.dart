@@ -6,6 +6,7 @@ import 'package:client/ui/fast/nicknames.dart';
 import 'package:client/ui/fast/start_screen.dart';
 import 'package:client/ui/fast/sparks.dart';
 import 'package:client/ui/kitchen/painter.dart';
+import 'package:client/ui/kitchen/together.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,6 +116,17 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pumpWidget(kitchen());
     expect(painted, isNot(frame()));
+  });
+
+  testWidgets('the best with these people, where the kitchen is chosen', (t) async {
+    t.view
+      ..physicalSize = const Size(1688, 1100)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final meeting = KitchenMeeting()..stars = const {0: 2, 3: 0};
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: Scaffold(body: Builder(builder: (context) => meeting.rulesView(context, 0, () {}))))));
+    await ui.picture(t, 'kitchen-lobby');
+    expect((find.textContaining('⭐⭐☆').evaluate().length, find.textContaining('☆').evaluate().length), (1, 2));
   });
 
   testWidgets('four in a kitchen, with their names', (t) async {
