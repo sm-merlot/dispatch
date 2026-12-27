@@ -238,7 +238,7 @@ class _DuelViewState extends ConsumerState<DuelView> {
                 ),
               // How the others get on, but not with what. Beside it: on a phone
               // the keys are to stay in sight.
-              Flexible(
+              if (round.guesses.indexed.any((g) => g.$1 != seat && !round.out.contains(g.$1))) Flexible(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: _size * 6.5),
                   child: Wrap(
@@ -331,7 +331,8 @@ class _Keys extends StatelessWidget {
             ),
           ),
         );
-    final rows = letters == Letters.french ? const ['AZERTYUIOP', 'QSDFGHJKLM', 'WXCVBN'] : const ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+    // The M is where it is in English, so that both have the same shape.
+    final rows = letters == Letters.french ? const ['AZERTYUIOP', 'QSDFGHJKL', 'WXCVBNM'] : const ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
     return Column(
       mainAxisSize: MainAxisSize.min,
       spacing: 5,
@@ -339,14 +340,14 @@ class _Keys extends StatelessWidget {
         for (final (i, row) in rows.indexed)
           Row(
             children: [
-              if (row.length < 10 && i < 2) const Spacer(),
+              if (i == 1) const Spacer(),
               for (final l in row.split('')) key(onTap: () => onLetter(l), label: [l, if (markOf(l) case final mark?) _markWords(mark)].join(', '), mark: markOf(l), child: Text(l)),
-              if (row.length < 10 && i < 2) const Spacer(),
+              if (i == 1) const Spacer(),
               if (i == 2) ...[
                 key(onTap: onErase, label: tr('Erase'), child: const Icon(Icons.backspace_outlined, size: 18)),
                 // Where a keyboard has Enter.
                 Expanded(
-                  flex: 18 - 2 * row.length,
+                  flex: 4,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     child: FilledButton(

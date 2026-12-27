@@ -1,6 +1,7 @@
 import 'package:client/chat/client.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/games/daily.dart';
+import 'package:client/ui/games/duel_view.dart';
 import 'package:client/games/duel_words.dart';
 import 'package:client/games/game.dart' show Level;
 import 'package:client/games/merge.dart';
@@ -52,6 +53,17 @@ void main() {
 
   testWidgets('the word of the day: guessed, kept and shared without giving it away', (t) async {
     await show(t, SoloKind.daily);
+    // The keys have the same shape in both languages, and the grid is in the middle.
+    (Rect, Rect, Rect, double) places() => (t.getRect(find.text('M')), t.getRect(find.bySemanticsLabel('Erase')), t.getRect(find.widgetWithText(FilledButton, 'Guess')), t.getCenter(find.byType(DuelGrid)).dx);
+    final english = places();
+    await t.tap(find.text('French'));
+    await t.pumpAndSettle();
+    expect(find.text('A'), findsOneWidget);
+    expect(places(), english);
+    expect(english.$4, moreOrLessEquals(t.getCenter(find.byType(Scaffold).last).dx, epsilon: 1));
+    await ui.look(t, 'solo-daily-french');
+    await t.tap(find.text('English'));
+    await t.pumpAndSettle();
     final now = Daily.read(Letters.english, null, DateTime.now()), word = now.word;
     final other = duelWords(Letters.english).firstWhere((w) => w.split('').toSet().intersection(word.split('').toSet()).length == 2 && w != word);
     await type(t, other);
