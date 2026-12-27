@@ -64,7 +64,7 @@ void main() {
     await ui.look(t, 'solo-daily-done');
     await t.tap(find.text('Share'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Note to self'));
+    await t.tap(find.text('Me (You)'));
     await t.pumpAndSettle();
     final said = client.store.messages(client.account).first.body;
     expect(said, startsWith('Daily word ${now.day}: 2/6\n'));

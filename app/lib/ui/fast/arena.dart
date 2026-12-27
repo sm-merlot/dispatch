@@ -300,6 +300,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                   Positioned.fill(
                     child: FocusScope(
                       node: _menu,
+                      autofocus: true,
                       child: FilledButtonTheme(
                       // With a controller one has to see which is chosen.
                       data: FilledButtonThemeData(style: ButtonStyle(side: WidgetStateProperty.resolveWith((s) => _pressed.padded.value && s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 3) : null)).merge(FilledButtonTheme.of(context).style)),

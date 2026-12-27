@@ -167,7 +167,11 @@ void main() {
     expect(find.text('Continue'), findsOneWidget);
     final time = g.time;
     await frames(t, 20);
+    expect(Focus.of(t.element(find.text('Continue'))).hasPrimaryFocus, isTrue);
     await ui.picture(t, 'controller-pause');
+    await pad('KEYCODE_DPAD_RIGHT', 1);
+    expect(Focus.of(t.element(find.text('Stop'))).hasPrimaryFocus, isTrue);
+    await pad('KEYCODE_DPAD_RIGHT', 0);
     expect(g.time, time);
     await press('BUTTON_B');
     await frames(t, 5);

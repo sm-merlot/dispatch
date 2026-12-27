@@ -125,7 +125,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 Row(
                   children: [
                     Expanded(child: Text(tr('A new phone can\'t read your old encrypted messages. Make a backup here, then restore it on the new phone after signing in.'))),
-                    InfoButton(tr('Backup'), tr('Keep the file and its password somewhere safe. To bring messages to a device you already use, you can also send the file in “Note to self”.')),
+                    InfoButton(tr('Backup'), tr('Keep the file and its password somewhere safe. To bring messages to a device you already use, you can also send the file to yourself.')),
                   ],
                 ),
                 const SizedBox(height: 24),

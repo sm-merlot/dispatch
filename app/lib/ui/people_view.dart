@@ -472,7 +472,7 @@ class _AddDialogState extends State<_AddDialog> {
                   child: TextButton.icon(
                     onPressed: () => Navigator.of(context).pop(widget.client.account),
                     icon: const Icon(Icons.edit_note),
-                    label: Text(tr('Note to self')),
+                    label: Text(widget.client.me.title),
                   ),
                 ),
               ],
