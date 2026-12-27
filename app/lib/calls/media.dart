@@ -153,6 +153,47 @@ abstract class CallMedia {
 
 final callMediaProvider = Provider<CallMedia Function()>((_) => _WebRtc.new);
 
+/// A connection that is helped by [relays].
+Future<RTCPeerConnection> connectBy(List<Relay> relays) async {
+  Future<RTCPeerConnection> connect(List<Relay> relays) => createPeerConnection({
+        'sdpSemantics': 'unified-plan',
+        'iceServers': [
+          for (final r in relays) {'urls': r.url, 'username': ?r.username, 'credential': ?r.password},
+        ],
+      });
+  try {
+    return await connect(relays);
+  } catch (_) {
+    if (relays.isEmpty) rethrow;
+    // One that WebRTC doesn't take must not stop the call.
+    return connect(const []);
+  }
+}
+
+/// Throws [NoMicrophone].
+Future<MediaStream> openMicrophone() async {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
+      'video': false,
+    });
+  } catch (_) {
+    // The plugin throws plain texts.
+    throw NoMicrophone();
+  }
+}
+
+/// Waits until the device's addresses are in [description], so that one message
+/// will do.
+Future<void> gather(RTCPeerConnection peer, RTCSessionDescription description) async {
+  final gathered = Completer<void>();
+  peer.onIceGatheringState = (state) {
+    if (state == RTCIceGatheringState.RTCIceGatheringStateComplete && !gathered.isCompleted) gathered.complete();
+  };
+  await peer.setLocalDescription(description);
+  await gathered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
+}
+
 class _WebRtc extends CallMedia {
   RTCPeerConnection? _peer;
   MediaStream? _mic;
@@ -176,21 +217,7 @@ class _WebRtc extends CallMedia {
     // one network, and where both have an address of their own.
     final relays = await this.relays;
     await _check();
-    Future<RTCPeerConnection> connect(List<Relay> relays) => createPeerConnection({
-          'sdpSemantics': 'unified-plan',
-          'iceServers': [
-            for (final r in relays) {'urls': r.url, 'username': ?r.username, 'credential': ?r.password},
-          ],
-        });
-    RTCPeerConnection peer;
-    try {
-      peer = await connect(relays);
-    } catch (_) {
-      if (relays.isEmpty) rethrow;
-      // One that WebRTC doesn't take must not stop the call.
-      peer = await connect(const []);
-    }
-    _peer = peer;
+    final peer = _peer = await connectBy(relays);
     await _check();
     peer.onConnectionState = (state) {
       if (_closed) return;
@@ -211,17 +238,7 @@ class _WebRtc extends CallMedia {
       await _theirs.initialize();
       if (!_closed) await _theirs.setSrcObject(stream: event.streams.first);
     };
-    final MediaStream mic;
-    try {
-      mic = await navigator.mediaDevices.getUserMedia({
-        'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
-        'video': false,
-      });
-    } catch (_) {
-      // The plugin throws plain texts.
-      throw NoMicrophone();
-    }
-    _mic = mic;
+    final mic = _mic = await openMicrophone();
     await _check();
     await _useKept();
     await _check();
@@ -241,14 +258,8 @@ class _WebRtc extends CallMedia {
     throw StateError('The call is over');
   }
 
-  /// Waits until the device's addresses are in it, so that one message will do.
   Future<String> _describe(RTCPeerConnection peer, RTCSessionDescription description) async {
-    final gathered = Completer<void>();
-    peer.onIceGatheringState = (state) {
-      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete && !gathered.isCompleted) gathered.complete();
-    };
-    await peer.setLocalDescription(description);
-    await gathered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
+    await gather(peer, description);
     await _check();
     return (await peer.getLocalDescription())!.sdp!;
   }
@@ -506,13 +517,13 @@ class _WebRtc extends CallMedia {
     _gone = true;
     await _mine.dispose();
     await _theirs.dispose();
-    await _usualSound();
+    await usualSound();
   }
 }
 
 /// After a call or ringing an iPhone would go on playing voice messages as it
 /// played that.
-Future<void> _usualSound() async {
+Future<void> usualSound() async {
   if (defaultTargetPlatform == TargetPlatform.iOS) await AudioPlayer.global.setAudioContext(AudioContext());
 }
 
@@ -578,7 +589,7 @@ class _Ringer implements Ringer {
     _buzz!.cancel();
     _buzz = null;
     await _player?.stop();
-    await _usualSound();
+    await usualSound();
   }
 }
 

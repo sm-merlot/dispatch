@@ -2123,4 +2123,8 @@ const _french = {
   'On your own': 'En solo',
   'Invite this chat to a game': 'Invite cette discussion à jouer',
   'Five matches, a final and a trophy': 'Cinq matchs, une finale et un trophée',
+  'Talk while you play': 'Parler en jouant',
+  'Stop talking': 'Arrêter de parler',
+  'Turn on the microphone': 'Activer le micro',
+  'Not during a call': 'Pas pendant un appel',
 };

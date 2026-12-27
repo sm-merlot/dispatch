@@ -19,21 +19,26 @@ enum FastKind {
 
 /// A message that asks a chat to meet in a room for a fast game.
 class Invite {
-  const Invite(this.kind, this.room);
+  const Invite(this.kind, this.room, {this.key});
   final FastKind kind;
   final String room;
+
+  /// With what those in the room encrypt how to reach each other, to talk. The
+  /// play server knows the room, but not this. An app before 0.100 sends none, and
+  /// takes no notice of it in the first line.
+  final String? key;
 
   static const sign = '👾 ';
 
   /// In English, as all that is sent.
-  String text() => '$sign${kind.english}, who dares?\nplay: ${kind.id}, room: $room';
+  String text() => '$sign${kind.english}, who dares?${key == null ? '' : ' #$key'}\nplay: ${kind.id}, room: $room';
   String get line => '$sign${tr('{0}, who dares?', [kind.title])}';
 
-  static final _said = RegExp(r'^👾 .*\nplay: ([a-z-]+), room: ([0-9a-f]{32})\s*$');
+  static final _said = RegExp(r'^👾 [^\n#]*(?:#([0-9a-f]{32}))?\nplay: ([a-z-]+), room: ([0-9a-f]{32})\s*$');
 
   static Invite? parse(String body) {
     if (!body.startsWith(sign)) return null;
-    final m = _said.firstMatch(body), kind = FastKind.values.where((k) => k.id == m?[1]).firstOrNull;
-    return kind == null ? null : Invite(kind, m![2]!);
+    final m = _said.firstMatch(body), kind = FastKind.values.where((k) => k.id == m?[2]).firstOrNull;
+    return kind == null ? null : Invite(kind, m![3]!, key: m[1]);
   }
 }

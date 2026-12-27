@@ -3,6 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:client/calls/calls.dart';
+import 'package:client/calls/media.dart' show MediaState, NoMicrophone;
+import 'package:client/calls/talk_media.dart';
+import 'package:client/games/talk.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:client/games/brawl.dart' show Fighter;
 import 'package:client/games/fast.dart';
 import 'package:client/games/invite.dart';
@@ -68,8 +73,55 @@ class FakeSocket extends Stream<Object?> implements WebSocket {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+/// A room of which only what is told matters.
+class _Wire extends ChangeNotifier implements Room {
+  late void Function(String) to;
+  @override
+  void Function(String what)? onTold;
+  @override
+  void tells(String what) => to(what);
+  @override
+  Out? out;
+  @override
+  List<Guest> guests = const [];
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class FakeTalk extends TalkMedia {
+  final did = <String>[], peers = <String>{};
+  bool muted = false, closed = false, refused = false;
+  Map<String, double> levelsNow = const {};
+  @override
+  Future<void> open() async => refused ? throw NoMicrophone() : null;
+  @override
+  Future<String> offer(String who) async {
+    did.add('offer');
+    peers.add(who);
+    return 'offer';
+  }
+
+  @override
+  Future<String> answer(String who, String offer) async {
+    did.add('answer');
+    peers.add(who);
+    return 'answer';
+  }
+
+  @override
+  Future<void> accept(String who, String answer) async => did.add('accept');
+  @override
+  void mute(bool on) => muted = on;
+  @override
+  Future<Map<String, double>> levels() async => levelsNow;
+  @override
+  Future<void> drop(String who) async => peers.remove(who);
+  @override
+  Future<void> close() async => closed = true;
+}
+
 /// Opens a room for [kind] with Ana in it too, who sits second.
-Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, Map<String, Object?> ana = const {}, int others = 1, Object rules = 1}) async {
+Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? talk, Map<String, Object?> ana = const {}, int others = 1, Object rules = 1}) async {
   final link = FakeLink();
   await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
   link.online();
@@ -77,15 +129,19 @@ Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, Map<String,
   link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
   await t.pumpAndSettle();
   final client = ui.clientOf(t), socket = FakeSocket();
-  await t.pumpWidget(RepaintBoundary(
+  await t.pumpWidget(ProviderScope(
+    key: UniqueKey(),
+    overrides: [callsProvider.overrideWithValue(null), if (talk != null) talkMediaProvider.overrideWithValue(() => talk)],
+    child: RepaintBoundary(
     child: MaterialApp(
       theme: appTheme(const Style(), Brightness.light),
       debugShowCheckedModeBanner: false,
-      home: RoomScreen(client, 'ana@example.net', kind, 'a' * 32,
+      home: RoomScreen(client, 'ana@example.net', Invite(kind, 'a' * 32, key: talk == null ? null : 'c' * 32),
           make: (about) => Room(const MapServer('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic x'), 'a' * 32, about, connect: (at, _) async {
                 expect('$at', 'wss://map.example.org/v1/play/${'a' * 32}');
                 return socket;
               })),
+    ),
     ),
   ));
   await t.pump();
@@ -97,7 +153,7 @@ Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, Map<String,
   }
   final me = socket.said.lastWhere((w) => w['about'] != null)['about']! as Map<String, Object?>;
   expect((me['who'], me['rules']), ('me@example.org', kind.rules));
-  socket.says({'you': 0, 'players': [me, for (var i = 0; i < others; i++) {'who': i == 0 ? 'ana@example.net' : 'p$i@example.net', 'rules': rules == 1 ? kind.rules : rules, ...ana}]});
+  socket.says({'you': 0, if (talk != null) 'tells': true, 'players': [me, for (var i = 0; i < others; i++) {'who': i == 0 ? 'ana@example.net' : 'p$i@example.net', 'rules': rules == 1 ? kind.rules : rules, ...ana}]});
   await t.pump();
   await t.pump();
   return socket;
@@ -206,6 +262,55 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('talking: turned on in the room, heard in the game, and muted there', (t) async {
+    final media = FakeTalk(), s = await meet(t, FastKind.dustUp, talk: media, ana: {'as': 'whirl'});
+    await t.tap(find.text('Talk while you play'));
+    await t.pumpAndSettle();
+    // Ana talks, too.
+    final hers = FakeTalk(), room = _Wire(), ana = Talk(room, 'c' * 32, 'ana@example.net', media: () => hers, relays: () async => const []);
+    room.to = (what) => s.says({'told': what});
+    var passed = 0;
+    Future<void> pass() async {
+      for (var i = 0; i < 12; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+        final all = s.said.where((w) => w['tell'] != null).toList();
+        for (final w in all.skip(passed)) {
+          room.onTold!(w['tell']! as String);
+        }
+        passed = all.length;
+        await t.pump();
+      }
+    }
+
+    await t.runAsync(ana.turnOn);
+    await pass();
+    expect({...media.did, ...hers.did}, {'offer', 'answer', 'accept'});
+    media.levelsNow = {media.peers.single: 0.4};
+    media.onState(media.peers.single, MediaState.connected);
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump();
+    expect(find.byIcon(Icons.mic), findsNWidgets(3));
+    await ui.look(t, 'talk-room');
+    await t.tap(find.text('Go!'));
+    s.says({'start': s.said.lastWhere((w) => w['start'] != null)['start'], 'seed': 5, 'seats': 2});
+    await t.pump();
+    await t.pump();
+    s.ticks(0, List.filled(120, [0, 0]));
+    await frames(t, 110);
+    expect(find.text('Ana'), findsWidgets);
+    await ui.picture(t, 'talk');
+    await t.tap(find.byTooltip('Mute'));
+    await pass();
+    expect(media.muted, true);
+    expect(ana.talkers.values.single.muted, true);
+    await t.pumpWidget(const SizedBox());
+    await pass();
+    expect(media.closed, true);
+    expect(ana.talkers, isEmpty);
+    ana.dispose();
+    await t.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('invited in the chat', (t) async {
     final link = FakeLink();
     await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link);
@@ -217,6 +322,9 @@ void main() {
     await t.pumpAndSettle();
     final invite = Invite(FastKind.dustUp, 'b' * 32);
     expect(Invite.parse(invite.text())!.room, 'b' * 32);
+    expect(Invite.parse(invite.text())!.key, null);
+    final talks = Invite.parse(Invite(FastKind.dustUp, 'b' * 32, key: 'c' * 32).text())!;
+    expect((talks.room, talks.key), ('b' * 32, 'c' * 32));
     link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='i1'><body>${invite.text()}</body></message>");
     await t.pumpAndSettle();
     expect(find.text('👾 Dust-up, who dares?'), findsOneWidget);

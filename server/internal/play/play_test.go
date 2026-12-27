@@ -259,3 +259,50 @@ func TestWhoIsLetIn(t *testing.T) {
 	}
 	t.Error("the empty room is still there")
 }
+
+func TestTell(t *testing.T) {
+	_, url := serve(t)
+	a := join(t, url+name, "a", 0)
+	if a.hear("players")["tells"] != true {
+		t.Fatal("doesn't say that it passes on")
+	}
+	b := join(t, url+name, "b", 0)
+	b.hear("players")
+	a.hear("players")
+	// More than anything else may be.
+	long := strings.Repeat("x", 12<<10)
+	a.say(map[string]any{"tell": long})
+	if got := b.hear("told")["told"]; got != long {
+		t.Fatalf("got %v", got)
+	}
+	// During a game too, and not back to who said it.
+	a.say(map[string]any{"start": 1})
+	b.hear("start")
+	b.say(map[string]any{"tell": "hi"})
+	if got := a.hear("told")["told"]; got != "hi" {
+		t.Fatalf("got %v", got)
+	}
+	// Not without end, but nobody is thrown out for it.
+	for range mostTells + 20 {
+		b.say(map[string]any{"tell": "again"})
+	}
+	b.say(map[string]any{"ping": 7})
+	b.hear("pong")
+	n := 0
+	a.say(map[string]any{"stop": true})
+	for {
+		kind, raw, err := a.read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind == websocket.MessageText && strings.Contains(string(raw), "again") {
+			n++
+		}
+		if kind == websocket.MessageText && strings.Contains(string(raw), "players") {
+			break
+		}
+	}
+	if n > mostTells {
+		t.Fatalf("%d came through", n)
+	}
+}

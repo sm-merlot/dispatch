@@ -9,6 +9,7 @@ import '../../games/netplay.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
 import 'controls.dart';
+import 'talk_view.dart';
 
 const _outline = [Shadow(blurRadius: 6), Shadow(blurRadius: 2)];
 
@@ -203,6 +204,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
 
   @override
   Widget build(BuildContext context) {
+    final talk = TalkScope.of(context);
     final (title, below) = _over ? widget.ending(_game) : ('', null);
     return PopScope(
       canPop: false,
@@ -228,8 +230,8 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                 Positioned.fill(right: box.maxWidth * 0.52, child: Stick(_pressed)),
                 Positioned(right: 14 + MediaQuery.paddingOf(context).right, bottom: 14, child: ValueListenableBuilder(valueListenable: _frame, builder: (_, _, _) => Buttons(_pressed, widget.buttons(_game)))),
                 Positioned(
-                  left: 60,
-                  right: 60,
+                  left: talk == null ? 60 : 104,
+                  right: talk == null ? 60 : 104,
                   top: 6,
                   child: IgnorePointer(
                     child: ValueListenableBuilder(
@@ -248,6 +250,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                     onPressed: () => _pause(true),
                   ),
                 ),
+                if (talk != null) Positioned(right: 52 + MediaQuery.paddingOf(context).right, top: 4, child: TalkCorner(talk)),
                 if (!_paused && !_over)
                   Positioned.fill(
                     child: IgnorePointer(

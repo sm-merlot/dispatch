@@ -2116,4 +2116,8 @@ const inGerman = {
   'On your own': 'Für dich allein',
   'Invite this chat to a game': 'Lade diesen Chat zu einem Spiel ein',
   'Five matches, a final and a trophy': 'Fünf Spiele, ein Finale und ein Pokal',
+  'Talk while you play': 'Beim Spielen reden',
+  'Stop talking': 'Nicht mehr reden',
+  'Turn on the microphone': 'Mikrofon einschalten',
+  'Not during a call': 'Nicht während eines Anrufs',
 };

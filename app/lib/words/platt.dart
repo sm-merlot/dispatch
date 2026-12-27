@@ -2111,4 +2111,8 @@ const inPlatt = {
   'On your own': 'Fer disch elèèn',
   'Invite this chat to a game': 'Dèr Chat zù eme Schbiel ìnlaade',
   'Five matches, a final and a trophy': 'Fìnnef Schbiele, e Finaal ùnn e Pokaal',
+  'Talk while you play': 'Biem Schbiele rédde',
+  'Stop talking': 'Nìmméh rédde',
+  'Turn on the microphone': 'Mikro ònschdélle',
+  'Not during a call': 'Nìtt bie eme Ònruf',
 };
