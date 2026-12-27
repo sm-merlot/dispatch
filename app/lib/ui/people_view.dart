@@ -345,6 +345,7 @@ String preview(ChatMessage m) {
   if (Score.parse(m.body) case final score?) return score.line;
   if (Result.parse(m.body) case final result?) return '🕹 ${result.kind.title}: ${tr('the game is over')}';
   if (GameMessage.parse(m.body) case final game?) return gameLine(game, m);
+  if (GameMessage.ofUnknown(m.body) case final line?) return line;
   final body = textWithoutFiles(m);
   final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (Place.parse(text) case final place?) return place.until == null ? tr('📍 Location') : tr('📍 Live location');

@@ -41,8 +41,7 @@ enum Sfx {
   wash,
   place,
   card,
-  pop,
-  dice;
+  pop;
 
   const Sfx([this.kinds = 1]);
   final int kinds;

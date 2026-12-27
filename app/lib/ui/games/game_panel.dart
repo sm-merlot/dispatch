@@ -9,9 +9,7 @@ import '../../chat/client.dart';
 import '../../games/battleships.dart';
 import '../../games/dots.dart';
 import '../../games/game.dart';
-import '../../games/last_card.dart';
 import '../../games/play.dart';
-import '../../games/rent.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
 import '../../sound/sounds.dart';
@@ -22,12 +20,10 @@ import 'dots_view.dart';
 import 'game_sign.dart';
 import 'guess_views.dart';
 import 'know_view.dart';
-import 'last_card_view.dart';
 import 'question_sets.dart';
 import 'new_game.dart';
 import 'sea.dart';
 import 'choices.dart';
-import 'playing_card.dart';
 import 'table_view.dart';
 import 'word_view.dart';
 import '../../words/tr.dart';
@@ -115,8 +111,6 @@ class _Heard extends StatefulWidget {
 class _HeardState extends State<_Heard> {
   late int _moves = widget.game.moves;
   late bool _over = widget.game.over;
-  late (int, int)? _dice = _thrown;
-  (int, int)? get _thrown => switch (widget.game.table?.round) { final RentDay r => r.dice, _ => null };
 
   @override
   void didUpdateWidget(_Heard old) {
@@ -125,10 +119,9 @@ class _HeardState extends State<_Heard> {
     if (game.over && !_over) {
       sounds.play(switch (game.ending!.winner) { null => Sfx.over, final who when who == widget.me => Sfx.win, _ => game.sideOf(widget.me) == null ? Sfx.over : Sfx.lose });
     } else if (moved) {
-      sounds.play(switch (game.kind) { GameKind.gin || GameKind.lastCard => Sfx.card, GameKind.rent => _thrown == null || _thrown == _dice ? Sfx.coin : Sfx.dice, _ => Sfx.place }, loud: 0.8);
+      sounds.play(Sfx.place, loud: 0.8);
     }
     _moves = game.moves;
-    _dice = _thrown;
     _over = game.over;
   }
 
@@ -209,9 +202,7 @@ class GamePanel extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 12,
                 children: [
-                  if (game.hangman case final hangman?)
-                    HangmanView(hangman, mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
-                  else if (game.drawing case final drawing?)
+                  if (game.drawing case final drawing?)
                     DrawingView(drawing, guessers: [for (final g in game.guessers) g == me ? tr('You') : name(g)], mine: game.by == me, onGuess: mine ? (w) => client.guess(chat, game, w) : null)
                   else if (game.know case final know?)
                     KnowView(
@@ -229,7 +220,7 @@ class GamePanel extends ConsumerWidget {
                       flex: fits ? 1 : 0,
                       child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
-                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over && !other ? play : null, bot: client.isModel(chat) || game.level != null, fits: fits),
+                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, fits: fits),
                       ),
                     ),
                     if (!game.over && !other && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Start'))),
@@ -484,14 +475,10 @@ class GameCard extends ConsumerWidget {
                   height: 150,
                   child: Center(
                     child: switch (game) {
-                      Game(:final hangman?) => CustomPaint(size: const Size(150, 130), painter: GallowsPainter(hangman.wrong, color, color)),
                       Game(:final drawing?) => AspectRatio(aspectRatio: 1, child: SketchView(drawing.sketch)),
                       Game(table: GameTable(:final WordByWord round)) => WordBoard(round),
-                      Game(kind: GameKind.gin) => const SizedBox(width: 150, child: Row(spacing: 6, children: [Expanded(child: PlayingCard(0)), Expanded(child: PlayingCard(13))])),
-                      Game(table: GameTable(:final LastCard round)) => SizedBox(width: 90, child: ColorCard(round.pile.last)),
-                      Game(kind: GameKind.lastCard) => const SizedBox(width: 90, child: ColorCard('wW')),
                       Game(table: GameTable(:final Dots round)) => DotsView(round),
-                      Game(kind: GameKind.dots || GameKind.duel || GameKind.signs || GameKind.rent) => SizedBox.square(dimension: 110, child: GameSign(game.kind)),
+                      Game(kind: GameKind.dots || GameKind.duel || GameKind.signs) => SizedBox.square(dimension: 110, child: GameSign(game.kind)),
                       Game(table: _?) => const SizedBox.square(dimension: 72, child: WordTile('W', worth: 4)),
                       Game(know: _?) => Icon(Icons.favorite_outline, size: 72, color: color),
                       _ => Board(game.position!, still: true, side: game.other == game.by ? 0 : game.sideOf(me) ?? 0, looksOn: game.sideOf(me) == null),

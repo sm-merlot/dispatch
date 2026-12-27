@@ -1782,7 +1782,7 @@ String quotable(ChatMessage m) {
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
   if (SharedTheme.parse(text) case final theme?) return theme.line;
   if (Invite.parse(text) case final invite?) return invite.said;
-  if (GameMessage.parse(text) != null || Score.parse(text) != null) return text.split('\n').first;
+  if (GameMessage.parse(text) != null || GameMessage.ofUnknown(text) != null || Score.parse(text) != null) return text.split('\n').first;
   if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';

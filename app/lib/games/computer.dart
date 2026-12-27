@@ -7,8 +7,6 @@ import 'dots.dart';
 import 'duel_words.dart';
 import 'for_bots.dart';
 import 'game.dart';
-import 'gin.dart';
-import 'last_card.dart';
 import 'position.dart';
 import 'rows.dart';
 import 'signs.dart';
@@ -42,8 +40,6 @@ String computerMove(Thought t, {Random? random, Duration time = const Duration(m
     (position: final TicTacToe p, round: _, seat: _, :final level, words: _) => _threeInARow(p, level, chance),
     (position: final Battleships p, round: _, seat: _, :final level, words: _) => p.ready ? _shot(p, level, chance) : Fleet.any(chance).text,
     (position: _, round: final Dots r, seat: _, :final level, words: _) => _dots(r, level, chance),
-    (position: _, round: final LastCard r, :final seat, :final level, words: _) => _lastCard(r, seat, level, chance),
-    (position: _, round: final GinRummy r, :final seat, :final level, words: _) => _gin(r, seat, level, chance),
     (position: _, round: final Signs r, seat: _, level: _, words: _) => r.throws(r.signs[chance.nextInt(r.signs.length)]),
     (position: _, round: final WordDuel r, :final seat, :final level, words: _) => _duel(r, seat, level, chance),
     (position: _, round: final WordByWord r, :final seat, :final level, :final words) => _words(r, seat, level, words, chance),
@@ -260,44 +256,6 @@ String _dots(Dots r, Level level, Random chance) {
   }
 
   return Dots.nameOf(_any(_best(free, (l) => -given(l)), chance));
-}
-
-String _lastCard(LastCard r, int seat, Level level, Random chance) {
-  final hand = r.hands[seat], easy = level == Level.easy, hard = level == Level.hard;
-  if (r.catchable case final who? when who != seat && !r.said && chance.nextInt(10) < (easy ? 2 : hard ? 10 : 6)) return LastCard.catchOut(who);
-  final fits = [for (final c in {...hand}) if (r.fits(c)) c];
-  if (fits.isEmpty) return r.due > 0 ? LastCard.take : r.drawn != null ? LastCard.keep : LastCard.draw;
-  int count(String color) => hand.where((c) => c[0] == color).length;
-  final few = r.hands[1 - seat].length <= 2;
-  int worth(String card) {
-    final slows = 'SRDF'.contains(card[1]);
-    // A wild one goes with everything, so it is kept for later.
-    if (LastCard.wild(card)) return few && slows ? 40 : -20;
-    return (few && slows ? 30 : 0) + count(card[0]) + (hard ? LastCard.worth(card) ~/ 5 : 0);
-  }
-
-  final card = _any(easy ? fits : _best(fits, worth), chance);
-  final color = LastCard.wild(card) ? _any(_best(LastCard.colors, count), chance) : null;
-  final calls = r.asksToCall && hand.length == 2 && chance.nextInt(10) < (easy ? 5 : hard ? 10 : 8);
-  return LastCard.put(card, color: color, call: calls);
-}
-
-String _gin(GinRummy r, int seat, Level level, Random chance) {
-  final hand = r.hands[seat], drew = r.drew, easy = level == Level.easy;
-  int left(Iterable<int> cards) => GinRummy.sum(GinRummy.sorted([...cards]).rest);
-  if (drew == null) {
-    final up = r.pile.last, all = [...hand, up];
-    final fits = !GinRummy.sorted(all).rest.contains(up);
-    final less = left(hand) - [for (final c in hand) left(all.where((o) => o != c))].reduce(min);
-    final takes = easy ? fits && chance.nextInt(4) > 0 || chance.nextInt(6) == 0 : fits && less > 0 || less >= (level == Level.hard ? 7 : 4);
-    return takes ? GinRummy.take : r.offered > 0 ? GinRummy.pass : GinRummy.draw;
-  }
-  final drops = [for (final c in hand) if (c != drew.taken) (card: c, left: left(hand.where((o) => o != c)))]..sort((a, b) => a.left - b.left);
-  // Cards that could still become something are worth keeping.
-  int hopes(int card) => hand.where((o) => o != card && (o % 13 == card % 13 || o ~/ 13 == card ~/ 13 && (o - card).abs() <= 2)).length;
-  final pick = easy ? _any(drops.take(3).toList(), chance) : _best(drops, (d) => -d.left * 2 - hopes(d.card) * (level == Level.hard ? 3 : 1)).first;
-  final knocks = r.canKnock(pick.card) && (pick.left == 0 || !easy || chance.nextInt(3) > 0);
-  return knocks ? GinRummy.knock(pick.card) : GinRummy.drop(pick.card);
 }
 
 String _duel(WordDuel r, int seat, Level level, Random chance) {

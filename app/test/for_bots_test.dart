@@ -32,10 +32,6 @@ void main() {
     (GameKind.duel, {WordDuel.strict: 1, WordByWord.language: 1}),
     (GameKind.words, {}),
     (GameKind.words, {WordByWord.language: 1}),
-    (GameKind.gin, {}),
-    (GameKind.gin, {'oklahoma': 1, 'target': 50}),
-    (GameKind.lastCard, {}),
-    (GameKind.lastCard, {'stacking': 0, 'until': 1, 'target': 200}),
   ];
   for (final (i, (kind, choices)) in games.indexed) {
     test('${kind.english} $choices: all that an agent is offered can be done, to the end', () {

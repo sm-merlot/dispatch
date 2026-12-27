@@ -195,19 +195,13 @@ void main() {
       expect(g.howTo, allOf(contains('Your shots at my ships'), contains(' 1 . . . . . . . . . .'), isNot(contains(example))));
     });
 
-    test('hangman', () {
-      expect([for (final w in ['Crème brûlée', 'a', '', '1984', "d'accord", '-ab']) Hangman.fits(w)], [true, false, false, false, true, false]);
-      final set = GameMessage(kind: GameKind.hangman, id: 'g1', word: hideWord('Été'));
-      String say(String what) => move(1, hideWord(what), kind: GameKind.hangman);
-      expect(set.text(), isNot(contains('Été')));
-      var g = game([(me, set.text()), (me, say('t')), (ana, say('e')), (bo, say('e')), (bo, say('x'))], group: true)!;
-      expect((g.hangman!.shown.join('.'), g.hangman!.wrong, g.moves), ('É.null.É', 1, 2));
-      g = game([(me, set.text()), (ana, say('e')), (bo, say('T'))], group: true)!;
-      expect(g.ending, (winner: bo, how: ''));
-      expect(game([(me, set.text()), (ana, say('ete'))])!.ending?.winner, ana);
-      expect(game([(me, set.text()), for (final c in 'abcdfghi'.split('')) (ana, say(c))])!.ending?.winner, me);
-      expect(game([(me, set.text()), (me, move(1, 'resign', kind: GameKind.hangman))])!.ending, (winner: null, how: ''));
-      expect(game([(me, GameMessage(kind: GameKind.hangman, id: 'g1').text())]), isNull);
+    test('one that the app doesn\'t have shows as its line for people', () {
+      const gone = '🎮 Gin rummy, who dares?\ngame: gin, id: 01020304, word: c2VhdHM9Mg';
+      expect((GameMessage.parse(gone), GameMessage.ofUnknown(gone)), (null, '🎮 Gin rummy, who dares?'));
+      expect(game([(me, gone)]), isNull);
+      for (final other in [const GameMessage(kind: GameKind.chess, id: 'g1').text(), '🎮 Shall we play?', '🎮 Shall we\nplay chess?', 'game: gin']) {
+        expect(GameMessage.ofUnknown(other), isNull);
+      }
     });
 
     test('draw and guess', () {

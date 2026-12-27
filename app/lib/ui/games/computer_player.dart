@@ -62,7 +62,7 @@ class _ComputerPlayerState extends ConsumerState<ComputerPlayer> {
         if (!mounted) return;
         // Something may have happened meanwhile, here or on another device.
         final now = _now;
-        if (now == null || now.moves != game.moves || now.asides != game.asides) continue;
+        if (now == null || now.moves != game.moves) continue;
         widget.client.playGame(widget.chat, now, move, computer: true);
         // It isn't to try the same for ever.
         if (_now?.moves == now.moves) return;

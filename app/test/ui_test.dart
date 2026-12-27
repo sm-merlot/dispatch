@@ -2009,82 +2009,6 @@ void main() {
     await close(t);
   });
 
-  testWidgets('offers the photo just taken, once switched on', (t) async {
-    final png = File('../design/icon/icon-192.png').readAsBytesSync();
-    final folder = Directory.systemTemp.createTempSync();
-    addTearDown(() => folder.existsSync() ? folder.deleteSync(recursive: true) : null);
-    var (allowed, grants, newest) = (false, false, 7);
-    final asked = <String>[];
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dispatch/photos'), (call) async {
-      asked.add(call.method);
-      return switch (call.method) {
-        'allowed' => allowed,
-        'ask' => allowed = grants,
-        'latest' => {'id': newest, 'thumbnail': png},
-        'copy' => {'path': (File('${folder.path}/${call.arguments}/photo.jpg')..createSync(recursive: true)..writeAsBytesSync(png)).path, 'mime': 'image/jpeg'},
-        _ => null,
-      };
-    });
-    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dispatch/photos'), null));
-    final link = FakeLink();
-    final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);
-    await send(t, feed, board());
-    await t.pump();
-    link.online();
-    await t.pumpAndSettle();
-    await t.tap(find.text('Home'));
-    await t.pumpAndSettle();
-    expect(find.text('Send photo?'), findsNothing);
-    expect(asked, isNot(contains('latest')));
-
-    final offers = find.widgetWithText(SwitchListTile, 'Suggest new photos');
-    await settings(t, 'Chats and calls');
-    await t.tap(offers);
-    await t.pumpAndSettle();
-    expect(find.textContaining('Allow Dispatch to access all photos'), findsOneWidget);
-    expect(t.widget<SwitchListTile>(offers).value, isFalse);
-    grants = true;
-    await t.tap(offers);
-    await t.pumpAndSettle();
-    expect(t.widget<SwitchListTile>(offers).value, isTrue);
-    await t.pageBack();
-    await t.pumpAndSettle();
-
-    Future<void> comeBack() async {
-      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
-          AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
-        t.binding.handleAppLifecycleStateChanged(s);
-      }
-      await t.pump();
-      await send(t, feed, board());
-      await t.pumpAndSettle();
-    }
-
-    await comeBack();
-    expect(find.text('Send photo?'), findsOneWidget);
-    await t.tap(find.byTooltip('Dismiss'));
-    await t.pumpAndSettle();
-    await comeBack();
-    expect(find.text('Send photo?'), findsNothing);
-
-    newest = 8;
-    await comeBack();
-    await t.runAsync(() async {
-      await t.tap(find.text('Send photo?'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      // The copy goes after it was read, which takes a slow machine longer.
-      for (var i = 0; i < 100 && Directory('${folder.path}/8').existsSync(); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-    });
-    await t.pumpAndSettle();
-    expect(find.text('Send photo?'), findsNothing);
-    expect(find.byTooltip('Remove photo.jpg'), findsOneWidget);
-    expect(Directory('${folder.path}/8').existsSync(), isFalse);
-    expect(link.uploaded, isEmpty); // not before Send
-    await close(t);
-  });
-
   test('places are read as other apps write them', () {
     final p = Place.parse('geo:48.107130,7.123456;u=15')!;
     expect((p.latitude, p.longitude, p.within), (48.10713, 7.123456, 15));
@@ -2753,7 +2677,6 @@ void main() {
       Stroke(0, 1, [Point(70, 215), Point(70, 130), Point(150, 130), Point(150, 215)]),
       Stroke(1, 1, [Point(60, 132), Point(110, 85), Point(160, 132), Point(60, 132)]),
     ]);
-    Widget hangman(String tried) => FittedBox(child: SizedBox(width: 340, child: HangmanView(Hangman('Tea', tried.split('')), mine: false)));
     final scenes = <(Widget, Widget)>[
       (games.Board(after(TicTacToe(), '5 1 3 9'), still: true), games.Board(after(TicTacToe(), '5 1 3 9 7'))),
       (games.Board(after(FourInARow(), 'd c d c d c')), games.Board(after(FourInARow(), 'd c d c d c d'))),
@@ -2761,7 +2684,6 @@ void main() {
       (games.Board(after(Chess(), 'f2f3 e7e5 g2g4')), games.Board(after(Chess(), 'f2f3 e7e5 g2g4 d8h4'))),
       (sea(null, {}), sea(33, {})),
       (sea(52, {51}), sea(53, {51, 52}, sunk: {51, 52, 53})),
-      (hangman('TEBCDF'), hangman('TEBCDFA')),
       (const SizedBox(), const SketchView(sketch, draws: true)),
     ];
     Widget show(bool then) => ProviderScope(
@@ -2791,25 +2713,17 @@ void main() {
     await t.pumpAndSettle();
   }, skip: shots == null);
 
-  testWidgets('hangman and a drawing, guessed by the other and by this side', (t) async {
+  testWidgets('of a game that is gone, the chat shows the line for people', (t) async {
     final link = await withAna(t);
-    GameKind.showAll = true;
-    addTearDown(() => GameKind.showAll = false);
-    await begin(t, 'Hangman');
-    await t.enterText(find.byType(TextField).last, 'Crème brûlée');
-    await t.pumpAndSettle();
-    await t.tap(find.text('Start'));
-    await t.pumpAndSettle();
-    final store = clientOf(t).store;
-    final id = GameMessage.parse(store.messages(ana).first.body)!.id;
-    for (final (i, c) in ['E', 'X', 'R', 'S'].indexed) {
-      await play(t, link, GameMessage(kind: GameKind.hangman, id: id, move: i + 1, play: hideWord(c)).text());
-    }
-    expect(find.text('The others are guessing'), findsWidgets);
-    if (shots != null) await _shoot(t, 'game-hangman');
-    await t.tap(find.byTooltip('Close game'));
-    await t.pumpAndSettle();
+    await play(t, link, '🎮 Rent day, who dares?\ngame: rent, id: 0a0b0c0d, word: c2VhdHM9Mg');
+    await play(t, link, '🕹 Rent day: move 1\ngame: rent, id: 0a0b0c0d, move: 1, play: roll');
+    expect(find.text('🎮 Rent day, who dares?'), findsWidgets);
+    expect((find.textContaining('game: rent').evaluate().length, find.textContaining('move 1').evaluate().length), (0, 0));
+  });
 
+  testWidgets('a drawing, guessed by this side', (t) async {
+    final link = await withAna(t);
+    final store = clientOf(t).store;
     const sketch = Sketch([
       Stroke(3, 2, [Point(200, 50), Point(202, 52)]),
       Stroke(4, 2, [Point(10, 230), Point(130, 215), Point(245, 230)]),
@@ -7044,47 +6958,6 @@ void main() {
     await settings(t, 'Privacy');
     await t.tap(find.text('Your devices'));
     await shoot('mine');
-    await close(t);
-  }, skip: shots == null);
-
-  testWidgets('pictures: offer', (t) async {
-    await t.runAsync(() async {
-      final fonts = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
-      for (final (family, file) in [('Roboto', 'Roboto-Regular.ttf'), ('MaterialIcons', 'MaterialIcons-Regular.otf')]) {
-        await (FontLoader(family)..addFont(File('$fonts/$file').readAsBytes().then(ByteData.sublistView))).load();
-      }
-    });
-    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
-    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
-    final small = File('$shots/sample/5.png').readAsBytesSync();
-    const channel = MethodChannel('dispatch/photos');
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
-        (call) async => call.method == 'latest' ? {'id': 1, 'thumbnail': small} : true);
-    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
-    final link = FakeLink();
-    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, kept: {'offer_photos': true});
-    link.online();
-    await t.pumpAndSettle();
-    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
-    encryptedChat(clientOf(t), link, 'ana@example.net');
-    await t.pumpAndSettle();
-    await t.tap(find.text('Ana'));
-    await t.pumpAndSettle();
-    await t.runAsync(() => precacheImage(MemoryImage(small), t.element(find.byType(ChatScreen))));
-    Future<void> shoot(String name) async {
-      await t.pumpAndSettle();
-      final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
-      await t.runAsync(() async {
-        final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
-        await File('$shots/offer-$name.png').writeAsBytes(png!.buffer.asUint8List());
-      });
-    }
-
-    await shoot('chat');
-    await t.binding.handlePopRoute();
-    await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Settings'));
-    await shoot('settings');
     await close(t);
   }, skip: shots == null);
 }

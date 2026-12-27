@@ -6,13 +6,10 @@ import 'battleships.dart';
 import 'chess.dart';
 import 'dots.dart';
 import 'for_bots.dart';
-import 'gin.dart';
 import 'guessing.dart';
 import 'know.dart';
-import 'last_card.dart';
 import 'position.dart';
 import 'rows.dart';
-import 'rent.dart';
 import 'signs.dart';
 import 'table.dart';
 import 'word_by_word.dart';
@@ -24,16 +21,12 @@ enum GameKind {
   fourInARow('four', 'Four in a row'),
   chess('chess', 'Chess'),
   battleships('ships', 'Battleships'),
-  hangman('hangman', 'Hangman'),
   drawing('draw', 'Draw and guess'),
   know('know', 'How well do you know me?'),
   words('words', 'Word by word'),
-  gin('gin', 'Gin rummy'),
-  lastCard('last', 'Last card'),
   dots('dots', 'Connect the dots'),
   duel('duel', 'Word duel'),
-  signs('signs', 'Rock, paper, scissors'),
-  rent('rent', 'Rent day');
+  signs('signs', 'Rock, paper, scissors');
 
   const GameKind(this.id, this.english);
   final String id, english;
@@ -48,36 +41,32 @@ enum GameKind {
   String get colon => english.endsWith('?') ? ' ' : ': ';
 
   /// Everyone guesses, and nobody has to wait for a turn.
-  bool get guessing => this == hangman || this == drawing;
+  bool get guessing => this == drawing;
 
   /// Whether an agent can play it: it has no eyes for a drawing, and could read
-  /// a word or an answer.
-  bool get forBots => !guessing && this != know && this != rent;
+  /// an answer.
+  bool get forBots => !guessing && this != know;
 
   static const quick = [ticTacToe, fourInARow, dots, signs];
-  static const boards = [rent, chess, battleships];
-  static const cardsAndWords = [words, duel, gin, lastCard];
-  static const guesses = [hangman, drawing, know];
+  static const boards = [chess, battleships];
+  static const ofWords = [words, duel];
+  static const guesses = [drawing, know];
 
-  /// Not offered any more, or not yet: those that go on can be played to the end.
-  /// Most need everybody to stay, turn after turn, and don't suit a chat. The
-  /// questions of [know] are being written again.
-  bool get offered => showAll || !const {hangman, gin, lastCard, rent, know}.contains(this);
+  /// The questions of [know] are being written again. Those that go on can be
+  /// played to the end.
+  bool get offered => showAll || this != know;
   @visibleForTesting
   static bool showAll = false;
 
   /// For two or more, with rules that are chosen at the start.
   bool get atTable => mostSeats > 0;
-  int get mostSeats => switch (this) { words || dots => 4, gin => 2, lastCard || duel || signs || rent => 6, _ => 0 };
+  int get mostSeats => switch (this) { words || dots => 4, duel || signs => 6, _ => 0 };
 
   Round _deal(Setup setup, int players) => switch (this) {
         words => WordByWord.deal(setup, players),
-        gin => GinRummy.deal(setup, players),
         dots => Dots.deal(setup, players),
         duel => WordDuel.deal(setup, players),
-        signs => Signs.deal(setup, players),
-        rent => RentDay.deal(setup, players),
-        _ => LastCard.deal(setup, players),
+        _ => Signs.deal(setup, players),
       };
 
   /// How one on a board begins. Null for the others.
@@ -86,7 +75,7 @@ enum GameKind {
         fourInARow => FourInARow(),
         chess => Chess(),
         battleships => Battleships(Fleet.read(first.word!)!),
-        hangman || drawing || know || words || gin || lastCard || dots || duel || signs || rent => null,
+        drawing || know || words || dots || duel || signs => null,
       };
 }
 
@@ -192,6 +181,13 @@ class GameMessage {
     return '$shown${kind.title}${kind.colon}${trKnown(how)}';
   }
 
+  /// The line for people, of a game that this app doesn't have: no longer, or
+  /// not yet.
+  static String? ofUnknown(String body) {
+    final lines = body.split('\n');
+    return body.startsWith(shown) && lines.length > 1 && lines[1].startsWith('game: ') && parse(body) == null ? lines.first : null;
+  }
+
   static final _part = RegExp(r'^(\w+): ([^\s,]+)$');
 
   static GameMessage? parse(String body) {
@@ -219,7 +215,6 @@ typedef Ending = ({String? winner, String how});
 class Game {
   Game._(this.first, this.by, this.other, this.at)
       : position = first.kind.start(first),
-        hangman = first.kind == GameKind.hangman ? Hangman(showWord(first.word!)!) : null,
         drawing = first.kind == GameKind.drawing ? Drawing(showWord(first.word!)!, Sketch.parse(first.sketch!)!) : null,
         know = first.kind == GameKind.know ? Know.start(first.word) : null,
         table = first.kind.atTable ? GameTable.lay(Setup.read(showWord(first.word!)!)!, [by, if (other != null && other != by) other], first.kind._deal) : null;
@@ -241,12 +236,8 @@ class Game {
   DateTime at;
   int moves = 0;
 
-  /// What was said beside the moves: see [Round.aside].
-  int asides = 0;
-
   /// For two on a board.
   Position? position;
-  Hangman? hangman;
   Drawing? drawing;
   Know? know;
   GameTable? table;
@@ -266,7 +257,7 @@ class Game {
   bool get tooOld => first.rules < kind.rules;
 
   /// What is to be guessed.
-  String? get word => hangman?.word ?? drawing?.word;
+  String? get word => drawing?.word;
 
   /// 0 for who begins, or their seat at a table.
   int? sideOf(String who) => table != null ? table!.seatOf(who) : who == other ? 0 : who == by ? 1 : null;
@@ -335,7 +326,6 @@ ${GameMessage(kind: kind, id: id, move: moves + 1, play: 'MOVE').text()}
 To talk about it, send another message. To give up, the move is ${GameMessage.resign}.)''';
 
   static bool _sound(GameMessage m) => switch (m.kind) {
-        GameKind.hangman => switch (showWord(m.word ?? '')) { final w? => Hangman.fits(w), null => false },
         GameKind.battleships => Fleet.read(m.word ?? '') != null,
         GameKind.drawing => (showWord(m.word ?? '')?.trim() ?? '').isNotEmpty && Sketch.parse(m.sketch ?? '') != null,
         GameKind.know => Know.start(m.word) != null,
@@ -381,18 +371,10 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
       }
       final said = showWord(play);
       if (said == null) return false;
-      if (hangman case final now?) {
-        final next = now.guess(said);
-        if (next == null) return false;
-        hangman = next;
-        if (next.found) ending = (winner: who, how: '');
-        if (next.lost) ending = (winner: by, how: '');
-      } else {
-        final next = drawing!.guess(said);
-        if (next == null) return false;
-        drawing = next;
-        if (next.found) ending = (winner: who, how: '');
-      }
+      final next = drawing!.guess(said);
+      if (next == null) return false;
+      drawing = next;
+      if (next.found) ending = (winner: who, how: '');
       guessers.add(who);
       moves++;
       return true;
@@ -445,15 +427,10 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
       if (last != null || now.round == null && who == by) ending = (winner: last, how: 'gave up');
     } else {
       // Several can sit down at the same time, so that goes without counting.
-      final aside = now.round?.aside(m.play!) ?? false;
-      if (now.round case final round? when !aside && !round.together && m.move != moves + 1) return false;
+      if (now.round case final round? when !round.together && m.move != moves + 1) return false;
       final next = now.take(who, m.play!);
       if (next == null) return false;
       table = next;
-      if (aside) {
-        asides++;
-        return true;
-      }
       if (next.round?.end case final end?) ending = (winner: end.winner == null ? null : playerOf(end.winner!), how: '');
     }
     moves++;

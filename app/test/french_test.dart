@@ -9,7 +9,6 @@ import 'package:client/games/game.dart';
 import 'package:client/games/guessing.dart';
 import 'package:client/games/questions.dart';
 import 'package:client/games/questions_told.dart';
-import 'package:client/games/rent.dart';
 import 'package:client/ui/changes_screen.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/words/french.dart';
@@ -82,7 +81,6 @@ void main() {
       [
         for (final k in GameKind.values) k.title,
         for (final k in ShipKind.values) k.title,
-        for (final s in RentDay.squares) tr(s.english),
         for (final a in Answer.values) a.label,
         for (final r in Repeat.values) r.label,
         for (final p in Part.values) p.title,
@@ -135,8 +133,8 @@ void main() {
     expect(start, startsWith('🎮 Four in a row, who dares?\n'));
     String? said(String words) => GameMessage.saidIn(words);
     expect(said(start.split('\n').first), '🎮 Puissance 4, qui joue\u00A0?');
-    expect(said('🎮 Hangman: it was cat'), '🎮 Pendu: c’était cat');
-    expect(said('🎮 Hangman: I got it, it\'s cat! 🎉'), '🎮 Pendu: trouvé, c’est cat\u00A0! 🎉');
+    expect(said('🎮 Draw and guess: it was cat'), '🎮 ${GameKind.drawing.title}: c’était cat');
+    expect(said('🎮 Draw and guess: I got it, it\'s cat! 🎉'), '🎮 ${GameKind.drawing.title}: trouvé, c’est cat\u00A0! 🎉');
     expect(said('🎮 Chess: I give up'), '🎮 Échecs: j’abandonne');
     expect(said('Chess'), null);
     expect([shownQuote('🎤 Voice message'), shownQuote('3 files'), shownQuote('Hello')], ['🎤 Message vocal', '3 fichiers', 'Hello']);

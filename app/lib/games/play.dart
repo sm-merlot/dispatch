@@ -45,7 +45,7 @@ extension Games on ChatClient {
   /// Does something in a game, if the rules allow it.
   void playGame(String chat, Game game, String play, {bool computer = false}) {
     GameMessage message(bool over) => GameMessage(kind: game.kind, id: game.id, move: game.moves + 1, play: play, over: over, byComputer: computer);
-    String key(Game g) => '${g.moves} ${g.asides} ${g.offers} ${g.over}';
+    String key(Game g) => '${g.moves} ${g.offers} ${g.over}';
     final said = _said(chat);
     final before = _fold(chat, said)[game.id];
     final now = _fold(chat, [...said, (who: account, at: DateTime.now(), body: message(false).text())])[game.id];
@@ -99,7 +99,7 @@ String gameWords(Game game, String me, String Function(String address) nameOf) {
     final won = winner == me ? tr('You won') : tr('{0} won', [name(winner)]);
     return how.isEmpty ? won : '$won ${tr('by {0}', [tr(how)])}';
   }
-  if (game.kind.guessing) return game.by == me ? tr('The others are guessing') : game.kind == GameKind.hangman ? tr('Guess the word') : tr('What is it?');
+  if (game.kind.guessing) return game.by == me ? tr('The others are guessing') : tr('What is it?');
   if (game.know case final know?) {
     if (game.turnOf(me)) return tr('{0}: your turn', [trQuestion(know.set.title)]);
     return game.other == null || game.sideOf(me) == null ? tr('Waiting for the answers') : tr('Waiting for {0}', [nameOf(game.by == me ? game.other! : game.by)]);
@@ -132,6 +132,6 @@ String gameLine(GameMessage game, ChatMessage m) {
   if (game.kind.guessing) return '🕹 ${game.kind.title}: ${tr('a guess')}';
   if (game.kind == GameKind.know) return '🕹 ${game.kind.title} ${m.mine ? tr('You have answered') : m.sender == null ? tr('They have answered') : tr('Somebody has answered')}';
   // Then the turn doesn't go from one to the other with each.
-  if (m.sender != null || const [GameKind.duel, GameKind.signs, GameKind.rent].contains(game.kind)) return '🕹 ${game.kind.title}: ${tr('a move')}';
+  if (m.sender != null || const [GameKind.duel, GameKind.signs].contains(game.kind)) return '🕹 ${game.kind.title}: ${tr('a move')}';
   return '🕹 ${game.kind.title}: ${m.mine ? tr('their turn') : tr('your turn')}';
 }

@@ -9,7 +9,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_name.dart';
 import '../calls/system.dart';
 import '../chat/state.dart';
-import '../photos/photos.dart';
 import '../push/push.dart';
 import '../push/reader.dart';
 import '../sound/sounds.dart';
@@ -91,7 +90,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       SettingsPart.look,
       SettingsPart.notifications,
       SettingsPart.privacy,
-      if (account != null || ref.watch(offerPhotosProvider).value != null) SettingsPart.chats,
+      if (account != null) SettingsPart.chats,
       if (!alone || admin) SettingsPart.server,
       SettingsPart.about,
     ];
@@ -320,17 +319,6 @@ class _Part extends ConsumerWidget {
             _ => tr('GIPHY, with your own key'),
           }),
           onTap: () => showDialog<void>(context: context, builder: (_) => const GifKeyDialog()),
-        ),
-      if (ref.watch(offerPhotosProvider).value case final offer?)
-        SwitchListTile(
-          title: Text(tr('Suggest new photos')),
-          subtitle: Text(tr('Needs access to all your photos')),
-          value: offer,
-          onChanged: (on) async {
-            final messenger = ScaffoldMessenger.of(context);
-            if (await ref.read(offerPhotosProvider.notifier).set(on)) return;
-            messenger.showSnackBar(SnackBar(content: Text(tr('Allow {0} to access all photos in your device settings.', [appName]))));
-          },
         ),
       ValueListenableBuilder(
         valueListenable: sounds,
