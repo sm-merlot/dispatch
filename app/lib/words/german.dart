@@ -2101,4 +2101,5 @@ const inGerman = {
   'Over Wi-Fi, while you aren\'t using it': 'Über WLAN, wenn du sie nicht benutzt',
   'Signed in as {0}. Signing out removes the messages from this device. Make a backup first to keep the encrypted ones.': 'Angemeldet als {0}. Beim Abmelden werden die Nachrichten von diesem Gerät gelöscht. Mach vorher ein Backup, um verschlüsselte zu behalten.',
   'Appearance': 'Aussehen',
+  'With others': 'Mit anderen',
 };

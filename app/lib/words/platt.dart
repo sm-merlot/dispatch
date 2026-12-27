@@ -2096,4 +2096,5 @@ const inPlatt = {
   'For Claude agents and alerts': 'Fer Claude-Agente ùnn Alarme',
   "Over Wi-Fi, while you aren't using it": 'Iwwer Wi-Fi, wènn du se nìtt bruchsch',
   'Signed in as {0}. Signing out removes the messages from this device. Make a backup first to keep the encrypted ones.': 'Òngemeldt als {0}. Wènn du disch abmeldsch, sìnn d’ Nòhrìschde vòn dèm Apparaad ewèck. Mach érscht e Sauvegarde, fer dìe verschlìsselde ze behalle.',
+  'With others': 'Mét ònnere',
 };

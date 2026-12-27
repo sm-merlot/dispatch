@@ -53,6 +53,8 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
             (tr('Played last'), last),
             (tr('Take turns'), [...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses].where((k) => fits(k) && !last.contains(k)).toList()),
             (tr('Live'), [if (live) ...FastKind.values]),
+            // Not here: said, so that they don't seem to be gone.
+            (tr('With others'), GameKind.values.where((k) => !fits(k)).toList()),
           ])
             if (games.isNotEmpty) ...[
               Padding(
@@ -65,7 +67,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
                 crossAxisSpacing: 8,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                children: [for (final g in games) _GameTile(g)],
+                children: [for (final g in games) _GameTile(g, off: g is GameKind && !fits(g))],
               ),
             ],
         ],
@@ -99,7 +101,10 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
 
 /// A game to choose, as a square. What it is like shows on a long press.
 class _GameTile extends StatelessWidget {
-  const _GameTile(this.game);
+  const _GameTile(this.game, {this.off = false});
+
+  /// To see, but not to choose.
+  final bool off;
 
   /// A [GameKind] or a [FastKind].
   final Object game;
@@ -150,32 +155,36 @@ class _GameTile extends StatelessWidget {
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
+        enabled: !off,
         hint: about,
-        child: Material(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(16),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => Navigator.of(context).pop(game),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
-              child: Column(
-                children: [
-                  Expanded(child: Center(child: AspectRatio(aspectRatio: 1, child: ExcludeSemantics(child: IgnorePointer(child: sample))))),
-                  const SizedBox(height: 4),
-                  // Two lines, so that all the pictures are as big.
-                  SizedBox(
-                    height: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4).scale(30),
-                    child: Center(
-                      child: Text(title,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-                          style: theme.textTheme.labelMedium?.copyWith(height: 1.15)),
+        child: Opacity(
+          opacity: off ? 0.4 : 1,
+          child: Material(
+            color: theme.colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: off ? null : () => Navigator.of(context).pop(game),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
+                child: Column(
+                  children: [
+                    Expanded(child: Center(child: AspectRatio(aspectRatio: 1, child: ExcludeSemantics(child: IgnorePointer(child: sample))))),
+                    const SizedBox(height: 4),
+                    // Two lines, so that all the pictures are as big.
+                    SizedBox(
+                      height: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4).scale(30),
+                      child: Center(
+                        child: Text(title,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+                            style: theme.textTheme.labelMedium?.copyWith(height: 1.15)),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

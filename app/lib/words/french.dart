@@ -2108,4 +2108,5 @@ const _french = {
   'Over Wi-Fi, while you aren\'t using it': 'En Wi-Fi, quand tu ne l’utilises pas',
   'Signed in as {0}. Signing out removes the messages from this device. Make a backup first to keep the encrypted ones.': 'Connecté : {0}. Se déconnecter efface les messages de cet appareil. Pour garder les messages chiffrés, fais d’abord une sauvegarde.',
   'Appearance': 'Apparence',
+  'With others': 'Avec d’autres',
 };

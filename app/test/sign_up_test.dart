@@ -9,6 +9,7 @@ import 'package:client/chat/state.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/api/board_client.dart';
 import 'package:client/files/kept.dart';
+import 'package:client/games/play.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/account_screen.dart';
 import 'package:client/ui/accounts_screen.dart';
@@ -292,4 +293,21 @@ void main() {
       await picture(t, 'games-${live ? 'all' : 'elsewhere'}-2');
     });
   }
+
+  testWidgets('with oneself, the games that need others are only shown', (t) async {
+    late ChatClient mine;
+    await show(t, (client) {
+      mine = client;
+      return Scaffold(body: Builder(builder: (context) => TextButton(onPressed: () => newGame(context, client, client.account), child: const Text('go'))));
+    }, signedIn: true);
+    await t.tap(find.text('go'));
+    await t.pumpAndSettle();
+    await t.drag(find.byType(ListView), const Offset(0, -900));
+    await t.pumpAndSettle();
+    await picture(t, 'games-self');
+    expect(find.text('With others'), findsOneWidget);
+    await t.tap(find.text('Gin rummy'));
+    await t.pumpAndSettle();
+    expect((find.text('With others').evaluate().length, mine.games(mine.account).length), (1, 0));
+  });
 }
