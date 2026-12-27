@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.101.0
+
+### Minor Changes
+
+- b4be9de: The invitation to a live game becomes its scoreboard: who won how often, and how the last one ended
+
 ## 0.100.0
 
 ### Minor Changes
