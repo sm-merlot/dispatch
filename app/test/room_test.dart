@@ -124,7 +124,8 @@ class FakeTalk extends TalkMedia {
 }
 
 /// Opens a room for [kind] with Ana in it too, who sits second.
-Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? talk, Map<String, Object?> ana = const {}, int others = 1, Object rules = 1, void Function(Result)? onResult}) async {
+Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? talk, Map<String, Object?> ana = const {}, int others = 1, Object rules = 1, void Function(Result)? onResult, bool again = false}) async {
+  if (!again) lastSeat.value = null;
   final link = FakeLink();
   await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
   link.online();
@@ -140,7 +141,7 @@ Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? 
       theme: appTheme(const Style(), Brightness.light),
       debugShowCheckedModeBanner: false,
       home: RoomScreen(client, 'ana@example.net', Invite(kind, 'a' * 32, key: talk == null ? null : 'c' * 32), onResult: onResult,
-          make: (about) => Room(const MapServer('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic x'), 'a' * 32, about, connect: (at, _) async {
+          make: (about) => Room(const MapServer('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic x'), 'a' * 32, about, key: lastSeat.keyFor('a' * 32), connect: (at, _) async {
                 expect('$at', 'wss://map.example.org/v1/play/${'a' * 32}');
                 return socket;
               })),
@@ -239,8 +240,14 @@ void main() {
     await frames(t, 30);
     await ui.picture(t, 'together');
     await thumb.up();
-    // She leaves.
-    s.ticks(160, List.filled(4, [0, Fast.gone]));
+    // She is away, and the computer stands in for her.
+    s.ticks(160, List.filled(40, [0, Fast.gone]));
+    await frames(t, 20);
+    final painter = t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<BrawlPainter>().single;
+    expect((painter.away(0), painter.away(1)), (false, true));
+    await ui.picture(t, 'together-away');
+    // Back again, she runs over the edge until it is over.
+    s.ticks(200, List.filled(6000, [0, 1]));
     await frames(t, 4);
     expect(find.textContaining('You won'), findsOneWidget);
     expect(s.said.lastWhere((w) => w['ping'] == null)['stop'], true);
@@ -255,6 +262,37 @@ void main() {
     await t.tap(find.text('Back to the room'));
     await t.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 3));
     expect(find.text('Waiting for the others…'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('back into a game that goes on, as who one was', (t) async {
+    final s = await meet(t, FastKind.dustUp, who: 'Plank', ana: {'as': 'whirl'});
+    final key = s.said.first['key'];
+    await t.tap(find.text('Go!'));
+    final how = s.said.lastWhere((w) => w['start'] != null)['start']!, all = [s.said.lastWhere((w) => w['about'] != null)['about'], {'who': 'ana@example.net', 'rules': FastKind.dustUp.rules, 'as': 'whirl'}];
+    s.says({'start': how, 'seed': 5, 'seats': 2});
+    await t.pump();
+    await t.pump();
+    s.ticks(0, List.filled(200, [0, 0]));
+    await frames(t, 20);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+    // The others need not wait.
+    expect(s.said.last, {'leave': true});
+    // Not asked who one is, and with the same key.
+    favourite.value = Fighter.dot;
+    final b = await meet(t, FastKind.dustUp, again: true);
+    expect((b.said.first['key'], b.said.first['from']), (key, 0));
+    b.says({'you': 0, 'players': all});
+    b.says({'start': how, 'seed': 5, 'seats': 2});
+    await t.pump();
+    await t.pump();
+    b.ticks(0, [...List.filled(200, [0, 0]), ...List.filled(100, [Fast.gone, 0]), [0, 0]]);
+    await frames(t, 4);
+    final painter = t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((p) => p.painter).whereType<BrawlPainter>().single;
+    expect(painter.game.time, greaterThanOrEqualTo(181));
+    expect((painter.game.bodies.first.fighter, painter.away(0)), (Fighter.plank, false));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });

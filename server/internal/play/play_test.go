@@ -208,8 +208,28 @@ func TestComesBackOrIsGone(t *testing.T) {
 	again.until(func(last []uint16) bool { return last[1] == 3 })
 	again.ws.CloseNow()
 	ana.until(func(last []uint16) bool { return last[1] == Gone })
+	// It is never too late, and also a new app is told all of it.
 	late := join(t, url+name, "ben", 0)
-	if _, _, err := late.read(); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+	if m := late.hear("players"); m["you"] != 1.0 || len(m["players"].([]any)) != 2 {
+		t.Error(m)
+	}
+	late.hear("seed")
+	late.press(0, 7)
+	late.until(func(last []uint16) bool { return last[1] == 7 })
+	if !slices.ContainsFunc(late.ticks, func(now []uint16) bool { return now[1] == 3 }) {
+		t.Error("the beginning is missing")
+	}
+	// Who leaves on purpose is gone at once, and can come back too.
+	late.say(map[string]any{"leave": true})
+	left := len(late.ticks)
+	ana.until(func(last []uint16) bool { return len(ana.ticks) > left && last[1] == Gone })
+	if n := len(ana.ticks) - left; n > 15 {
+		t.Error("it took", n)
+	}
+	join(t, url+name, "ben", 0).hear("seed")
+	ana.until(func(last []uint16) bool { return last[1] == 0 })
+	// Somebody else can't.
+	if _, _, err := join(t, url+name, "cat", 0).read(); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
 		t.Error(err)
 	}
 }

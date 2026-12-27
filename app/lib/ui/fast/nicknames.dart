@@ -109,3 +109,24 @@ class _NamingState extends State<_Naming> {
         ],
       );
 }
+
+/// The seat in the last game with others: with its key one can go back to it,
+/// also when the app was closed in the meantime.
+class LastSeat extends ValueNotifier<({String room, String key})?> {
+  LastSeat() : super(null);
+  static const _key = 'last-seat';
+
+  Future<void> load() async {
+    if ((await SharedPreferences.getInstance()).getStringList(_key) case [final room, final key]) value = (room: room, key: key);
+  }
+
+  String? keyFor(String room) => value?.room == room ? value!.key : null;
+
+  Future<void> take(String room, String key) async {
+    if (keyFor(room) == key) return;
+    value = (room: room, key: key);
+    await (await SharedPreferences.getInstance()).setStringList(_key, [room, key]);
+  }
+}
+
+final lastSeat = LastSeat();

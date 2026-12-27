@@ -51,7 +51,11 @@ class Show extends Sparks {
 }
 
 class BrawlPainter extends CustomPainter {
-  BrawlPainter(this.game, this.show, {required this.dark, required this.me, this.names = const [], super.repaint});
+  BrawlPainter(this.game, this.show, {required this.dark, required this.me, this.names = const [], this.away = _nobody, super.repaint});
+  static bool _nobody(int seat) => false;
+
+  /// For whom the computer stands in.
+  final bool Function(int seat) away;
 
   /// Of the people, to be told apart.
   final List<String> names;
@@ -1335,7 +1339,7 @@ class BrawlPainter extends CustomPainter {
     }
     final name = seat < names.length ? names[seat] : '';
     if (name.isNotEmpty) {
-      nameTag(canvas, name, at + Offset(0, -tall - (seat == me ? 86 : 62)), 19);
+      nameTag(canvas, name, at + Offset(0, -tall - (seat == me ? 86 : 62)), 19, away: away(seat) ? game.time : null);
     }
     if (seat == me) {
       final top = at + Offset(0, -tall - 50);

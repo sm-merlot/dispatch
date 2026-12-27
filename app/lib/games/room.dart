@@ -17,7 +17,7 @@ enum Out { full, started, gone, unreachable }
 /// A room on the play server, where people meet for a fast game. Who knows its
 /// name is invited.
 class Room extends ChangeNotifier {
-  Room(this.server, this.name, this._about, {Future<WebSocket> Function(Uri, String)? connect, this.patience = const Duration(seconds: 12)}) : _connect = connect ?? _open {
+  Room(this.server, this.name, this._about, {String? key, Future<WebSocket> Function(Uri, String)? connect, this.patience = const Duration(seconds: 12)}) : key = key ?? newName(), _connect = connect ?? _open {
     unawaited(_stay());
   }
 
@@ -35,8 +35,8 @@ class Room extends ChangeNotifier {
   /// How long it tries to come back.
   final Duration patience;
 
-  /// Only this app can have its seat back.
-  final _key = newName();
+  /// Who has it can have the seat back, also in the middle of a game.
+  final String key;
   Guest _about;
   WebSocket? _socket;
   bool _left = false, _been = false;
@@ -80,18 +80,20 @@ class Room extends ChangeNotifier {
         final socket = await _connect(_at, server.authorization);
         if (_left) return unawaited(socket.close());
         _socket = socket;
-        _say({'key': _key, 'about': _about, 'from': _play?.known ?? 0});
+        _say({'key': key, 'about': _about, 'from': _play?.known ?? 0});
         final ping = Timer.periodic(const Duration(seconds: 1), (_) => _say({'ping': 1 + _clock.elapsedMicroseconds}));
         _say({'ping': 1 + _clock.elapsedMicroseconds});
+        var heard = false;
         try {
           await for (final said in socket) {
-            lost.reset();
-            _been = true;
+            heard = _been = true;
             said is String ? _heard(jsonDecode(said) as Map<String, Object?>) : _told(said as Uint8List);
           }
         } finally {
           ping.cancel();
           _socket = null;
+          // From now on, however long the phone was asleep before it noticed.
+          if (heard) lost.reset();
         }
         if (socket.closeCode == WebSocketStatus.policyViolation) {
           out = switch (socket.closeReason) { 'full' => Out.full, 'started' => Out.started, _ => Out.gone };
@@ -161,6 +163,8 @@ class Room extends ChangeNotifier {
   @override
   void dispose() {
     _left = true;
+    // Then the others don't wait.
+    if (!(_play?.over ?? true)) _say({'leave': true});
     unawaited(_socket?.close());
     super.dispose();
   }

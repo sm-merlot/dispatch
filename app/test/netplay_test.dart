@@ -64,14 +64,60 @@ void main() {
     }
   });
 
+  test('the computer stands in for who presses nothing, and gives it back at once', () {
+    const two = [Fighter.dot, Fighter.whirl];
+    for (final make in <Fast Function()>[
+      () => BrawlTogether(two, const [], skill: 1, seed: 4),
+      () => Football([for (final (i, f) in two.indexed) (fighter: f, team: i)], skill: 1, seed: 4, together: true),
+      () => Football([for (final f in two) (fighter: f, team: 0)], skill: 1, seed: 4, together: true),
+      () => Party(two, rounds: 6, skill: 1, seed: 4, together: true),
+    ]) {
+      final g = make(), what = '${g.runtimeType}';
+      // The first one is always busy.
+      var t = 0;
+      List<int> press(int other) => [t++ % 40 < 20 ? 1 : 2, other];
+      while (!g.away(1)) {
+        g.step(press(0));
+        expect(t, lessThan(4000), reason: what);
+      }
+      expect((t >= Standins.patience, g.away(0)), (true, false), reason: what);
+      (int, int) where() => switch (g) { BrawlTogether() => (g.fight.bodies[1].x, g.fight.bodies[1].y), Football() => (g.players[1].x, g.players[1].y), Party() => (g.guys[1].x, g.guys[1].y), _ => (0, 0) };
+      final been = <(int, int)>{};
+      for (var i = 0; i < 300; i++) {
+        g.step(press(0));
+        been.add(where());
+      }
+      expect(been.length, greaterThan(20), reason: what);
+      if (g is Football) {
+        expect((g.at[1], g.self(1)), (-1, 1));
+        g.duel = null;
+        g.cheer = 0;
+      }
+      g.step(press(2));
+      expect(g.away(1), false, reason: what);
+      // Alone in a team, that is whoever is near the ball.
+      if (g is Football) expect(g.at[1] >= 0 && g.players[g.at[1]].team == g.players[1].team, true);
+      // The connection is gone, and back.
+      final c = g.copy();
+      for (final one in [g, c]) {
+        one.step([1, Fast.gone]);
+        expect(one.away(1), true, reason: what);
+        one.step([1, 0]);
+        expect(one.away(1), false, reason: what);
+      }
+      expect(c.check, g.check, reason: what);
+    }
+  });
+
   test('bots do the same on all devices, however late the others are heard', () {
     const three = [Fighter.dot, Fighter.whirl, Fighter.kip];
     final games = <(int, Fast Function())>[
       for (final seed in [3, 40]) ...[
-        (3, () => Party(three, bots: [Fighter.blob, Fighter.kiwi], rounds: 6, skill: 2, seed: seed)),
-        (3, () => Football([for (final (i, f) in three.indexed) (fighter: f, team: i % 2)], bots: [(fighter: Fighter.brick, team: 0), (fighter: Fighter.nata, team: 1)], skill: 2, seed: seed)),
+        (3, () => BrawlTogether(three, [Fighter.blob], skill: 2, seed: seed)),
+        (3, () => Party(three, bots: [Fighter.blob, Fighter.kiwi], rounds: 6, skill: 2, seed: seed, together: true)),
+        (3, () => Football([for (final (i, f) in three.indexed) (fighter: f, team: i % 2)], bots: [(fighter: Fighter.brick, team: 0), (fighter: Fighter.nata, team: 1)], skill: 2, seed: seed, together: true)),
         // Alone in a team with two bots, whom it can't become.
-        (1, () => Football([(fighter: Fighter.dot, team: 0)], bots: [(fighter: Fighter.brick, team: 0), (fighter: Fighter.nata, team: 0)], skill: 1, seed: seed)),
+        (1, () => Football([(fighter: Fighter.dot, team: 0)], bots: [(fighter: Fighter.brick, team: 0), (fighter: Fighter.nata, team: 0)], skill: 1, seed: seed, together: true)),
       ],
     ];
     for (final (seats, make) in games) {
@@ -83,6 +129,11 @@ void main() {
       for (var t = 0; t < 2400; t++) {
         final who = chance.nextInt(seats);
         if (chance.nextInt(8) == 0) now[who] = chance.nextInt(256);
+        // The last one does nothing for a while, and then the connection is gone.
+        if (t > 300 && t < 1500) now[seats - 1] = 0;
+        if (t == 1500) now[seats - 1] = Fast.gone;
+        if (t > 1500 && t < 1800) now[seats - 1] = Fast.gone;
+        if (t == 1800) now[seats - 1] = 0;
         ticks.add([...now]);
         for (final (s, side) in sides.indexed) {
           side.tick(now[s]);
@@ -125,10 +176,11 @@ void main() {
     n.told(0, [for (var i = 0; i < 10; i++) [i < at ? 0 : Press.jump, i > 6 ? Press.right : 0]]);
     expect(n.known, 10);
     expect(n.shown.fight.bodies[1].vx, greaterThan(0));
-    // Somebody who left is out.
+    // The computer stands in for who left, until they are back.
     n.told(10, [[Press.jump, Fast.gone]]);
-    expect(n.over, true);
-    expect(n.ended.fight.winner, 0);
+    expect((n.over, n.ended.away(1), n.ended.away(0)), (false, true, false));
+    n.told(11, [[0, 0]]);
+    expect(n.ended.away(1), false);
   });
 
   // With the real server: see .scratch, or any board-server on that port.

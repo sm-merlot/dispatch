@@ -344,12 +344,16 @@ class Kitchen implements Fast {
   bool _walls(int x, int y) => switch (kindAt(x, y)) { '|' || '-' => shut(kindAt(x, y)), final k => !isFloor(k) };
 
   @override
+  bool away(int seat) => cooks[seat].gone;
+
+  @override
   void step(List<int> presses) {
     bangs.clear();
     if (over) return;
     time++;
     for (final (i, c) in cooks.indexed) {
-      if (presses[i] == Fast.gone) c.gone = true;
+      // Nobody cooks for them, but they can come back.
+      c.gone = presses[i] == Fast.gone;
       if (!c.gone) _act(i, c, presses[i]);
     }
     _shove();

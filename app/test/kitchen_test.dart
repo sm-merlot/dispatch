@@ -131,6 +131,8 @@ void main() {
     }
     expect(b!.check, a.check);
     expect(a.cooks[3].gone, true);
+    a.step(List.filled(8, 0));
+    expect(a.cooks[3].gone, false);
     expect(clock.elapsedMilliseconds, lessThan(6000));
   });
 

@@ -47,7 +47,7 @@ class PitchView extends Sparks {
     if (g.duel != null) return;
     _since = g.at[me] == _who ? _since + 1 : 0;
     _who = g.at[me];
-    final p = g.players[max(0, g.at[me])], w = Football.way(p.team), b = g.ball;
+    final p = g.players[g.self(me)], w = Football.way(p.team), b = g.ball;
     for (final bang in bangs) {
       final before = all.length;
       burst((x: bang.y * w, y: -24, power: bang.power, out: bang.out, seat: teamSeats[g.players[bang.seat].team]));
@@ -447,7 +447,8 @@ class PitchPainter extends CustomPainter {
             ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-32, top.dy - 6, 64, 10), const Radius.circular(5)), Paint()..color = Colors.black45)
             ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-32, top.dy - 6, 64 * full, 10), const Radius.circular(5)), Paint()..color = p.charge == Football.charged && p.power >= Football.full ? Colors.white : Color.lerp(const Color(0xffffe066), const Color(0xffe53935), p.charge > 0 ? full : 0)!);
         }
-        if ((p.bot ? i : by) case final who when who >= 0 && who < names.length && names[who].isNotEmpty) nameTag(canvas, names[who], top - Offset(0, by == me ? 52 : 28), 20, color);
+        final stands = by < 0 && i < game.seats && game.away(i);
+        if ((p.bot || stands ? i : by) case final who when who >= 0 && who < names.length && names[who].isNotEmpty) nameTag(canvas, names[who], top - Offset(0, by == me ? 52 : 28), 20, color: color, away: stands ? game.time : null);
       });
 
   @override

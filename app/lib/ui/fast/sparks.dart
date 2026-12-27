@@ -51,12 +51,14 @@ void emoji(Canvas canvas, String sign, Offset at, double size) {
 /// Before the name of whom the computer plays.
 const botSign = '🤖 ';
 
-/// Whose it is, above somebody.
-void nameTag(Canvas canvas, String name, Offset at, double size, [Color color = Colors.white]) {
+/// Whose it is, above somebody. The sign blinks while the computer only stands in
+/// for them: [away] is the frame then.
+void nameTag(Canvas canvas, String name, Offset at, double size, {Color color = Colors.white, int? away}) {
   final most = name.startsWith(botSign) ? 14 + botSign.length : 14;
   final words = TextPainter(
     text: TextSpan(text: name.length > most ? '${name.substring(0, most - 1)}…' : name, style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: const ['Noto Color Emoji'], color: Color.lerp(color, Colors.white, 0.75), fontSize: size, fontWeight: FontWeight.w700, shadows: const [Shadow(blurRadius: 5), Shadow(blurRadius: 2)])),
     textDirection: TextDirection.ltr,
   )..layout();
   words.paint(canvas, at - Offset(words.width / 2, 0));
+  if (away != null && away % 60 < 36) emoji(canvas, botSign.trim(), at + Offset(-words.width / 2 - size * 0.8, words.height / 2), size);
 }

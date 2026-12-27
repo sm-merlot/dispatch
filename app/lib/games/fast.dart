@@ -19,7 +19,40 @@ abstract class Fast {
   /// To see whether two devices still agree.
   int get check;
 
+  /// Whether this person isn't playing just now, and will be back maybe.
+  bool away(int seat);
+
   /// One frame, with what each presses.
   void step(List<int> presses);
   Fast copy();
+}
+
+/// Whose part the computer takes for a while: of those whose connection is gone,
+/// until it is back, and of those who press nothing for long, until they do.
+class Standins {
+  Standins(int seats, {this.idle = true}) : _still = List.filled(seats, 0);
+  Standins._(this._still, this.idle);
+  static const patience = 15 * Fast.perSecond, _left = patience + 1;
+
+  /// Whether pressing nothing is enough.
+  final bool idle;
+  final List<int> _still;
+
+  bool away(int seat) => seat < _still.length && _still[seat] >= patience;
+
+  /// Once for each frame. Who has nothing to do now isn't [busy].
+  void see(List<int> presses, {bool Function(int seat)? busy}) {
+    for (var s = 0; s < _still.length; s++) {
+      if (presses[s] == Fast.gone) {
+        _still[s] = _left;
+      } else if (presses[s] != 0 || _still[s] == _left) {
+        _still[s] = 0;
+      } else if (idle && _still[s] < patience && (busy?.call(s) ?? true)) {
+        _still[s]++;
+      }
+    }
+  }
+
+  int get check => _still.fold(0, (n, s) => (n * 31 + s) & 0x3fffffff);
+  Standins copy() => Standins._([..._still], idle);
 }

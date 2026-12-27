@@ -1,4 +1,3 @@
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -229,7 +228,7 @@ class FootballMeeting extends Meeting {
   Widget? game(Room room, List<Guest> guests, List<Guest> bots, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
     final skill = rules['skill'];
     if (skill is! int || skill < 0 || skill > 2) return null;
-    final play = Netplay(Football([for (final g in guests) (fighter: _of(g), team: _team(g))], bots: [for (final b in bots) (fighter: _of(b), team: _team(b))], mates: _both(guests), skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
+    final play = Netplay(Football([for (final g in guests) (fighter: _of(g), team: _team(g))], bots: [for (final b in bots) (fighter: _of(b), team: _team(b))], mates: _both(guests), skill: skill, seed: seed, together: true), me: room.me, seats: guests.length, ready: 120);
     room.join(play);
     final view = PitchView();
     return Arena.together(
@@ -250,7 +249,7 @@ class FootballMeeting extends Meeting {
 
   /// They say what they do right now.
   static List<ArenaButton> _buttons(Football g, int me) {
-    final i = max(0, g.at[me]), p = g.players[i], has = g.ball.by == i;
+    final i = g.self(me), p = g.players[i], has = g.ball.by == i;
     final (icon, label) = switch (g.duel) {
       final d? => d.by == i ? (Icons.sports_soccer, tr('Let go!')) : (Icons.back_hand, tr('Save!')),
       _ => has ? (Icons.sports_soccer, tr('Shoot')) : (Icons.sports_martial_arts, tr('Tackle')),
@@ -271,7 +270,7 @@ class FootballMeeting extends Meeting {
       );
 
   static List<Widget> _hud(Football g, int me) {
-    final p = g.players[max(0, g.at[me])], star = p.fighter == null ? g.captain(p.team) : p, left = (Football.lasts - g.time) ~/ 60, power = star.power / Football.full;
+    final p = g.players[g.self(me)], star = p.fighter == null ? g.captain(p.team) : p, left = (Football.lasts - g.time) ~/ 60, power = star.power / Football.full;
     return [
       for (final team in const [0, 1]) ...[
         if (team == 1)

@@ -1164,13 +1164,15 @@ class Brawl implements Fast {
   int? get winner => over ? standing.firstOrNull : null;
 
   @override
+  bool away(int seat) => false;
+
+  @override
   void step(List<int> presses) {
     bangs.clear();
     if (over) return;
     time++;
     _carry();
     for (final (i, b) in bodies.indexed) {
-      if (presses[i] == Fast.gone) b.lives = 0;
       _act(i, b, presses[i]);
     }
     _blow();
@@ -2298,21 +2300,32 @@ class Brawl implements Fast {
 class BrawlTogether implements Fast {
   BrawlTogether(List<Fighter> people, List<Fighter> computers, {required int skill, required int seed, Place place = Place.meadow})
       : fight = Brawl([...people, ...computers], seed: seed, place: place),
-        rivals = [for (var i = 0; i < computers.length; i++) Rival(people.length + i, skill: skill, seed: seed ~/ 2 + i + 1)];
-  BrawlTogether._(this.fight, this.rivals);
+        rivals = [for (var i = 0; i < computers.length; i++) Rival(people.length + i, skill: skill, seed: seed ~/ 2 + i + 1)],
+        standins = [for (var i = 0; i < people.length; i++) Rival(i, skill: skill, seed: seed ~/ 3 + i + 1)],
+        _away = Standins(people.length);
+  BrawlTogether._(this.fight, this.rivals, this.standins, this._away);
   final Brawl fight;
-  final List<Rival> rivals;
+
+  /// The computer, for itself and for each of the people.
+  final List<Rival> rivals, standins;
+  final Standins _away;
 
   @override
   List<Bang> get bangs => fight.bangs;
   @override
   bool get over => fight.over;
   @override
-  int get check => rivals.fold(fight.check, (n, r) => (n * 31 + r._dice.state) & 0x3fffffff);
+  bool away(int seat) => _away.away(seat);
   @override
-  void step(List<int> presses) => fight.step([...presses, for (final r in rivals) r.press(fight)]);
+  int get check => [...standins, ...rivals].fold(fight.check + _away.check, (n, r) => (n * 31 + r._dice.state) & 0x3fffffff);
   @override
-  BrawlTogether copy() => BrawlTogether._(fight.copy(), [for (final r in rivals) r._copy()]);
+  void step(List<int> presses) {
+    _away.see(presses, busy: (s) => fight.bodies[s].here);
+    fight.step([for (final r in standins) away(r.seat) ? r.press(fight) : presses[r.seat], for (final r in rivals) r.press(fight)]);
+  }
+
+  @override
+  BrawlTogether copy() => BrawlTogether._(fight.copy(), [for (final r in rivals) r._copy()], [for (final r in standins) r._copy()], _away.copy());
 }
 
 /// Plays against somebody. [skill] from 0 to 2: how fast it notices, and how

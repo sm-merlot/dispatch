@@ -118,7 +118,7 @@ class PartyMeeting extends Meeting {
   Widget? game(Room room, List<Guest> guests, List<Guest> bots, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
     final rounds = rules['rounds'], skill = rules['skill'];
     if (rounds is! int || rounds < 1 || rounds > Mini.values.length || skill is! int || skill < 0 || skill > 2) return null;
-    final play = Netplay(Party([for (final g in guests) _of(g)], bots: [for (final b in bots) _of(b)], rounds: rounds, skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
+    final play = Netplay(Party([for (final g in guests) _of(g)], bots: [for (final b in bots) _of(b)], rounds: rounds, skill: skill, seed: seed, together: true), me: room.me, seats: guests.length, ready: 120);
     room.join(play);
     final sparks = Sparks();
     return Arena.together(
