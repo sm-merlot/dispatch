@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'battleships.dart';
 import 'chess.dart';
 import 'dots.dart';
@@ -56,6 +58,13 @@ enum GameKind {
   static const boards = [rent, chess, battleships];
   static const cardsAndWords = [words, duel, gin, lastCard];
   static const guesses = [hangman, drawing, know];
+
+  /// Not offered any more, or not yet: those that go on can be played to the end.
+  /// Most need everybody to stay, turn after turn, and don't suit a chat. The
+  /// questions of [know] are being written again.
+  bool get offered => showAll || !const {hangman, gin, lastCard, rent, know}.contains(this);
+  @visibleForTesting
+  static bool showAll = false;
 
   /// For two or more, with rules that are chosen at the start.
   bool get atTable => mostSeats > 0;

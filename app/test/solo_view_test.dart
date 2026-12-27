@@ -4,7 +4,9 @@ import 'package:client/games/daily.dart';
 import 'package:client/ui/games/duel_view.dart';
 import 'package:client/games/duel_words.dart';
 import 'package:client/games/game.dart' show Level;
+import 'package:client/games/invite.dart';
 import 'package:client/games/merge.dart';
+import 'package:client/games/secret.dart';
 import 'package:client/games/solitaire.dart';
 import 'package:client/games/sudoku.dart';
 import 'package:client/games/word_by_word.dart';
@@ -115,6 +117,41 @@ void main() {
     await t.pumpAndSettle();
     expect((find.textContaining('0/42').evaluate().length, t.takeException()), (1, null));
     await ui.look(t, 'solo-mines-hard');
+  });
+
+  testWidgets('2048 knows an old code', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await secret.load();
+    addTearDown(() => secret.value = false);
+    expect([for (final k in FastKind.values) if (k.offered) k.id], ['kitchen', 'party']);
+    await show(t, SoloKind.merge);
+    final board = find.byType(Swipes);
+    Future<void> enter({int taps = 2}) async {
+      for (final way in [Way.up, ...Secret.code]) {
+        await t.drag(board, switch (way) { Way.up => const Offset(0, -90), Way.down => const Offset(0, 90), Way.left => const Offset(-90, 0), Way.right => const Offset(90, 0) });
+        await t.pump();
+      }
+      for (var i = 0; i < taps; i++) {
+        await t.tap(board);
+        await t.pump(const Duration(milliseconds: 60));
+      }
+      await t.pumpAndSettle();
+    }
+
+    // Tapped once, and then on with the game.
+    await enter(taps: 1);
+    await t.drag(board, const Offset(90, 0));
+    await t.tap(board);
+    await t.pump();
+    expect(secret.value, false);
+    await enter();
+    expect((secret.value, FastKind.values.every((k) => k.offered)), (true, true));
+    expect(find.text('Dust-up and Studs up are back'), findsOneWidget);
+    secret.value = false;
+    await secret.load();
+    expect(secret.value, true);
+    await enter();
+    expect(secret.value, false);
   });
 
   testWidgets('2048: swipes and arrows move, one step back, and it is kept', (t) async {

@@ -1,4 +1,4 @@
-import 'dart:math';
+import 'dart:math' show Point;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,8 +38,6 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
   // The computer plays what agents play.
   final alone = chat == client.account;
   bool fits(GameKind kind) => kind.forBots || !alone && !client.isModel(chat);
-  // Three are enough to find them again.
-  final last = {for (final g in client.games(chat).values.toList().reversed) g.kind}.where(fits).take(3).toList();
   // Those need eyes and thumbs.
   final live = !client.isModel(chat) && await client.hasLiveGames();
   if (!context.mounted) return null;
@@ -55,10 +53,9 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
           for (final (title, games) in <(String, List<Object>)>[
-            (tr('Recent'), last),
             (tr('Single player'), [if (alone) ...SoloKind.values]),
-            (tr('Turn based'), [for (final can in const [true, false]) ...[...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses].where((k) => fits(k) == can && !last.contains(k))]),
-            (tr('Multiplayer'), [if (live) ...FastKind.values]),
+            (tr('Turn based'), [for (final can in const [true, false]) ...[...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses].where((k) => k.offered && fits(k) == can)]),
+            (tr('Multiplayer'), [if (live) ...FastKind.values.where((k) => k.offered)]),
           ])
             if (games.isNotEmpty) ...[
               Padding(
@@ -307,25 +304,19 @@ class DrawPage extends StatefulWidget {
 }
 
 class _DrawPageState extends State<DrawPage> {
-  final _word = TextEditingController(text: _any());
+  Level _level = Level.easy;
+
+  /// One for each, and no other: the fun is in drawing what one was given.
+  final _words = {for (final l in Level.values) l: tr((thingsToDraw[l]!.toList()..shuffle()).first)};
   final _strokes = <Stroke>[];
   int _colour = 0, _width = 1;
 
-  static String _any() => tr(thingsToDraw[Random().nextInt(thingsToDraw.length)]);
-
   bool get _full => Sketch(_strokes).points >= Sketch.most;
-
-  @override
-  void dispose() {
-    _word.dispose();
-    super.dispose();
-  }
 
   Point<int> _at(Offset at, double size) => Point((at.dx / size * 255).round().clamp(0, 255), (at.dy / size * 255).round().clamp(0, 255));
 
   void _begin(Offset at, double size) {
     if (_full) return;
-    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _strokes.add(Stroke(_colour, _width, [_at(at, size)])));
   }
 
@@ -340,8 +331,7 @@ class _DrawPageState extends State<DrawPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final word = _word.text.trim();
-    final ready = _strokes.isNotEmpty && word.isNotEmpty;
+    final word = _words[_level]!, ready = _strokes.isNotEmpty;
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('Draw')),
@@ -361,17 +351,14 @@ class _DrawPageState extends State<DrawPage> {
               child: Column(
                 spacing: 12,
                 children: [
-                  TextField(
-                    controller: _word,
-                    maxLength: Drawing.longest,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      labelText: tr('What you draw'),
-                      counterText: '',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(onPressed: () => setState(() => _word.text = _any()), tooltip: tr('Something else'), icon: const Icon(Icons.casino_outlined)),
-                    ),
+                  SegmentedButton<Level>(
+                    showSelectedIcon: false,
+                    segments: [for (final l in Level.values) ButtonSegment(value: l, label: Text(l.title))],
+                    selected: {_level},
+                    // What is begun is a drawing of this word.
+                    onSelectionChanged: _strokes.isNotEmpty ? null : (l) => setState(() => _level = l.single),
                   ),
+                  Text(word, style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
                   Expanded(
                     child: Center(
                       child: AspectRatio(
