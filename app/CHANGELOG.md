@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.106.0
+
+### Minor Changes
+
+- 50c7214: Play alone against the computer: easy, medium or hard, in ten games from chess to word by word. Agents that play chess see what each move leads to
+
 ## 0.105.0
 
 ### Minor Changes
