@@ -91,7 +91,7 @@ class _ColorPainter extends CustomPainter {
 
 /// Last card, for who sits at [seat]. Without it one looks on.
 class LastCardView extends StatefulWidget {
-  const LastCardView(this.round, {super.key, required this.seat, required this.names, this.onPlay, this.onAny});
+  const LastCardView(this.round, {super.key, required this.seat, required this.names, this.onPlay, this.onAny, this.ahead = false});
   final LastCard round;
   final int? seat;
   final List<String> names;
@@ -99,14 +99,30 @@ class LastCardView extends StatefulWidget {
   /// Null when it isn't the user's turn. [onAny]: what can be done at any time.
   final void Function(String move)? onPlay, onAny;
 
+  /// Whether one says "Last card!" along with the card. An agent answers each
+  /// move at once, so there is no time for it after that.
+  final bool ahead;
+
   @override
   State<LastCardView> createState() => _LastCardViewState();
 }
 
 class _LastCardViewState extends State<LastCardView> {
-  /// By its place in the hand: there are two of most cards.
-  int? _chosen;
   bool _says = false;
+
+  /// The card in the hand for which a colour is chosen, by its place.
+  int? _wild;
+
+  /// Who has one card left gets a moment to say so, before others can catch them.
+  static const mercy = Duration(seconds: 3);
+  Timer? _mercy;
+
+  @override
+  void dispose() {
+    _mercy?.cancel();
+    super.dispose();
+  }
+
   String? _seen;
   static String _key(LastCard r) => '${r.scores} ${r.last?.left}';
 
@@ -117,32 +133,22 @@ class _LastCardViewState extends State<LastCardView> {
   @override
   void didUpdateWidget(LastCardView old) {
     super.didUpdateWidget(old);
-    if (widget.onPlay == null || widget.round.hands[widget.round.turn].length != old.round.hands[widget.round.turn].length) {
-      _chosen = null;
-      _says = false;
+    if (widget.round.silent == null) {
+      _mercy?.cancel();
+    } else if (old.round.silent != widget.round.silent) {
+      _mercy?.cancel();
+      _mercy = Timer(mercy, () => setState(() {}));
     }
-    // The one that was drawn is the only one that can go.
-    if (widget.round.drawn case final drawn? when widget.onPlay != null) _chosen = _hand.indexOf(drawn);
+    if (widget.onPlay == null || widget.round.hands[widget.round.turn].length != old.round.hands[widget.round.turn].length) {
+      _says = false;
+      _wild = null;
+    }
   }
 
-  Future<void> _put(String card) async {
-    String? color;
-    if (LastCard.wild(card)) {
-      color = await showDialog<String>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: Text(tr('Which colour is next?')),
-          children: [
-            for (final c in LastCard.colors)
-              SimpleDialogOption(
-                onPressed: () => Navigator.of(context).pop(c),
-                child: Row(spacing: 16, children: [ShapeMark(c, 32), Text(suitOf(c).name)]),
-              ),
-          ],
-        ),
-      );
-      if (color == null || !mounted) return;
-    }
+  /// One that takes any colour waits until that is chosen, below the hand: what
+  /// else one has matters for it.
+  void _put(int i, String card, [String? color]) {
+    if (LastCard.wild(card) && color == null) return setState(() => _wild = _wild == i ? null : i);
     widget.onPlay?.call(LastCard.put(card, color: color, call: _says));
   }
 
@@ -150,6 +156,7 @@ class _LastCardViewState extends State<LastCardView> {
     final did = round.did;
     if (did == null) return '';
     String name(int seat) => widget.names[seat];
+    if (round.said) return tr('{0}: “Last card!”', [name(round.silent!)]);
     if (did.caught case final who?) return who == widget.seat ? tr('You didn\'t say it was your last card: 2 more') : tr('{0} didn\'t say it was the last card: 2 more', [name(who)]);
     if (did.called) return tr('{0}: “Last card!”', [name(did.seat)]);
     if (did.card == null) return did.seat == widget.seat ? tr('You drew {0}', [did.drew]) : tr('{0} drew {1}', [name(did.seat), did.drew]);
@@ -179,19 +186,23 @@ class _LastCardViewState extends State<LastCardView> {
       );
     }
     final hand = _hand;
-    final chosen = _chosen != null && _chosen! < hand.length ? hand[_chosen!] : null;
+    // The one that was drawn is the only one that can go. There are two of most.
+    final wild = play != null && _wild != null && _wild! < hand.length ? _wild : null;
+    final raised = wild ?? (play != null && round.drawn != null ? hand.indexOf(round.drawn!) : null);
     final did = _did(round);
     final said = play == null
         ? ''
-        : round.due > 0
-            ? hand.any(round.fits)
-                ? tr('Pass it on with the same sign, or draw {0}', [round.due])
-                : tr('You have to draw {0}', [round.due])
-            : round.drawn != null
-                ? tr('It fits: put it down, or keep it')
-                : hand.any(round.fits)
-                    ? tr('Choose a card')
-                    : tr('Nothing fits: draw a card');
+        : wild != null
+            ? tr('Which colour is next?')
+            : round.due > 0
+                ? hand.any(round.fits)
+                    ? tr('Pass it on with the same sign, or draw {0}', [round.due])
+                    : tr('You have to draw {0}', [round.due])
+                : round.drawn != null
+                    ? tr('It fits: put it down, or keep it')
+                    : hand.any(round.fits)
+                        ? tr('Choose a card')
+                        : tr('Nothing fits: draw a card');
     final draws = play != null && round.due == 0 && round.drawn == null;
     const across = 8;
     return Column(
@@ -235,7 +246,9 @@ class _LastCardViewState extends State<LastCardView> {
         ),
         if (did.isNotEmpty) Text(did, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
         if (said.isNotEmpty) Semantics(liveRegion: true, child: Text(said, textAlign: TextAlign.center)),
-        if (round.catchable case final who? when seat != null && who != seat && widget.onAny != null)
+        if (seat != null && seat == round.silent && !round.said && widget.onAny != null)
+          FilledButton.icon(onPressed: () => widget.onAny!(LastCard.say), icon: const Icon(Icons.campaign), label: Text(tr('“Last card!”'))),
+        if (round.catchable case final who? when seat != null && who != seat && !round.said && widget.onAny != null && !(_mercy?.isActive ?? false))
           FilledButton.tonalIcon(
             onPressed: () => widget.onAny!(LastCard.catchOut(who)),
             icon: const Icon(Icons.campaign_outlined),
@@ -248,18 +261,27 @@ class _LastCardViewState extends State<LastCardView> {
               for (var i = from; i < min(from + across, hand.length); i++)
                 Semantics(
                   button: play != null,
-                  selected: _chosen == i,
                   child: GestureDetector(
-                    onTap: play == null || !round.fits(hand[i]) ? null : () => _chosen == i ? unawaited(_put(hand[i])) : setState(() => _chosen = i),
+                    onTap: play == null || !round.fits(hand[i]) ? null : () => _put(i, hand[i]),
                     child: AnimatedSlide(
-                      offset: Offset(0, _chosen == i ? -0.14 : 0),
+                      offset: Offset(0, raised == i ? -0.14 : 0),
                       duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 120),
-                      child: ColorCard(hand[i], dim: play != null && !round.fits(hand[i])),
+                      child: ColorCard(hand[i], dim: play != null && wild == null && !round.fits(hand[i])),
                     ),
                   ),
                 ),
             ], 60),
-          if (play != null)
+          if (wild != null)
+            for (final two in [LastCard.colors.take(2), LastCard.colors.skip(2)])
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 8,
+                children: [
+                  for (final c in two)
+                    SizedBox(width: 136, child: OutlinedButton.icon(onPressed: () => _put(wild, hand[wild], c), icon: ShapeMark(c, 24), label: Text(suitOf(c).name, maxLines: 1, overflow: TextOverflow.ellipsis))),
+                ],
+              )
+          else if (play != null)
             Wrap(
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -267,11 +289,10 @@ class _LastCardViewState extends State<LastCardView> {
               runSpacing: 4,
               children: [
                 // It is up to them to think of it.
-                if (hand.length == 2 && round.asksToCall && hand.any(round.fits))
+                if (widget.ahead && hand.length == 2 && round.asksToCall && hand.any(round.fits))
                   FilterChip(label: Text(tr('“Last card!”')), selected: _says, onSelected: (on) => setState(() => _says = on)),
                 if (round.due > 0) OutlinedButton(onPressed: () => play(LastCard.take), child: Text(tr('Draw {0}', [round.due]))),
                 if (round.drawn != null) OutlinedButton(onPressed: () => play(LastCard.keep), child: Text(tr('Keep it'))),
-                FilledButton(onPressed: chosen == null || !round.fits(chosen) ? null : () => unawaited(_put(chosen)), child: Text(tr('Put down'))),
               ],
             ),
         ],

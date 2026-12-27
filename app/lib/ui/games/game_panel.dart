@@ -178,7 +178,7 @@ class GamePanel extends ConsumerWidget {
                   else if (game.table case final table?) ...[
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
-                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over && !other ? play : null),
+                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over && !other ? play : null, bot: client.isModel(chat)),
                     ),
                     if (!game.over && !other && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Begin'))),
                   ] else

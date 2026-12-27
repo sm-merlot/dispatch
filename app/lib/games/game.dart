@@ -208,6 +208,9 @@ class Game {
   DateTime at;
   int moves = 0;
 
+  /// What was said beside the moves: see [Round.aside].
+  int asides = 0;
+
   /// For two on a board.
   Position? position;
   Hangman? hangman;
@@ -398,10 +401,15 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
       if (last != null || now.round == null && who == by) ending = (winner: last, how: 'gave up');
     } else {
       // Several can sit down at the same time, so that goes without counting.
-      if (now.round case final round? when !round.together && m.move != moves + 1) return false;
+      final aside = now.round?.aside(m.play!) ?? false;
+      if (now.round case final round? when !aside && !round.together && m.move != moves + 1) return false;
       final next = now.take(who, m.play!);
       if (next == null) return false;
       table = next;
+      if (aside) {
+        asides++;
+        return true;
+      }
       if (next.round?.end case final end?) ending = (winner: end.winner == null ? null : playerOf(end.winner!), how: '');
     }
     moves++;

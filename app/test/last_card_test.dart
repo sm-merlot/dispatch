@@ -97,7 +97,14 @@ void main() {
           expect((g.play(who, LastCard.catchOut(who)), g.play(who, LastCard.catchOut(other))), (null, null));
           final after = g.play(other, LastCard.catchOut(who))!;
           expect((after.hands[who].length, after.silent, after.turn), (3, null, g.turn));
+          // Said in time, others don't see that they could catch them. Who had not
+          // heard it yet did, and then that counts, in whatever order it came.
+          final said = g.play(who, LastCard.say)!;
+          expect((said.said, said.turn, g.play(other, LastCard.say), said.play(who, LastCard.say)), (true, g.turn, null, null));
+          expect(said.play(other, LastCard.catchOut(who))!.hands[who], after.hands[who]);
+          expect(after.play(who, LastCard.say), null);
           // Too late once somebody moved.
+          expect(said.play(g.turn, some(g, call: false))!.said, false);
           final moved = g.play(g.turn, some(g, call: false))!;
           if (moved.end == null && moved.silent != who) expect(moved.play(other, LastCard.catchOut(who)), null);
           caught++;

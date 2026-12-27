@@ -6,7 +6,7 @@ import 'table.dart';
 /// turn around, "vD" to draw two. "wW" may be any colour, and "wF" makes the
 /// next one draw four as well.
 class LastCard extends Round {
-  LastCard._(this.setup, this.hands, this.stock, this.pile, this.color, this.scores, this.turn, this.out, this.back, this.due, this.drawn, this.silent, this.handMoves, this.last, this.did, this._chance, this.end);
+  LastCard._(this.setup, this.hands, this.stock, this.pile, this.color, this.scores, this.turn, this.out, this.back, this.due, this.drawn, this.silent, this.handMoves, this.last, this.did, this._chance, this.end, {this.said = false});
 
   factory LastCard.deal(Setup setup, int players) {
     final dice = Dice(setup.seed);
@@ -19,7 +19,7 @@ class LastCard extends Round {
   static const stacking = 'stacking', calling = 'calling', until = 'until', target = 'target';
 
   static const colors = ['c', 't', 'a', 'v'], size = 7, forgot = 2;
-  static const draw = 'draw', keep = 'keep', take = 'take', _put = 'put-', _catch = 'catch-';
+  static const say = 'last', draw = 'draw', keep = 'keep', take = 'take', _put = 'put-', _catch = 'catch-';
 
   /// [call]: says that only one is left.
   static String put(String card, {String? color, bool call = false}) => '$_put$card${color ?? ''}${call ? '!' : ''}';
@@ -62,6 +62,11 @@ class LastCard extends Round {
 
   /// Who has one card and didn't say so, until the next one moves.
   final int? silent;
+
+  /// Whether they have said it since. Who had not heard that yet could still
+  /// catch them, and then it counts: so it is the same for all, whatever comes
+  /// first.
+  final bool said;
   final int handMoves;
 
   /// How the hand before ended, with what the others still had.
@@ -98,6 +103,9 @@ class LastCard extends Round {
   /// between two, what both do at the same time arrives in a different order.
   int? get catchable => silent == turn ? null : silent;
 
+  @override
+  bool aside(String move) => move == say;
+
   bool get asksToCall => setup.on(calling, or: true);
 
   int get players => scores.length - out.length;
@@ -130,6 +138,9 @@ class LastCard extends Round {
   @override
   LastCard? play(int seat, String move) {
     if (end != null || seat < 0 || out.contains(seat)) return null;
+    if (move == say) {
+      return seat != silent || said ? null : LastCard._(setup, hands, stock, pile, this.color, scores, turn, out, back, due, drawn, silent, handMoves, last, this.did, _chance, null, said: true);
+    }
     if (move.startsWith(_catch)) {
       final who = int.tryParse(move.substring(_catch.length));
       if (who == null || who != catchable || who == seat) return null;
@@ -201,7 +212,7 @@ class LastCard extends Round {
     final gone = {...out, seat};
     // Their cards go under the others.
     return LastCard._(setup, [...hands]..[seat] = const [], [...hands[seat], ...stock], pile, color, scores, turn == seat ? _after(seat, 1, back, gone) : turn, gone, back, due,
-        turn == seat ? null : drawn, silent == seat ? null : silent, handMoves + 1, last, null, _chance, null);
+        turn == seat ? null : drawn, silent == seat ? null : silent, handMoves + 1, last, null, _chance, null, said: said && silent != seat);
   }
 
   LastCard _with({
