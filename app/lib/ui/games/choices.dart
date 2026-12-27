@@ -126,7 +126,7 @@ List<String> rulesOf(GameKind kind, Setup setup) => [
     ];
 
 /// What was chosen for a new game. [level]: against the computer.
-typedef Chosen = ({Setup setup, Level? level});
+typedef ChosenRules = ({Setup setup, Level? level});
 
 /// Asks for the rules of a new game. [alone]: and against whom.
 class RulesDialog extends StatefulWidget {
@@ -187,7 +187,7 @@ class _RulesDialogState extends State<RulesDialog> {
         FilledButton(
           onPressed: () {
             if (_level case final level?) _last = level;
-            Navigator.of(context).pop<Chosen>((setup: Setup(seats: _seats, seed: Setup.newSeed(), choices: _chosen), level: _level));
+            Navigator.of(context).pop<ChosenRules>((setup: Setup(seats: _seats, seed: Setup.newSeed(), choices: _chosen), level: _level));
           },
           child: Text(tr('Start')),
         ),

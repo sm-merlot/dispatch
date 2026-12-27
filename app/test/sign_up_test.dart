@@ -9,6 +9,7 @@ import 'package:client/chat/state.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/api/board_client.dart';
 import 'package:client/files/kept.dart';
+import 'package:client/games/game.dart';
 import 'package:client/games/play.dart';
 import 'package:client/state.dart';
 import 'package:client/ui/account_screen.dart';
@@ -306,8 +307,18 @@ void main() {
     await t.pumpAndSettle();
     await picture(t, 'games-self');
     expect(find.text('Needs other players'), findsOneWidget);
-    await t.tap(find.text('Gin rummy'));
+    await t.tap(find.text('Hangman'));
     await t.pumpAndSettle();
     expect((find.text('Needs other players').evaluate().length, mine.games(mine.account).length), (1, 0));
+    // The computer sits down at a table, where one can't play both sides.
+    await t.ensureVisible(find.text('Gin rummy'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Gin rummy'));
+    await t.pumpAndSettle();
+    expect((find.text('Medium').evaluate().length, find.text('None, I play both sides').evaluate().length), (1, 0));
+    await t.tap(find.text('Start'));
+    await t.pumpAndSettle();
+    final game = mine.games(mine.account).values.single;
+    expect((game.level, game.table!.round != null, game.sideOf(mine.account)), (Level.medium, true, 1));
   });
 }

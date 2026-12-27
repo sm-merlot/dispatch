@@ -83,7 +83,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     return null;
   }
   if (alone) {
-    final chosen = await showDialog<Chosen>(context: navigator.context, builder: (_) => RulesDialog(kind as GameKind, group: false, alone: true));
+    final chosen = await showDialog<ChosenRules>(context: navigator.context, builder: (_) => RulesDialog(kind as GameKind, group: false, alone: true));
     if (chosen == null) return null;
     final word = (kind as GameKind).atTable ? chosen.setup.text : kind == GameKind.battleships ? Fleet.any().text : null;
     return client.startGame(chat, kind, word: word, level: chosen.level);
@@ -101,7 +101,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     case GameKind.know:
       return newKnow(navigator.context, client, chat);
     case final kind when kind.atTable:
-      final chosen = await showDialog<Chosen>(context: navigator.context, builder: (_) => RulesDialog(kind, group: client.groups.has(chat)));
+      final chosen = await showDialog<ChosenRules>(context: navigator.context, builder: (_) => RulesDialog(kind, group: client.groups.has(chat)));
       final setup = chosen?.setup;
       // An agent is told which words it could lay.
       if (setup != null && kind == GameKind.words && client.isModel(chat) && navigator.mounted) {
