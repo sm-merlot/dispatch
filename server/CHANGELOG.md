@@ -1,5 +1,11 @@
 # board-server
 
+## 0.26.0
+
+### Minor Changes
+
+- 755788d: The usage counts tell how many different chat servers the app is used with, by a short code for each.
+
 ## 0.25.1
 
 ### Patch Changes
