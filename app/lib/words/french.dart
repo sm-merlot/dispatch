@@ -451,7 +451,7 @@ const _french = {
   'Nobody sees its balls on the last bit': 'Personne ne voit ses ballons sur la fin',
   'Who grabs too early sticks to the slime': 'Qui attrape trop tôt reste collé dans le slime',
   'Super goal: {0}': 'Super but\u00A0: {0}',
-  'Four against four, and no referee. Alone in a team you play all of it. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds': 'Quatre contre quatre, et pas d’arbitre. Seul dans une équipe, tu la joues tout entière. Avec l’étoile pleine, garde le tir appuyé pour un super but, et lâche quand l’aiguille est au milieu. La caisse dorée rend ta technique géniale pendant dix secondes',
+  'Four against four, and no referee. Alone in a team you play all of it. Hold a pass to make it stronger. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds': 'Quatre contre quatre, et pas d’arbitre. Seul dans une équipe, tu la joues tout entière. Maintiens une passe pour la rendre plus forte. Avec l’étoile pleine, garde le tir appuyé pour un super but, et lâche quand l’aiguille est au milieu. La caisse dorée rend ta technique géniale pendant dix secondes',
   'Let go in the middle!': 'Lâche au milieu\u00A0!',
   'They wind up…': 'Ils prennent leur élan…',
   'Tap when the ring closes!': 'Touche quand l’anneau se ferme\u00A0!',
@@ -2109,4 +2109,6 @@ const _french = {
   'Signed in as {0}. Signing out removes the messages from this device. Make a backup first to keep the encrypted ones.': 'Connecté : {0}. Se déconnecter efface les messages de cet appareil. Pour garder les messages chiffrés, fais d’abord une sauvegarde.',
   'Appearance': 'Apparence',
   'With others': 'Avec d’autres',
+  'Lob': 'Lob',
+  'Sprint': 'Sprint',
 };

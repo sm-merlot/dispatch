@@ -37,7 +37,7 @@ class FootballMeeting extends Meeting {
   int get most => Football.most;
 
   @override
-  String get about => tr('Four against four, and no referee. Alone in a team you play all of it. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds');
+  String get about => tr('Four against four, and no referee. Alone in a team you play all of it. Hold a pass to make it stronger. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds');
 
   @override
   Guest get mine => {'as': Fighter.dot.name, 'team': 0, 'mates': [Mate.sock.name, Mate.bucket.name]};
@@ -181,6 +181,7 @@ class FootballMeeting extends Meeting {
       follow: (g, bangs, _) => view.watch(g, 0, bangs),
       hud: (g) => _hud(g, 0),
       buttons: (g) => _buttons(g, 0),
+      fine: true,
       steer: (g, press) => steer(press, me.team),
       go: tr('Kick-off!'),
       ending: _ending,
@@ -205,6 +206,7 @@ class FootballMeeting extends Meeting {
       follow: (g, bangs, _) => view.watch(g, play.me, bangs),
       hud: (g) => _hud(g, play.me),
       buttons: (g) => _buttons(g, play.me),
+      fine: true,
       steer: (g, press) => steer(press, g.players[play.me].team),
       go: tr('Kick-off!'),
       ending: _ending,
@@ -223,6 +225,8 @@ class FootballMeeting extends Meeting {
       (bit: 32, icon: icon, label: label, on: g.duel != null || has || p.rest == 0),
       (bit: 16, icon: has ? Icons.double_arrow : Icons.swap_horiz, label: has ? tr('Pass it') : tr('Switch'), on: g.duel == null),
       (bit: 64, icon: p.fighter == null ? Icons.person_search : Icons.auto_awesome, label: p.fighter == null ? tr('Captain') : tr('Skill'), on: g.duel == null && (p.fighter == null ? has && p.role != 0 : p.cool == 0)),
+      (bit: Football.lob, icon: Icons.moving, label: tr('Lob'), on: g.duel == null && has),
+      (bit: Football.sprint, icon: Icons.directions_run, label: tr('Sprint'), on: g.duel == null && p.breath > 0),
       if (p.gift != null) (bit: 128, icon: Icons.card_giftcard, label: tr('Use it'), on: g.duel == null),
     ];
   }

@@ -1977,7 +1977,7 @@ const inPlatt = {
   'Its star fills up faster': 'Sinn Schdèrn wèrrd schnèller voll',
   'Nothing slows it down, and it never slips': 'Nìx brèmst ’s, ùnn ’s rùtscht nìe uss',
   'Better at: {0}': 'Bésser bie: {0}',
-  'Four against four, and no referee. Alone in a team you play all of it. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds': 'Vìer géèje vìer, ùnn kènn Schiri. Elèèn ìn ere Mònnschaft schbielsch du se gònz. Mét ’m volle Schdèrn hall de Schùss fer e Super-Goal, ùnn lòss loos, wènn d’ Nòòdel ìn der Mìtt ìsch. D’ golden Kìscht macht uss dinnem Talènt zéhn Sekùnde lòng e Super-Talènt',
+  'Four against four, and no referee. Alone in a team you play all of it. Hold a pass to make it stronger. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds': 'Vìer géèje vìer, ùnn kènn Schiri. Elèèn ìn ere Mònnschaft schbielsch du se gònz. Hall „Abgìnn“ gedrìggt, dònn flìet de Balle féschter. Mét ’m volle Schdèrn hall de Schùss fer e Super-Goal, ùnn lòss loos, wènn d’ Nòòdel ìn der Mìtt ìsch. D’ golden Kìscht macht uss dinnem Talènt zéhn Sekùnde lòng e Super-Talènt',
   'Fast, and falls over when you look at it': 'Schnèll, ùnn fallt ùm, wènn mer ’s nur ònlùht',
   'Bucket': 'Éémer',
   'Slow, and its tackles hurt': 'Lòngsòm, ùnn wènn ’s grätscht, dùùt ’s wéh',
@@ -2097,4 +2097,6 @@ const inPlatt = {
   "Over Wi-Fi, while you aren't using it": 'Iwwer Wi-Fi, wènn du se nìtt bruchsch',
   'Signed in as {0}. Signing out removes the messages from this device. Make a backup first to keep the encrypted ones.': 'Òngemeldt als {0}. Wènn du disch abmeldsch, sìnn d’ Nòhrìschde vòn dèm Apparaad ewèck. Mach érscht e Sauvegarde, fer dìe verschlìsselde ze behalle.',
   'With others': 'Mét ònnere',
+  'Lob': 'Heewer',
+  'Sprint': 'Renne',
 };

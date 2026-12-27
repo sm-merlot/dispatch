@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:client/games/brawl.dart' show Fighter;
 import 'package:client/games/fast.dart';
 import 'package:client/games/football.dart';
+import 'package:client/ui/football/painter.dart' show steer;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -48,7 +49,7 @@ void main() {
         ..ice = 9999;
     }
     f.ball.by = 0;
-    me.x = 300 * Football.one;
+    me.x = 500 * Football.one;
     for (var i = 0; i < 30; i++) {
       f.step([32]);
     }
@@ -227,6 +228,8 @@ void main() {
       ..age = 0;
     f.step([0]);
     f.step([16]);
+    expect(f.ball.by, 0);
+    f.step([0]);
     expect((f.ball.by, f.at.single != 0), (-1, true));
     // Without the ball the same button takes another.
     f.ball
@@ -509,6 +512,7 @@ void main() {
       // And that is who gets it.
       f.players[by].before = 2 | 8;
       f.step([2 | 8 | 16]);
+      f.step([2 | 8]);
       expect((f.ball.by, f.at[0], f.ball.vy > 0), (-1, mates.last, true));
     }
   });
@@ -542,12 +546,84 @@ void main() {
     }
   });
 
+  test('a pass is harder the longer it was held, and a lob goes over their heads', () {
+    (int, int, int) pass(int press, int held) {
+      final (f, _, o) = two(Fighter.dot, far: 100);
+      final to = f.players.indexWhere((p) => p.team == 0 && p.mate != null);
+      f.players[to]
+        ..x = 300 * Football.one
+        ..y = 0;
+      o.ice = 999;
+      f.step([2]);
+      for (var i = 0; i < held; i++) {
+        f.step([2 | press]);
+      }
+      f.step([2]);
+      final speed = f.ball.vx;
+      expect((f.ball.by, f.ball.to), (-1, to));
+      for (var i = 0; i < 120 && f.ball.by < 0; i++) {
+        f.step([0]);
+      }
+      return (speed, f.ball.high, f.ball.by == to ? 1 : 0);
+    }
+
+    final tap = pass(16, 2), held = pass(16, 20);
+    expect(held.$1, greaterThan(tap.$1 + 400));
+    // The one in between doesn't get it.
+    expect(pass(Football.lob, 1).$3, 1);
+    // Held for ever it goes by itself.
+    final (f, _, _) = two(Fighter.dot);
+    for (var i = 0; i <= Football.pushed; i++) {
+      f.step([16]);
+    }
+    expect(f.ball.by, -1);
+  });
+
+  test('a sprint is faster, until it is out of breath', () {
+    int run(int press, int frames) {
+      final (f, me, _) = two(Fighter.dot, far: -300);
+      me.x = -800 * Football.one;
+      for (var i = 0; i < frames; i++) {
+        f.step([2 | press]);
+      }
+      return me.x ~/ Football.one + 800;
+    }
+
+    expect(run(Football.sprint, 90), greaterThan(run(0, 90) * 5 ~/ 4));
+    final (f, me, _) = two(Fighter.dot, far: -300);
+    var least = 0;
+    for (var i = 0; i < Football.lungs + 10; i++) {
+      f.step([(i ~/ 40).isEven ? 2 | Football.sprint : 1 | Football.sprint]);
+      least = me.breath < least ? me.breath : least;
+    }
+    expect(least, lessThan(0));
+    for (var i = 0; i < Football.lungs * 3; i++) {
+      f.step([0]);
+    }
+    expect(me.breath, Football.lungs);
+  });
+
+  test('the stick knows more than eight ways, and both teams see it the same way round', () {
+    expect(Football.stick(Football.angle), (256, 0));
+    expect(Football.stick(9 * Football.angle), (0, 256));
+    expect(Football.stick(17 * Football.angle), (-256, 0));
+    expect(Football.stick(25 * Football.angle), (0, -256));
+    expect(Football.stick(2 | 8), (181, 181));
+    expect(Football.stick(0), (0, 0));
+    // Up on the screen is towards the goal of the others.
+    for (final team in const [0, 1]) {
+      final all = steer(4 | 25 * Football.angle | Football.sprint, team);
+      expect((Football.stick(all).$1, all & Football.sprint), (256 * Football.way(team), Football.sprint));
+      expect(Football.stick(all & 15).$1, 256 * Football.way(team));
+    }
+  });
+
   test('from the same presses the same, also from a copy, and quick', () {
     final a = Football([for (var i = 0; i < 6; i++) (fighter: Fighter.values[i], team: i % 2)], skill: 2, seed: 8);
     Football? b;
     final clock = Stopwatch()..start();
     for (var t = 0; t < 6000; t++) {
-      final p = [for (var i = 0; i < 6; i++) t > 3000 && i == 2 ? Fast.gone : (t * (i + 7) ~/ 23) * 37 % 256];
+      final p = [for (var i = 0; i < 6; i++) t > 3000 && i == 2 ? Fast.gone : (t * (i + 7) ~/ 23) * 37 % 33792];
       if (t == 900) b = a.copy();
       a.step(p);
       b?.step(p);
