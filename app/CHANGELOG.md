@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.105.0
+
+### Minor Changes
+
+- cc3d606: A lock in the message field says whether a chat is encrypted. Tap it to learn more
+
+### Patch Changes
+
+- 77b657d: Fewer explanations in the privacy and encryption pages
+
 ## 0.104.0
 
 ### Minor Changes
