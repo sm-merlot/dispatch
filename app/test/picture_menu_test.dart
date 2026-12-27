@@ -81,6 +81,23 @@ void main() {
     expect(film.withLora('grain', 1).loras, {'film': 0.8, 'grain': 1.0});
   });
 
+  test('LoRAs are where the user put them', () {
+    final own = PictureMenu.parse('{"ready":true,"can":["arrange"],"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":['
+        '{"name":"style-ink","own":{"title":"Old ink"}},{"name":"style-clay","own":{"group":"Mine"}},{"name":"photo-a","own":{"pinned":true}},'
+        '{"name":"film-b","own":{"hidden":true,"title":"Reel"}},{"name":"zeta","own":3},{"name":"art-x","own":{"group":"cats"}}]}]}')!;
+    List<(String, String)> list({bool hidden = false}) =>
+        [for (final (group, loras) in inGroups(const PictureOptions().lorasIn(own, fresh, hidden: hidden))) for (final l in loras) (group, l.short)];
+    expect(own.arranges, isTrue);
+    expect(menu.arranges, isFalse);
+    expect(list(), [(pinnedLoras, 'A'), ('Style', 'Old ink'), ('cats', 'art-x'), ('Mine', 'Clay'), ('', 'zeta')]);
+    expect(list(hidden: true), [(pinnedLoras, 'A'), ('Film', 'Reel'), ('Style', 'Old ink'), ('cats', 'art-x'), ('Mine', 'Clay'), ('', 'zeta')]);
+    expect(own.models.single.loras.first.matches('old'), isTrue);
+    // A hidden one is not chosen (any more).
+    expect(const PictureOptions(loras: {'film-b': 1, 'zeta': 1}).fitting(own, fresh).loras, {'zeta': 1.0});
+    expect(const PictureOptions(loras: {'film-b': 1}).fitting(own, fresh, hidden: true).loras, {'film-b': 1.0});
+    expect(const LoraPlace(title: 'x', hidden: true).toJson(), {'title': 'x', 'hidden': true});
+  });
+
   test('LoRAs come in groups by their names, and are found by any word', () {
     final all = [for (final n in ['zeta', 'style-pixel-art', 'Alpha_2', 'photo-phone', 'z-image-x', 'style-anime', 'style-']) PictureLora(n)];
     expect([for (final (g, some) in inGroups(all)) (g, [for (final l in some) l.short].join(','))],

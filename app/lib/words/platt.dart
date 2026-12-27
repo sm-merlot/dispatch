@@ -2011,4 +2011,12 @@ const inPlatt = {
   'Find the hidden games': 'Fìnn d’ verschdéckelde Schbiele',
   'Your whole address, with the @ and the server after it. Not sure? Ask whoever invited you.': 'Dinni gòns Adress, mét em @ ùnn em Server dehìnner. Kènnsch se nìtt? Fròò dèr, wù disch ìngelaad hatt.',
   'The server is missing. Add @ and its name, as in name@example.org.': 'De Server fählt. Schrieb noch @ ùnn sinn Nòòme dezù, so: name@example.org.',
+  'Manage LoRAs': 'LoRAs verwalde',
+  'Pin to top': 'Owwe féschtmache',
+  'Sensitive': 'Heikel',
+  'Only on the list while you show sensitive LoRAs.': 'Nur ìn der Lìscht, solòng du heikle LoRAs zeijsch.',
+  'Sensitive LoRAs are shown': 'Heikle LoRAs wèrre gezeijt',
+  'Not saved: the bot isn\'t answering.': 'Nìtt geschbeischert: De Bot òntwòrt nìtt.',
+  'This deletes its files on the computer that makes the pictures, for all models. It can\'t be undone.': 'Sinne Fichiers wèrre ùffem Computer, wù d’ Bìller macht, geléscht, fer all Moddèlle. Das kònn mer nìmméh zerìckhoole.',
+  'It may not be deleted: there was no answer.': 'Vìelleischt ìsch ’s nìtt geléscht: Kènni Òntwòrt.',
 };

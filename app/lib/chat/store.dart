@@ -375,6 +375,8 @@ class ChatStore {
   /// What the picture bot can do, and what was chosen of it, as JSON.
   String? pictureMenu(String chat) => _meta('menu $chat');
   void setPictureMenu(String chat, String json) => _setMeta('menu $chat', json);
+  bool showsHiddenLoras(String chat) => _meta('hidden loras $chat') == '1';
+  void setShowsHiddenLoras(String chat, bool on) => _setMeta('hidden loras $chat', on ? '1' : '0');
   String? pictureOptions(String chat) => _meta('options $chat');
   void setPictureOptions(String chat, String json) => _setMeta('options $chat', json);
 
@@ -518,7 +520,10 @@ class ChatStore {
     for (final table in ['reactions', 'changes']) {
       _db.execute('DELETE FROM $table WHERE chat = ?1 AND target NOT IN (SELECT id FROM messages WHERE chat = ?1)', [chat]);
     }
-    if (at > (_clearedAt(chat) ?? 0)) _setMeta('cleared $chat', '$at');
+    if (at > (_clearedAt(chat) ?? 0)) {
+      _setMeta('cleared $chat', '$at');
+      _db.execute('DELETE FROM meta WHERE key IN (?, ?)', ['options $chat', 'hidden loras $chat']);
+    }
   }
 
   /// When the last of the cleared messages came, one of theirs if there was

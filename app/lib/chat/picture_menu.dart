@@ -15,8 +15,24 @@ enum PictureKind {
   final String name;
 }
 
+/// How the user wants to see a LoRA. The bot keeps it, for all devices.
+class LoraPlace {
+  const LoraPlace({this.title = '', this.group = '', this.pinned = false, this.hidden = false});
+
+  /// Empty for as it comes.
+  final String title, group;
+  final bool pinned, hidden;
+
+  Map<String, Object> toJson() => {
+        if (title.isNotEmpty) 'title': title,
+        if (group.isNotEmpty) 'group': group,
+        if (pinned) 'pinned': true,
+        if (hidden) 'hidden': true,
+      };
+}
+
 class PictureLora {
-  const PictureLora(this.name, {this.title = '', this.strength = 1, this.words = ''});
+  const PictureLora(this.name, {this.title = '', this.strength = 1, this.words = '', this.place = const LoraPlace()});
   final String name;
   final String title;
 
@@ -25,16 +41,21 @@ class PictureLora {
 
   /// What to write in the prompt for it to work.
   final String words;
+  final LoraPlace place;
 
   /// 'Style pixel art' for style-pixel-art, else as it is.
-  String get label => switch (_parts) { _ when title.isNotEmpty => title, (final group, final rest) => '$group $rest', _ => name };
+  String get label => place.title.isEmpty ? ownLabel : place.title;
+
+  /// Without the user's name for it.
+  String get ownLabel => switch (_parts) { _ when title.isNotEmpty => title, (final group, final rest) => '$group $rest', _ => name };
 
   /// 'Style'; empty when its name begins with no known group.
-  String get group => _parts?.$1 ?? '';
+  String get ownGroup => _parts?.$1 ?? '';
+  String get group => place.group.isEmpty ? ownGroup : place.group;
 
   /// 'Pixel art', below the group's name.
   String get short => switch (_parts) {
-        (_, final rest) when title.isEmpty => rest[0].toUpperCase() + rest.substring(1),
+        (_, final rest) when title.isEmpty && place.title.isEmpty => rest[0].toUpperCase() + rest.substring(1),
         _ => label,
       };
 
@@ -50,19 +71,28 @@ class PictureLora {
   /// Each word of [query] is somewhere in it.
   bool matches(String query) {
     String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[-_\s]+'), ' ');
-    final all = plain('$name $title $words');
+    final all = plain('$name $title ${place.title} $words');
     return plain(query).trim().split(' ').every(all.contains);
   }
 }
 
-/// By group, in a fixed order, those without one last. By name in each.
+/// Instead of a group's name. No group can be called that.
+const pinnedLoras = '\n';
+
+/// By group: the pinned ones, the bot's groups in a fixed order, the user's own,
+/// and last those without one. By name in each.
 List<(String, List<PictureLora>)> inGroups(Iterable<PictureLora> loras) {
   final by = <String, List<PictureLora>>{};
   for (final l in loras) {
-    (by[l.group] ??= []).add(l);
+    (by[l.place.pinned ? pinnedLoras : l.group] ??= []).add(l);
   }
   return [
-    for (final g in [...PictureLora.groups, ''])
+    for (final g in [
+      pinnedLoras,
+      ...PictureLora.groups,
+      ...by.keys.where((g) => g.isNotEmpty && g != pinnedLoras && !PictureLora.groups.contains(g)).toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
+      '',
+    ])
       if (by[g] case final some?) (g, some..sort((a, b) => a.short.toLowerCase().compareTo(b.short.toLowerCase()))),
   ];
 }
@@ -94,7 +124,7 @@ enum Repeat {
 
 /// The models and LoRAs there are. The names can be private: not for logs.
 class PictureMenu {
-  const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.models = const []});
+  const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.arranges = false, this.deletes = false, this.models = const []});
 
   /// The computer that draws.
   final String worker;
@@ -104,6 +134,12 @@ class PictureMenu {
 
   /// It can show a picture while it makes it.
   final bool previews;
+
+  /// It keeps how the user arranges the LoRAs.
+  final bool arranges;
+
+  /// The computer can delete one, now.
+  final bool deletes;
   final List<PictureModel> models;
 
   List<PictureModel> of(PictureKind kind) => [for (final m in models) if (m.makes.contains(kind)) m];
@@ -121,6 +157,8 @@ class PictureMenu {
       worker: _text(json['worker']),
       ready: json['ready'] == true,
       previews: switch (json['can']) { final List can => can.contains('previews'), _ => false },
+      arranges: switch (json['can']) { final List can => can.contains('arrange'), _ => false },
+      deletes: json['ready'] == true && switch (json['can']) { final List can => can.contains('delete'), _ => false },
       models: [
         for (final m in json['models'] as List)
           if (m is Map && _name(m['name']))
@@ -136,7 +174,7 @@ class PictureMenu {
                   for (final l in loras)
                     if (l is Map && _name(l['name']))
                       PictureLora(l['name'] as String,
-                          title: _text(l['title']), words: _text(l['words']), strength: switch (l['strength']) { final num n when n.isFinite => n.toDouble(), _ => 1 }),
+                          title: _text(l['title']), words: _text(l['words']), strength: switch (l['strength']) { final num n when n.isFinite => n.toDouble(), _ => 1 }, place: _place(l['own'])),
               ],
             ),
       ],
@@ -144,6 +182,10 @@ class PictureMenu {
   }
 
   static String _text(Object? value) => value is String ? value.trim() : '';
+
+  static LoraPlace _place(Object? own) => own is! Map
+      ? const LoraPlace()
+      : LoraPlace(title: _text(own['title']), group: _text(own['group']), pinned: own['pinned'] == true, hidden: own['hidden'] == true);
 
   /// One that can be written behind an option.
   static bool _name(Object? value) => value is String && RegExp(r'^[^\s,;:]+$').hasMatch(value);
@@ -179,22 +221,22 @@ class PictureOptions {
       model: model, loras: {...loras, name: ?strength}..removeWhere((n, _) => n == name && strength == null), steps: steps, size: size, seed: seed, preview: preview);
 
   /// The LoRAs to choose from: those of the model, or with all of them those
-  /// that any has.
-  List<PictureLora> lorasIn(PictureMenu menu, PictureKind kind) {
+  /// that any has. The hidden ones only with [hidden].
+  List<PictureLora> lorasIn(PictureMenu menu, PictureKind kind, {bool hidden = false}) {
     final models = menu.of(kind);
     final chosen = switch (model) {
       all => models,
       null => [?(models.where((m) => m.usual.contains(kind)).firstOrNull ?? models.firstOrNull)],
       final name => models.where((m) => m.name == name),
     };
-    return {for (final m in chosen) for (final l in m.loras) l.name: l}.values.toList();
+    return {for (final m in chosen) for (final l in m.loras) if (hidden || !l.place.hidden) l.name: l}.values.toList();
   }
 
   /// Without what is not there (any more).
-  PictureOptions fitting(PictureMenu menu, PictureKind kind) {
+  PictureOptions fitting(PictureMenu menu, PictureKind kind, {bool hidden = false}) {
     final there = model == all || menu.of(kind).any((m) => m.name == model);
     final now = there ? this : withModel(null);
-    final names = {for (final l in now.lorasIn(menu, kind)) l.name};
+    final names = {for (final l in now.lorasIn(menu, kind, hidden: hidden)) l.name};
     return PictureOptions(
         model: now.model, loras: {for (final l in loras.entries) if (names.contains(l.key)) l.key: l.value}, steps: steps, size: size, seed: seed, preview: preview);
   }

@@ -975,7 +975,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final _menuAsked = <String, (String chat, Completer<bool> answer)>{};
 
   /// Asks the bot what it can do now. False when it didn't say.
-  Future<bool> askPictureMenu(String chat, {Duration patience = const Duration(seconds: 10)}) async {
+  Future<bool> askPictureMenu(String chat, {String order = 'menu', Duration patience = const Duration(seconds: 10)}) async {
     if (_closed || _state != LinkState.online) return false;
     final id = _newId();
     final answer = Completer<bool>();
@@ -984,7 +984,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     final late = Timer(patience, () => answer.isCompleted ? null : answer.complete(false));
     unawaited(() async {
       try {
-        final sealed = await omemo.seal(chat, 'menu');
+        final sealed = await omemo.seal(chat, order);
         if (!_closed && !answer.isCompleted && sealed != null && await _post(menuMessage(chat, id, sealed))) return;
       } on Exception {
         // As when it doesn't answer.
@@ -997,6 +997,42 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       late.cancel();
       _menuAsked.remove(id);
     }
+  }
+
+  /// Has the bot keep how the user wants to see one of its LoRAs. False when it
+  /// did not say that it did.
+  Future<bool> placeLora(String chat, String name, LoraPlace place) async {
+    if (!await askPictureMenu(chat, order: 'menu ${jsonEncode({name: place.toJson()})}')) return false;
+    if (!_closed) _dropHidden(chat);
+    return true;
+  }
+
+  /// Has the computer delete it, for all models. False when it is not known to
+  /// be gone. What is chosen goes with the new menu.
+  Future<bool> deleteLora(String chat, String name) => askPictureMenu(chat, order: 'delete $name');
+
+  /// Whether the hidden LoRAs are on the list for now, on this device. Until
+  /// the chat is cleared, or they are put away again.
+  bool showsHiddenLoras(String chat) => store.showsHiddenLoras(chat);
+  void showHiddenLoras(String chat, bool on) {
+    if (_closed) return;
+    store.setShowsHiddenLoras(chat, on);
+    _dropHidden(chat);
+  }
+
+  /// One that can't be seen is not chosen. Also when the computer is off.
+  void _dropHidden(String chat) {
+    final hidden = {
+      if (!showsHiddenLoras(chat))
+        for (final m in pictureMenu(chat)?.models ?? const <PictureModel>[])
+          for (final l in m.loras)
+            if (l.place.hidden) l.name,
+    };
+    for (final kind in PictureKind.values) {
+      final now = pictureOptions(chat, kind), left = hidden.fold(now, (o, name) => o.withLora(name, null));
+      if (left.loras.length != now.loras.length) _keepOptions(chat, kind, left);
+    }
+    _changed();
   }
 
   /// Takes the bot's answer. True when [message] is one, asked for or not.
@@ -1018,7 +1054,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         // What the bot no longer has would only fail.
         if (read.ready) {
           for (final kind in PictureKind.values) {
-            _keepOptions(chat, kind, pictureOptions(chat, kind).fitting(read, kind));
+            _keepOptions(chat, kind, pictureOptions(chat, kind).fitting(read, kind, hidden: showsHiddenLoras(chat)));
           }
         }
       }
@@ -1030,8 +1066,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     return true;
   }
 
-  final _options = <String, Map<PictureKind, PictureOptions>>{};
-  Map<PictureKind, PictureOptions> _optionsOf(String chat) => _options[chat] ??= switch (store.pictureOptions(chat)) {
+  Map<PictureKind, PictureOptions> _optionsOf(String chat) => switch (store.pictureOptions(chat)) {
         null => {},
         final kept => {
             for (final MapEntry(:key, :value) in (jsonDecode(kept) as Map).entries)
@@ -1040,7 +1075,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
           },
       };
 
-  /// What goes with the next prompts, until something else is chosen.
+  /// What goes with the next prompts, until something else is chosen or the
+  /// chat is cleared.
   PictureOptions pictureOptions(String chat, PictureKind kind) => _optionsOf(chat)[kind] ?? const PictureOptions();
 
   void _keepOptions(String chat, PictureKind kind, PictureOptions options) {
