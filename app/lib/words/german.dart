@@ -444,7 +444,7 @@ const inGerman = {
   'Nobody sees its balls on the last bit': 'Auf dem letzten Stück sieht niemand den Ball',
   'Who grabs too early sticks to the slime': 'Wer zu früh zugreift, klebt am Schleim fest',
   'Super goal: {0}': 'Supertor: {0}',
-  'Four against four, and no referee. Alone in a team you play all of it. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds': 'Vier gegen vier, und kein Schiri. Wer allein in einem Team ist, spielt es ganz. Mit vollem Stern hältst du den Schuss für ein Supertor, und lässt los, wenn die Nadel in der Mitte ist. Die goldene Kiste macht dein Talent zehn Sekunden lang zum Supertalent',
+  'Four against four, and no referee. Alone in a team you play all of it. Hold a pass to make it stronger. With a full star hold the shot for a super goal, and let go when the needle is in the middle. The golden crate makes your skill a super one for ten seconds': 'Vier gegen vier, und kein Schiri. Wer allein in einem Team ist, spielt es ganz. Halte einen Pass gedrückt, dann wird er härter. Mit vollem Stern hältst du den Schuss für ein Supertor, und lässt los, wenn die Nadel in der Mitte ist. Die goldene Kiste macht dein Talent zehn Sekunden lang zum Supertalent',
   'Let go in the middle!': 'In der Mitte loslassen!',
   'They wind up…': 'Es wird ausgeholt…',
   'Tap when the ring closes!': 'Tippe, wenn sich der Ring schließt!',
@@ -2101,4 +2101,7 @@ const inGerman = {
   'Over Wi-Fi, while you aren\'t using it': 'Über WLAN, wenn du sie nicht benutzt',
   'Signed in as {0}. Signing out removes the messages from this device. Make a backup first to keep the encrypted ones.': 'Angemeldet als {0}. Beim Abmelden werden die Nachrichten von diesem Gerät gelöscht. Mach vorher ein Backup, um verschlüsselte zu behalten.',
   'Appearance': 'Aussehen',
+  'With others': 'Mit anderen',
+  'Lob': 'Heber',
+  'Sprint': 'Sprint',
 };

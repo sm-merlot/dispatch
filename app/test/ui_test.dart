@@ -1024,7 +1024,14 @@ void main() {
     expect(find.text('Poll'), findsNothing);
     await t.tap(find.text('Game'));
     await t.pumpAndSettle();
-    expect(find.text('Hangman'), findsNothing);
+    // That one needs others: it is shown, but does nothing.
+    await t.ensureVisible(find.text('Hangman'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Hangman'), warnIfMissed: false);
+    await t.pumpAndSettle();
+    expect(find.text('With others'), findsOneWidget);
+    await t.ensureVisible(find.text('Tic-tac-toe'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Tic-tac-toe'));
     await t.pumpAndSettle();
     expect(client.store.messages(bot).first.body, contains('Allowed: 1 2 3 4 5 6 7 8 9'));

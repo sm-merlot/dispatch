@@ -48,6 +48,7 @@ class Arena<G extends Fast> extends StatefulWidget {
     this.more = const [],
     this.onOver,
     this.steer,
+    this.fine = false,
     required this.onAgain,
     this.after,
     required this.onEnd,
@@ -66,6 +67,7 @@ class Arena<G extends Fast> extends StatefulWidget {
     required this.ending,
     this.onOver,
     this.steer,
+    this.fine = false,
     required this.onEnd,
   })  : game = null,
         presses = null,
@@ -100,6 +102,10 @@ class Arena<G extends Fast> extends StatefulWidget {
 
   /// What the stick means, where the game isn't seen from the usual side.
   final int Function(G game, int press)? steer;
+
+  /// Whether it wants to know exactly where the stick points, and has more than
+  /// the usual buttons. Others would not know what to do with it.
+  final bool fine;
   final VoidCallback? onAgain;
 
   /// What it says at the end where one leaves, when it isn't just over.
@@ -154,7 +160,10 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
     widget.onOver?.call(_game);
   }
 
-  int _take() => widget.steer?.call(_game, _pressed.take()) ?? _pressed.take();
+  int _take() {
+    final all = _pressed.take(), press = widget.fine ? all | _pressed.angle * 1024 : all & 255;
+    return widget.steer?.call(_game, press) ?? press;
+  }
 
   /// It goes at the same speed on every screen.
   void _tick(Duration now) {

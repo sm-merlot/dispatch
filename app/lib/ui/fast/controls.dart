@@ -9,8 +9,11 @@ import '../../games/brawl.dart';
 /// What is pressed now, on the glass and on the keyboard.
 class Pressed {
   int stick = 0, buttons = 0, keys = 0;
+
+  /// Where the stick points: 1 to 32, from the right over down, or 0.
+  int angle = 0;
   int get all => stick | buttons | keys;
-  void clear() => stick = buttons = keys = _tapped = 0;
+  void clear() => angle = stick = buttons = keys = _tapped = 0;
 
   /// Let go again before anybody looked: it counts nevertheless.
   int _tapped = 0;
@@ -46,6 +49,10 @@ class Pressed {
     PhysicalKeyboardKey.keyC: Press.special,
     PhysicalKeyboardKey.keyL: 128,
     PhysicalKeyboardKey.keyV: 128,
+    PhysicalKeyboardKey.keyI: 256,
+    PhysicalKeyboardKey.keyB: 256,
+    PhysicalKeyboardKey.shiftLeft: 512,
+    PhysicalKeyboardKey.shiftRight: 512,
   };
 
   bool key(KeyEvent e) {
@@ -79,21 +86,26 @@ class _StickState extends State<Stick> {
     // The middle follows the thumb, so that turning around is quick.
     if (d.distance > _reach) _from = e.localPosition - d / d.distance * _reach;
     final way = e.localPosition - _from!;
-    var press = 0;
-    if (way.distance > _reach * 0.32) {
+    var press = 0, angle = 0;
+    if (way.distance > _reach * 0.25) {
       final a = way.direction;
+      angle = (a / pi * 16).round() % 32 + 1;
       if (cos(a) > 0.42) press |= Press.right;
       if (cos(a) < -0.42) press |= Press.left;
       if (sin(a) < -0.6) press |= Press.up;
       if (sin(a) > 0.6) press |= Press.down;
     }
-    widget.pressed.stick = press;
+    widget.pressed
+      ..stick = press
+      ..angle = angle;
     setState(() => _at = e.localPosition);
   }
 
   void _end(PointerEvent e) {
     if (e.pointer != _finger) return;
-    widget.pressed.stick = 0;
+    widget.pressed
+      ..stick = 0
+      ..angle = 0;
     setState(() => _finger = _from = _at = null);
   }
 
@@ -142,7 +154,7 @@ class _StickPainter extends CustomPainter {
   bool shouldRepaint(_StickPainter old) => (old.from, old.at) != (from, at);
 }
 
-/// One of up to four, the first for the thumb where it rests. Pale while it
+/// One of up to six, the first for the thumb where it rests. Pale while it
 /// isn't [on].
 typedef ArenaButton = ({int bit, IconData icon, String label, bool on});
 
@@ -157,11 +169,14 @@ class Buttons extends StatefulWidget {
 }
 
 class _ButtonsState extends State<Buttons> {
-  static const _size = Size(210, 170);
+  /// More than four need another order.
+  bool get _many => widget.all.length > 4;
+  Size get _size => _many ? const Size(286, 186) : const Size(210, 170);
   static const _places = [(at: Offset(108, 118), r: 42.0), (at: Offset(162, 52), r: 38.0), (at: Offset(66, 42), r: 34.0), (at: Offset(34, 106), r: 28.0)];
+  static const _manyPlaces = [(at: Offset(186, 136), r: 42.0), (at: Offset(240, 66), r: 38.0), (at: Offset(100, 72), r: 30.0), (at: Offset(166, 44), r: 30.0), (at: Offset(94, 142), r: 36.0), (at: Offset(34, 104), r: 27.0)];
   List<({int bit, Offset at, double r, IconData icon, String label, bool on})> get _all =>
-      [for (final (i, b) in widget.all.indexed) (bit: b.bit, at: _places[i].at, r: _places[i].r, icon: b.icon, label: b.label, on: b.on)];
-  static const _keys = {Press.hit: 'J', Press.special: 'K', 128: 'L'};
+      [for (final (i, b) in widget.all.indexed) (bit: b.bit, at: (_many ? _manyPlaces : _places)[i].at, r: (_many ? _manyPlaces : _places)[i].r, icon: b.icon, label: b.label, on: b.on)];
+  static const _keys = {Press.hit: 'J', Press.special: 'K', 128: 'L', 256: 'I', 512: '⇧'};
   final _fingers = <int, int>{};
 
   void _set(PointerEvent e, {bool up = false}) {
