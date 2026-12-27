@@ -250,8 +250,9 @@ class Football implements Fast {
   /// [people] by their place: two in a team are at different ones, each a
   /// captain. The places that are left are for the [mates] of each team. The
   /// captain of a team without people is the [foe], or anybody. The [bots] are
-  /// captains as well, right behind the people in [players].
-  Football(List<({Fighter fighter, int team})> people, {List<({Fighter fighter, int team})> bots = const [], List<List<Mate>> mates = const [[], []], Fighter? foe, int? pace, int? own, required this.skill, required int seed}) : own = own ?? skill, pace = pace ?? const [74, 83, 93, 100][skill], _dice = Dice(seed), seats = people.length {
+  /// captains as well, right behind the people in [players]. [together], the
+  /// computer helps out for who does nothing for long.
+  Football(List<({Fighter fighter, int team})> people, {List<({Fighter fighter, int team})> bots = const [], List<List<Mate>> mates = const [[], []], Fighter? foe, int? pace, int? own, required this.skill, required int seed, bool together = false}) : _away = Standins(people.length, idle: together), own = own ?? skill, pace = pace ?? const [74, 83, 93, 100][skill], _dice = Dice(seed), seats = people.length {
     final mine = <Player>[];
     final taken = [<int>{}, <int>{}];
     for (final (i, p) in [...people, ...bots].indexed) {
@@ -276,10 +277,17 @@ class Football implements Fast {
     }
     _kickOff(_dice.next(2));
   }
-  Football._(this.skill, this.own, this.pace, this.seats, this._dice);
+  Football._(this.skill, this.own, this.pace, this.seats, this._dice, this._away);
+  final Standins _away;
 
-  /// Which player each person is now, or -1 for who left.
+  @override
+  bool away(int seat) => _away.away(seat);
+
+  /// Which player each person is now, or -1 while they are away.
   late final at = [for (var i = 0; i < seats; i++) i];
+
+  /// Whom to look at for this person, also while they are away.
+  int self(int seat) => at[seat] < 0 ? seat : at[seat];
 
   static const one = 256, wide = 920, deep = 480, mouth = 118, full = 28 * Fast.perSecond;
 
@@ -334,7 +342,7 @@ class Football implements Fast {
 
   @override
   Football copy() {
-    final f = Football._(skill, own, pace, seats, Dice(_dice.state))
+    final f = Football._(skill, own, pace, seats, Dice(_dice.state), _away.copy())
       ..players.addAll([for (final p in players) Player._of(p)])
       ..ball = Ball._of(ball)
       ..traps.addAll([for (final t in traps) Trap._of(t)])
@@ -359,6 +367,7 @@ class Football implements Fast {
       [p.x, p.y, p.vx, p.vy, p.down, p.ice, p.power, p.cool, p.gold, p.push, p.breath].forEach(add);
     }
     at.forEach(add);
+    add(_away.check);
     if (duel case final d?) {
       [d.age, d.needle, d.stuck, d.held].forEach(add);
       for (final s in d.shots) {
@@ -471,12 +480,16 @@ class Football implements Fast {
   void _lead(List<int> presses) {
     final has = ball.by < 0 ? -1 : players[ball.by].team, turned = has >= 0 && has != _whose;
     if (has >= 0) _whose = has;
+    _away.see(presses);
+    for (var s = 0; s < seats; s++) {
+      if (away(s)) {
+        at[s] = -1;
+      } else if (at[s] < 0) {
+        _become(s, s, presses[s]);
+      }
+    }
     for (var s = 0; s < seats; s++) {
       if (at[s] < 0) continue;
-      if (presses[s] == Fast.gone) {
-        at[s] = -1;
-        continue;
-      }
       final team = players[s].team, me = players[at[s]], one = alone(team);
       var to = one ? at[s] : s;
       if (has == team) {
@@ -514,7 +527,7 @@ class Football implements Fast {
 
   /// What is held down already was meant for the one before.
   void _become(int seat, int to, int press) {
-    players[at[seat]]
+    players[self(seat)]
       ..charge = 0
       ..push = 0
       ..before = 0
@@ -919,6 +932,8 @@ class Football implements Fast {
     for (var s = 0; s < seats; s++) {
       if (presses[s] == Fast.gone) at[s] = -1;
     }
+    // Who only watches has nothing to press. Nobody comes back in the middle.
+    _away.see(presses, busy: (_) => false);
     d.age++;
     if (d.shots.isEmpty) return _wind(d, presses);
     final seat = saver(1 - players[d.by].team), press = seat < 0 ? 0 : presses[seat] & ~15, tap = press & ~d.held != 0;

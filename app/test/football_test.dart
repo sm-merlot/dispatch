@@ -254,7 +254,10 @@ void main() {
     f.step([0, 0]);
     expect(f.at, [0, f.ball.by]);
     f.step([Fast.gone, 0]);
-    expect(f.at.first, -1);
+    expect((f.at.first, f.self(0)), (-1, 0));
+    // Back again.
+    f.step([0, 0]);
+    expect(f.at.first, 0);
   });
 
   test('each has a skill of its own, and it takes a while to come back', () {

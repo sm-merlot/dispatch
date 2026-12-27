@@ -98,6 +98,7 @@ type room struct {
 
 // What an app says. The first is who it is: Key and About. Then who sits first
 // can begin a game with Start, and anybody can end it with Stop when it is over.
+// With Leave one goes in the middle of it, and can come back with the same Key.
 // A Ping comes back as it is, to see how long the way is.
 // What one of them Tells, the others hear.
 type said struct {
@@ -106,6 +107,7 @@ type said struct {
 	About json.RawMessage `json:"about"`
 	Start json.RawMessage `json:"start"`
 	Stop  bool            `json:"stop"`
+	Leave bool            `json:"leave"`
 	Ping  int             `json:"ping"`
 	// Tell is for all the others in the room, also during a game. It is
 	// encrypted: how the apps find each other to talk.
@@ -237,6 +239,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			r.pong(c, what.Ping)
 		case what.Stop:
 			r.stop()
+		case what.Leave:
+			r.leave(p)
+			return
 		case len(what.Start) > 0:
 			r.begin(p, what.Start)
 		case len(what.About) > 0:
@@ -255,15 +260,16 @@ func (r *room) join(hello said, c *conn) (*player, string) {
 		if p.key != hello.Key {
 			continue
 		}
-		if p.gone {
-			return nil, "gone"
-		}
 		// Back again. The connection before may not know yet that it is dead.
 		if p.conn != nil {
 			p.conn.stop()
 		}
-		p.conn = c
+		p.conn, p.gone = c, false
 		if r.on {
+			// Who begins anew has to know who the others are too.
+			if hello.From <= 0 {
+				r.introduce(p)
+			}
 			c.from = min(max(hello.From, 0), len(r.ticks))
 			c.say(r.start)
 		} else {
@@ -357,15 +363,32 @@ func (r *room) tidy() {
 
 // lobby tells everybody who is there.
 func (r *room) lobby() {
-	all := make([]json.RawMessage, len(r.players))
-	for i, p := range r.players {
-		all[i] = p.about
-	}
-	for i, p := range r.players {
+	for _, p := range r.players {
 		if p.conn != nil {
-			raw, _ := json.Marshal(lobbySays{You: i, Players: all, Tells: true, Alone: true})
-			p.conn.say(raw)
+			r.introduce(p)
 		}
+	}
+}
+
+// introduce tells one of them.
+func (r *room) introduce(to *player) {
+	says := lobbySays{Players: make([]json.RawMessage, len(r.players)), Tells: true, Alone: true}
+	for i, p := range r.players {
+		says.Players[i] = p.about
+		if p == to {
+			says.You = i
+		}
+	}
+	raw, _ := json.Marshal(says)
+	to.conn.say(raw)
+}
+
+// leave is for who goes on purpose: nobody has to wait whether they come back.
+func (r *room) leave(p *player) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.on {
+		p.gone = true
 	}
 }
 

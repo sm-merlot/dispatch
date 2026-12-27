@@ -38,6 +38,7 @@ Future<void> main() async {
   await loadLanguage();
   await nicknames.load();
   await favourite.load();
+  await lastSeat.load();
   await cups.load();
   final container = ProviderContainer();
   // First, or the app would open in the wrong colours.

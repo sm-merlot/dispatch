@@ -71,7 +71,8 @@ class Drop {
 /// others who did worse.
 class Party implements Fast {
   /// With [bots], or else with as many of the computer as it takes to be four.
-  Party(List<Fighter> people, {List<Fighter>? bots, required int rounds, required this.skill, required int seed}) : seats = people.length, _dice = Dice(seed) {
+  /// [together], the computer helps out for who does nothing for long.
+  Party(List<Fighter> people, {List<Fighter>? bots, required int rounds, required this.skill, required int seed, bool together = false}) : seats = people.length, _away = Standins(people.length, idle: together), _dice = Dice(seed) {
     guys.addAll([for (final f in people) Guy(f, person: true), for (final f in bots ?? const <Fighter>[]) Guy(f)]);
     final others = [...Fighter.values]..removeWhere(people.contains);
     _dice.shuffle(others);
@@ -83,7 +84,7 @@ class Party implements Fast {
     games.addAll(all.take(rounds));
     _begin();
   }
-  Party._(this.seats, this.skill, this._dice);
+  Party._(this.seats, this.skill, this._dice, this._away);
 
   static const one = 256, tile = 100, across = 13, down = 7, wide = across * tile, high = down * tile;
   static const intro = 210, results = 210, cracks = 70, hole = 1000, lies = 300, body = 30;
@@ -92,6 +93,7 @@ class Party implements Fast {
   static const goal = wide - 110, start = 90;
 
   final int skill, seats;
+  final Standins _away;
   final Dice _dice;
   final guys = <Guy>[];
   final games = <Mini>[];
@@ -137,7 +139,7 @@ class Party implements Fast {
 
   @override
   Party copy() {
-    final p = Party._(seats, skill, Dice(_dice.state))
+    final p = Party._(seats, skill, Dice(_dice.state), _away.copy())
       ..guys.addAll([for (final g in guys) Guy._of(g)])
       ..games.addAll(games)
       ..round = round
@@ -162,7 +164,7 @@ class Party implements Fast {
       [g.x, g.y, g.vx, g.vy, g.out, g.score, g.points].forEach(add);
     }
     floor.forEach(add);
-    [holder, fuse, turn, drops.length, _dice.state].forEach(add);
+    [holder, fuse, turn, drops.length, _dice.state, _away.check].forEach(add);
     return n;
   }
 
@@ -216,13 +218,14 @@ class Party implements Fast {
   }
 
   @override
+  bool away(int seat) => _away.away(seat);
+
+  @override
   void step(List<int> presses) {
     bangs.clear();
     if (over) return;
     time++;
-    for (var i = 0; i < seats; i++) {
-      if (presses[i] == Fast.gone) guys[i].person = false;
-    }
+    _away.see(presses, busy: (s) => phase == Phase.play && guys[s].out == 0);
     switch (phase) {
       case Phase.intro:
         if (time < intro) return;
@@ -231,7 +234,7 @@ class Party implements Fast {
         if (game == Mini.potato) _give(_dice.next(guys.length));
       case Phase.play:
         for (final (i, g) in guys.indexed) {
-          if (g.out == 0) _act(g, g.person ? presses[i] : _think(i, g));
+          if (g.out == 0) _act(g, g.person && !away(i) ? presses[i] : _think(i, g));
         }
         _meet();
         switch (game) {

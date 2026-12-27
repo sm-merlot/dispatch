@@ -124,7 +124,8 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   int _left = _patience;
 
   /// Whether it is asked who one is, and whether it has been.
-  late bool _asks = _meeting.asksWho, _asked = !_asks;
+  /// Who comes back into a game is who they were.
+  late bool _asks = _meeting.asksWho && lastSeat.keyFor(widget.invite.room) == null, _asked = !_asks;
   Fighter get _who => Fighter.values.asNameMap()[_mine['as']] ?? Fighter.dot;
   Room? _room;
 
@@ -166,7 +167,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     if (widget.make case final make?) return _use(make(_about));
     final server = await widget.client.mapServer();
     if (!mounted) return;
-    server == null ? setState(() => _nowhere = true) : _use(Room(server, widget.invite.room, _about));
+    server == null ? setState(() => _nowhere = true) : _use(Room(server, widget.invite.room, _about, key: lastSeat.keyFor(widget.invite.room)));
   }
 
   void _use(Room room) {
@@ -267,6 +268,10 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     _rest();
     _ready = false;
     _bot = null;
+    // As it is in the room, also for who comes back.
+    _bots = bots;
+    _mine = {..._mine, for (final MapEntry(:key, :value) in guests[room.me].entries) if (_mine.containsKey(key)) key: value};
+    unawaited(lastSeat.take(widget.invite.room, room.key));
     final game = _meeting.game(room, guests, bots, [for (final g in guests) _calledIn(g), for (final b in bots) '$botSign${_botName(b)}'], how, seed, onOver: (o) => _played(room.me, guests, seed, o), onEnd: () {
       if (!mounted) return;
       // In the middle of it: out of the room too.
