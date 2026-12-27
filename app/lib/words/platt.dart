@@ -1909,8 +1909,6 @@ const inPlatt = {
   'Cancel edit': 'Nìtt ännere',
   'Cancel reply': 'Nìtt òntwòrde',
   'Dismiss': 'Zùmache',
-  'Encrypted message': 'Verschlìsselti Nòhrìscht',
-  'Unencrypted message': 'Nìtt verschlìsselti Nòhrìscht',
   'Device name': 'Nòòme vòm Apparaad',
   'Another app, or an old version of {0}': 'E ònneri App, odder e älderes {0}',
   'Remove all {0} other devices': 'All {0} ònnere Apparaade ewèckhoole',
@@ -2097,4 +2095,5 @@ const inPlatt = {
   'That\'s all.': 'Das war alles.',
   'You\'ll see the answers once {0} is done.': 'Du siehsch d’ Òntwòrde, wènn {0} fèrdisch ìsch.',
   'Mortgaged: no rent': 'Verpännd: kènn Miet',
+  'Only people in this group can read your messages.': 'Nur Litt ìn dère Grùpp kìnne dinne Nòhrìschde lèse.',
 };

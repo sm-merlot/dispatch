@@ -1190,8 +1190,6 @@ const inGerman = {
   'Attach': 'Anhängen',
   'Picture options': 'Optionen für Bilder',
   'Message': 'Nachricht',
-  'Encrypted message': 'Verschlüsselte Nachricht',
-  'Unencrypted message': 'Unverschlüsselte Nachricht',
   'Keyboard': 'Tastatur',
   'Emoji': 'Emoji',
   'Record a voice message': 'Sprachnachricht aufnehmen',
@@ -2102,4 +2100,5 @@ const inGerman = {
   'That\'s all.': 'Das war alles.',
   'You\'ll see the answers once {0} is done.': 'Du siehst die Antworten, sobald {0} fertig ist.',
   'Mortgaged: no rent': 'Hypothek: keine Miete',
+  'Only people in this group can read your messages.': 'Nur Leute in dieser Gruppe können deine Nachrichten lesen.',
 };

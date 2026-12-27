@@ -9,6 +9,7 @@ import '../chat/own_devices.dart';
 import '../chat/state.dart';
 import '../omemo/keys.dart';
 import '../xmpp/link.dart';
+import 'group_screen.dart' show nameOf;
 import 'info_button.dart';
 import 'words.dart' show span;
 import '../words/tr.dart';
@@ -276,4 +277,40 @@ class _Key extends StatelessWidget {
               ),
         trailing: action,
       );
+}
+
+/// Whether what is written in a chat gets encrypted. A tap tells more.
+class EncryptionLock extends StatelessWidget {
+  const EncryptionLock(this.client, this.chat, {super.key});
+  final ChatClient client;
+  final String chat;
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = client.encryptsTo(chat), colors = Theme.of(context).colorScheme;
+    void tell() {
+      if (client.groups.has(chat)) {
+        unawaited(showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(tr('End-to-end encrypted')),
+            content: Text(tr('Only people in this group can read your messages.')),
+            actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Close')))],
+          ),
+        ));
+      } else {
+        unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => chat == client.account ? const EncryptionScreen.mine() : EncryptionScreen.of(chat, name: nameOf(client, chat)),
+        )));
+      }
+    }
+
+    return IconButton(
+      onPressed: tell,
+      tooltip: locked ? tr('End-to-end encrypted') : tr('Not encrypted'),
+      iconSize: 18,
+      color: locked ? colors.onSurfaceVariant : colors.error,
+      icon: Icon(locked ? Icons.lock_outline : Icons.lock_open),
+    );
+  }
 }

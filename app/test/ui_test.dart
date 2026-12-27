@@ -208,7 +208,7 @@ class _Paper extends TileProvider {
 final messageField = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message');
 
 final messageOrPerson = find.byWidgetPredicate(
-    (w) => w is TextField && (w.decoration?.hintText?.contains(RegExp('^Message|ncrypted message\$')) ?? false));
+    (w) => w is TextField && (w.decoration?.hintText?.startsWith('Message') ?? false));
 
 const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
@@ -2131,10 +2131,10 @@ void main() {
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
     final mic = find.byTooltip('Record a voice message');
-    await t.enterText(find.widgetWithText(TextField, 'Encrypted message'), 'x');
+    await t.enterText(find.widgetWithText(TextField, 'Message'), 'x');
     await t.pump();
     expect(mic, findsNothing);
-    await t.enterText(find.widgetWithText(TextField, 'Encrypted message'), '');
+    await t.enterText(find.widgetWithText(TextField, 'Message'), '');
     await t.pump();
 
     recorder.allowed = false;
@@ -3271,7 +3271,7 @@ void main() {
 
   testWidgets('own messages to people can be edited and deleted', (t) async {
     final link = FakeLink();
-    final box = find.widgetWithText(TextField, 'Encrypted message');
+    final box = find.widgetWithText(TextField, 'Message');
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
     link.online();
     await t.pumpAndSettle();
@@ -3418,8 +3418,14 @@ void main() {
       expect(find.text('Ana, bo, you'), findsOneWidget);
       expect(find.text('Ana'), findsNWidgets(2)); // her two messages have one name; and a quote
       expect(find.text('bo'), findsOneWidget);
-      expect(find.widgetWithText(TextField, 'Encrypted message'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Message'), findsOneWidget);
       await shoot?.call('chat');
+      // The lock tells who can read it.
+      await t.tap(find.byTooltip('End-to-end encrypted'));
+      await t.pumpAndSettle();
+      expect(find.text('Only people in this group can read your messages.'), findsOneWidget);
+      await t.tap(find.text('Close'));
+      await t.pumpAndSettle();
       final photo = base64Encode((await t.runAsync(() async {
         final drawing = ui.PictureRecorder();
         ui.Canvas(drawing).drawRect(const Rect.fromLTWH(0, 0, 480, 252),
@@ -3515,7 +3521,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Note to self'), findsOneWidget);
     expect(find.text('Only you'), findsOneWidget);
-    expect(find.text('Encrypted message'), findsOneWidget);
+    expect(find.text('Message'), findsOneWidget);
     client.send(client.account, 'Buy milk');
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('More'));
@@ -3536,7 +3542,7 @@ void main() {
     await t.enterText(find.widgetWithText(TextField, 'Address'), 'me@example.org');
     await t.tap(find.widgetWithText(FilledButton, 'Add'));
     await t.pumpAndSettle();
-    expect(find.text('Encrypted message'), findsOneWidget);
+    expect(find.text('Message'), findsOneWidget);
     expect(link.roster, isEmpty);
     await close(t);
   });
@@ -4738,7 +4744,7 @@ void main() {
       await settle(t);
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(find.text('Settings'), findsNothing);
-      expect(find.text('Encrypted message').hitTestable(), findsOneWidget);
+      expect(find.text('Message').hitTestable(), findsOneWidget);
       expect(find.text('plan.txt'), findsOneWidget);
       await close(t);
     });
@@ -4793,7 +4799,13 @@ void main() {
       // In the chat with them.
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(find.text('Hasn\'t accepted yet'), findsOneWidget);
-      final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Unencrypted message');
+      final field = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message');
+      // Open, and a tap tells why.
+      await t.tap(find.byTooltip('Not encrypted'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('needs an app with OMEMO encryption'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
       await t.enterText(field, 'Hello');
       await t.pump();
       await t.tap(find.byTooltip('Send'));
@@ -4817,7 +4829,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Ana'));
       await t.pumpAndSettle();
-      expect(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Encrypted message'), findsOneWidget);
+      expect(find.byTooltip('End-to-end encrypted'), findsOneWidget);
       expect(find.text('Dinner on Friday?'), findsOneWidget);
       expect(find.text('Not encrypted'), findsOneWidget);
       expect(find.textContaining('messages from before it was added'), findsOneWidget);
@@ -5647,7 +5659,7 @@ void main() {
         } else {
           await t.tap(find.text('Ana'));
           await t.pumpAndSettle();
-          await t.enterText(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Unencrypted message'), 'Yes! Around eight?');
+          await t.enterText(find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == 'Message'), 'Yes! Around eight?');
           await t.pump();
           await t.tap(find.byTooltip('Send'));
           await t.pump();
