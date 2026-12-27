@@ -39,223 +39,362 @@ final appVersionProvider = FutureProvider<String>((_) async {
   return '${info.version} (${info.buildNumber})';
 });
 
-class SettingsScreen extends ConsumerWidget {
+/// What the settings are sorted into. Each has a page of its own, or stands
+/// beside the list where there is room.
+enum SettingsPart {
+  look(Icons.palette_outlined),
+  notifications(Icons.notifications_outlined),
+  privacy(Icons.shield_outlined),
+  chats(Icons.forum_outlined),
+  server(Icons.dns_outlined),
+  about(Icons.info_outline);
+
+  const SettingsPart(this.icon);
+  final IconData icon;
+
+  String get title => switch (this) {
+        look => tr('Appearance'),
+        notifications => tr('Notifications'),
+        privacy => tr('Privacy'),
+        chats => tr('Chats and calls'),
+        server => tr('Server'),
+        about => tr('About'),
+      };
+}
+
+/// Whether there are chats to have an account for: a board server may have none.
+bool _hasChats(WidgetRef ref) => ref.watch(aloneProvider) || (ref.watch(boardProvider).board?.chatDomain.isNotEmpty ?? false);
+
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final board = ref.watch(boardProvider).board;
-    final server = ref.watch(configProvider).value;
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  /// What stands beside the list.
+  var _open = SettingsPart.look;
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(languageProvider);
     final account = ref.watch(accountProvider).value;
     final alone = ref.watch(aloneProvider);
-    final chats = alone || board != null && board.chatDomain.isNotEmpty;
+    final board = ref.watch(boardProvider).board;
     final push = ref.watch(pushProvider);
-    final want = ref.read(pushProvider.notifier).want;
-    void go(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    // Only the server's admins get an answer.
+    final admin = account != null && _hasChats(ref) && ref.watch(serverAccountsProvider).hasValue;
+    final parts = [
+      SettingsPart.look,
+      SettingsPart.notifications,
+      SettingsPart.privacy,
+      if (account != null || ref.watch(offerPhotosProvider).value != null) SettingsPart.chats,
+      if (!alone || admin) SettingsPart.server,
+      SettingsPart.about,
+    ];
+    final version = ref.watch(appVersionProvider).value ?? '';
+    String now(SettingsPart part) => switch (part) {
+          SettingsPart.look => [
+              if (ref.watch(lookProvider).value case final look?) themeName(look, look.style),
+              ref.watch(languageProvider)?.name ?? Language.ofDevice.name,
+            ].join(', '),
+          SettingsPart.notifications when push.allowed == false => tr('Blocked by this device'),
+          SettingsPart.notifications => switch ([if (push.people) tr('People'), if (!alone && push.sessions) tr('Agents'), if (!alone && push.alerts) tr('Alerts')]) {
+              [] => tr('Off'),
+              final on => on.join(', '),
+            },
+          SettingsPart.privacy => tr('What people see'),
+          SettingsPart.chats => account == null ? tr('Photos') : tr('Backup and storage'),
+          SettingsPart.server => ref.watch(configProvider).value?.url.host ?? tr('Accounts'),
+          SettingsPart.about => [version, ?newsOf(version, board?.appLatest ?? '')].join(' · '),
+        };
     return Scaffold(
       appBar: AppBar(title: Text(tr('Settings'))),
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              children: [
-                if (account != null)
-                  const Accounts()
-                else if (chats)
-                  ListTile(
-                    leading: const Icon(Icons.person_outline),
-                    title: Text(tr('Chat account')),
-                    subtitle: Text(tr('Not signed in')),
-                    onTap: () => go(const AccountScreen()),
-                  ),
-                // Only the server's admins get an answer.
-                if (account != null && chats && ref.watch(serverAccountsProvider).hasValue)
-                  ListTile(
-                    leading: const Icon(Icons.group_add_outlined),
-                    title: Text(tr('Accounts')),
-                    subtitle: Text(tr('Invite people, and manage who is on the server')),
-                    onTap: () => go(const AccountsScreen()),
-                  ),
-                if (account != null && chats)
-                  ListTile(
-                    leading: const Icon(Icons.devices_outlined),
-                    title: Text(tr('Your devices')),
-                    subtitle: Text(tr('For encrypted chats with people')),
-                    onTap: () => go(const EncryptionScreen.mine()),
-                  ),
-                if (ref.watch(chatProvider) case final client? when account != null && chats)
-                  ListTile(
-                    leading: const Icon(Icons.block),
-                    title: Text(tr('Blocked people')),
-                    onTap: () => go(BlockedScreen(client)),
-                  ),
-                if (ref.watch(chatProvider) case final client? when account != null && chats)
-                  ListTile(
-                    leading: const Icon(Icons.inventory_2_outlined),
-                    title: Text(tr('Backup and storage')),
-                    subtitle: Text(tr('Take your messages to a new phone')),
-                    onTap: () => go(BackupScreen(client)),
-                  ),
+        child: LayoutBuilder(builder: (context, space) {
+          final beside = space.maxWidth >= 720;
+          final open = parts.contains(_open) ? _open : SettingsPart.look;
+          final list = ListView(
+            children: [
+              if (account != null)
+                const Accounts()
+              else if (_hasChats(ref))
                 ListTile(
-                  leading: const Icon(Icons.dns_outlined),
-                  title: Text(tr('Board server')),
-                  subtitle: Text(server?.url.host ?? tr('None. Shows Claude agents and alerts')),
-                  onTap: () => go(SetupScreen(current: server)),
+                  leading: const Icon(Icons.person_outline),
+                  title: Text(tr('Chat account')),
+                  subtitle: Text(tr('Not signed in')),
+                  onTap: () => _go(context, const AccountScreen()),
                 ),
+              const Divider(),
+              for (final part in parts)
                 ListTile(
-                  title: Text(tr('Theme')),
-                  subtitle: Text(switch (ref.watch(lookProvider).value) { null => '', final look => themeName(look, look.style) }),
-                  onTap: () => go(const LookScreen()),
+                  leading: Icon(part.icon),
+                  title: Text(part.title),
+                  subtitle: Text(now(part),
+                      style: part == SettingsPart.notifications && push.allowed == false ? TextStyle(color: Theme.of(context).colorScheme.error) : null),
+                  selected: beside && part == open,
+                  onTap: () => beside ? setState(() => _open = part) : _go(context, _PartScreen(part)),
                 ),
-                ListTile(
-                  // Found by those who can't read the rest.
-                  title: Text(language == Language.english ? 'Language' : '${tr('Language')} (Language)'),
-                  subtitle: Text(ref.watch(languageProvider)?.name ?? tr('As on this device: {0}', [Language.ofDevice.name])),
-                  onTap: () => unawaited(_chooseLanguage(context, ref)),
-                ),
-                if (account != null)
-                  ListTile(
-                    title: const Text('GIFs'),
-                    subtitle: Text(switch ((ref.watch(ownGifKeyProvider).value ?? '', ref.watch(gifKeyProvider))) {
-                      (_, '') => tr('Off. They need a key from GIPHY'),
-                      ('', _) => tr('From GIPHY, through your chat server\'s key'),
-                      _ => tr('From GIPHY, with your own key'),
-                    }),
-                    onTap: () => showDialog<void>(context: context, builder: (_) => const GifKeyDialog()),
-                  ),
-                if (account != null && defaultTargetPlatform == TargetPlatform.macOS)
-                  ListTile(
-                    title: Text(tr('Calls')),
-                    subtitle: Text(tr('Sound, microphone and camera')),
-                    onTap: () => go(const CallDevicesScreen()),
-                  ),
-                _Header(tr('Notifications on this device')),
-                if (push.allowed == false)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: Notice(tr('Notifications are turned off for {0} in this device\'s settings.', [appName])),
-                  ),
-                if (!alone) SwitchListTile(
-                  title: Text(tr('Agents')),
-                  subtitle: Text(tr('Messages and permission prompts')),
-                  value: push.sessions,
-                  onChanged: (on) => want(sessions: on),
-                ),
-                SwitchListTile(
-                  title: Text(tr('People')),
-                  subtitle: Text(ref.watch(chatProvider)?.canNotify == false
-                      ? tr('Your chat server can\'t send any. Whoever runs it can turn on "push notifications" (XEP-0357)')
-                      : tr('Messages from people you chat with')),
-                  value: push.people,
-                  onChanged: (on) => want(people: on),
-                ),
-                if (ref.watch(ringsLockedProvider).value == false)
-                  ListTile(
-                    title: Text(tr('Calls on the locked phone')),
-                    subtitle: Text(tr('Android doesn\'t let a call fill the screen. Tap to allow it.')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => unawaited(ref.read(callSystemProvider).allow()),
-                  ),
-                if (defaultTargetPlatform == TargetPlatform.android)
-                  SwitchListTile(
-                    title: Text(tr('Show what people write')),
-                    subtitle: Text(tr('Not just "New message". This device then fetches and decrypts messages ' 'while the app is closed. New, and still being tried out.')),
-                    value: ref.watch(pushTextsProvider).value ?? false,
-                    onChanged: push.people ? ref.read(pushTextsProvider.notifier).set : null,
-                  ),
-                if (!alone) SwitchListTile(
-                  title: Text(tr('Alerts')),
-                  subtitle: Text(tr('When a new one starts firing')),
-                  value: push.alerts,
-                  onChanged: (on) => want(alerts: on),
-                ),
-                if (ref.watch(offerPhotosProvider).value case final offer?) ...[
-                  _Header(tr('Chats on this device')),
-                  SwitchListTile(
-                    title: Text(tr('Offer new photos')),
-                    subtitle: Text(tr('Asks "Send photo?" when you come back to a chat after taking one. ' 'Needs access to all your photos.')),
-                    value: offer,
-                    onChanged: (on) async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      if (await ref.read(offerPhotosProvider.notifier).set(on)) return;
-                      messenger.showSnackBar(SnackBar(
-                          content: Text(tr('To use this, let {0} see all photos, in this device\'s settings.', [appName]))));
-                    },
-                  ),
-                ],
-                if (ref.watch(appLockProvider).value?.on case final on? when on || ref.watch(canLockProvider).value == true) ...[
-                  _Header(tr('Lock')),
-                  SwitchListTile(
-                    title: Text(tr('Lock the app')),
-                    subtitle: Text(tr('Asks for this device\'s lock when the app was out of sight for a minute. ' 'Notifications stay as they are.')),
-                    value: on,
-                    onChanged: ref.read(appLockProvider.notifier).set,
-                  ),
-                ],
-                if (ref.watch(chatProvider) case final client? when account != null && chats) ...[
-                  _Header(tr('What people see')),
-                  ListenableBuilder(
-                    listenable: client,
-                    builder: (_, _) => Column(
-                      children: [
-                        SwitchListTile(
-                          title: Text(tr('Online and typing')),
-                          subtitle: Text(tr('When it is off, you don\'t see when others are online either.')),
-                          value: !client.store.hidesOnline,
-                          onChanged: (on) => client.setHidesOnline(!on),
-                        ),
-                        SwitchListTile(
-                          title: Text(tr('When you have read a message')),
-                          subtitle: Text(tr('When it is off, you don\'t see it of others either, and your other ' 'devices don\'t learn what you read here. Agents still do.')),
-                          value: !client.store.hidesRead,
-                          onChanged: (on) => client.setHidesRead(!on),
-                        ),
-                        SwitchListTile(
-                          title: Text(tr('Preview links you send')),
-                          subtitle: Text(tr('This device looks at the page while you write, and sends its title and picture along, ' 'encrypted. Whoever reads it doesn\'t contact the site.')),
-                          value: !client.store.noPreviews,
-                          onChanged: client.setPreviews,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                _Header(tr('Help to make it better')),
-                SwitchListTile(
-                  title: Text(tr('Count what is used')),
-                  subtitle: Text(tr('Once a day the app sends how often things like stickers, calls and games were used. Only the numbers: no names, no chats, nothing you write. And a short code that tells chat servers apart, without saying which one is yours.')),
-                  value: ref.watch(usageProvider),
-                  onChanged: ref.read(usageProvider.notifier).set,
-                ),
-                _Header(tr('Versions')),
-                if (ref.watch(appVersionProvider).value ?? '' case final version)
-                  _Version(tr('App'), version, latest: board?.appLatest, onTap: () => go(ChangesScreen(Part.app, version: version.split(' ').first))),
-                if (ref.watch(selfUpdateProvider).value != null) const _SelfUpdate(),
-                if (!alone) _Version(tr('Board server'), switch (board) {
-                  null => tr('Not connected'),
-                  final b when b.serverVersion.isEmpty => tr('Unknown'),
-                  final b => b.serverVersion,
-                }, latest: board?.serverLatest,
-                    onTap: board == null ? null : () => go(ChangesScreen(Part.board, version: board.serverVersion.split(' ').first))),
-                if (!alone && board != null && board.agentVersion.isNotEmpty)
-                  _Version(tr('Agent server'), board.agentVersion, latest: board.agentLatest,
-                      onTap: () => go(ChangesScreen(Part.agents, version: board.agentVersion.split(' ').first))),
-                ListTile(
-                  title: Text(tr('Licenses')),
-                  onTap: () => showLicensePage(context: context, applicationName: appName),
-                ),
-                ListTile(
-                  title: Text(tr('Source code')),
-                  trailing: const Icon(Icons.open_in_new),
-                  onTap: () => unawaited(launchUrl(Uri.https('github.com', '/sm-merlot/dispatch'), mode: LaunchMode.externalApplication)),
-                ),
-                const SizedBox(height: 16),
-              ],
-            ),
-          ),
+              const SizedBox(height: 16),
+            ],
+          );
+          if (!beside) return list;
+          return Row(
+            children: [
+              SizedBox(width: 320, child: list),
+              const VerticalDivider(width: 1),
+              Expanded(child: _Part(open, key: ValueKey(open))),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+}
+
+void _go(BuildContext context, Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+
+class _PartScreen extends ConsumerWidget {
+  const _PartScreen(this.part);
+  final SettingsPart part;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(languageProvider);
+    return Scaffold(
+      appBar: AppBar(title: Text(part.title)),
+      body: SafeArea(child: _Part(part)),
+    );
+  }
+}
+
+class _Part extends ConsumerWidget {
+  const _Part(this.part, {super.key});
+  final SettingsPart part;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(languageProvider);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: ListView(
+          children: [
+            ...switch (part) {
+              SettingsPart.look => _look(context, ref),
+              SettingsPart.notifications => _notifications(ref),
+              SettingsPart.privacy => _privacy(context, ref),
+              SettingsPart.chats => _chats(context, ref),
+              SettingsPart.server => _server(context, ref),
+              SettingsPart.about => _about(context, ref),
+            },
+            const SizedBox(height: 16),
+          ],
         ),
       ),
+    );
+  }
+
+  List<Widget> _look(BuildContext context, WidgetRef ref) => [
+        ListTile(
+          title: Text(tr('Theme')),
+          subtitle: Text(switch (ref.watch(lookProvider).value) { null => '', final look => themeName(look, look.style) }),
+          onTap: () => _go(context, const LookScreen()),
+        ),
+        ListTile(
+          // Found by those who can't read the rest.
+          title: Text(language == Language.english ? 'Language' : '${tr('Language')} (Language)'),
+          subtitle: Text(ref.watch(languageProvider)?.name ?? tr('As on this device: {0}', [Language.ofDevice.name])),
+          onTap: () => unawaited(_chooseLanguage(context, ref)),
+        ),
+      ];
+
+  List<Widget> _notifications(WidgetRef ref) {
+    final alone = ref.watch(aloneProvider);
+    final push = ref.watch(pushProvider);
+    final want = ref.read(pushProvider.notifier).want;
+    return [
+      if (push.allowed == false)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Notice(tr('Notifications are turned off for {0} in this device\'s settings.', [appName])),
+        ),
+      SwitchListTile(
+        title: Text(tr('People')),
+        subtitle: ref.watch(chatProvider)?.canNotify == false ? Text(tr('Your chat server can\'t send any (XEP-0357)')) : null,
+        value: push.people,
+        onChanged: (on) => want(people: on),
+      ),
+      if (defaultTargetPlatform == TargetPlatform.android)
+        SwitchListTile(
+          title: Text(tr('Show what people write')),
+          subtitle: Text(tr('Still being tried out')),
+          value: ref.watch(pushTextsProvider).value ?? false,
+          onChanged: push.people ? ref.read(pushTextsProvider.notifier).set : null,
+        ),
+      if (ref.watch(ringsLockedProvider).value == false)
+        ListTile(
+          title: Text(tr('Calls on the locked phone')),
+          subtitle: Text(tr('Blocked by Android. Tap to allow.')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => unawaited(ref.read(callSystemProvider).allow()),
+        ),
+      if (!alone) ...[
+        SwitchListTile(title: Text(tr('Agents')), value: push.sessions, onChanged: (on) => want(sessions: on)),
+        SwitchListTile(title: Text(tr('Alerts')), value: push.alerts, onChanged: (on) => want(alerts: on)),
+      ],
+    ];
+  }
+
+  List<Widget> _privacy(BuildContext context, WidgetRef ref) {
+    final client = ref.watch(accountProvider).value != null && _hasChats(ref) ? ref.watch(chatProvider) : null;
+    return [
+      if (ref.watch(appLockProvider).value?.on case final on? when on || ref.watch(canLockProvider).value == true)
+        SwitchListTile(
+          title: Text(tr('Lock the app')),
+          subtitle: Text(tr('After a minute out of sight')),
+          value: on,
+          onChanged: ref.read(appLockProvider.notifier).set,
+        ),
+      if (client != null) ...[
+        ListTile(title: Text(tr('Your devices')), onTap: () => _go(context, const EncryptionScreen.mine())),
+        ListTile(title: Text(tr('Blocked people')), onTap: () => _go(context, BlockedScreen(client))),
+        _Header(tr('What people see')),
+        ListenableBuilder(
+          listenable: client,
+          builder: (_, _) => Column(
+            children: [
+              SwitchListTile(
+                title: Text(tr('Online and typing')),
+                subtitle: Text(tr('When off, you don\'t see it of others either')),
+                value: !client.store.hidesOnline,
+                onChanged: (on) => client.setHidesOnline(!on),
+              ),
+              SwitchListTile(
+                title: Text(tr('Read receipts')),
+                subtitle: Text(tr('When off, you don\'t see it of others either')),
+                value: !client.store.hidesRead,
+                onChanged: (on) => client.setHidesRead(!on),
+              ),
+              SwitchListTile(
+                title: Text(tr('Link previews')),
+                subtitle: Text(tr('Made on your device, sent encrypted')),
+                value: !client.store.noPreviews,
+                onChanged: client.setPreviews,
+              ),
+            ],
+          ),
+        ),
+      ],
+      _Header(tr('Help to make it better')),
+      SwitchListTile(
+        title: Text(tr('Count what is used')),
+        subtitle: Text(tr('Numbers only: no names, no chats. With a short code for the chat server.')),
+        value: ref.watch(usageProvider),
+        onChanged: ref.read(usageProvider.notifier).set,
+      ),
+      if (ref.watch(privacyPageProvider).value case final page?)
+        ListTile(
+          title: Text(tr('What happens with your data')),
+          trailing: const Icon(Icons.open_in_new),
+          onTap: () => unawaited(launchUrl(page, mode: LaunchMode.externalApplication)),
+        ),
+    ];
+  }
+
+  List<Widget> _chats(BuildContext context, WidgetRef ref) {
+    final account = ref.watch(accountProvider).value;
+    return [
+      if (ref.watch(chatProvider) case final client? when account != null && _hasChats(ref))
+        ListTile(
+          title: Text(tr('Backup and storage')),
+          subtitle: Text(tr('Move to a new phone')),
+          onTap: () => _go(context, BackupScreen(client)),
+        ),
+      if (account != null)
+        ListTile(
+          title: const Text('GIFs'),
+          subtitle: Text(switch ((ref.watch(ownGifKeyProvider).value ?? '', ref.watch(gifKeyProvider))) {
+            (_, '') => tr('Off. Needs a key from GIPHY'),
+            ('', _) => tr('From GIPHY'),
+            _ => tr('From GIPHY, with your own key'),
+          }),
+          onTap: () => showDialog<void>(context: context, builder: (_) => const GifKeyDialog()),
+        ),
+      if (ref.watch(offerPhotosProvider).value case final offer?)
+        SwitchListTile(
+          title: Text(tr('Offer new photos')),
+          subtitle: Text(tr('Needs access to all your photos')),
+          value: offer,
+          onChanged: (on) async {
+            final messenger = ScaffoldMessenger.of(context);
+            if (await ref.read(offerPhotosProvider.notifier).set(on)) return;
+            messenger.showSnackBar(SnackBar(content: Text(tr('To use this, let {0} see all photos, in this device\'s settings.', [appName]))));
+          },
+        ),
+      if (account != null && defaultTargetPlatform == TargetPlatform.macOS)
+        ListTile(
+          title: Text(tr('Calls')),
+          subtitle: Text(tr('Sound, microphone and camera')),
+          onTap: () => _go(context, const CallDevicesScreen()),
+        ),
+    ];
+  }
+
+  List<Widget> _server(BuildContext context, WidgetRef ref) => [
+        if (ref.watch(accountProvider).value != null && _hasChats(ref) && ref.watch(serverAccountsProvider).hasValue)
+          ListTile(
+            title: Text(tr('Accounts')),
+            subtitle: Text(tr('Invite and manage people')),
+            onTap: () => _go(context, const AccountsScreen()),
+          ),
+        const _BoardServer(),
+      ];
+
+  List<Widget> _about(BuildContext context, WidgetRef ref) {
+    final board = ref.watch(boardProvider).board;
+    final alone = ref.watch(aloneProvider);
+    return [
+      if (ref.watch(appVersionProvider).value ?? '' case final version)
+        _Version(tr('App'), version, latest: board?.appLatest, onTap: () => _go(context, ChangesScreen(Part.app, version: version.split(' ').first))),
+      if (ref.watch(selfUpdateProvider).value != null) const _SelfUpdate(),
+      if (!alone)
+        _Version(tr('Board server'), switch (board) {
+          null => tr('Not connected'),
+          final b when b.serverVersion.isEmpty => tr('Unknown'),
+          final b => b.serverVersion,
+        }, latest: board?.serverLatest,
+            onTap: board == null ? null : () => _go(context, ChangesScreen(Part.board, version: board.serverVersion.split(' ').first))),
+      if (!alone && board != null && board.agentVersion.isNotEmpty)
+        _Version(tr('Agent server'), board.agentVersion, latest: board.agentLatest,
+            onTap: () => _go(context, ChangesScreen(Part.agents, version: board.agentVersion.split(' ').first))),
+      // Who has none finds it here, and not in the list.
+      if (alone) const _BoardServer(),
+      ListTile(
+        title: Text(tr('Licenses')),
+        onTap: () => showLicensePage(context: context, applicationName: appName),
+      ),
+      ListTile(
+        title: Text(tr('Source code')),
+        trailing: const Icon(Icons.open_in_new),
+        onTap: () => unawaited(launchUrl(Uri.https('github.com', '/sm-merlot/dispatch'), mode: LaunchMode.externalApplication)),
+      ),
+    ];
+  }
+}
+
+class _BoardServer extends ConsumerWidget {
+  const _BoardServer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final server = ref.watch(configProvider).value;
+    return ListTile(
+      title: Text(tr('Board server')),
+      subtitle: Text(server?.url.host ?? tr('For Claude agents and alerts')),
+      onTap: () => _go(context, SetupScreen(current: server)),
     );
   }
 }
@@ -341,7 +480,7 @@ class _SelfUpdateState extends ConsumerState<_SelfUpdate> {
       children: [
         SwitchListTile(
           title: Text(tr('Update by itself')),
-          subtitle: Text(tr('Over Wi-Fi, while you aren\'t using it. Android asks once whether {0} may install apps.', [appName])),
+          subtitle: Text(tr('Over Wi-Fi, while you aren\'t using it')),
           value: on,
           onChanged: (on) async {
             final messenger = ScaffoldMessenger.of(context);

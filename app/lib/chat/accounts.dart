@@ -61,6 +61,13 @@ class AccountsAdmin {
     );
   }
 
+  /// Where the server says what it does with data. Null when it has no such page.
+  Future<Uri?> privacyPage() async {
+    final about = (await _ask('get', 'about')).firstTag('about', xmlns: accountsNs);
+    final page = Uri.tryParse(about?.attributes['privacy'] as String? ?? '');
+    return page != null && page.isScheme('https') && page.host.isNotEmpty ? page : null;
+  }
+
   Future<String> _link(String what, [Map<String, String> about = const {}]) async {
     final link = (await _ask('set', what, about)).firstTag('link', xmlns: accountsNs);
     return link?.attributes['url'] as String? ?? (throw LinkError(tr('The server made no link.')));
@@ -116,3 +123,5 @@ final accountsAdminProvider = Provider<AccountsAdmin?>((ref) => switch (ref.watc
 final serverAccountsProvider = FutureProvider.autoDispose<ServerAccounts>(
     (ref) => ref.watch(accountsAdminProvider)?.list() ?? (throw LinkError(tr('Not signed in.'))),
     retry: (_, _) => null);
+
+final privacyPageProvider = FutureProvider.autoDispose<Uri?>((ref) async => ref.watch(accountsAdminProvider)?.privacyPage(), retry: (_, _) => null);

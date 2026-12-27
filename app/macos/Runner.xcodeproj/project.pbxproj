@@ -21,6 +21,8 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		D15A7C4000000000000001B0 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000001A0 /* PrivacyInfo.xcprivacy */; };
+		D15A7C4000000000000001B1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000001A0 /* PrivacyInfo.xcprivacy */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -91,6 +93,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D15A7C4000000000000001A0 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = ../../apple/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
@@ -227,6 +230,7 @@
 				D15A7C4000000000000000AC /* Cutout.swift */,
 				D15A7C4000000000000000D1 /* Share.swift */,
 				D15A7C4000000000000000D2 /* Handover.swift */,
+				D15A7C4000000000000001A0 /* PrivacyInfo.xcprivacy */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				D15A7C4000000000000000A9 /* CallTest.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
@@ -307,6 +311,7 @@
 			buildPhases = (
 				D15A7C4000000000000000E6 /* Sources */,
 				D15A7C4000000000000000E3 /* Frameworks */,
+				D15A7C4000000000000001E0 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -389,9 +394,18 @@
 			buildActionMask = 2147483647;
 			files = (
 				33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */,
+				D15A7C4000000000000001B0 /* PrivacyInfo.xcprivacy in Resources */,
 				33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */,
 				D15A7C4000000000000000BD /* InfoPlist.strings in Resources */,
 				D15A7C4000000000000000BE /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D15A7C4000000000000001E0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D15A7C4000000000000001B1 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

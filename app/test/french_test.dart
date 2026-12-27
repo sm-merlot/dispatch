@@ -16,7 +16,6 @@ import 'package:client/words/french.dart';
 import 'package:client/words/german.dart';
 import 'package:client/words/platt.dart';
 import 'package:client/words/tr.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moxxmpp/moxxmpp.dart';
 
@@ -188,13 +187,17 @@ void main() {
     await t.tap(find.byTooltip('Réglages'));
     await t.pumpAndSettle();
     await ui.look(t, 'fr-settings');
-    await t.scrollUntilVisible(find.textContaining('(Language)'), 200, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text(tr('Appearance')));
+    await t.pumpAndSettle();
     await t.tap(find.textContaining('(Language)'));
     await t.pumpAndSettle();
     await ui.look(t, 'fr-language');
     await t.tap(find.text('English'));
     await t.pumpAndSettle();
     // At once, where it was.
+    expect((find.text('Appearance').evaluate().length, find.text('Apparence').evaluate().length), (1, 0));
+    await t.pageBack();
+    await t.pumpAndSettle();
     expect((find.text('Settings').evaluate().length, find.text('Réglages').evaluate().length), (1, 0));
     await ui.close(t);
   });
