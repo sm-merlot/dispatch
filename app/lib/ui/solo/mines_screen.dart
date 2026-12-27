@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../chat/client.dart';
 import '../../games/game.dart' show Level;
 import '../../games/mines.dart';
+import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import 'solo.dart';
 
@@ -66,9 +67,10 @@ class _MinesScreenState extends State<MinesScreen> {
       _watch.start();
       _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
     }
-    if (!_game.over) return;
+    if (!_game.over) return sounds.play(flag ? Sfx.place : Sfx.pop, loud: 0.7);
     _tick?.cancel();
     _watch.stop();
+    sounds.play(_game.won ? Sfx.win : Sfx.smash);
     if (!_game.won) return unawaited(HapticFeedback.heavyImpact());
     final time = _watch.elapsed.inSeconds;
     if (_best == null || time < _best!) {

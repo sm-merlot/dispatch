@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../chat/client.dart';
 import '../../games/merge.dart';
+import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import 'solo.dart';
 
@@ -53,6 +54,7 @@ class _MergeScreenState extends State<MergeScreen> {
     final game = _game, next = game?.move(way);
     if (next == null) return;
     unawaited(HapticFeedback.selectionClick());
+    sounds.play(next.score > game!.score ? Sfx.pop : Sfx.place, loud: 0.7);
     _set(next, before: game);
   }
 

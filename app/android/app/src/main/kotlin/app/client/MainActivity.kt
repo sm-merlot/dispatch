@@ -45,6 +45,7 @@ class MainActivity : FlutterActivity(), GamepadsCompatibleActivity {
         Cutout.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         Update.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Lock.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+        Sounds.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         Ring.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         // Not when Android brings back an activity whose tap was handled.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {

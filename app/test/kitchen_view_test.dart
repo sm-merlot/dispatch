@@ -37,8 +37,8 @@ void main() {
     await t.tap(find.text('Done'));
     await t.pumpAndSettle();
     await ui.look(t, 'kitchen-choose');
-    await t.ensureVisible(find.text('The corner café'));
-    await t.tap(find.text('The corner café'));
+    await t.ensureVisible(find.textContaining('The corner café'));
+    await t.tap(find.textContaining('The corner café'));
     await t.pump();
     await t.tap(find.text('Go!'));
     await frames(t, 95);
@@ -73,7 +73,7 @@ void main() {
       ..physicalSize = const Size(1688, 780)
       ..devicePixelRatio = 2;
     addTearDown(t.view.reset);
-    for (var level = 3; level < Kitchen.levels; level++) {
+    for (var level = 0; level < Kitchen.levels; level++) {
       final k = Kitchen(level, Fighter.values.skip(6).take(8).toList(), seed: 5), robots = [for (var i = 0; i < 8; i++) Robot(i)];
       while (k.time < (level == 3 ? 135 : level == Kitchen.bakery ? Kitchen.rush * 2 + 90 : 900) || level == Kitchen.barbecue && !k.over && (k.prey == null || k.swoop < 90)) {
         k.step([for (final r in robots) r.press(k)]);
@@ -85,8 +85,8 @@ void main() {
 
   testWidgets('four in a kitchen, with their names', (t) async {
     final s = await meet(t, FastKind.kitchen, ana: {'as': 'brick'}, others: 3);
-    await t.ensureVisible(find.text('Two rooms'));
-    await t.tap(find.text('Two rooms'));
+    await t.ensureVisible(find.textContaining('Two rooms'));
+    await t.tap(find.textContaining('Two rooms'));
     await t.pump();
     await t.tap(find.text('Go!'));
     expect((s.said.last['start']! as Map)['level'], 1);

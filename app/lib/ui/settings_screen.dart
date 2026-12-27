@@ -12,6 +12,7 @@ import '../chat/state.dart';
 import '../photos/photos.dart';
 import '../push/push.dart';
 import '../push/reader.dart';
+import '../sound/sounds.dart';
 import '../state.dart';
 import '../update/update.dart';
 import '../chat/accounts.dart';
@@ -331,6 +332,10 @@ class _Part extends ConsumerWidget {
             messenger.showSnackBar(SnackBar(content: Text(tr('Allow {0} to access all photos in your device settings.', [appName]))));
           },
         ),
+      ValueListenableBuilder(
+        valueListenable: sounds,
+        builder: (_, on, _) => SwitchListTile(title: Text(tr('Game sounds')), value: on, onChanged: sounds.turn),
+      ),
       if (account != null && defaultTargetPlatform == TargetPlatform.macOS)
         ListTile(
           title: Text(tr('Calls')),

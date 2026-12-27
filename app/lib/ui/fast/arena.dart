@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,9 @@ import 'package:flutter/services.dart';
 import '../../games/fast.dart';
 import '../../games/netplay.dart';
 import '../../games/room.dart';
+import '../../games/talk.dart';
+import '../../sound/ears.dart';
+import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import 'controller.dart';
 import 'controls.dart';
@@ -128,6 +132,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
   Duration _last = Duration.zero;
   int _owed = 0, _count = 90, _since = 0, _after = 0;
   bool _paused = false, _over = false;
+  late final _ear = Ear.of(_game);
   double _shape = 16 / 9;
 
   Netplay<G>? get _play => widget.play;
@@ -138,6 +143,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
   void initState() {
     super.initState();
     _ticker.start();
+    unawaited(sounds.prepare());
     _life = AppLifecycleListener(onInactive: () {
       _pressed.clear();
       if (_play == null) _pause(true);
@@ -177,6 +183,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
     _ticker.dispose();
     _frame.dispose();
     _keys.dispose();
+    sounds.quiet = false;
     super.dispose();
   }
 
@@ -187,6 +194,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
 
   void _end() {
     setState(() => _over = true);
+    sounds.play(switch (_ear?.won(_game, _me)) { true => Sfx.win, false => Sfx.lose, null => Sfx.over });
     widget.room?.stop();
     widget.onOver?.call(_game);
   }
@@ -208,6 +216,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
     while (_owed >= _step) {
       _owed -= _step;
       var bangs = const <Bang>[];
+      final count = _count;
       if (_over) {
         // Only the sparks fly on.
         _after++;
@@ -227,6 +236,14 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
       for (final b in bangs) {
         if (b.seat == _me) b.out ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
       }
+      if (_count < count) {
+        if (_count == 0) {
+          sounds.play(Sfx.go);
+        } else if (_count <= 90 && (_count % 30 == 0 || count > 90)) {
+          sounds.play(Sfx.tick);
+        }
+      }
+      if (!_over) _ear?.hear(_game, bangs, _me);
       if (!_over && (_play?.over ?? widget.game!.over)) _end();
       widget.follow(_game, bangs, _shape);
     }
@@ -239,6 +256,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
   @override
   Widget build(BuildContext context) {
     final talk = TalkScope.of(context);
+    sounds.quiet = talk?.notifier?.state == Talking.on;
     final (title, below) = _over ? widget.ending(_game) : ('', null);
     return PopScope(
       canPop: false,

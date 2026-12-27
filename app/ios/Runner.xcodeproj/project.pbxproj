@@ -17,6 +17,7 @@
 		D15A7C4000000000000000B2 /* Video.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000A2 /* Video.swift */; };
 		D15A7C4000000000000000B3 /* Lock.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000A3 /* Lock.swift */; };
 		D15A7C4000000000000000BC /* Cutout.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000AC /* Cutout.swift */; };
+		D15A7C5500000000000000BC /* Sounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C5500000000000000AC /* Sounds.swift */; };
 		D15A7C4000000000000000B4 /* Ring.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A7C4000000000000000A4 /* Ring.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -85,6 +86,7 @@
 		D15A7C4000000000000000A2 /* Video.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Video.swift; path = ../../apple/Video.swift; sourceTree = "<group>"; };
 		D15A7C4000000000000000A3 /* Lock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Lock.swift; path = ../../apple/Lock.swift; sourceTree = "<group>"; };
 		D15A7C4000000000000000AC /* Cutout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Cutout.swift; path = ../../apple/Cutout.swift; sourceTree = "<group>"; };
+		D15A7C5500000000000000AC /* Sounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Sounds.swift; path = ../../apple/Sounds.swift; sourceTree = "<group>"; };
 		D15A7C4000000000000000A4 /* Ring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ring.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
@@ -180,6 +182,7 @@
 				D15A7C4000000000000000A2 /* Video.swift */,
 				D15A7C4000000000000000A3 /* Lock.swift */,
 				D15A7C4000000000000000AC /* Cutout.swift */,
+				D15A7C5500000000000000AC /* Sounds.swift */,
 				D15A7C4000000000000000D1 /* Share.swift */,
 				D15A7C4000000000000000D2 /* Handover.swift */,
 				D15A7C4000000000000001A0 /* PrivacyInfo.xcprivacy */,
@@ -393,6 +396,7 @@
 				D15A7C4000000000000000B2 /* Video.swift in Sources */,
 				D15A7C4000000000000000B3 /* Lock.swift in Sources */,
 				D15A7C4000000000000000BC /* Cutout.swift in Sources */,
+				D15A7C5500000000000000BC /* Sounds.swift in Sources */,
 				D15A7C4000000000000000C1 /* Share.swift in Sources */,
 				D15A7C4000000000000000C2 /* Handover.swift in Sources */,
 				D15A7C4000000000000000B4 /* Ring.swift in Sources */,

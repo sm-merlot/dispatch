@@ -306,7 +306,8 @@ void main() {
     await t.drag(find.byType(ListView), const Offset(0, -900));
     await t.pumpAndSettle();
     await picture(t, 'games-self');
-    expect(find.text('Needs other players'), findsOneWidget);
+    // Those for several are there too, and say why they can't be chosen.
+    expect(find.text('Needs other players'), findsNothing);
     await t.tap(find.text('Hangman'));
     await t.pumpAndSettle();
     expect((find.text('Needs other players').evaluate().length, mine.games(mine.account).length), (1, 0));
