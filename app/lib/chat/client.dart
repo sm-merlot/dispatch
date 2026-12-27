@@ -103,7 +103,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final drafts = <String, String>{};
 
   final _typing = <String, Timer>{};
-  bool isTyping(String chat) => _typing.containsKey(chat);
+  /// Who doesn't show it doesn't see it of others. Agents don't count.
+  bool isTyping(String chat) => _typing.containsKey(chat) && (isAgent(chat) || !store.hidesOnline);
 
   final _typingSince = <String, DateTime>{};
   DateTime? typingSince(String chat) => _typingSince[chat];
@@ -638,7 +639,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!groups.has(chat)) return null;
     await groups.refresh(chat);
     final group = groups[chat];
-    if (group == null || !group.accepted) throw SealError(tr('You are no longer in this group'));
+    if (group == null || !group.accepted) throw SealError(tr('You\'re no longer in this group'));
     return [for (final m in group.members.keys) if (m != account) m];
   }
 
@@ -661,7 +662,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       final quote = _withPicture(m.chat, m.quote);
       final sealed = await omemo.seal(m.chat, quotedText(m.body, quote), members: others, strangers: others?.where((o) => !_contacts.containsKey(o)) ?? const []);
       if (!current()) return;
-      if (sealed == null && m.urls.any(isSealedFile)) throw SealError(tr('They can\'t open encrypted files'));
+      if (sealed == null && m.urls.any(isSealedFile)) throw SealError(tr('Their app can\'t open encrypted files'));
       store.setEncrypted(m.chat, m.id, encrypted: sealed != null);
       _changed();
       XMLNode? about;
@@ -682,7 +683,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     } on SealError catch (e) {
       _notSent(m, current(), e.message);
     } on LinkError {
-      _notSent(m, current() && _state == LinkState.online, tr('Their keys can\'t be fetched'));
+      _notSent(m, current() && _state == LinkState.online, tr('Couldn\'t get their encryption keys'));
     }
   }
 

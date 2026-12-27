@@ -26,9 +26,9 @@ class SignsView extends StatelessWidget {
         if (round.last case final last?)
           _Reveal(key: ValueKey(round.count), last, names: names, seat: seat)
         else
-          Text(tr('All throw at the same time'), style: theme.textTheme.bodySmall),
+          Text(tr('Everyone throws at once'), style: theme.textTheme.bodySmall),
         if (round.end == null) ...[
-          if (play != null) Semantics(liveRegion: true, child: Text(tr('Throw {0}: what will it be?', [round.count]))),
+          if (play != null) Semantics(liveRegion: true, child: Text(tr('Round {0}: choose', [round.count]))),
           if (seat != null && !round.out.contains(seat))
             Wrap(
               alignment: WrapAlignment.center,
@@ -68,7 +68,7 @@ class SignsView extends StatelessWidget {
                   ),
               ],
             ),
-          if (own != null) Text(tr('Thrown. The others don\'t see it yet.'), style: theme.textTheme.bodySmall),
+          if (own != null) Text(tr('Done. The others can\'t see it yet.'), style: theme.textTheme.bodySmall),
         ],
       ],
     );

@@ -122,12 +122,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                       ChangePicture(
                         Contact(address: client.account),
                         client: client,
-                        words: tr('Your picture. The people you chat with see it.'),
+                        words: tr('Visible to the people you chat with'),
                         onSet: client.setOwnPicture,
                       ),
                       const SizedBox(height: 24),
                     ],
-                    Text(tr('Signed in as {0}. Signing out removes the messages from this device. Make a backup first to keep the encrypted ones.', [account.address])),
+                    Text(tr('Signed in as {0}. Signing out removes your messages from this device. Back up first to keep the encrypted ones.', [account.address])),
                     const SizedBox(height: 24),
                     OutlinedButton(
                       onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PasswordScreen())),
@@ -143,14 +143,14 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                   ]
                 : [
                     if (widget.first || widget.another) ...[
-                      Text(tr('Were you invited? Tap the link you got, or enter it here.')),
+                      Text(tr('Got an invitation? Tap its link, or paste it here.')),
                       const SizedBox(height: 12),
-                      FilledButton.tonal(onPressed: _checking ? null : _useInvitation, child: Text(tr('I have an invitation'))),
+                      FilledButton.tonal(onPressed: _checking ? null : _useInvitation, child: Text(tr('Paste invitation link'))),
                       const SizedBox(height: 28),
                     ],
                     Text(widget.first || widget.another
-                        ? tr('Or sign in, also with an account on a chat server of your own (XMPP).')
-                        : tr('Chats with agents and people come over XMPP. Sign in with your account there.')),
+                        ? tr('Or sign in with any XMPP account.')
+                        : tr('Sign in with your XMPP account.')),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _address,
@@ -216,8 +216,8 @@ class _LinkDialogState extends State<_LinkDialog> {
         onChanged: (_) => setState(() {}),
         onSubmitted: link == null ? null : (_) => done(),
         decoration: InputDecoration(
-          labelText: tr('The link you got'),
-          errorText: _link.text.trim().isNotEmpty && link == null ? tr('This link doesn\'t lead to an invitation.') : null,
+          labelText: tr('Invitation link'),
+          errorText: _link.text.trim().isNotEmpty && link == null ? tr('This isn\'t a valid invitation link.') : null,
           errorMaxLines: 2,
           border: const OutlineInputBorder(),
         ),
@@ -263,9 +263,9 @@ class _DeleteDialogState extends State<_DeleteDialog> {
       setState(() {
         _busy = false;
         _error = switch (e.message) {
-          'not-authorized' => tr('The password is not right.'),
+          'not-authorized' => tr('Wrong password.'),
           'not-allowed' => tr('This account can\'t be deleted here.'),
-          'service-unavailable' || 'feature-not-implemented' => tr('This server doesn\'t let you delete it here. Ask whoever runs it.'),
+          'service-unavailable' || 'feature-not-implemented' => tr('You can\'t delete your account here. Ask whoever runs the server.'),
           final other => tr('That didn\'t work: {0}', [other]),
         };
       });
@@ -281,7 +281,7 @@ class _DeleteDialogState extends State<_DeleteDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 16,
             children: [
-              Text(tr('It goes for good, with its messages, contacts and files on the server and on this device. What you sent to others stays with them.')),
+              Text(tr('This permanently deletes your account, with its messages, contacts and files on the server and this device. Messages you sent stay with the people who got them.')),
               TextField(
                 controller: _password,
                 obscureText: true,
@@ -297,7 +297,7 @@ class _DeleteDialogState extends State<_DeleteDialog> {
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error, foregroundColor: Theme.of(context).colorScheme.onError),
             onPressed: _busy || _password.text.isEmpty ? null : _delete,
-            child: Text(tr('Delete for good')),
+            child: Text(tr('Delete account')),
           ),
         ],
       );

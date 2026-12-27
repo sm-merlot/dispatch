@@ -27,6 +27,7 @@ import 'backup_screen.dart';
 import 'blocked_screen.dart';
 import 'encryption_screen.dart';
 import 'gif_key_dialog.dart';
+import 'info_button.dart';
 import 'look_screen.dart';
 import 'looks.dart';
 import 'setup_screen.dart';
@@ -104,7 +105,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               [] => tr('Off'),
               final on => on.join(', '),
             },
-          SettingsPart.privacy => tr('What people see'),
+          SettingsPart.privacy => '',
           SettingsPart.chats => account == null ? tr('Photos') : tr('Backup and storage'),
           SettingsPart.server => ref.watch(configProvider).value?.url.host ?? tr('Accounts'),
           SettingsPart.about => [version, ?newsOf(version, board?.appLatest ?? '')].join(' · '),
@@ -131,7 +132,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ListTile(
                   leading: Icon(part.icon),
                   title: Text(part.title),
-                  subtitle: Text(now(part),
+                  subtitle: now(part).isEmpty ? null : Text(now(part),
                       style: part == SettingsPart.notifications && push.allowed == false ? TextStyle(color: Theme.of(context).colorScheme.error) : null),
                   selected: beside && part == open,
                   onTap: () => beside ? setState(() => _open = part) : _go(context, _PartScreen(part)),
@@ -206,7 +207,7 @@ class _Part extends ConsumerWidget {
         ListTile(
           // Found by those who can't read the rest.
           title: Text(language == Language.english ? 'Language' : '${tr('Language')} (Language)'),
-          subtitle: Text(ref.watch(languageProvider)?.name ?? tr('As on this device: {0}', [Language.ofDevice.name])),
+          subtitle: Text(ref.watch(languageProvider)?.name ?? tr('Device language ({0})', [Language.ofDevice.name])),
           onTap: () => unawaited(_chooseLanguage(context, ref)),
         ),
       ];
@@ -219,24 +220,24 @@ class _Part extends ConsumerWidget {
       if (push.allowed == false)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Notice(tr('Notifications are turned off for {0} in this device\'s settings.', [appName])),
+          child: Notice(tr('Notifications for {0} are off in your device settings.', [appName])),
         ),
       SwitchListTile(
         title: Text(tr('People')),
-        subtitle: ref.watch(chatProvider)?.canNotify == false ? Text(tr('Your chat server can\'t send any (XEP-0357)')) : null,
+        subtitle: ref.watch(chatProvider)?.canNotify == false ? Text(tr('Not supported by your chat server (XEP-0357)')) : null,
         value: push.people,
         onChanged: (on) => want(people: on),
       ),
       if (defaultTargetPlatform == TargetPlatform.android)
         SwitchListTile(
-          title: Text(tr('Show what people write')),
-          subtitle: Text(tr('Still being tried out')),
+          title: Text(tr('Show message text')),
+          subtitle: Text(tr('Beta')),
           value: ref.watch(pushTextsProvider).value ?? false,
           onChanged: push.people ? ref.read(pushTextsProvider.notifier).set : null,
         ),
       if (ref.watch(ringsLockedProvider).value == false)
         ListTile(
-          title: Text(tr('Calls on the locked phone')),
+          title: Text(tr('Calls on the lock screen')),
           subtitle: Text(tr('Blocked by Android. Tap to allow.')),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => unawaited(ref.read(callSystemProvider).allow()),
@@ -253,34 +254,33 @@ class _Part extends ConsumerWidget {
     return [
       if (ref.watch(appLockProvider).value?.on case final on? when on || ref.watch(canLockProvider).value == true)
         SwitchListTile(
-          title: Text(tr('Lock the app')),
-          subtitle: Text(tr('After a minute out of sight')),
+          title: Text(tr('App lock')),
+          subtitle: Text(tr('After a minute in the background')),
           value: on,
           onChanged: ref.read(appLockProvider.notifier).set,
         ),
       if (client != null) ...[
         ListTile(title: Text(tr('Your devices')), onTap: () => _go(context, const EncryptionScreen.mine())),
-        ListTile(title: Text(tr('Blocked people')), onTap: () => _go(context, BlockedScreen(client))),
-        _Header(tr('What people see')),
+        ListTile(title: Text(tr('Blocked contacts')), onTap: () => _go(context, BlockedScreen(client))),
         ListenableBuilder(
           listenable: client,
           builder: (_, _) => Column(
             children: [
               SwitchListTile(
                 title: Text(tr('Online and typing')),
-                subtitle: Text(tr('When off, you don\'t see it of others either')),
+                subtitle: Text(tr('If off, you won\'t see other people\'s')),
                 value: !client.store.hidesOnline,
                 onChanged: (on) => client.setHidesOnline(!on),
               ),
               SwitchListTile(
-                title: Text(tr('Read receipts')),
-                subtitle: Text(tr('When off, you don\'t see it of others either')),
+                title: InfoTitle(tr('Read receipts'), tr('Groups never show who read what in Dispatch. Your phone still tells the group how far you have read, so other apps could show it.')),
+                subtitle: Text(tr('If off, you won\'t see other people\'s')),
                 value: !client.store.hidesRead,
                 onChanged: (on) => client.setHidesRead(!on),
               ),
               SwitchListTile(
-                title: Text(tr('Link previews')),
-                subtitle: Text(tr('Made on your device, sent encrypted')),
+                title: InfoTitle(tr('Link previews'), tr('When you type a link in an encrypted chat, your device opens the page to make a preview, and sends it encrypted with your message. The website can see your IP address. The people you write to don\'t contact the website.')),
+                subtitle: Text(tr('Made on your device')),
                 value: !client.store.noPreviews,
                 onChanged: client.setPreviews,
               ),
@@ -288,16 +288,15 @@ class _Part extends ConsumerWidget {
           ),
         ),
       ],
-      _Header(tr('Help to make it better')),
       SwitchListTile(
-        title: Text(tr('Count what is used')),
-        subtitle: Text(tr('Numbers only: no names, no chats. With a short code for the chat server.')),
+        title: InfoTitle(tr('Usage statistics'), tr('Once a day, Dispatch sends its developer:\n• how often each feature and game was used\n• the app version, language and system (Android, iOS or macOS)\n• a short code for your chat server, which fits thousands of server names\n\nNo names, addresses, chats or messages. When this is off, nothing is counted or sent.')),
+        subtitle: Text(tr('No names, no messages')),
         value: ref.watch(usageProvider),
         onChanged: ref.read(usageProvider.notifier).set,
       ),
       if (ref.watch(privacyPageProvider).value case final page?)
         ListTile(
-          title: Text(tr('What happens with your data')),
+          title: Text(tr('Privacy policy')),
           trailing: const Icon(Icons.open_in_new),
           onTap: () => unawaited(launchUrl(page, mode: LaunchMode.externalApplication)),
         ),
@@ -319,19 +318,19 @@ class _Part extends ConsumerWidget {
           subtitle: Text(switch ((ref.watch(ownGifKeyProvider).value ?? '', ref.watch(gifKeyProvider))) {
             (_, '') => tr('Off. Needs a key from GIPHY'),
             ('', _) => tr('From GIPHY'),
-            _ => tr('From GIPHY, with your own key'),
+            _ => tr('GIPHY, with your own key'),
           }),
           onTap: () => showDialog<void>(context: context, builder: (_) => const GifKeyDialog()),
         ),
       if (ref.watch(offerPhotosProvider).value case final offer?)
         SwitchListTile(
-          title: Text(tr('Offer new photos')),
+          title: Text(tr('Suggest new photos')),
           subtitle: Text(tr('Needs access to all your photos')),
           value: offer,
           onChanged: (on) async {
             final messenger = ScaffoldMessenger.of(context);
             if (await ref.read(offerPhotosProvider.notifier).set(on)) return;
-            messenger.showSnackBar(SnackBar(content: Text(tr('To use this, let {0} see all photos, in this device\'s settings.', [appName]))));
+            messenger.showSnackBar(SnackBar(content: Text(tr('Allow {0} to access all photos in your device settings.', [appName]))));
           },
         ),
       if (account != null && defaultTargetPlatform == TargetPlatform.macOS)
@@ -373,7 +372,7 @@ class _Part extends ConsumerWidget {
       // Who has none finds it here, and not in the list.
       if (alone) const _BoardServer(),
       ListTile(
-        title: Text(tr('Licenses')),
+        title: Text(tr('Licences')),
         onTap: () => showLicensePage(context: context, applicationName: appName),
       ),
       ListTile(
@@ -408,7 +407,7 @@ Future<void> _chooseLanguage(BuildContext context, WidgetRef ref) async {
         for (final l in [null, ...Language.values])
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-            title: Text(l?.name ?? tr('As on this device: {0}', [Language.ofDevice.name])),
+            title: Text(l?.name ?? tr('Device language ({0})', [Language.ofDevice.name])),
             trailing: l == ref.read(languageProvider) ? const Icon(Icons.check) : null,
             onTap: () => Navigator.of(context).pop((l,)),
           ),
@@ -418,27 +417,10 @@ Future<void> _chooseLanguage(BuildContext context, WidgetRef ref) async {
   if (chosen != null) await ref.read(languageProvider.notifier).choose(chosen.$1);
 }
 
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
-      child: Semantics(
-        header: true,
-        child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
-      ),
-    );
-  }
-}
-
 /// Whether [latest] is newer than [version], in words. Null when either isn't
 /// known.
 String? newsOf(String version, String latest) =>
-    _parts(version) == null || _parts(latest) == null ? null : isNewer(latest, version) ? tr('{0} is out', [latest]) : tr('up to date');
+    _parts(version) == null || _parts(latest) == null ? null : isNewer(latest, version) ? tr('{0} available', [latest]) : tr('up to date');
 
 /// Whether version [a] is newer than [b]. Not when either can't be read.
 bool isNewer(String a, String b) {
@@ -479,13 +461,13 @@ class _SelfUpdateState extends ConsumerState<_SelfUpdate> {
     return Column(
       children: [
         SwitchListTile(
-          title: Text(tr('Update by itself')),
-          subtitle: Text(tr('Over Wi-Fi, while you aren\'t using it')),
+          title: Text(tr('Automatic updates')),
+          subtitle: Text(tr('Over Wi-Fi, when not in use')),
           value: on,
           onChanged: (on) async {
             final messenger = ScaffoldMessenger.of(context);
             if (await ref.read(selfUpdateProvider.notifier).set(on)) return;
-            messenger.showSnackBar(SnackBar(content: Text(tr('To use this, let {0} install apps, in this device\'s settings.', [appName]))));
+            messenger.showSnackBar(SnackBar(content: Text(tr('Allow {0} to install apps in your device settings.', [appName]))));
           },
         ),
         if (on)

@@ -17,7 +17,7 @@ Future<bool> blockPerson(BuildContext context, ChatClient client, String address
     context: context,
     builder: (context) => AlertDialog(
       title: Text(tr('Block {0}?', [title])),
-      content: Text(tr('{0} can no longer write to you, call you or ask to be a contact. They aren\'t told.\n\n' 'In groups you are both in, you still see each other. You can unblock them in Settings.', [address])),
+      content: Text(tr('{0} won\'t be able to message or call you, or ask to be your contact. They won\'t be told.\n\nYou\'ll still see each other in shared groups. You can unblock them in Settings.', [address])),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
         FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Block'))),
@@ -78,7 +78,7 @@ class _BlockedScreenState extends State<BlockedScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(tr('Blocked people'))),
+        appBar: AppBar(title: Text(tr('Blocked contacts'))),
         body: switch ((_blocked, _error)) {
           (final blocked?, _) when blocked.isNotEmpty => ListView(
               children: [

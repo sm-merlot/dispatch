@@ -160,6 +160,6 @@ class _PreviewState extends State<_Preview> {
 
   @override
   Widget build(BuildContext context) => _refused
-      ? Center(child: Text(tr('The camera can\'t be used.')))
+      ? Center(child: Text(tr('Couldn\'t use the camera.')))
       : RTCVideoView(_picture, mirror: true, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover);
 }

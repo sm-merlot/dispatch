@@ -94,12 +94,12 @@ class _StickerPageState extends ConsumerState<StickerPage> {
                       : _found == null
                           ? Column(mainAxisSize: MainAxisSize.min, spacing: 16, children: [CircularProgressIndicator(), Text(tr('Snip, snip…'))])
                           : sticker == null
-                              ? Text(tr('Choose who should be on it.'))
+                              ? Text(tr('Choose what to include'))
                               : Image.memory(sticker, gaplessPlayback: true, semanticLabel: tr('The sticker')),
                 ),
               ),
               if (_each.isNotEmpty) ...[
-                Text(tr('Tap to add or leave out')),
+                Text(tr('Tap to add or remove')),
                 SizedBox(
                   height: 76,
                   child: ListView.separated(
@@ -132,7 +132,7 @@ class _StickerPageState extends ConsumerState<StickerPage> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 12,
                 children: [
-                  OutlinedButton(onPressed: sticker == null ? null : () => _keep(send: false), child: Text(tr('Keep'))),
+                  OutlinedButton(onPressed: sticker == null ? null : () => _keep(send: false), child: Text(tr('Save'))),
                   if (widget.sends) FilledButton.icon(onPressed: sticker == null ? null : () => _keep(send: true), icon: const Icon(Icons.arrow_upward), label: Text(tr('Send'))),
                 ],
               ),
@@ -194,8 +194,8 @@ class StickerPicker extends ConsumerWidget {
           padding: const EdgeInsets.all(24),
           child: Text(
             defaultTargetPlatform == TargetPlatform.android
-                ? tr('Tap a sticker that somebody sent, to keep it here.')
-                : tr('Tap a sticker that somebody sent, to keep it here. Making them needs iOS 17 or macOS 14.'),
+                ? tr('Tap a sticker someone sent you to save it here.')
+                : tr('Tap a sticker someone sent you to save it here. Making your own needs iOS 17 or macOS 14.'),
             textAlign: TextAlign.center,
           ),
         ),
@@ -259,7 +259,7 @@ class StickerView extends ConsumerWidget {
       );
       if (keep ?? false) await own.use(bytes);
     } on Exception {
-      messenger.showSnackBar(SnackBar(content: Text(tr('The sticker can\'t be fetched.'))));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Couldn\'t load the sticker.'))));
     }
   }
 

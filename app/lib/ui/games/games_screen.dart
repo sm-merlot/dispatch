@@ -34,7 +34,7 @@ class GamesScreen extends ConsumerWidget {
                 return Center(
                   child: Padding(
                     padding: const EdgeInsets.all(32),
-                    child: Text(tr('Games that go on show here. To begin one, open a chat and tap the paperclip.'), textAlign: TextAlign.center),
+                    child: Text(tr('No games yet. To play with someone, open their chat and tap +.'), textAlign: TextAlign.center),
                   ),
                 );
               }

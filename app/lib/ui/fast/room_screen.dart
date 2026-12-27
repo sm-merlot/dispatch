@@ -252,8 +252,8 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
         : switch (room?.out) {
             null => null,
             Out.full => tr('This room is full.'),
-            Out.started => tr('They have begun already. Try again in a few minutes.'),
-            Out.gone => tr('They went on without you.'),
+            Out.started => tr('They\'ve already started. Try again in a few minutes.'),
+            Out.gone => tr('The game went on without you.'),
             Out.unreachable => tr('The game server can\'t be reached.'),
           };
     final guests = room?.guests ?? const <Guest>[];
@@ -286,14 +286,14 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
                   ),
                   Text(
                     old.isNotEmpty
-                        ? tr('The app has to be updated first: {0}', [old.map(_nameOf).join(', ')])
+                        ? tr('These players need to update the app: {0}', [old.map(_nameOf).join(', ')])
                         : many
-                            ? tr('Only {0} can play at the same time', [_meeting.most])
+                            ? tr('Up to {0} can play', [_meeting.most])
                             : guests.length < 2
                                 ? tr('Waiting for the others…')
                                 : first
-                                    ? tr('Begin when all are here')
-                                    : tr('{0} begins', [_nameOf(guests.first)]),
+                                    ? tr('Start when everyone\'s here')
+                                    : tr('Waiting for {0} to start', [_nameOf(guests.first)]),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium,
                   ),

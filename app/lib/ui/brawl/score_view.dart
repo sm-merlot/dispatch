@@ -57,7 +57,7 @@ class ScoreCard extends StatelessWidget {
               child: TextButton(
                 style: TextButton.styleFrom(foregroundColor: color),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BrawlScreen(client: client, chat: chat, contest: score.contest))),
-                child: Text(tr('Beat it')),
+                child: Text(tr('Beat this score')),
               ),
             ),
           ],

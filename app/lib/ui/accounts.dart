@@ -54,7 +54,7 @@ Future<void> switchAccount(BuildContext context, WidgetRef ref, String address) 
   void say(String text) => messenger
     ..clearSnackBars()
     ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2)));
-  if (ref.read(callsProvider)?.busy ?? false) return say(tr('You can switch once the call is over.'));
+  if (ref.read(callsProvider)?.busy ?? false) return say(tr('You can switch after the call.'));
   await ref.read(accountsProvider.notifier).show(address);
   say(address);
 }
@@ -82,7 +82,7 @@ class Accounts extends ConsumerWidget {
         subtitle: Text(address),
         selected: here && all.length > 1,
         trailing: here
-            ? all.length > 1 ? Icon(Icons.check, semanticLabel: tr('In use')) : null
+            ? all.length > 1 ? Icon(Icons.check, semanticLabel: tr('Current account')) : null
             : count > 0 ? Unread(count) : null,
         onTap: () => here ? go(const AccountScreen()) : unawaited(switchAccount(context, ref, address)),
       );

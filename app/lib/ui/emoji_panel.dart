@@ -204,11 +204,11 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
                 width: 56,
                 child: keyboard
                     ? Tooltip(
-                        message: tr('Back to the keyboard'),
+                        message: tr('Keyboard'),
                         child: TextButton(
                           onPressed: widget.onKeyboard,
                           style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                          child: Text('ABC', semanticsLabel: tr('Back to the keyboard')),
+                          child: Text('ABC', semanticsLabel: tr('Keyboard')),
                         ),
                       )
                     : null,

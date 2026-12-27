@@ -27,8 +27,8 @@ class SelfUpdate extends AsyncNotifier<bool?> {
   /// from here, and ends the app.
   Future<String?> now() async => switch (await _channel.invokeMethod<String>('now')) {
         'found' => null,
-        'newest' => tr('This is the newest version.'),
-        _ => tr('The update could not be fetched.'),
+        'newest' => tr('You\'re up to date.'),
+        _ => tr('Couldn\'t download the update.'),
       };
 }
 

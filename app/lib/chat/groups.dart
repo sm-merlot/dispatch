@@ -348,7 +348,7 @@ class Groups {
   Future<String> create(String name, Iterable<String> people) async {
     used(Feature.group);
     final host = this.host;
-    if (host == null) throw LinkError(tr('The server has no groups.'));
+    if (host == null) throw LinkError(tr('This server doesn\'t support groups.'));
     final room = '${const Uuid().v4()}@$host';
     _adding.add(room);
     try {

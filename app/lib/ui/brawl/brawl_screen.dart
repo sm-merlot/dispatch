@@ -119,7 +119,7 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
               },
             ),
             if (c == Contest.fight && _share != null && widget.chat != widget.client!.account)
-              ModeCard(Icons.group, tr('Against each other'), tr('Invite this chat to a game'), () => inviteToPlay(context, widget.client!, widget.chat!, FastKind.dustUp, mine: {'as': _me.name})),
+              ModeCard(Icons.group, tr('Against each other'), tr('Invite this chat'), () => inviteToPlay(context, widget.client!, widget.chat!, FastKind.dustUp, mine: {'as': _me.name})),
           ],
         ]),
       );
@@ -136,8 +136,8 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
             spacing: 32,
             runSpacing: 12,
             children: [
-              Choice(tr('Against how many'), [for (final n in const [1, 2, 3, 7]) (n, '$n')], _others, (n) => setState(() => _others = n)),
-              Choice(tr('How good they are'), skills, _skill, (n) => setState(() => _skill = n)),
+              Choice(tr('Opponents'), [for (final n in const [1, 2, 3, 7]) (n, '$n')], _others, (n) => setState(() => _others = n)),
+              Choice(tr('Difficulty'), skills, _skill, (n) => setState(() => _skill = n)),
               PlaceChoice(_place, (n) => setState(() => _place = n)),
             ],
           )
@@ -152,9 +152,9 @@ class _BrawlScreenState extends State<BrawlScreen> with Sideways {
 
   static String _about(Contest c) => switch (c) {
         Contest.fight => tr('Against the computer'),
-        Contest.longShot => tr('Beat up the sandbag for ten seconds. Then hit it once more, as far as you can'),
+        Contest.longShot => tr('Beat up the sandbag for ten seconds, then hit it as far as you can'),
         Contest.targets => tr('Break all ten targets, as fast as you can'),
-        Contest.horde => tr('They keep coming, and you have one life. How many can you knock out?'),
+        Contest.horde => tr('They keep coming, and you have one life'),
       };
 }
 
@@ -196,7 +196,7 @@ class FightHint extends StatelessWidget {
   const FightHint({super.key});
 
   @override
-  Widget build(BuildContext context) => Text(tr('Flick the stick and hit for a smash: hold it, and the special, to charge. Jump again in the air, and special with up saves you from falling. Hold block for a bubble, with a side to roll, and with hit to grab'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall);
+  Widget build(BuildContext context) => Text(tr('Smash: flick the stick and hit. Hold hit or special to charge. Double jump: jump again in the air. Save yourself from falling: up and special. Shield: hold block. Add a side to roll, or hit to grab'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall);
 }
 
 List<ArenaButton> brawlButtons() => [

@@ -24,7 +24,7 @@ class KitchenMeeting extends Meeting {
   static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
 
   @override
-  String get about => tr('Chop, cook and serve what the guests ask for, before they lose patience. Three of the same make a soup, lettuce and tomato a salad');
+  String get about => tr('Cook and serve what guests order before they lose patience. Three of the same make a soup, lettuce and tomato a salad');
 
   @override
   Guest get mine => {'as': favourite.value.name};
@@ -146,7 +146,7 @@ class KitchenMeeting extends Meeting {
   }
 
   static List<ArenaButton> get _buttons => [
-        (bit: 32, icon: Icons.back_hand, label: tr('Take or put'), on: true),
+        (bit: 32, icon: Icons.back_hand, label: tr('Grab or drop'), on: true),
         (bit: 16, icon: Icons.double_arrow, label: tr('Dash'), on: true),
         (bit: 64, icon: Icons.restaurant, label: tr('Chop'), on: true),
       ];

@@ -72,14 +72,14 @@ void main() {
       final hand = round().hands[round().turn];
       int left(int c) => GinRummy.sum(GinRummy.sorted([for (final o in hand) if (o != c) o]).rest);
       final drop = hand.reduce((a, b) => left(a) <= left(b) ? a : b);
-      expect(t.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Put down')).onPressed, null);
+      expect(t.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Discard')).onPressed, null);
       await choose(drop);
       if (round().canKnock(drop)) {
         await ui.look(t, 'gin-knock');
         await tap(find.byType(FilledButton));
         knocked = true;
       } else {
-        await tap(find.text('Put down'));
+        await tap(find.text('Discard'));
       }
     }
     expect(knocked, isTrue);

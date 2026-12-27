@@ -177,7 +177,7 @@ object Ring {
         }
         builder.setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(Words.tr(context, "Calls you"))
+            .setContentText(Words.tr(context, "Incoming call"))
             // With several accounts: which one.
             .setSubText(about["account"].takeIf { about["shared"] == "true" })
             .setCategory(Notification.CATEGORY_CALL)
@@ -190,7 +190,7 @@ object Ring {
             builder.setStyle(Notification.CallStyle.forIncomingCall(Person.Builder().setName(title).setImportant(true).build(), decline, answer))
         } else {
             builder.addAction(Notification.Action.Builder(null, Words.tr(context, "Decline"), decline).build())
-                .addAction(Notification.Action.Builder(null, Words.tr(context, "Pick up"), answer).build())
+                .addAction(Notification.Action.Builder(null, Words.tr(context, "Answer"), answer).build())
         }
         // Over and over, until it is taken away.
         val ring = builder.build().apply { flags = flags or Notification.FLAG_INSISTENT }

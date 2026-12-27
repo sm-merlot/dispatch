@@ -23,7 +23,7 @@ class PartyMeeting extends Meeting {
   static Fighter _of(Guest g) => Fighter.values.asNameMap()[g['as']] ?? Fighter.dot;
 
   @override
-  String get about => tr('Quick games in a row, all with the stick and one button. You get a point for each one you beat');
+  String get about => tr('Quick games with just the stick and one button. A point for each player you beat');
 
   @override
   Guest get mine => {'as': favourite.value.name};
@@ -94,7 +94,7 @@ class PartyMeeting extends Meeting {
         }),
         // Up to four the computer joins in.
         if (people < 4)
-          Choice(tr('How good the computer is'), skills, _skill, (n) {
+          Choice(tr('Difficulty'), skills, _skill, (n) {
             _skill = n;
             onChange();
           }),
@@ -148,12 +148,12 @@ class PartyMeeting extends Meeting {
   }
 
   static (String, String) _says(Mini m) => switch (m) {
-        Mini.potato => (tr('Hot potato'), tr('Touch somebody to pass on the bomb, before it goes off')),
-        Mini.paint => (tr('Wet paint'), tr('Walk all over the floor: the most tiles in your color win')),
+        Mini.potato => (tr('Hot potato'), tr('Touch someone to pass on the bomb before it goes off')),
+        Mini.paint => (tr('Wet paint'), tr('Walk all over the floor: the most tiles in your colour wins')),
         Mini.ice => (tr('Thin ice'), tr('The floor breaks behind you. A dash gets you over a hole')),
-        Mini.coins => (tr('Pennies from heaven'), tr('Collect the coins, and get away from the bombs')),
+        Mini.coins => (tr('Pennies from heaven'), tr('Collect the coins and dodge the bombs')),
         Mini.shove => (tr('Shove off'), tr('Dash into the others to push them off the edge')),
-        Mini.light => (tr('Red light'), tr('Get over the line, but don\'t let the eye see you move')),
+        Mini.light => (tr('Red light'), tr('Cross the line, but don\'t let the eye see you move')),
       };
 
   static List<Widget> _hud(Party g, List<String> names) {

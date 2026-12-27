@@ -92,7 +92,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     } on SealedFileError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on Exception {
-      if (mounted) setState(() => _error = tr('This device can\'t play it. You can open it in another app.'));
+      if (mounted) setState(() => _error = tr('This device can\'t play it. Try another app.'));
     }
   }
 
@@ -151,7 +151,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
                 ),
               )
             : value == null
-                ? Center(child: CircularProgressIndicator(semanticsLabel: tr('Fetching the video')))
+                ? Center(child: CircularProgressIndicator(semanticsLabel: tr('Loading the video')))
                 : Column(
                     children: [
                       Expanded(

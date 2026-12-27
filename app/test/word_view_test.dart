@@ -156,7 +156,7 @@ void main() {
     await show(t, 'bob');
     expect(find.textContaining('Mots français'), findsOneWidget);
     await ui.look(t, 'words-lobby');
-    await t.tap(find.text('Jouer aussi'));
+    await t.tap(find.text('Rejoindre'));
     await t.pumpAndSettle();
     expect((now().table!.seated.length, find.byType(WordBoard).evaluate().length), (2, 1));
     await ui.look(t, 'words-french');

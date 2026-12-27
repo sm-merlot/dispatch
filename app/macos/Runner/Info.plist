@@ -9,9 +9,9 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>To record a voice message, and for calls.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>To send where you are in a chat, when you choose to.</string>
+	<string>To share your location in a chat when you choose to.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>To send where you are in a chat, when you choose to.</string>
+	<string>To share your location in a chat when you choose to.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>

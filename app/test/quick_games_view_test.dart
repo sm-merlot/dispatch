@@ -95,9 +95,9 @@ void main() {
   testWidgets('rock, paper, scissors: nothing shows before all have thrown', (t) async {
     await show(t, GameKind.signs, 'seats=3;seed=4;five=1;target=1');
     await tap(t, find.text('rock'));
-    expect((find.textContaining('don\'t see it yet').evaluate().length, find.textContaining('what will it be').evaluate().length), (1, 0));
+    expect((find.textContaining('can\'t see it yet').evaluate().length, find.textContaining(': choose').evaluate().length), (1, 0));
     await as(t, 'bob');
-    expect(find.textContaining('don\'t see it yet'), findsNothing);
+    expect(find.textContaining('can\'t see it yet'), findsNothing);
     await tap(t, find.text('scissors'));
     await as(t, 'cat');
     await ui.look(t, 'signs-on');
@@ -117,11 +117,18 @@ void main() {
       for (final l in word.split('')) {
         await tap(t, find.widgetWithText(InkWell, l));
       }
-      await tap(t, find.byIcon(Icons.check));
+      await tap(t, find.text('Guess'));
     }
 
+    String typed() => t.widget<DuelGrid>(find.byType(DuelGrid).first).typed!;
+    // Not yet, with letters missing.
     await type('ABC');
-    expect(find.text('Five letters, please'), findsOneWidget);
+    expect((typed(), t.widget<FilledButton>(find.ancestor(of: find.text('Guess'), matching: find.bySubtype<FilledButton>())).onPressed), ('ABC  ', null));
+    // A tap takes one out, and the next one goes there.
+    await tap(t, find.descendant(of: find.byType(DuelGrid).first, matching: find.text('B')));
+    expect(typed(), 'A C  ');
+    await tap(t, find.widgetWithText(InkWell, 'B'));
+    expect(typed(), 'ABC  ');
     await tap(t, find.byIcon(Icons.backspace_outlined));
     await type('XYZ');
     expect((find.text('Not in the word list: ABXYZ').evaluate().length, now().moves), (1, 1));
@@ -131,7 +138,7 @@ void main() {
     await type('CRANE');
     expect(round().guesses[0], ['CRANE']);
     await type('CRANE');
-    expect(find.text('You had that one'), findsOneWidget);
+    expect(find.text('Already tried'), findsOneWidget);
     for (var i = 0; i < 5; i++) {
       await tap(t, find.byIcon(Icons.backspace_outlined));
     }
@@ -158,7 +165,7 @@ void main() {
     expect([find.text('It was $word').evaluate().length, round().scores], [1, [4, 5]]);
     await ui.look(t, 'duel-word');
     await tap(t, find.text('Next word'));
-    expect((find.text('Word 2 of 3').evaluate().length, find.byIcon(Icons.check).evaluate().length), (1, 1));
+    expect((find.text('Word 2 of 3').evaluate().length, find.text('Guess').evaluate().length), (1, 1));
     for (var i = 0; i < 2; i++) {
       set(() {
         final next = round().word;
@@ -169,7 +176,7 @@ void main() {
     }
     // Six on a phone, with all keys in the room that a game has above a chat.
     await show(t, GameKind.duel, 'seats=6;seed=4', others: ['Bob', 'Cat', 'Dora with a long name', 'Emil', 'Fay']);
-    expect(t.getRect(find.byIcon(Icons.check)).bottom, lessThan(480));
+    expect(t.getRect(find.text('Guess')).bottom, lessThan(480));
     await ui.look(t, 'duel-six');
   });
 

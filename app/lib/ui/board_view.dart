@@ -460,7 +460,7 @@ class SourceNote extends StatelessWidget {
     final at = source.at;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Notice(at == null ? '$error.' : tr('{0}. This is from {1} ago.', [error, span(now.difference(at))])),
+      child: Notice(at == null ? '$error.' : tr('{0}. Last updated {1} ago.', [error, span(now.difference(at))])),
     );
   }
 }

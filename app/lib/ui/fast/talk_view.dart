@@ -32,11 +32,11 @@ class TalkCard extends ConsumerWidget {
         return Column(spacing: 4, children: [
           talk.on
               ? Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
-                  FilledButton.icon(onPressed: () => talk.mute(!talk.muted), icon: Icon(talk.muted ? Icons.mic_off : Icons.mic), label: Text(talk.muted ? tr('Turn on the microphone') : tr('Mute'))),
-                  TextButton(onPressed: talk.turnOff, child: Text(tr('Stop talking'))),
+                  FilledButton.icon(onPressed: () => talk.mute(!talk.muted), icon: Icon(talk.muted ? Icons.mic_off : Icons.mic), label: Text(talk.muted ? tr('Unmute') : tr('Mute'))),
+                  TextButton(onPressed: talk.turnOff, child: Text(tr('Leave voice chat'))),
                 ])
-              : FilledButton.tonalIcon(onPressed: busy || talk.state == Talking.opening ? null : talk.turnOn, icon: const Icon(Icons.mic), label: Text(tr('Talk while you play'))),
-          if (talk.refused) Text(tr('Dispatch may not use the microphone. You can allow it in the device\'s settings.'), textAlign: TextAlign.center, style: style),
+              : FilledButton.tonalIcon(onPressed: busy || talk.state == Talking.opening ? null : talk.turnOn, icon: const Icon(Icons.mic), label: Text(tr('Voice chat'))),
+          if (talk.refused) Text(tr('Allow Dispatch to use the microphone in your device settings.'), textAlign: TextAlign.center, style: style),
           if (busy) Text(tr('Not during a call'), style: style),
         ]);
       },
@@ -54,7 +54,7 @@ class TalkCorner extends StatelessWidget {
     final talk = scope.notifier!;
     return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
       IconButton(
-        tooltip: !talk.on ? tr('Talk while you play') : talk.muted ? tr('Turn on the microphone') : tr('Mute'),
+        tooltip: !talk.on ? tr('Voice chat') : talk.muted ? tr('Unmute') : tr('Mute'),
         color: !talk.on ? Colors.white54 : talk.loud ? const Color(0xff7dffa0) : Colors.white,
         icon: Icon(talk.on && !talk.muted ? Icons.mic : Icons.mic_off),
         onPressed: switch (talk.state) { Talking.off => talk.turnOn, Talking.opening => null, Talking.on => () => talk.mute(!talk.muted) },

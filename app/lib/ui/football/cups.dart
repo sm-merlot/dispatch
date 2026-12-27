@@ -54,7 +54,7 @@ class _CupScreenState extends State<CupScreen> {
     setState(() => _match = FootballMeeting.match(
           game,
           onOver: (g) => cups.play(run.after((g.goals[0], g.goals[1]))),
-          after: tr('Go on'),
+          after: tr('Continue'),
           onEnd: () => setState(() => _match = null),
         ));
   }
@@ -112,7 +112,7 @@ class _CupScreenState extends State<CupScreen> {
   Widget _shelf(BuildContext context, Map<Cup, Fighter> won) {
     final theme = Theme.of(context);
     return Column(spacing: 14, children: [
-      Text(tr('Five matches against five teams, and the best two play the final. Who wins a cup opens the next one, and each is harder'), textAlign: TextAlign.center),
+      Text(tr('Play five teams. The best two meet in the final. Win a cup to unlock the next, harder one'), textAlign: TextAlign.center),
       Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
         for (final cup in Cup.values)
           Material(
@@ -153,7 +153,7 @@ class _CupScreenState extends State<CupScreen> {
       SizedBox(
         width: 360,
         child: Column(spacing: 8, children: [
-          Text(last ? tr('The final. If it’s a draw you play it again') : tr('Match {0} of 5', ['${run.played.length + 1}']), style: theme.textTheme.titleMedium),
+          Text(last ? tr('The final. A draw means a replay') : tr('Match {0} of 5', ['${run.played.length + 1}']), style: theme.textTheme.titleMedium),
           Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 14, children: [
             FighterView(run.captain, teamSeats[0], size: 84),
             Text('–', style: theme.textTheme.headlineMedium),
@@ -226,10 +226,10 @@ class _CupScreenState extends State<CupScreen> {
       ]),
       Text(won ? tr('{0} won it!', [clubs[winner]!.$1]) : tr('It goes to {0}', [clubs[winner]!.$1]), textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
       Text(won ? tr('“The pitch was uneven, the ball was too round, and the referee was missing.”') : tr('“Second is nice too. Somebody has to hold our coats.”'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
-      if (next != null) Text(tr('{0} is open now', [cupTitle(next)]), textAlign: TextAlign.center),
+      if (next != null) Text(tr('{0} unlocked', [cupTitle(next)]), textAlign: TextAlign.center),
       Wrap(spacing: 12, children: [
-        if (!won) FilledButton(onPressed: () => cups.play(CupRun(run.cup, run.captain, run.mates, widget.seed ?? Setup.newSeed())), child: Text(tr('Once more'))),
-        FilledButton.tonal(onPressed: () => cups.play(null), child: Text(tr('Go on'))),
+        if (!won) FilledButton(onPressed: () => cups.play(CupRun(run.cup, run.captain, run.mates, widget.seed ?? Setup.newSeed())), child: Text(tr('Play again'))),
+        FilledButton.tonal(onPressed: () => cups.play(null), child: Text(tr('Continue'))),
       ]),
     ]);
   }

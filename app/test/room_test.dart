@@ -180,6 +180,7 @@ void main() {
     expect(find.text('Ana “Dizzy Lizzy th”'), findsOneWidget);
     await t.tap(find.byTooltip('Change character'));
     await t.pump();
+    await t.ensureVisible(find.text('Give Dot a nickname'));
     await t.tap(find.text('Give Dot a nickname'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), ' Knuckles ');
@@ -260,11 +261,11 @@ void main() {
   testWidgets('who has other rules can\'t play, and a full room says so', (t) async {
     await meet(t, FastKind.dustUp, rules: 99);
     // Hers are newer, and then older.
-    expect(find.text('The app has to be updated first: You'), findsOneWidget);
+    expect(find.text('These players need to update the app: You'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
     final s = await meet(t, FastKind.dustUp, rules: 2);
-    expect(find.text('The app has to be updated first: Ana'), findsOneWidget);
+    expect(find.text('These players need to update the app: Ana'), findsOneWidget);
     expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Go!')).onPressed, null);
     await s.close(WebSocketStatus.policyViolation, 'full');
     await t.pump();
@@ -276,7 +277,7 @@ void main() {
 
   testWidgets('talking: turned on in the room, heard in the game, and muted there', (t) async {
     final media = FakeTalk(), s = await meet(t, FastKind.dustUp, talk: media, ana: {'as': 'whirl'});
-    await t.tap(find.text('Talk while you play'));
+    await t.tap(find.text('Voice chat'));
     await t.pumpAndSettle();
     // Ana talks, too.
     final hers = FakeTalk(), room = _Wire(), ana = Talk(room, 'c' * 32, 'ana@example.net', media: () => hers, relays: () async => const []);
@@ -339,7 +340,7 @@ void main() {
     expect((talks.room, talks.key), ('b' * 32, 'c' * 32));
     link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='i1'><body>${invite.text()}</body></message>");
     await t.pumpAndSettle();
-    expect(find.text('👾 Dust-up, who dares?'), findsOneWidget);
+    expect(find.text('👾 Dust-up, who\'s in?'), findsOneWidget);
     await ui.look(t, 'invite');
     expect(quotable(ui.clientOf(t).store.messages('ana@example.net').first), '👾 Dust-up, who dares?');
 

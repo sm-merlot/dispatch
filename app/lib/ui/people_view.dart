@@ -109,8 +109,8 @@ class PeopleView extends ConsumerWidget {
         const LiveNotice(),
         Expanded(
           child: _Empty(
-            text: tr('No chats with people yet. Add someone by their address, or give them yours: {0}', [client.account]),
-            label: tr('Add a person'),
+            text: tr('No chats yet. Add someone by address, or share yours: {0}', [client.account]),
+            label: tr('Add contact'),
             onPressed: () => addPerson(context, ref),
           ),
         ),
@@ -155,7 +155,7 @@ class PeopleView extends ConsumerWidget {
                 if (named.isEmpty && found.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(32),
-                    child: Text(tr('Nothing matches “{0}” on this device.', [typed]), textAlign: TextAlign.center),
+                    child: Text(tr('No results for “{0}”.', [typed]), textAlign: TextAlign.center),
                   ),
               ] else ...[
               for (final address in asking)
@@ -227,7 +227,7 @@ class ContactRequest extends ConsumerWidget {
                     ),
                   TextButton(
                     onPressed: client.state == LinkState.online ? () => client.refuse(address) : null,
-                    child: Text(tr('Refuse')),
+                    child: Text(tr('Decline')),
                   ),
                   FilledButton(onPressed: () => _accept(context, ref), child: Text(tr('Accept'))),
                 ],
@@ -289,7 +289,7 @@ class _PersonRow extends StatelessWidget {
           mine ? Icons.sports_esports : Icons.sports_esports_outlined,
           size: 16,
           color: mine ? theme.colorScheme.primary : muted?.color,
-          semanticLabel: mine ? tr('A game: your turn') : tr('A game is on'),
+          semanticLabel: mine ? tr('Game: your turn') : tr('Game in progress'),
         ),
       if (unread > 0) Unread(unread),
     ];
@@ -328,9 +328,9 @@ class _PersonRow extends StatelessWidget {
 /// Under someone's name: their address, unless they are a bot or have yet to
 /// accept.
 String personWords(Contact person) => switch (person) {
-      Group(accepted: false) => tr('You are no longer in this group'),
+      Group(accepted: false) => tr('You\'re no longer in this group'),
       Group(:final members) => members.length == 1 ? tr('Only you') : tr('{0} people', [members.length]),
-      Me() => tr('Only you, on all your devices'),
+      Me() => tr('Only you'),
       _ when ChatClient.bots.contains(person.address) => tr('Bot'),
       _ => person.accepted ? person.address : tr('Hasn\'t accepted yet'),
     };
@@ -405,7 +405,7 @@ class _AddDialogState extends State<_AddDialog> {
     final client = widget.client;
     final address = ChatAccount.parseAddress(_address.text)?.toLowerCase();
     if (address == null) return setState(() => _error = tr('Enter the address as name@example.org.'));
-    if (client.isAgent(address)) return setState(() => _error = tr('That is an agent. They are on the Agents tab.'));
+    if (client.isAgent(address)) return setState(() => _error = tr('That\'s an agent. You\'ll find it on the Agents tab.'));
     if (client.person(address) == null) {
       setState(() {
         _busy = true;
@@ -428,7 +428,7 @@ class _AddDialogState extends State<_AddDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(tr('Add a person')),
+        title: Text(tr('Add contact')),
         content: SizedBox(
           width: 400,
           child: SingleChildScrollView(
@@ -472,7 +472,7 @@ class _AddDialogState extends State<_AddDialog> {
                   child: TextButton.icon(
                     onPressed: () => Navigator.of(context).pop(widget.client.account),
                     icon: const Icon(Icons.edit_note),
-                    label: Text(tr('Write a note to yourself')),
+                    label: Text(tr('Note to self')),
                   ),
                 ),
               ],
@@ -524,7 +524,7 @@ class PersonMenu extends ConsumerWidget {
             PopupMenuItem(
               value: () => Navigator.of(context)
                   .push(MaterialPageRoute<void>(builder: (_) => GroupScreen(client, person.address))),
-              child: Text(tr('People in the group')),
+              child: Text(tr('Group info')),
             )
           else
           PopupMenuItem(
@@ -575,7 +575,7 @@ class PersonMenu extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr('Remove {0}?', [person.title])),
-        content: Text(tr('{0} can no longer write to you, and you can no longer write to them. ' 'The messages come back if you add them again.', [person.address])),
+        content: Text(tr('You and {0} won\'t be able to message each other. Your messages come back if you add them again.', [person.address])),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
           FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Remove'))),

@@ -67,7 +67,7 @@ class QuestionSetsPage extends ConsumerWidget {
               children: [
                 Padding(
                   padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Text(tr('You both get the same questions, {0} at most. Say what you think, and guess what the other one says.', [QuestionSet.asked])),
+                  child: Text(tr('You both get the same questions, up to {0}. Answer them, and guess what the other says.', [QuestionSet.asked])),
                 ),
                 for (final (i, set) in questionSets.indexed)
                   tile(set, const [Icons.home_outlined, Icons.alt_route, Icons.star_outline, Icons.bolt_outlined, Icons.cloud_outlined, Icons.favorite_outline][i]),
@@ -76,7 +76,6 @@ class QuestionSetsPage extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.add),
                   title: Text(tr('Write your own')),
-                  subtitle: Text(tr('You know the stories')),
                   onTap: () => edit(null),
                 ),
               ],
@@ -168,7 +167,7 @@ class _EditPageState extends ConsumerState<_EditPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                TextField(controller: _title, maxLength: 40, onChanged: changed, textCapitalization: TextCapitalization.sentences, decoration: field(tr('Name of the set'))),
+                TextField(controller: _title, maxLength: 40, onChanged: changed, textCapitalization: TextCapitalization.sentences, decoration: field(tr('Set name'))),
                 for (final (n, d) in _drafts.indexed)
                   Card(
                     key: ObjectKey(d),
@@ -186,7 +185,7 @@ class _EditPageState extends ConsumerState<_EditPage> {
                                 child: Wrap(
                                   spacing: 8,
                                   children: [
-                                    ChoiceChip(label: Text(tr('One of us two')), selected: d.us, onSelected: (_) => setState(() => d.us = true)),
+                                    ChoiceChip(label: Text(tr('One of us')), selected: d.us, onSelected: (_) => setState(() => d.us = true)),
                                     ChoiceChip(label: Text(tr('Answers')), selected: !d.us, onSelected: (_) => setState(() => d.us = false)),
                                   ],
                                 ),
@@ -204,7 +203,7 @@ class _EditPageState extends ConsumerState<_EditPage> {
                             if (d.options.length < Question.most)
                               Align(
                                 alignment: AlignmentDirectional.centerStart,
-                                child: TextButton(onPressed: () => setState(() => d.options.add(TextEditingController())), child: Text(tr('Another answer'))),
+                                child: TextButton(onPressed: () => setState(() => d.options.add(TextEditingController())), child: Text(tr('Add answer'))),
                               ),
                           ],
                         ],
@@ -213,9 +212,9 @@ class _EditPageState extends ConsumerState<_EditPage> {
                   ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: OutlinedButton.icon(onPressed: () => setState(() => _drafts.add(_Draft())), icon: const Icon(Icons.add), label: Text(tr('Another question'))),
+                  child: OutlinedButton.icon(onPressed: () => setState(() => _drafts.add(_Draft())), icon: const Icon(Icons.add), label: Text(tr('Add question'))),
                 ),
-                if (!ready) Text(tr('It needs a name, and {0} questions with two different answers or more.', [_least]), style: Theme.of(context).textTheme.bodySmall),
+                if (!ready) Text(tr('Add a name and at least {0} questions, each with two or more different answers.', [_least]), style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
           ),

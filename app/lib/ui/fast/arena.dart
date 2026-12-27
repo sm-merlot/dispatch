@@ -275,9 +275,9 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                           Wrap(spacing: 12, children: [
                             if (_over) ...widget.more,
                             if (!_over)
-                              FilledButton(autofocus: true, onPressed: () => _pause(false), child: Text(tr('Go on')))
+                              FilledButton(autofocus: true, onPressed: () => _pause(false), child: Text(tr('Continue')))
                             else if (widget.onAgain case final again?)
-                              FilledButton(autofocus: true, onPressed: again, child: Text(tr('Once more'))),
+                              FilledButton(autofocus: true, onPressed: again, child: Text(tr('Play again'))),
                             FilledButton.tonal(onPressed: widget.onEnd, child: Text(_play == null ? (_over ? widget.after : null) ?? tr('Stop') : _over ? tr('Back to the room') : tr('Leave'))),
                           ]),
                         ],

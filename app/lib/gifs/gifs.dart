@@ -132,18 +132,18 @@ class GifList extends AsyncNotifier<List<Gif>> {
             'rating': 'pg-13',
           }))
           .timeout(const Duration(seconds: 15));
-      if (answer.statusCode == 429) throw GifError(tr('That was all GIPHY gives us for this hour. Try again later.'));
-      if (answer.statusCode != 200) throw GifError(tr('GIPHY doesn\'t answer as it should.'));
+      if (answer.statusCode == 429) throw GifError(tr('GIPHY\'s hourly limit is reached. Try again later.'));
+      if (answer.statusCode != 200) throw GifError(tr('GIPHY isn\'t working right now.'));
       if (jsonDecode(utf8.decode(answer.bodyBytes)) case {'data': final List data}) {
         _next += data.length;
         _all = data.length < _page;
         return [for (final d in data) ?Gif.fromJson(d)];
       }
-      throw GifError(tr('GIPHY doesn\'t answer as it should.'));
+      throw GifError(tr('GIPHY isn\'t working right now.'));
     } on GifError {
       rethrow;
     } on FormatException {
-      throw GifError(tr('GIPHY doesn\'t answer as it should.'));
+      throw GifError(tr('GIPHY isn\'t working right now.'));
     } on Exception catch (e) {
       if (e is! IOException && e is! http.ClientException && e is! TimeoutException) rethrow;
       throw GifError(tr('Can\'t reach GIPHY.'));

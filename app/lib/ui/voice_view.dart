@@ -98,7 +98,7 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
     try {
       final allowed = await _recorder.start();
       if (!mounted) return unawaited(allowed ? _recorder.cancel() : null);
-      if (!allowed) return _finish(null, tr('Dispatch may not use the microphone. You can allow it in this device\'s settings.'));
+      if (!allowed) return _finish(null, tr('Allow Dispatch to use the microphone in your device settings.'));
       _time.start();
       _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}));
       setState(() => _started = true);
@@ -154,13 +154,13 @@ class _RecordingBarState extends ConsumerState<RecordingBar> {
     final on = _time.isRunning;
     return Row(
       children: [
-        IconButton(onPressed: _started ? _drop : null, tooltip: tr('Throw away'), icon: const Icon(Icons.delete_outline)),
+        IconButton(onPressed: _started ? _drop : null, tooltip: tr('Delete'), icon: const Icon(Icons.delete_outline)),
         Icon(Icons.circle, size: 12, color: on ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.outline),
         const SizedBox(width: 8),
         Expanded(child: Text(on || !_started ? tr('Recording  {0}', [clock(_time.elapsed)]) : tr('Paused  {0}', [clock(_time.elapsed)]))),
         IconButton(
           onPressed: _started ? _pause : null,
-          tooltip: on ? tr('Pause') : tr('Go on'),
+          tooltip: on ? tr('Pause') : tr('Continue'),
           icon: Icon(on ? Icons.pause : Icons.mic_none),
         ),
         const SizedBox(width: 4),

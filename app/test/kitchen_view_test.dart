@@ -63,7 +63,7 @@ void main() {
     await frames(t, 8);
     expect(find.textContaining('1 served'), findsOneWidget);
     await ui.picture(t, 'kitchen-end');
-    await t.tap(find.text('Once more'));
+    await t.tap(find.text('Play again'));
     await frames(t, 3);
     expect(game().served, 0);
     await t.pumpWidget(const SizedBox());

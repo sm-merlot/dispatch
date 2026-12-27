@@ -19,7 +19,7 @@ String nameOf(ChatClient client, String address) =>
 
 /// Who is in it, for under its name.
 String groupWords(ChatClient client, Group group) => !group.accepted
-    ? tr('You are no longer in this group')
+    ? tr('You\'re no longer in this group')
     : ([for (final m in group.members.keys) if (m != client.account) nameOf(client, m)]..sort()).followedBy([tr('you')]).join(', ');
 
 /// Contacts to choose from. Null when it was closed.
@@ -116,12 +116,12 @@ class _NewGroupScreenState extends ConsumerState<NewGroupScreen> {
                   maxLength: 60,
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(labelText: tr('Name of the group'), border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Group name'), border: OutlineInputBorder()),
                 ),
               ),
             Expanded(
               child: people.isEmpty
-                  ? Center(child: Padding(padding: EdgeInsets.all(32), child: Text(tr('Everyone you chat with is in it.'))))
+                  ? Center(child: Padding(padding: EdgeInsets.all(32), child: Text(tr('No one to add'))))
                   : _Choose(
                       people: people,
                       chosen: _chosen,
@@ -160,13 +160,13 @@ class GroupScreen extends ConsumerWidget {
                   constraints: const BoxConstraints(maxWidth: 640),
                   child: ListView(
                     children: [
-                      if (!group.accepted) ListTile(title: Text(tr('You are no longer in this group.'))),
+                      if (!group.accepted) ListTile(title: Text(tr('You\'re no longer in this group.'))),
                       if (client.groups.canPicture(address))
                         Padding(
                           padding: const EdgeInsets.all(16),
                           child: ChangePicture(group,
                               client: client,
-                              words: tr('The group\'s picture. Everyone in it sees it.'),
+                              words: tr('Group picture'),
                               onSet: (png) => client.setGroupPicture(address, png)),
                         ),
                       if (manages) ...[
@@ -178,7 +178,7 @@ class GroupScreen extends ConsumerWidget {
                         ListTile(
                           leading: const Icon(Icons.person_add_outlined),
                           title: Text(tr('Add people')),
-                          subtitle: Text(tr('They can read what is written from then on')),
+                          subtitle: Text(tr('They\'ll only see new messages')),
                           onTap: () => go(NewGroupScreen(client, group: group)),
                         ),
                         // Only the server's admins get an answer.
@@ -186,7 +186,7 @@ class GroupScreen extends ConsumerWidget {
                           ListTile(
                             leading: const Icon(Icons.link),
                             title: Text(tr('Invite with a link')),
-                            subtitle: Text(tr('For many at once, also without an account')),
+                            subtitle: Text(tr('Also for people without an account')),
                             onTap: () => inviteGroup(context, group: group),
                           ),
                       ],
@@ -203,7 +203,7 @@ class GroupScreen extends ConsumerWidget {
                               ? null
                               : IconButton(
                                   onPressed: () => _sure(context, tr('Remove {0}?', [nameOf(client, m)]),
-                                      tr('They get nothing more from this group. What they have stays with them.'), tr('Remove'),
+                                      tr('They won\'t get new messages from this group, but keep the ones they have.'), tr('Remove'),
                                       () => client.groups.remove(address, m)),
                                   tooltip: tr('Remove {0}', [nameOf(client, m)]),
                                   icon: const Icon(Icons.person_remove_outlined),
@@ -211,11 +211,11 @@ class GroupScreen extends ConsumerWidget {
                         ),
                       ListTile(
                         leading: const Icon(Icons.logout),
-                        title: Text(group.accepted ? tr('Leave the group') : tr('Remove from the list')),
+                        title: Text(group.accepted ? tr('Leave group') : tr('Remove from list')),
                         onTap: () => _sure(
                             context,
                             group.accepted ? tr('Leave {0}?', [group.title]) : tr('Remove {0}?', [group.title]),
-                            group.accepted ? tr('The others see that you left.') : tr('It goes from all your devices.'),
+                            group.accepted ? tr('The others see that you left.') : tr('It\'ll be removed from all your devices.'),
                             group.accepted ? tr('Leave') : tr('Remove'), () async {
                           await client.groups.leave(address);
                           ref.read(openChatProvider.notifier).close();
@@ -236,7 +236,7 @@ class GroupScreen extends ConsumerWidget {
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(tr('Name of the group')),
+        title: Text(tr('Group name')),
         content: TextField(controller: field, autofocus: true, maxLength: 60, onSubmitted: (name) => Navigator.of(context).pop(name)),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),

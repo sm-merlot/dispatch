@@ -158,7 +158,7 @@ void main() {
       GameMessage asks(int rules) => GameMessage(kind: GameKind.ticTacToe, id: 'g1', rules: rules);
       expect(asks(1).text(), isNot(contains('rules')));
       expect(GameMessage.parse(asks(1).text())!.rules, 1);
-      for (final (rules, says) in [(2, 'Update the app'), (0, 'Begun with an older version')]) {
+      for (final (rules, says) in [(2, 'Update the app'), (0, 'Started in an older version')]) {
         final g = game([(me, asks(rules).text()), (ana, move(1, '5'))])!;
         expect((g.moves, g.turnOf(me), g.turnOf(ana), g.over), (0, false, false, false));
         expect(gameWords(g, me, (a) => a), startsWith(says));

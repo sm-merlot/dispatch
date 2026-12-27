@@ -16,7 +16,7 @@ Future<void> forward(BuildContext context, ChatClient client, List<ChatMessage> 
     behavior: SnackBarBehavior.floating,
     content: Text(sent
         ? tr('Forwarded to {0}', [to.title])
-        : tr('Not forwarded: this message was encrypted, and the chat with {0} is not.', [to.title])),
+        : tr('Not forwarded: the message is encrypted, but the chat with {0} isn\'t.', [to.title])),
   ));
 }
 

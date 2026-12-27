@@ -109,7 +109,7 @@ void main() {
     await t.pumpAndSettle();
     await ui.look(t, 'last-silent');
     await tap(t, find.textContaining('didn\'t say “Last card!”'));
-    expect((round().hands[who].length, round().silent, find.textContaining('2 more').evaluate().length), (3, null, 1));
+    expect((round().hands[who].length, round().silent, find.textContaining('+2 cards').evaluate().length), (3, null, 1));
     await ui.look(t, 'last-caught');
     for (var n = 0; round().end == null; n++) {
       expect(n, lessThan(300));

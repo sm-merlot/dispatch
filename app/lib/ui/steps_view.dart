@@ -65,7 +65,7 @@ class StepsLine extends StatelessWidget {
         ? session.doing
         : session.state == SessionState.busy
             ? tr('Working…')
-            : tr('Something still runs in the background');
+            : tr('Still running in the background');
     return Semantics(
       button: true,
       child: InkWell(
@@ -191,7 +191,7 @@ class _StepsViewState extends ConsumerState<StepsView> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(tr('Stop {0}?', [widget.title])),
-        content: Text(tr('It leaves what it is doing now and waits for you. What runs in the background goes on.')),
+        content: Text(tr('It drops what it\'s doing and waits for you. Background work keeps running.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Stop'))),

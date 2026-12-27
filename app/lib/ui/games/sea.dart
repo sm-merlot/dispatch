@@ -519,7 +519,7 @@ class _PlaceFleetState extends State<PlaceFleet> {
             ),
           ),
         ),
-        Text(tr('Drag a ship to move it, tap it to turn it.'), style: Theme.of(context).textTheme.bodySmall),
+        Text(tr('Drag to move, tap to turn'), style: Theme.of(context).textTheme.bodySmall),
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 12,

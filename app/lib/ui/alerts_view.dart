@@ -29,7 +29,7 @@ class AlertsView extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 48),
             child: Text(
-              source.pending ? tr('Reading the alerts…') : tr('Nothing is firing.'),
+              source.pending ? tr('Loading alerts…') : tr('No active alerts'),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyLarge,
             ),

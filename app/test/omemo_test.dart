@@ -344,7 +344,7 @@ void main() {
 
     // Someone who is in a call is busy.
     unawaited(ca2.start(bob));
-    await until(() => ca2.call?.why == 'They are on another call' && !cb2.busy, 'busy');
+    await until(() => ca2.call?.why == 'They\'re on another call' && !cb2.busy, 'busy');
     expect(cb.call!.phase, CallPhase.talking);
 
     ca.end();

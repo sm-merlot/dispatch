@@ -50,7 +50,7 @@ class _CallDevicesScreenState extends ConsumerState<CallDevicesScreen> {
   Future<void> _ring(CallDevice output) async {
     final messenger = ScaffoldMessenger.of(context);
     if (await _devices.ring(output) || !messenger.mounted) return;
-    messenger.showSnackBar(SnackBar(content: Text(tr('{0} can\'t be used.', [output.label]))));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Couldn\'t use {0}.', [output.label]))));
   }
 
   @override
@@ -100,15 +100,15 @@ class _CallDevicesScreenState extends ConsumerState<CallDevicesScreen> {
                     children: [
                       Padding(
                         padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Text(tr('For the next call. One that isn\'t connected then is left out, and used again when it is back.')),
+                        child: Text(tr('Used from your next call. If one isn\'t connected, another takes over until it\'s back.')),
                       ),
                       part(DeviceKind.output, tr('Sound'), Icons.volume_up_outlined),
-                      if (used(DeviceKind.output) case final output?) _Try(tr('Play a sound'), Icons.play_arrow, () => _ring(output)),
+                      if (used(DeviceKind.output) case final output?) _Try(tr('Play test sound'), Icons.play_arrow, () => _ring(output)),
                       part(DeviceKind.microphone, tr('Microphone'), Icons.mic_none),
                       if (used(DeviceKind.microphone) case final microphone?)
                         _listening
                             ? _Level(key: ValueKey(microphone.id), _devices, microphone)
-                            : _Try(tr('Try the microphone'), Icons.mic_none, () => setState(() => _listening = true)),
+                            : _Try(tr('Test microphone'), Icons.mic_none, () => setState(() => _listening = true)),
                       part(DeviceKind.camera, tr('Camera'), Icons.videocam_outlined),
                       if (all.any((d) => d.kind == DeviceKind.camera))
                         _filming
@@ -122,7 +122,7 @@ class _CallDevicesScreenState extends ConsumerState<CallDevicesScreen> {
                                   ),
                                 ),
                               )
-                            : _Try(tr('Try the camera'), Icons.videocam_outlined, () => setState(() => _filming = true)),
+                            : _Try(tr('Test camera'), Icons.videocam_outlined, () => setState(() => _filming = true)),
                     ],
                   ),
           ),
@@ -167,7 +167,7 @@ class _LevelState extends State<_Level> {
         child: StreamBuilder<double>(
           stream: _level,
           builder: (_, now) => now.hasError
-              ? Text(tr('The microphone can\'t be used. Dispatch may need to be allowed to in the device\'s settings.'))
+              ? Text(tr('Couldn\'t use the microphone. Check its permission in your device settings.'))
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 8,
@@ -178,7 +178,7 @@ class _LevelState extends State<_Level> {
                       value: sqrt((now.data ?? 0) * 4).clamp(0, 1).toDouble(),
                       minHeight: 8,
                       borderRadius: BorderRadius.circular(4),
-                      semanticsLabel: tr('How loud it is'),
+                      semanticsLabel: tr('Microphone level'),
                     ),
                   ],
                 ),

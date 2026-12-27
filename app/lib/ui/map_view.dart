@@ -217,7 +217,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       children: [
                         FloatingActionButton.small(
                           heroTag: null,
-                          tooltip: tr('Where I am'),
+                          tooltip: tr('My location'),
                           onPressed: _finding ? null : _here,
                           child: _finding
                               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))

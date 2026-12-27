@@ -152,7 +152,7 @@ class GameMessage {
     final kind = GameKind.values.where((k) => said.startsWith(k.english)).firstOrNull;
     if (kind == null) return null;
     final rest = said.substring(kind.english.length);
-    if (rest == ', who dares?') return '$shown${tr('{0}, who dares?', [kind.title])}';
+    if (rest == ', who dares?') return '$shown${tr('{0}, who\'s in?', [kind.title])}';
     if (rest.isEmpty || !rest.startsWith(kind.colon)) return '$shown${kind.title}$rest';
     final how = rest.substring(kind.colon.length);
     for (final known in const ['I got it, it\'s {0}! 🎉', 'it was {0}', 'move {0}']) {
