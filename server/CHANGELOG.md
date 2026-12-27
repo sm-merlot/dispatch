@@ -1,5 +1,11 @@
 # board-server
 
+## 0.29.0
+
+### Minor Changes
+
+- c3652a9: Who left a live game can come back into it, and who leaves on purpose is gone at once
+
 ## 0.28.0
 
 ### Minor Changes
