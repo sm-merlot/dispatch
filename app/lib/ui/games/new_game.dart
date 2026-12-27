@@ -18,6 +18,7 @@ import '../../games/word_list.dart';
 import '../brawl/brawl_screen.dart';
 import '../brawl/painter.dart';
 import '../fast/start_screen.dart';
+import '../solo/solo.dart';
 import 'boards.dart';
 import 'guess_views.dart';
 import 'last_card_view.dart';
@@ -55,6 +56,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
           for (final (title, games) in <(String, List<Object>)>[
             (tr('Recently played'), last),
             (tr('Take turns'), [...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses].where((k) => fits(k) && !last.contains(k)).toList()),
+            (tr('On your own'), [if (alone) ...SoloKind.values]),
             (tr('Live'), [if (live) ...FastKind.values]),
             // Not here: said, so that they don't seem to be gone.
             (tr('Needs other players'), GameKind.values.where((k) => !fits(k)).toList()),
@@ -78,6 +80,10 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     ),
   );
   if (kind == null || !navigator.mounted) return null;
+  if (kind is SoloKind) {
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => kind.screen(client)));
+    return null;
+  }
   if (kind is FastKind) {
     await navigator.push(MaterialPageRoute<void>(builder: (_) => kind == FastKind.dustUp ? BrawlScreen(client: client, chat: chat) : StartScreen(kind, client: client, chat: chat)));
     return null;
@@ -120,7 +126,7 @@ class _GameTile extends StatelessWidget {
   /// To see, but not to choose.
   final bool off;
 
-  /// A [GameKind] or a [FastKind].
+  /// A [GameKind], a [FastKind] or a [SoloKind].
   final Object game;
 
   @override
@@ -162,6 +168,7 @@ class _GameTile extends StatelessWidget {
             FastKind.party => const FittedBox(child: Text('🎉')),
           },
         ),
+      final SoloKind kind => (kind.title, kind.about, FittedBox(child: Text(kind.sign))),
       _ => throw ArgumentError(game),
     };
     return Tooltip(
