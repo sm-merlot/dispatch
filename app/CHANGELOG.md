@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.117.1
+
+### Patch Changes
+
+- 18d5c9f: Signing in by hand says that your whole address is needed, with the @ and the server, and tells you when that part is missing.
+
 ## 0.117.0
 
 ### Minor Changes
