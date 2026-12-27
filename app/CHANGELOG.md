@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.110.0
+
+### Minor Changes
+
+- c3652a9: When somebody leaves a live game, loses their connection or presses nothing for 15 seconds, a bot plays for them, with a blinking sign, until they are back. Join in the chat brings you back into a game that is still going
+
+### Patch Changes
+
+- 637ea20: The keys of the word games have the same shape in English and French, and the grid is in the middle
+
 ## 0.109.0
 
 ### Minor Changes
