@@ -2009,4 +2009,6 @@ const inPlatt = {
   'Finish a game between 2 and 5 in the morning': 'Mach nachts zwìsche 2 ùnn 5 Uhr e Schbiel fèrdisch',
   'Old school': 'Wìe frìher',
   'Find the hidden games': 'Fìnn d’ verschdéckelde Schbiele',
+  'Your whole address, with the @ and the server after it. Not sure? Ask whoever invited you.': 'Dinni gòns Adress, mét em @ ùnn em Server dehìnner. Kènnsch se nìtt? Fròò dèr, wù disch ìngelaad hatt.',
+  'The server is missing. Add @ and its name, as in name@example.org.': 'De Server fählt. Schrieb noch @ ùnn sinn Nòòme dezù, so: name@example.org.',
 };

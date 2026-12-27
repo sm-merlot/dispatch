@@ -767,6 +767,13 @@ void main() {
       link.refusesDevices = true;
       await open(t, size: size, store: store, account: account, link: link, push: push,
           registrar: (_, _, _) async => fail('there is no board server'));
+      // Only the name: it says what is missing.
+      expect(find.textContaining('Your whole address'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Address'), 'mel');
+      await t.tap(find.text('Sign in'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('The server is missing.'), findsOneWidget);
+      await picture(t, 'address-$what');
       await t.enterText(find.widgetWithText(TextField, 'Address'), 'mel@example.org');
       await t.enterText(find.widgetWithText(TextField, 'Password'), 'wrong');
       await t.tap(find.text('Sign in'));
