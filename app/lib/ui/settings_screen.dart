@@ -223,7 +223,7 @@ class SettingsScreen extends ConsumerWidget {
                 _Header(tr('Help to make it better')),
                 SwitchListTile(
                   title: Text(tr('Count what is used')),
-                  subtitle: Text(tr('Once a day the app sends how often things like stickers, calls and games were used. Only the numbers: no names, no chats, nothing you write.')),
+                  subtitle: Text(tr('Once a day the app sends how often things like stickers, calls and games were used. Only the numbers: no names, no chats, nothing you write. And a short code that tells chat servers apart, without saying which one is yours.')),
                   value: ref.watch(usageProvider),
                   onChanged: ref.read(usageProvider.notifier).set,
                 ),

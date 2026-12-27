@@ -317,6 +317,17 @@ jobs:
       # out of GeneratedPluginRegistrant.
       - run: flutter build apk --release --build-name="$VERSION" --build-number="$BUILD_NUMBER"
       - run: mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/dispatch-$VERSION-android.apk"
+      # The same app for Google Play, without what it doesn't allow
+      # (android/app/src/play). Uploaded by hand until it is in the store.
+      - run: flutter build appbundle --release --build-name="$VERSION" --build-number="$BUILD_NUMBER"
+        env:
+          PLAY: 'true'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dispatch-${{ inputs.version }}-play
+          path: app/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+          if-no-files-found: error
       - name: Check Firebase settings
         id: firebase
         env:

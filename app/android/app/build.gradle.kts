@@ -14,6 +14,9 @@ val keystore = Properties().apply {
     if (keystoreFile.exists()) FileInputStream(keystoreFile).use { load(it) }
 }
 
+// For Google Play, which has rules of its own: src/play/AndroidManifest.xml.
+val play = System.getenv("PLAY") == "true"
+
 android {
     namespace = "app.client"
     compileSdk = flutter.compileSdkVersion
@@ -37,6 +40,10 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
+
+    buildFeatures { buildConfig = true }
+    defaultConfig { buildConfigField("boolean", "PLAY", "$play") }
+    if (play) sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
 
     signingConfigs {
         if (keystoreFile.exists()) {
@@ -63,6 +70,8 @@ kotlin {
 }
 
 dependencies {
+    // Which invitation led to the app: Links.kt.
+    implementation("com.android.installreferrer:installreferrer:2.2")
     implementation("com.google.firebase:firebase-messaging:26.0.3")
     // To make videos smaller. The version video_player has.
     implementation("androidx.media3:media3-transformer:1.9.2")

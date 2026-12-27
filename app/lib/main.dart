@@ -20,6 +20,7 @@ import 'ui/editing_shortcuts.dart';
 import 'ui/fast/nicknames.dart';
 import 'ui/home_screen.dart';
 import 'ui/looks.dart';
+import 'ui/sign_up_screen.dart';
 import 'ui/theme.dart';
 import 'ui/theme_sync.dart';
 import 'usage/usage.dart';
@@ -73,7 +74,7 @@ class ClientApp extends ConsumerWidget {
         darkTheme: appTheme(style, Brightness.dark),
         themeMode: mode,
         builder: (_, child) => EditingShortcuts(child: CallCover(child: LockGate(child: child!))),
-        home: switch (ref.watch(configProvider)) {
+        home: InvitationGate(child: switch (ref.watch(configProvider)) {
           // Either will do: a board server, or an account to chat with.
           AsyncData(value: null) || AsyncError() => switch (ref.watch(accountProvider)) {
               AsyncData(value: null) || AsyncError() => const AccountScreen(first: true),
@@ -82,7 +83,7 @@ class ClientApp extends ConsumerWidget {
             },
           AsyncData() => home,
           _ => const Scaffold(),
-        },
+        }),
       ),
     );
   }

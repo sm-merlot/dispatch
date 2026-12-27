@@ -15,6 +15,7 @@ class MainActivity : FlutterActivity() {
             if (call.method == "free") Reader.close { result.success(null) } else result.notImplemented()
         }
         Share.attach(flutterEngine.dartExecutor.binaryMessenger)
+        Links.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Photos.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Video.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         Cutout.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
@@ -22,7 +23,10 @@ class MainActivity : FlutterActivity() {
         Lock.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         Ring.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         // Not when Android brings back an activity whose tap was handled.
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) Push.tapped(intent)
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            Push.tapped(intent)
+            Links.opened(intent)
+        }
     }
 
     override fun onCreate(state: Bundle?) {
@@ -32,6 +36,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        Links.opened(intent)
         if (!Ring.opened(this, intent)) Push.tapped(intent)
     }
 
@@ -57,6 +62,7 @@ class MainActivity : FlutterActivity() {
         Ring.detach(this)
         Update.detach(this)
         Share.detach()
+        Links.detach()
         Lock.detach()
         super.onDestroy()
     }

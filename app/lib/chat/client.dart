@@ -878,6 +878,16 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   MapServer? _mapServer;
 
+  /// Whether this chat server has a place to meet for the live games, which is
+  /// where the map comes from. As long as it can't be asked: yes.
+  Future<bool> hasLiveGames() async {
+    if (await mapServer() != null) return true;
+    return !_noMapServer;
+  }
+
+  /// It said that it has none.
+  bool _noMapServer = false;
+
   /// Where a map comes from. Null when the chat server knows of none, or can't
   /// be reached.
   Future<MapServer?> mapServer() async {
@@ -889,8 +899,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
             XMLNode.xmlns(tag: 'services', xmlns: relaysNs, attributes: {'type': 'tiles'}),
           ]))
           .timeout(const Duration(seconds: 3));
-      return _mapServer = MapServer.read(reply);
-    } catch (_) {
+      _mapServer = MapServer.read(reply);
+      _noMapServer = _mapServer == null;
+      return _mapServer;
+    } catch (e) {
+      _noMapServer = e is LinkError && const {'service-unavailable', 'feature-not-implemented', 'item-not-found'}.contains(e.message);
       return null;
     }
   }

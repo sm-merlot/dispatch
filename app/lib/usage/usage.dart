@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show AppLifecycleState;
 
+import 'package:cryptography/cryptography.dart' show Sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../chat/state.dart';
 import '../games/game.dart';
 import '../words/tr.dart' as words;
 
@@ -83,6 +85,17 @@ class Usage extends Notifier<bool> {
     await send();
   }
 
+  /// The chat servers one is on, each as four digits of a hash of its name. That
+  /// tells them apart, but fits thousands of names: a longer one could be found
+  /// out by trying names.
+  Future<List<String>> _servers() async => [
+        for (final domain in {for (final a in await ref.read(accountsProvider.future)) a.domain}) await serverCode(domain),
+      ];
+
+  @visibleForTesting
+  static Future<String> serverCode(String domain) async =>
+      [for (final b in (await Sha256().hash(utf8.encode(domain))).bytes.take(2)) b.toRadixString(16).padLeft(2, '0')].join();
+
   void _add(String name) {
     if (!state) return;
     _count[name] = (_count[name] ?? 0) + 1;
@@ -121,6 +134,7 @@ class Usage extends Notifier<bool> {
         'language': words.language.system,
         'version': (await PackageInfo.fromPlatform()).version,
         'counts': going,
+        'servers': await _servers(),
       });
       if (!done || !ref.mounted) return;
       // What was used in between is for the next time.

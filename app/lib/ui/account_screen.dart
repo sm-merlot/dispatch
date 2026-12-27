@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_name.dart';
+import '../chat/accounts.dart';
+import '../chat/sign_up.dart';
 import '../chat/state.dart';
 import '../chat/store.dart' show Contact;
 import '../files/kept.dart';
@@ -12,7 +14,7 @@ import '../state.dart';
 import '../xmpp/link.dart';
 import 'accounts_screen.dart';
 import 'own_picture.dart';
-import 'setup_screen.dart';
+import 'sign_up_screen.dart';
 import '../words/tr.dart';
 
 /// Asks for the XMPP account, and tries it before saving. With an account it
@@ -65,6 +67,17 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       _error = error;
     });
     if (error == null && !widget.first) Navigator.of(context).pop(true);
+  }
+
+  /// For who can't tap the link: from a computer, or another app's browser.
+  Future<void> _useInvitation() async {
+    final link = await showDialog<Uri>(context: context, builder: (_) => const _LinkDialog());
+    if (link != null && mounted) await openInvitation(context, link);
+  }
+
+  Future<void> _delete() async {
+    final admin = ref.read(accountsAdminProvider);
+    if (admin != null && await showDialog<bool>(context: context, builder: (_) => _DeleteDialog(admin)) == true) await _signOut();
   }
 
   Future<void> _signOut() async {
@@ -122,10 +135,21 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton(onPressed: _signOut, child: Text(tr('Sign out'))),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: _delete,
+                      child: Text(tr('Delete account'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ),
                   ]
                 : [
+                    if (widget.first || widget.another) ...[
+                      Text(tr('Were you invited? Tap the link you got, or enter it here.')),
+                      const SizedBox(height: 12),
+                      FilledButton.tonal(onPressed: _checking ? null : _useInvitation, child: Text(tr('I have an invitation'))),
+                      const SizedBox(height: 28),
+                    ],
                     Text(widget.first || widget.another
-                        ? tr('Sign in with your chat address and password.')
+                        ? tr('Or sign in, also with an account on a chat server of your own (XMPP).')
                         : tr('Chats with agents and people come over XMPP. Sign in with your account there.')),
                     const SizedBox(height: 16),
                     TextField(
@@ -154,19 +178,127 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                       onPressed: _checking ? null : _signIn,
                       child: Text(_checking ? tr('Signing in…') : tr('Sign in')),
                     ),
-                    if (widget.first) ...[
-                      const SizedBox(height: 16),
-                      TextButton(
-                        onPressed: _checking
-                            ? null
-                            : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SetupScreen())),
-                        child: Text(tr('Connect to a board server')),
-                      ),
-                    ],
                   ],
           ),
         ),
       ),
     );
   }
+}
+
+class _LinkDialog extends StatefulWidget {
+  const _LinkDialog();
+
+  @override
+  State<_LinkDialog> createState() => _LinkDialogState();
+}
+
+class _LinkDialogState extends State<_LinkDialog> {
+  final _link = TextEditingController();
+
+  @override
+  void dispose() {
+    _link.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final link = invitationIn(_link.text);
+    void done() => Navigator.of(context).pop(link);
+    return AlertDialog(
+      title: Text(tr('Your invitation')),
+      content: TextField(
+        controller: _link,
+        autofocus: true,
+        keyboardType: TextInputType.url,
+        autocorrect: false,
+        onChanged: (_) => setState(() {}),
+        onSubmitted: link == null ? null : (_) => done(),
+        decoration: InputDecoration(
+          labelText: tr('The link you got'),
+          errorText: _link.text.trim().isNotEmpty && link == null ? tr('This link doesn\'t lead to an invitation.') : null,
+          errorMaxLines: 2,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: link == null ? null : done, child: Text(tr('Next'))),
+      ],
+    );
+  }
+}
+
+/// True once the server has deleted the account.
+class _DeleteDialog extends StatefulWidget {
+  const _DeleteDialog(this.admin);
+  final AccountsAdmin admin;
+
+  @override
+  State<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends State<_DeleteDialog> {
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.admin.leave(_password.text);
+      if (mounted) Navigator.of(context).pop(true);
+    } on LinkError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = switch (e.message) {
+          'not-authorized' => tr('The password is not right.'),
+          'not-allowed' => tr('This account can\'t be deleted here.'),
+          'service-unavailable' || 'feature-not-implemented' => tr('This server doesn\'t let you delete it here. Ask whoever runs it.'),
+          final other => tr('That didn\'t work: {0}', [other]),
+        };
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(tr('Delete your account?')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
+            children: [
+              Text(tr('It goes for good, with its messages, contacts and files on the server and on this device. What you sent to others stays with them.')),
+              TextField(
+                controller: _password,
+                obscureText: true,
+                autofillHints: const [AutofillHints.password],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(labelText: tr('Password'), errorText: _error, errorMaxLines: 3, border: const OutlineInputBorder()),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error, foregroundColor: Theme.of(context).colorScheme.onError),
+            onPressed: _busy || _password.text.isEmpty ? null : _delete,
+            child: Text(tr('Delete for good')),
+          ),
+        ],
+      );
 }

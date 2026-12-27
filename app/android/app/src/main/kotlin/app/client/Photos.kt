@@ -27,6 +27,8 @@ object Photos {
     private var asking: MethodChannel.Result? = null
 
     fun attach(activity: Activity, messenger: BinaryMessenger) {
+        // Google Play lets only galleries see all photos.
+        if (BuildConfig.PLAY) return
         MethodChannel(messenger, "dispatch/photos").setMethodCallHandler { call, result ->
             // Older ones don't say which folder a picture is in.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@setMethodCallHandler result.notImplemented()

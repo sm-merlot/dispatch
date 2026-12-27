@@ -36,6 +36,8 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
   bool fits(GameKind kind) => (!kind.guessing && !kind.atTable && kind != GameKind.know || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && kind != GameKind.know || chat != client.account);
   // Three are enough to find them again.
   final last = {for (final g in client.games(chat).values.toList().reversed) g.kind}.where(fits).take(3).toList();
+  final live = await client.hasLiveGames();
+  if (!context.mounted) return null;
   final kind = await showModalBottomSheet<Object>(
     context: context,
     showDragHandle: true,
@@ -45,72 +47,27 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     builder: (context) => SafeArea(
       child: ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
-          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(tr('Play a game'), style: Theme.of(context).textTheme.titleLarge)),
-          for (final (title, kinds) in [
-            if (last.isNotEmpty) (tr('Played last'), last),
-            (tr('Quick ones'), GameKind.quick),
-            (tr('Board games'), GameKind.boards),
-            (tr('Cards and words'), GameKind.cardsAndWords),
-            (tr('Guessing'), GameKind.guesses),
+          for (final (title, games) in <(String, List<Object>)>[
+            (tr('Played last'), last),
+            (tr('Take turns'), [...GameKind.quick, ...GameKind.boards, ...GameKind.cardsAndWords, ...GameKind.guesses].where((k) => fits(k) && !last.contains(k)).toList()),
+            (tr('Live'), [if (live) ...FastKind.values]),
           ])
-            if (kinds.where(fits) case final kinds when kinds.isNotEmpty) ...[
+            if (games.isNotEmpty) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),
-                child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary))),
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
               ),
-              for (final kind in kinds)
-                ListTile(
-                  leading: SizedBox(width: 48, height: 48, child: ExcludeSemantics(child: _Sample(kind))),
-                  title: Text(kind.title),
-                  subtitle: Text(switch (kind) {
-                    GameKind.ticTacToe => tr('Three in a row wins'),
-                    GameKind.fourInARow => tr('Drop them in, four in a row wins'),
-                    GameKind.chess => tr('Take your time, days if you like'),
-                    GameKind.battleships => tr('Find their ships before they find yours'),
-                    GameKind.hangman => tr('Think of a word for the others'),
-                    GameKind.drawing => tr('Draw something for the others'),
-                    GameKind.know => tr('Both answer, and guess what the other says'),
-                    GameKind.dots => tr('Draw lines, close boxes, steal them from each other'),
-                    GameKind.duel => tr('The same word for all: who needs the fewest tries?'),
-                    GameKind.signs => tr('All at the same time, over in a minute'),
-                    GameKind.rent => tr('Buy streets, build houses, and have the others pay'),
-                    GameKind.lastCard => tr('Match the colour or the sign, and get rid of all cards'),
-                    GameKind.gin => tr('Collect cards that go together, and knock first'),
-                    GameKind.words => tr('Lay words that cross, with the tiles you draw'),
-                  }),
-                  onTap: () => Navigator.of(context).pop(kind),
-                ),
+              GridView.extent(
+                maxCrossAxisExtent: 124,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [for (final g in games) _GameTile(g)],
+              ),
             ],
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 2),
-            child: Semantics(header: true, child: Text(tr('Being tried out'), style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary))),
-          ),
-          ListTile(
-            leading: const FighterView(Fighter.dot, 0, size: 48),
-            title: Text(tr('Dust-up')),
-            subtitle: Text(tr('Knock the computer off the stage, or beat a record alone')),
-            onTap: () => Navigator.of(context).pop(FastKind.dustUp),
-          ),
-          ListTile(
-            leading: const SizedBox(width: 48, child: Center(child: ExcludeSemantics(child: Text('🍲', style: TextStyle(fontSize: 32))))),
-            title: Text(FastKind.kitchen.title),
-            subtitle: Text(tr('Chop, cook and serve together, against the clock')),
-            onTap: () => Navigator.of(context).pop(FastKind.kitchen),
-          ),
-          ListTile(
-            leading: const SizedBox(width: 48, child: Center(child: ExcludeSemantics(child: Text('⚽', style: TextStyle(fontSize: 32))))),
-            title: Text(FastKind.football.title),
-            subtitle: Text(tr('Football with super goals, bananas and no referee')),
-            onTap: () => Navigator.of(context).pop(FastKind.football),
-          ),
-          ListTile(
-            leading: const SizedBox(width: 48, child: Center(child: ExcludeSemantics(child: Text('🎉', style: TextStyle(fontSize: 32))))),
-            title: Text(FastKind.party.title),
-            subtitle: Text(tr('Hot potato, thin ice and other quick ones, in a row')),
-            onTap: () => Navigator.of(context).pop(FastKind.party),
-          ),
         ],
       ),
     ),
@@ -137,6 +94,94 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
       return setup == null ? null : client.startGame(chat, kind, word: setup.text);
     case _:
       return client.startGame(chat, kind);
+  }
+}
+
+/// A game to choose, as a square. What it is like shows on a long press.
+class _GameTile extends StatelessWidget {
+  const _GameTile(this.game);
+
+  /// A [GameKind] or a [FastKind].
+  final Object game;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (title, about, sample) = switch (game) {
+      final GameKind kind => (
+          kind.title,
+          switch (kind) {
+            GameKind.ticTacToe => tr('Three in a row wins'),
+            GameKind.fourInARow => tr('Drop them in, four in a row wins'),
+            GameKind.chess => tr('Take your time, days if you like'),
+            GameKind.battleships => tr('Find their ships before they find yours'),
+            GameKind.hangman => tr('Think of a word for the others'),
+            GameKind.drawing => tr('Draw something for the others'),
+            GameKind.know => tr('Both answer, and guess what the other says'),
+            GameKind.dots => tr('Draw lines, close boxes, steal them from each other'),
+            GameKind.duel => tr('The same word for all: who needs the fewest tries?'),
+            GameKind.signs => tr('All at the same time, over in a minute'),
+            GameKind.rent => tr('Buy streets, build houses, and have the others pay'),
+            GameKind.lastCard => tr('Match the colour or the sign, and get rid of all cards'),
+            GameKind.gin => tr('Collect cards that go together, and knock first'),
+            GameKind.words => tr('Lay words that cross, with the tiles you draw'),
+          },
+          _Sample(kind),
+        ),
+      final FastKind kind => (
+          kind.title,
+          switch (kind) {
+            FastKind.dustUp => tr('Knock the computer off the stage, or beat a record alone'),
+            FastKind.kitchen => tr('Chop, cook and serve together, against the clock'),
+            FastKind.football => tr('Football with super goals, bananas and no referee'),
+            FastKind.party => tr('Hot potato, thin ice and other quick ones, in a row'),
+          },
+          switch (kind) {
+            FastKind.dustUp => const FighterView(Fighter.dot, 0, size: 48),
+            FastKind.kitchen => const FittedBox(child: Text('🍲')),
+            FastKind.football => const FittedBox(child: Text('⚽')),
+            FastKind.party => const FittedBox(child: Text('🎉')),
+          },
+        ),
+      _ => throw ArgumentError(game),
+    };
+    return Tooltip(
+      message: about,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        hint: about,
+        child: Material(
+          color: theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.of(context).pop(game),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
+              child: Column(
+                children: [
+                  Expanded(child: Center(child: AspectRatio(aspectRatio: 1, child: ExcludeSemantics(child: IgnorePointer(child: sample))))),
+                  const SizedBox(height: 4),
+                  // Two lines, so that all the pictures are as big.
+                  SizedBox(
+                    height: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4).scale(30),
+                    child: Center(
+                      child: Text(title,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+                          style: theme.textTheme.labelMedium?.copyWith(height: 1.15)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

@@ -1,9 +1,18 @@
+import 'package:client/chat/state.dart';
 import 'package:client/games/game.dart';
 import 'package:client/usage/usage.dart';
+import 'package:client/xmpp/link.dart' show ChatAccount;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _Accounts implements AccountStore {
+  @override
+  Future<List<ChatAccount>> load() async => const [ChatAccount(address: 'ana@example.org', password: ''), ChatAccount(address: 'ben@example.org', password: '')];
+  @override
+  Future<void> save(List<ChatAccount> all) async {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +21,7 @@ void main() {
 
   Future<ProviderContainer> open() async {
     final c = ProviderContainer(overrides: [
+      accountStoreProvider.overrideWithValue(_Accounts()),
       usageSenderProvider.overrideWithValue((report) async {
         if (works) sent.add(report);
         return works;
@@ -42,7 +52,9 @@ void main() {
     await usage.send(now: days(0.9));
     expect(sent, isEmpty);
     await usage.send(now: days(1.1));
-    expect(sent.single.keys, ['system', 'language', 'version', 'counts']);
+    expect(sent.single.keys, ['system', 'language', 'version', 'counts', 'servers']);
+    // A code for the chat server, once, and not its name.
+    expect(sent.single['servers'], ['bfab']);
     expect(sent.single['counts'], {'sticker': 2, 'game_chess_started': 1});
     used(Feature.poll);
     await usage.send(now: days(1.5));
