@@ -157,8 +157,8 @@ void main() {
   test('the word lists', () {
     WordList read(String code) => WordList(Uint8List.fromList(gzip.decode(File('assets/words/$code.txt.gz').readAsBytesSync())));
     final en = read('en'), fr = read('fr');
-    expect([for (final w in ['CAT', 'QI', 'AA', 'ZZZQ', 'ZA', 'CATT', 'CA', '']) en.has(w)], [true, true, true, false, true, false, false, false]);
-    expect([for (final w in ['ETE', 'ECOLE', 'COEUR', 'WAGON', 'THE', 'XQ']) fr.has(w)], [true, true, true, true, true, false]);
+    expect([for (final w in ['CAT', 'QI', 'AA', 'ZZZQ', 'ZA', 'CATT', 'CA', '', 'OK', 'OKAY', 'SELFIE']) en.has(w)], [true, true, true, false, true, false, false, false, true, true, true]);
+    expect([for (final w in ['ETE', 'ECOLE', 'COEUR', 'WAGON', 'THE', 'XQ', 'OK']) fr.has(w)], [true, true, true, true, true, false, true]);
     final all = String.fromCharCodes(gzip.decode(File('assets/words/en.txt.gz').readAsBytesSync())).split('\n');
     expect((en.has(all.first), en.has(all.last), [for (var i = 0; i < all.length; i += 997) all[i]].every(en.has)), (true, true, true));
   });
