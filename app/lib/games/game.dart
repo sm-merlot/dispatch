@@ -3,6 +3,7 @@ import 'dart:math';
 import 'battleships.dart';
 import 'chess.dart';
 import 'dots.dart';
+import 'for_bots.dart';
 import 'gin.dart';
 import 'guessing.dart';
 import 'know.dart';
@@ -41,6 +42,10 @@ enum GameKind {
 
   /// Everyone guesses, and nobody has to wait for a turn.
   bool get guessing => this == hangman || this == drawing;
+
+  /// Whether an agent can play it: it has no eyes for a drawing, and could read
+  /// a word or an answer.
+  bool get forBots => !guessing && this != know && this != rent;
 
   static const quick = [ticTacToe, fourInARow, dots, signs];
   static const boards = [rent, chess, battleships];
@@ -110,6 +115,9 @@ class GameMessage {
 
   /// Gives up, and asks for a draw or agrees to it.
   static const resign = 'resign', draw = 'draw';
+
+  /// Not a move in any game: reminds an agent that it is on.
+  static const remind = 'go';
 
   static final _random = Random.secure();
   static String newId() => [for (var i = 0; i < 4; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
@@ -226,6 +234,8 @@ class Game {
   /// For an agent, which has no board to look at: how it stands, and how to
   /// play. Its answer is a message like any other of a game.
   String get howTo {
+    // An agent never asks for a game, so it sits at the second seat.
+    if (table != null) return tableHowTo(this, 1);
     final now = position!;
     if (over) return '\n(The game is over. There is nothing to answer.)';
     // Only who doesn't read this can have asked for a draw, also out of turn.
@@ -259,10 +269,12 @@ class Game {
 (A game in Dispatch, just for fun: play to win, but don't take long. ${turn ? 'It is your move.' : 'It is my move.'}
 ${board.join('\n')}${offered ? '\nI would like a draw. To agree, the move is ${GameMessage.draw}.' : ''}
 Allowed: ${[if (offered) GameMessage.draw, if (turn) ...now.allowed].join(' ')}
-Answer with the notify skill, with a message of exactly these two lines, your move in place of MOVE:
+$howToAnswer''';
+  }
+
+  String get howToAnswer => '''Answer with the notify skill, with a message of exactly these two lines, your move in place of MOVE:
 ${GameMessage(kind: kind, id: id, move: moves + 1, play: 'MOVE').text()}
 To talk about it, send another message. To give up, the move is ${GameMessage.resign}.)''';
-  }
 
   static bool _sound(GameMessage m) => switch (m.kind) {
         GameKind.hangman => switch (showWord(m.word ?? '')) { final w? => Hangman.fits(w), null => false },

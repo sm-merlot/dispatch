@@ -55,11 +55,12 @@ class Signs extends Round {
   /// Hidden from a quick look, as the others may not have thrown yet.
   String throws(Sign sign) => hideWord('$count-${sign.name}');
 
+  /// An agent can't hide its throw, and says it as it is.
   @override
   Signs? play(int seat, String move) {
     if (!canAct(seat)) return null;
-    final said = showWord(move);
-    final sign = signs.where((s) => said == '$count-${s.name}').firstOrNull;
+    final said = {move, showWord(move)};
+    final sign = signs.where((s) => said.contains('$count-${s.name}')).firstOrNull;
     return sign == null ? null : _shown([...thrown]..[seat] = sign, out);
   }
 

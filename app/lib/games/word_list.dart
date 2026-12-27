@@ -14,6 +14,17 @@ class WordList {
 
   static const _line = 10;
 
+  /// Those that were read, for where there is no waiting.
+  static final known = <Letters, WordList>{};
+
+  Iterable<String> get words sync* {
+    for (var from = 0, end = 0; from < _text.length; from = end + 1) {
+      end = _text.indexOf(_line, from);
+      if (end < 0) end = _text.length;
+      if (end > from) yield String.fromCharCodes(_text, from, end);
+    }
+  }
+
   bool has(String word) {
     final sought = word.codeUnits;
     var from = 0, to = _text.length;
@@ -46,5 +57,5 @@ Uint8List _unpack(Uint8List packed) => Uint8List.fromList(gzip.decode(packed));
 
 final wordListProvider = FutureProvider.family<WordList, Letters>((_, letters) async {
   final packed = await rootBundle.load('assets/words/${letters.code}.txt.gz');
-  return WordList(await compute(_unpack, packed.buffer.asUint8List(packed.offsetInBytes, packed.lengthInBytes)));
+  return WordList.known[letters] = WordList(await compute(_unpack, packed.buffer.asUint8List(packed.offsetInBytes, packed.lengthInBytes)));
 }, retry: (_, _) => null);

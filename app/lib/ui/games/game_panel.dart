@@ -261,6 +261,7 @@ class _GameDockState extends ConsumerState<GameDock> {
     final me = widget.client.account, chat = widget.chat;
     final games = widget.client.games(chat);
     if (games.isEmpty) return const SizedBox.shrink();
+    if (widget.client.isModel(chat)) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? widget.client.remind(chat) : null);
     final now = ref.watch(openGameProvider);
     final open = now?.chat == chat ? openGame(games, now!.id) : null;
     if (widget.beside && open != null) return const SizedBox.shrink();

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show Point;
+import 'dart:math' show Point, min;
 import 'dart:ui' as ui;
 
 import 'package:client/api/board_client.dart';
@@ -1061,7 +1061,18 @@ void main() {
       client.write(bot, '');
     }
 
-    says('p1', "I'd like to run this:\n```bash\nls | wc -l\n```\nAnswer yes / no.");
+    // What doesn't count is said to it, three times at the most.
+    final said = client.store.messages(bot).first.body, id = RegExp('id: (\\w+)').firstMatch(said)![1]!;
+    for (var i = 1; i <= 5; i++) {
+      says('g$i', 'My move:\n🕹 Tic-tac-toe: move 1\ngame: ttt, id: $id, move: 1, play: 12', after: 2 * i);
+      await t.pumpAndSettle();
+      expect(client.store.messages(bot).where((m) => m.mine && m.body.contains('play: go')), hasLength(min(i, 3)));
+    }
+    says('g6', '🕹 Tic-tac-toe: move 1\ngame: ttt, id: $id, move: 1, play: 5', after: 12);
+    await t.pumpAndSettle();
+    expect(client.games(bot)[id]!.turnOf(client.account), true);
+
+    says('p1', "I'd like to run this:\n```bash\nls | wc -l\n```\nAnswer yes / no.", after: 14);
     await t.pumpAndSettle();
     expect(find.byTooltip('Picture options'), findsNothing);
     expect(find.text('Always'), findsNothing);
@@ -1072,7 +1083,7 @@ void main() {
     expect((answer.mine, answer.body, answer.quote!.id, answer.myReaction), (true, 'Yes', 'p1', null));
     // Once is enough.
     expect(find.widgetWithText(FilledButton, 'Yes'), findsNothing);
-    says('p2', 'And this?\nAnswer yes / no.', after: 5);
+    says('p2', 'And this?\nAnswer yes / no.', after: 20);
     await t.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'No'), findsOneWidget);
     link.listener.onState(LinkState.lost);

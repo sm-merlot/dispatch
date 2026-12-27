@@ -54,6 +54,19 @@ extension Games on ChatClient {
     sendAside(chat, '${message(now.over).text(now.over ? _ended(now, play) : '')}${isModel(chat) ? now.howTo : ''}');
   }
 
+  /// An agent does one thing for each message. When it is on again after that,
+  /// or what it said doesn't count, it has to be told. Three times at the most.
+  void remind(String chat) {
+    if (!isModel(chat)) return;
+    final last = store.messages(chat).firstOrNull;
+    if (last == null || last.mine || DateTime.now().difference(last.at) > const Duration(days: 1)) return;
+    final game = games(chat).values.where((g) => last.body.contains('id: ${g.id}')).lastOrNull;
+    if (game == null || !game.turnOf(chat)) return;
+    final reminder = GameMessage(kind: game.kind, id: game.id, move: game.moves + 1, play: GameMessage.remind).text();
+    if (store.aboutGames(chat).where((m) => m.mine && m.body.startsWith(reminder)).length >= 3) return;
+    sendAside(chat, '$reminder${game.howTo}');
+  }
+
   /// Guesses a letter, a word or what it is.
   void guess(String chat, Game game, String what) => playGame(chat, game, hideWord(what.trim()));
 
