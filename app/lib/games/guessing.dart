@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'game.dart' show Level;
+
 /// A word that is not to be read at a glance: it is there for the app, and in
 /// the message like all else.
 String hideWord(String word) => base64Url.encode(utf8.encode(word)).replaceAll('=', '');
@@ -133,13 +135,26 @@ class Drawing {
 }
 
 /// Things to draw, when nothing comes to mind.
-const thingsToDraw = [
-  'Cat', 'Dog', 'Elephant', 'Giraffe', 'Penguin', 'Octopus', 'Snail', 'Butterfly', 'Hedgehog', 'Shark', 'Dragon', 'Unicorn', 'Dinosaur', //
-  'House', 'Castle', 'Lighthouse', 'Bridge', 'Windmill', 'Tent', 'Igloo', 'Volcano', 'Island', 'Mountain', 'Waterfall', 'Rainbow', 'Snowman', //
-  'Bicycle', 'Train', 'Rocket', 'Submarine', 'Tractor', 'Sailing boat', 'Hot air balloon', 'Helicopter', 'Fire engine', 'Skateboard', //
-  'Pizza', 'Ice cream', 'Banana', 'Pineapple', 'Cheese', 'Croissant', 'Birthday cake', 'Mushroom', 'Carrot', 'Coffee', 'Popcorn', 'Egg', //
-  'Umbrella', 'Glasses', 'Clock', 'Key', 'Candle', 'Scissors', 'Ladder', 'Guitar', 'Trumpet', 'Piano', 'Drum', 'Camera', 'Telephone', 'Robot', //
-  'Pirate', 'Ghost', 'Witch', 'Mermaid', 'Astronaut', 'Vampire', 'Cowboy', 'King', 'Clown', 'Angel', 'Baby', 'Chef', 'Knight', 'Scarecrow', //
-  'Tree', 'Flower', 'Cactus', 'Leaf', 'Sun', 'Moon', 'Shooting star', 'Cloud', 'Lightning', 'Football', 'Kite', 'Balloon', 'Present', 'Crown', 'Treasure', //
-  'Toothbrush', 'Bathtub', 'Bed', 'Chair', 'Lamp', 'Hammer', 'Sock', 'Hat', 'Shoe', 'Backpack', 'Anchor', 'Spider web', 'Swing', 'Roller coaster', //
-];
+const thingsToDraw = {
+  Level.easy: [
+    'Cat', 'Snail', 'Butterfly', 'House', 'Tent', 'Island', 'Mountain', 'Rainbow', 'Snowman', 'Pizza', 'Ice cream', //
+    'Banana', 'Carrot', 'Egg', 'Umbrella', 'Glasses', 'Clock', 'Key', 'Candle', 'Ladder', 'Ghost', 'King', //
+    'Baby', 'Tree', 'Flower', 'Cactus', 'Leaf', 'Sun', 'Moon', 'Cloud', 'Lightning', 'Football', 'Kite', //
+    'Balloon', 'Crown', 'Present', 'Bed', 'Chair', 'Lamp', 'Sock', 'Hat', 'Shoe', 'Mushroom', 'Cheese', //
+    'Shooting star', 'Anchor', 'Swing', 'Hammer', 'Scissors', //
+  ],
+  Level.medium: [
+    'Dog', 'Elephant', 'Giraffe', 'Penguin', 'Octopus', 'Hedgehog', 'Shark', 'Dragon', 'Unicorn', 'Dinosaur', 'Castle', //
+    'Lighthouse', 'Bridge', 'Windmill', 'Igloo', 'Volcano', 'Waterfall', 'Bicycle', 'Train', 'Rocket', 'Submarine', 'Tractor', //
+    'Sailing boat', 'Hot air balloon', 'Helicopter', 'Fire engine', 'Skateboard', 'Pineapple', 'Croissant', 'Birthday cake', 'Coffee', 'Popcorn', 'Guitar', //
+    'Trumpet', 'Piano', 'Drum', 'Camera', 'Telephone', 'Robot', 'Pirate', 'Witch', 'Mermaid', 'Astronaut', 'Vampire', //
+    'Cowboy', 'Clown', 'Angel', 'Chef', 'Knight', 'Scarecrow', 'Treasure', 'Toothbrush', 'Bathtub', 'Backpack', 'Spider web', //
+    'Roller coaster', //
+  ],
+  Level.hard: [
+    'Traffic jam', 'Homework', 'Sunburn', 'Jet lag', 'Hide and seek', 'Lost luggage', 'Time travel', 'Sleepwalker', 'First date', 'Karaoke', 'Haunted house', //
+    'Power cut', 'Hiccups', 'Treasure map', 'Black hole', 'Tug of war', 'Marathon', 'Bank robbery', 'Invisible man', 'Earthquake', 'Magician', 'Nightmare', //
+    'Snowball fight', 'Window cleaner', 'Flea market', 'Seasick', 'Toothache', 'Echo', 'Gravity', 'Flying carpet', 'Message in a bottle', 'Queue', 'Alarm clock', //
+    'Lucky charm', //
+  ],
+};

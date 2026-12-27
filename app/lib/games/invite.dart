@@ -1,4 +1,5 @@
 import '../words/tr.dart';
+import 'secret.dart';
 
 /// The fast games one can meet for on the play server.
 enum FastKind {
@@ -15,6 +16,9 @@ enum FastKind {
   final int rules;
 
   String get title => tr(english);
+
+  /// Whether one can begin it. Others can still ask for it: see [Secret].
+  bool get offered => secret.value || this == kitchen || this == party;
 }
 
 /// A message that asks a chat to meet in a room for a fast game.

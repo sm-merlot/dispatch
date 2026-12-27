@@ -290,7 +290,8 @@ void main() {
       await picture(t, 'games-${live ? 'all' : 'elsewhere'}');
       await t.drag(find.byType(ListView), const Offset(0, -900));
       await t.pumpAndSettle();
-      expect(find.text('Dust-up'), live ? findsOneWidget : findsNothing);
+      expect(find.text('Too many cooks'), live ? findsOneWidget : findsNothing);
+      expect(find.text('Dust-up'), findsNothing);
       await picture(t, 'games-${live ? 'all' : 'elsewhere'}-2');
     });
   }
@@ -308,13 +309,17 @@ void main() {
     await picture(t, 'games-self');
     // Those for several are there too, and say why they can't be chosen.
     expect(find.text('Needs other players'), findsNothing);
-    await t.tap(find.text('Hangman'));
+    await t.tap(find.text('Draw and guess'));
     await t.pumpAndSettle();
     expect((find.text('Needs other players').evaluate().length, mine.games(mine.account).length), (1, 0));
+    // Not offered just now.
+    for (final gone in ['Recent', 'Hangman', 'Gin rummy', 'Last card', 'Rent day', 'How well do you know me?']) {
+      expect(find.text(gone), findsNothing);
+    }
     // The computer sits down at a table, where one can't play both sides.
-    await t.ensureVisible(find.text('Gin rummy'));
+    await t.ensureVisible(find.text('Connect the dots'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Gin rummy'));
+    await t.tap(find.text('Connect the dots'));
     await t.pumpAndSettle();
     expect((find.text('Medium').evaluate().length, find.text('None, I play both sides').evaluate().length), (1, 0));
     await t.tap(find.text('Start'));

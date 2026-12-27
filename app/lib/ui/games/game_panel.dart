@@ -222,7 +222,7 @@ class GamePanel extends ConsumerWidget {
                       names: [for (final side in const [0, 1]) switch (game.playerOf(side)) { null => tr('the other one'), final who => name(who) }],
                       over: game.over,
                       onDone: mine ? (a) => play(a.play) : null,
-                      onAgain: () => _again(context, ref, client, chat, game),
+                      onAgain: game.kind.offered ? () => _again(context, ref, client, chat, game) : null,
                     )
                   else if (game.table case final table?) ...[
                     Flexible(
@@ -246,7 +246,7 @@ class GamePanel extends ConsumerWidget {
                         }
                       }, child: Text(tr('Not sent. Send again'))),
                   if (asked && !game.over) FilledButton(onPressed: () => play(GameMessage.draw), child: Text(tr('Accept draw'))),
-                  if (game.tooOld || game.over && !game.tooNew && game.know == null && (plays || game.kind.guessing))
+                  if (game.kind.offered && (game.tooOld || game.over && !game.tooNew && game.know == null && (plays || game.kind.guessing)))
                     FilledButton.icon(
                       onPressed: () => _again(context, ref, client, chat, game),
                       icon: const Icon(Icons.replay),
@@ -513,7 +513,7 @@ class GameCard extends ConsumerWidget {
               onPressed: () => ref.read(openGameProvider.notifier).open(chat, game.id),
               child: Text(game.turnOf(me) ? tr('Play') : tr('View')),
             )
-          else if (ends && !again && (game.sideOf(me) != null || game.kind.guessing))
+          else if (ends && !again && game.kind.offered && (game.sideOf(me) != null || game.kind.guessing))
             OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: color, side: BorderSide(color: color.withValues(alpha: 0.5))),
               onPressed: () => _again(context, ref, client, chat, game),

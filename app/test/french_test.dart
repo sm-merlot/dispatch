@@ -92,7 +92,7 @@ void main() {
         for (final l in Lettering.values) l.title,
         for (final p in Pattern.values) p.title,
         for (final s in Shape.values) s.title,
-        ...thingsToDraw.map(tr),
+        ...thingsToDraw.values.expand((w) => w).map(tr),
         ...emojiCategories.map(tr),
         for (final side in ['white', 'black']) for (final piece in ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king']) tr('$side $piece'),
         for (final how in ['checkmate', 'stalemate', 'the board is full', 'fifty moves without a capture', 'the same position three times', 'too few pieces are left']) tr(how),
@@ -174,6 +174,8 @@ void main() {
     await t.tap(find.byTooltip('Joindre'));
     await t.pumpAndSettle();
     await ui.look(t, 'fr-attach');
+    GameKind.showAll = true;
+    addTearDown(() => GameKind.showAll = false);
     await t.tap(find.text('Jeu'));
     await t.pumpAndSettle();
     await ui.look(t, 'fr-games');

@@ -24,8 +24,8 @@ class KnowView extends StatefulWidget {
   /// Null when there is nothing to answer.
   final void Function(Answers)? onDone;
 
-  /// Another game.
-  final VoidCallback onAgain;
+  /// Another game. Null when it isn't offered.
+  final VoidCallback? onAgain;
 
   @override
   State<KnowView> createState() => _KnowViewState();
@@ -58,7 +58,7 @@ class _KnowViewState extends State<KnowView> {
       );
 
   Widget get _again => Center(
-        child: FilledButton.icon(onPressed: widget.onAgain, icon: const Icon(Icons.replay), label: Text(tr('More questions'))),
+        child: widget.onAgain == null ? null : FilledButton.icon(onPressed: widget.onAgain, icon: const Icon(Icons.replay), label: Text(tr('More questions'))),
       );
 
   Widget _ask(BuildContext context) {

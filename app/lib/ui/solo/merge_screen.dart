@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../chat/client.dart';
+import '../../games/invite.dart';
 import '../../games/merge.dart';
+import '../../games/secret.dart';
 import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import 'solo.dart';
@@ -50,7 +52,17 @@ class _MergeScreenState extends State<MergeScreen> {
     }
   }
 
+  Future<void> _tap() async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await secret.tap()) return;
+    final two = [FastKind.dustUp.title, FastKind.football.title];
+    unawaited(HapticFeedback.heavyImpact());
+    sounds.play(secret.value ? Sfx.win : Sfx.over);
+    messenger.showSnackBar(SnackBar(content: Text(secret.value ? tr('{0} and {1} are back', two) : tr('{0} and {1} are hidden again', two))));
+  }
+
   void _move(Way way) {
+    secret.way(way);
     final game = _game, next = game?.move(way);
     if (next == null) return;
     unawaited(HapticFeedback.selectionClick());
@@ -88,7 +100,7 @@ class _MergeScreenState extends State<MergeScreen> {
             ? const SizedBox()
             : Swipes(
                 onWay: _move,
-                child: Padding(
+                child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _tap, child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     spacing: 16,
@@ -154,7 +166,7 @@ class _MergeScreenState extends State<MergeScreen> {
                         Text(tr('Swipe to move the tiles')),
                     ],
                   ),
-                ),
+                )),
               ),
       ),
     );

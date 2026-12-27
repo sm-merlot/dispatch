@@ -23,6 +23,7 @@ import 'package:client/games/guessing.dart';
 import 'package:client/games/position.dart';
 import 'package:client/games/rows.dart';
 import 'package:client/stickers/own.dart';
+import 'package:client/ui/games/new_game.dart' show DrawPage;
 import 'package:client/ui/stickers.dart';
 import 'package:client/ui/games/computer_player.dart';
 import 'package:client/ui/games/boards.dart' as games;
@@ -1027,9 +1028,9 @@ void main() {
     await t.tap(find.text('Game'));
     await t.pumpAndSettle();
     // That one needs others: it is shown, but does nothing.
-    await t.ensureVisible(find.text('Hangman'));
+    await t.ensureVisible(find.text('Draw and guess'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Hangman'), warnIfMissed: false);
+    await t.tap(find.text('Draw and guess'), warnIfMissed: false);
     await t.pumpAndSettle();
     expect(find.text('Needs other players'), findsOneWidget);
     expect(find.text('Multiplayer'), findsNothing);
@@ -2792,6 +2793,8 @@ void main() {
 
   testWidgets('hangman and a drawing, guessed by the other and by this side', (t) async {
     final link = await withAna(t);
+    GameKind.showAll = true;
+    addTearDown(() => GameKind.showAll = false);
     await begin(t, 'Hangman');
     await t.enterText(find.byType(TextField).last, 'Crème brûlée');
     await t.pumpAndSettle();
@@ -2831,6 +2834,8 @@ void main() {
 
   testWidgets('how well do you know me: answered, guessed and turned over', (t) async {
     final link = await withAna(t);
+    GameKind.showAll = true;
+    addTearDown(() => GameKind.showAll = false);
     await begin(t, 'How well do you know me?');
     if (shots != null) await _shoot(t, 'know-sets');
     await t.scrollUntilVisible(find.text('Write your own'), 200, scrollable: find.byType(Scrollable).last);
@@ -2891,16 +2896,29 @@ void main() {
   testWidgets('something is drawn and sent', (t) async {
     await withAna(t);
     await begin(t, 'Draw and guess');
-    await t.enterText(find.byType(TextField).last, 'Hill');
+    // One word for each level, given and not chosen.
+    String word(Level l) => thingsToDraw[l]!.singleWhere((w) => find.text(w).evaluate().isNotEmpty);
+    final easy = word(Level.easy);
+    expect(find.descendant(of: find.byType(DrawPage), matching: find.byType(TextField)), findsNothing);
+    await t.tap(find.text('Hard'));
+    await t.pumpAndSettle();
+    final hard = word(Level.hard);
+    await t.tap(find.text('Easy'));
+    await t.pumpAndSettle();
+    expect(word(Level.easy), easy);
+    await t.tap(find.text('Hard'));
     await t.pumpAndSettle();
     final paper = t.getRect(find.byType(SketchView));
     await t.dragFrom(paper.center - const Offset(100, 0), const Offset(180, -40));
     await t.pumpAndSettle();
+    await t.tap(find.text('Easy'), warnIfMissed: false);
+    await t.pumpAndSettle();
+    expect(find.text(hard), findsOneWidget);
     if (shots != null) await _shoot(t, 'game-drawing');
     await t.tap(find.widgetWithText(FilledButton, 'Send'));
     await t.pumpAndSettle();
     final sent = GameMessage.parse(clientOf(t).store.messages(ana).first.body)!;
-    expect((showWord(sent.word!), Sketch.parse(sent.sketch!)!.points > 1), ('Hill', true));
+    expect((showWord(sent.word!), Sketch.parse(sent.sketch!)!.points > 1), (hard, true));
   });
 
   testWidgets('a live location: goes along, can be stopped, and shows how far', (t) async {
