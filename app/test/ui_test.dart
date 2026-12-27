@@ -2024,6 +2024,10 @@ void main() {
     await t.runAsync(() async {
       await t.tap(find.text('Send photo?'));
       await Future<void>.delayed(const Duration(milliseconds: 200));
+      // The copy goes after it was read, which takes a slow machine longer.
+      for (var i = 0; i < 100 && Directory('${folder.path}/8').existsSync(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
     });
     await t.pumpAndSettle();
     expect(find.text('Send photo?'), findsNothing);
