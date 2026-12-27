@@ -4744,7 +4744,7 @@ void main() {
       await settle(t);
       expect(find.byType(ChatScreen), findsOneWidget);
       expect(find.text('Settings'), findsNothing);
-      expect(find.text('Message').hitTestable(), findsOneWidget);
+      expect(messageField.hitTestable(), findsOneWidget);
       expect(find.text('plan.txt'), findsOneWidget);
       await close(t);
     });
