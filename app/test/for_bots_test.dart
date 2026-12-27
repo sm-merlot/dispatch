@@ -69,6 +69,8 @@ void main() {
 
     var g = after(GameKind.signs, []);
     expect(g.howTo, allOf(contains('1-rock (beats scissors)'), contains('game: signs, id: g, move: 1, play: MOVE\n'), contains('two lines')));
+    // Quinn's program reads it like this.
+    expect(g.howTo, matches(RegExp(r'\nYour moves, choose one of them:\n(\S+ \(.+\)\n)+Answer with ')));
     // Its throw is not hidden, mine is.
     g = after(GameKind.signs, [(bot, '1-rock'), (me, hideWord('1-paper'))]);
     expect(g.table!.round!.scores, [1, 0]);

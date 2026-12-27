@@ -2115,4 +2115,6 @@ const inPlatt = {
   'Turn on the microphone': 'Mikro ònschdélle',
   'Not during a call': 'Nìtt bie eme Ònruf',
   'The app has to be updated first: {0}': 'D’ App mùss érscht aktualisìert wèrre: {0}',
+  'Update the app to play this game': 'Aktualisìer d’ App, fer das Schbiel ze schbiele',
+  'Begun with an older version of the app: start a new game': 'Mét ere äldere Version vòn der App òngefòng: Fòng e nèijes Schbiel òn',
 };

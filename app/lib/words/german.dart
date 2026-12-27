@@ -2120,4 +2120,6 @@ const inGerman = {
   'Stop talking': 'Nicht mehr reden',
   'Turn on the microphone': 'Mikrofon einschalten',
   'Not during a call': 'Nicht während eines Anrufs',
+  'Update the app to play this game': 'Zum Spielen bitte die App aktualisieren',
+  'Begun with an older version of the app: start a new game': 'Mit einer älteren Version der App begonnen: fang ein neues Spiel an',
 };

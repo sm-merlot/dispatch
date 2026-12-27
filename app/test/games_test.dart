@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:client/games/battleships.dart';
 import 'package:client/games/chess.dart';
 import 'package:client/games/game.dart';
+import 'package:client/games/play.dart';
 import 'package:client/games/guessing.dart';
 import 'package:client/games/know.dart';
 import 'package:client/games/position.dart';
@@ -151,6 +152,19 @@ void main() {
       final said = [(me, start), (me, move(1, '1')), (bo, move(1, '5')), (ana, move(1, '1')), (ana, move(2, '1'))];
       expect((game(said, group: true)!.other, game(said, group: true)!.moves), (bo, 1));
       expect(game([(me, start), (ana, move(1, 'resign'))], group: true)!.over, isFalse);
+    });
+
+    test('with other rules nobody plays, and it says who has to update', () {
+      GameMessage asks(int rules) => GameMessage(kind: GameKind.ticTacToe, id: 'g1', rules: rules);
+      expect(asks(1).text(), isNot(contains('rules')));
+      expect(GameMessage.parse(asks(1).text())!.rules, 1);
+      for (final (rules, says) in [(2, 'Update the app'), (0, 'Begun with an older version')]) {
+        final g = game([(me, asks(rules).text()), (ana, move(1, '5'))])!;
+        expect((g.moves, g.turnOf(me), g.turnOf(ana), g.over), (0, false, false, false));
+        expect(gameWords(g, me, (a) => a), startsWith(says));
+        const ends = GameMessage(kind: GameKind.ticTacToe, id: 'g1', move: 6, play: '9', over: true);
+        expect(game([(me, asks(rules).text()), (ana, ends.text('I won! 🎉'))])!.over, isTrue);
+      }
     });
 
     test('an agent is told how to play', () {

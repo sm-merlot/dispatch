@@ -2127,4 +2127,6 @@ const _french = {
   'Stop talking': 'Arrêter de parler',
   'Turn on the microphone': 'Activer le micro',
   'Not during a call': 'Pas pendant un appel',
+  'Update the app to play this game': 'Mets l’appli à jour pour jouer à ce jeu',
+  'Begun with an older version of the app: start a new game': 'Commencé avec une ancienne version de l’appli\u00A0: lance une nouvelle partie',
 };

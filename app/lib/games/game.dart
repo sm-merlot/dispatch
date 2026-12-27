@@ -37,6 +37,11 @@ enum GameKind {
   final String id, english;
   String get title => tr(english);
 
+  /// Another number whenever the same moves lead to something else, or there are
+  /// new ones: only apps with the same can play together. Goes along with who
+  /// asks for a game, unless it is 1.
+  int get rules => 1;
+
   /// After its name, which can be a question.
   String get colon => english.endsWith('?') ? ' ' : ': ';
 
@@ -92,7 +97,7 @@ enum GameKind {
 /// with how to answer: see [Game.howTo]. Which of them count is up
 /// to [Game.all].
 class GameMessage {
-  const GameMessage({required this.kind, required this.id, this.move, this.play, this.over = false, this.after, this.word, this.sketch});
+  const GameMessage({required this.kind, required this.id, this.move, this.play, this.over = false, this.after, this.word, this.sketch, this.rules = 1});
   final GameKind kind;
 
   /// Of the game, not the message.
@@ -110,6 +115,9 @@ class GameMessage {
   /// quick look.
   final String? word;
   final String? sketch;
+
+  /// Of the app that asks: see [GameKind.rules].
+  final int rules;
 
   static const shown = '🎮 ', hidden = '🕹 ';
 
@@ -133,6 +141,7 @@ class GameMessage {
         if (after != null) 'after: $after',
         if (word != null) 'word: $word',
         if (sketch != null) 'sketch: $sketch',
+        if (rules != 1) 'rules: $rules',
       ].join(', ')}';
 
   /// The first line of a message, in the user's language. Null when it is not
@@ -170,7 +179,7 @@ class GameMessage {
     final kind = GameKind.values.where((k) => k.id == said['game']).firstOrNull;
     final id = said['id'], move = int.tryParse(said['move'] ?? '');
     if (kind == null || id == null || said.containsKey('move') != said.containsKey('play') || said.containsKey('move') && move == null) return null;
-    return GameMessage(kind: kind, id: id, move: move, play: said['play'], over: said['over'] == 'yes', after: said['after'], word: said['word'], sketch: said['sketch']);
+    return GameMessage(kind: kind, id: id, move: move, play: said['play'], over: said['over'] == 'yes', after: said['after'], word: said['word'], sketch: said['sketch'], rules: int.tryParse(said['rules'] ?? '') ?? 1);
   }
 }
 
@@ -215,6 +224,11 @@ class Game {
 
   bool get over => ending != null;
 
+  /// Begun by an app with other rules, so what is done in it can't be followed:
+  /// this one has to be updated, or the game is from before it was.
+  bool get tooNew => first.rules > kind.rules;
+  bool get tooOld => first.rules < kind.rules;
+
   /// What is to be guessed.
   String? get word => hangman?.word ?? drawing?.word;
 
@@ -224,7 +238,7 @@ class Game {
 
   /// Whether [who] can do something now.
   bool turnOf(String who) {
-    if (over) return false;
+    if (over || tooNew || tooOld) return false;
     if (kind.guessing) return who != by;
     if (table case final now?) return now.round == null ? now.canJoin(who) : now.waitsFor.contains(who);
     if (know case final now?) return (sideOf(who) != null || other == null) && !now.said.containsKey(sideOf(who) ?? 0);
@@ -305,6 +319,11 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
   bool _take(String who, GameMessage m) {
     final play = m.play!;
     if (over) return false;
+    if (tooNew || tooOld) {
+      // Only that it is over can be said for sure.
+      if (m.over) ending = (winner: null, how: '');
+      return m.over;
+    }
     if (kind.guessing) {
       // Who set it can only give the answer away.
       if (who == by) {

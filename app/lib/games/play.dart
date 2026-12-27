@@ -37,7 +37,7 @@ extension Games on ChatClient {
   String startGame(String chat, GameKind kind, {String? word, Sketch? sketch, String? after}) {
     usedGame(kind, finished: false);
     final id = GameMessage.newId();
-    final text = GameMessage(kind: kind, id: id, after: after, word: word == null ? null : hideWord(word), sketch: sketch?.text).text();
+    final text = GameMessage(kind: kind, id: id, after: after, word: word == null ? null : hideWord(word), sketch: sketch?.text, rules: kind.rules).text();
     sendAside(chat, isModel(chat) ? '$text${_fold(chat, [(who: account, at: DateTime.now(), body: text)])[id]!.howTo}' : text);
     return id;
   }
@@ -83,6 +83,8 @@ extension Games on ChatClient {
 /// How it stands, for [me].
 String gameWords(Game game, String me, String Function(String address) nameOf) {
   String name(String? who) => who == null ? tr('Someone') : who == me ? tr('You') : nameOf(who);
+  if (game.tooNew) return tr('Update the app to play this game');
+  if (game.tooOld) return game.over ? tr('the game is over') : tr('Begun with an older version of the app: start a new game');
   final position = game.position;
   if (game.ending case (:final winner, :final how)) {
     if (game.word case final word?) {

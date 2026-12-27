@@ -200,6 +200,8 @@ List<Option> _words(WordByWord r, int seat, Random chance) {
 }
 
 /// The message about [game] for the agent that sits at [seat].
+/// Quinn's program reads it: the line before the moves, a move and what it does
+/// on each line, and that there is nothing to answer have to stay as they are.
 String tableHowTo(Game game, int seat) {
   if (game.over) return '\n(The game is over. There is nothing to answer.)';
   final round = game.table!.round!;
