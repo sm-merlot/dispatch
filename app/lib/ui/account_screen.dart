@@ -47,7 +47,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   Future<void> _signIn() async {
     final address = ChatAccount.parseAddress(_address.text);
-    if (address == null) return setState(() => _error = tr('Enter the address as name@example.org.'));
+    if (address == null) {
+      final bare = _address.text.trim().isNotEmpty && !_address.text.contains('@');
+      return setState(() => _error = bare ? tr('The server is missing. Add @ and its name, as in name@example.org.') : tr('Enter the address as name@example.org.'));
+    }
     if (_password.text.isEmpty) return setState(() => _error = tr('Enter the password.'));
     setState(() {
       _checking = true;
@@ -157,7 +160,15 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                       keyboardType: TextInputType.emailAddress,
                       autocorrect: false,
                       textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(labelText: tr('Address'), border: OutlineInputBorder()),
+                      decoration: InputDecoration(
+                        labelText: tr('Address'),
+                        // Also before one taps it: many write only their name.
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                        hintText: 'name@example.org',
+                        helperText: tr('Your whole address, with the @ and the server after it. Not sure? Ask whoever invited you.'),
+                        helperMaxLines: 3,
+                        border: const OutlineInputBorder(),
+                      ),
                     ),
                     const SizedBox(height: 16),
                     TextField(

@@ -2021,4 +2021,6 @@ const _french = {
   'Finish a game between 2 and 5 in the morning': 'Termine une partie entre 2 h et 5 h du matin',
   'Old school': 'Vieille école',
   'Find the hidden games': 'Trouve les jeux cachés',
+  'Your whole address, with the @ and the server after it. Not sure? Ask whoever invited you.': 'Ton adresse complète, avec le @ et le serveur après. Un doute ? Demande à la personne qui t’a invité.',
+  'The server is missing. Add @ and its name, as in name@example.org.': 'Il manque le serveur. Ajoute @ et son nom, comme dans nom@exemple.org.',
 };

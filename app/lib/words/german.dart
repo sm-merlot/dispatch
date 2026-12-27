@@ -2014,4 +2014,6 @@ const inGerman = {
   'Finish a game between 2 and 5 in the morning': 'Beende ein Spiel zwischen 2 und 5 Uhr morgens',
   'Old school': 'Alte Schule',
   'Find the hidden games': 'Finde die versteckten Spiele',
+  'Your whole address, with the @ and the server after it. Not sure? Ask whoever invited you.': 'Deine ganze Adresse, mit dem @ und dem Server dahinter. Nicht sicher? Frag, wer dich eingeladen hat.',
+  'The server is missing. Add @ and its name, as in name@example.org.': 'Der Server fehlt. Ergänze @ und seinen Namen, wie in name@example.org.',
 };
