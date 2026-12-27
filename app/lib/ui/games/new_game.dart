@@ -36,7 +36,8 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
   bool fits(GameKind kind) => (!kind.guessing && !kind.atTable && kind != GameKind.know || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && kind != GameKind.know || chat != client.account);
   // Three are enough to find them again.
   final last = {for (final g in client.games(chat).values.toList().reversed) g.kind}.where(fits).take(3).toList();
-  final live = await client.hasLiveGames();
+  // Those need eyes and thumbs.
+  final live = !client.isModel(chat) && await client.hasLiveGames();
   if (!context.mounted) return null;
   final kind = await showModalBottomSheet<Object>(
     context: context,
