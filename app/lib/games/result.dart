@@ -1,0 +1,88 @@
+import '../chat/client.dart';
+import 'invite.dart';
+
+/// How a fast game ended for those who played: the seats that won, and points,
+/// which each game counts its own way.
+typedef Outcome = ({List<int> won, List<int> points});
+
+/// A fast game that was played in a room, for the invitation to it, which counts
+/// them. It goes as a message that is not shown, and rings nowhere.
+class Result {
+  const Result(this.kind, this.room, this.round, {required this.who, required this.won, required this.points});
+  final FastKind kind;
+  final String room;
+
+  /// The seed: the same for all who played, and another one each time.
+  final int round;
+
+  /// The addresses, by seat, and the seats that won.
+  final List<String> who;
+  final List<int> won, points;
+
+  static const _sign = '🕹 ';
+
+  /// In English, as all that is sent.
+  String text() => '$_sign${kind.english}: the game is over\nplay: ${kind.id}, room: $room, round: $round, who: ${who.join(' ')}, won: ${won.join(' ')}, points: ${points.join(' ')}';
+
+  static final _said = RegExp(r'^🕹 .*\nplay: ([a-z-]+), room: ([0-9a-f]{32}), round: (\d{1,10}), who: ([^,\n]{1,2000}), won: ([\d ]*), points: ?([\d ]*)\s*$');
+
+  /// Whether it is one, for where nothing else is asked.
+  static bool isOne(String body) => body.startsWith(_sign) && _said.hasMatch(body);
+
+  static Result? parse(String body) {
+    final m = body.startsWith(_sign) ? _said.firstMatch(body) : null;
+    final kind = FastKind.values.where((k) => k.id == m?[1]).firstOrNull;
+    if (kind == null) return null;
+    List<int>? numbers(String text) {
+      final all = [for (final n in text.split(' ')) if (n.isNotEmpty) int.tryParse(n)];
+      return all.contains(null) || all.length > 16 ? null : all.nonNulls.toList();
+    }
+
+    final who = m![4]!.split(' '), won = numbers(m[5]!), points = numbers(m[6]!);
+    if (won == null || points == null || who.length > 8 || won.any((s) => s >= who.length)) return null;
+    return Result(kind, m[2]!, int.parse(m[3]!), who: who, won: won, points: points);
+  }
+}
+
+/// All that was played after one invitation.
+class Tally {
+  Tally(this.results);
+
+  /// The last one last.
+  final List<Result> results;
+
+  /// How often each won, the most first.
+  late final List<({String who, int wins})> wins = [
+    for (final who in {for (final r in results) ...r.who}) (who: who, wins: results.where((r) => r.won.any((s) => r.who[s] == who)).length),
+  ]..sort((a, b) => b.wins.compareTo(a.wins));
+
+  /// Of the games where all play together.
+  int get best => results.fold(0, (n, r) => r.points.firstOrNull == null || r.points.first < n ? n : r.points.first);
+}
+
+final _kept = Expando<Map<String, ({int version, Map<String, Tally> tallies})>>();
+
+extension Results on ChatClient {
+  /// In [chat], by the room of the invitation.
+  Map<String, Tally> tallies(String chat) {
+    final kept = _kept[this] ??= {}, version = store.version;
+    if (kept[chat] case final known? when known.version == version) return known.tallies;
+    final all = <String, Map<int, Result>>{};
+    for (final m in store.aboutGames(chat)) {
+      final r = Result.parse(m.body);
+      // Several may have said it, but only who played.
+      if (r != null && r.who.contains(m.mine ? account : m.sender ?? chat)) (all[r.room] ??= {}).putIfAbsent(r.round, () => r);
+    }
+    final tallies = {for (final MapEntry(:key, :value) in all.entries) key: Tally([...value.values])};
+    kept[chat] = (version: version, tallies: tallies);
+    return tallies;
+  }
+
+  /// Unless somebody has said it already.
+  void sayResult(String chat, Result r) {
+    // Signed out in the middle of it.
+    if (closed) return;
+    if (tallies(chat)[r.room]?.results.any((o) => o.round == r.round) ?? false) return;
+    sendAside(chat, r.text());
+  }
+}

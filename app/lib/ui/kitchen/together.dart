@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../games/brawl.dart' show Fighter;
 import '../../games/kitchen.dart';
 import '../../games/netplay.dart';
+import '../../games/result.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
 import '../brawl/brawl_screen.dart';
@@ -124,7 +125,7 @@ class KitchenMeeting extends Meeting {
   }
 
   @override
-  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd}) {
+  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
     final level = rules['level'];
     if (level is! int || level < -1 || level >= Kitchen.levels) return null;
     final play = Netplay(Kitchen(level < 0 ? seed % Kitchen.levels : level, [for (final g in guests) _of(g)], seed: seed), me: room.me, seats: guests.length, ready: 120);
@@ -139,6 +140,7 @@ class KitchenMeeting extends Meeting {
       buttons: (_) => _buttons,
       go: tr('Cook!'),
       ending: _ending,
+      onOver: (g) => onOver((won: const [], points: [g.points])),
       onEnd: onEnd,
     );
   }

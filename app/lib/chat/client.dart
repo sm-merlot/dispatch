@@ -14,6 +14,7 @@ import '../files/backup.dart';
 import '../files/kept.dart';
 import '../games/game.dart' show GameMessage;
 import '../games/invite.dart' show Invite;
+import '../games/result.dart' show Result;
 import '../games/score.dart' show Score;
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
@@ -122,6 +123,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// On a new device, what is older counts as read.
   final _began = DateTime.now().toUtc();
   bool _closed = false;
+  bool get closed => _closed;
 
   /// Of an agent. A bot's name is its address already (ui/bots.dart).
   String address(String session) => session.contains('@') ? session : '${session.toLowerCase()}@$domain';
@@ -617,7 +619,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     for (final m in store.waiting()) {
       if (!_underway.add(m.id)) continue;
       if (isAgent(m.chat)) {
-        unawaited(_sendWaiting(m.id, textMessage(m.chat, m.id, m.body, urls: m.urls, quote: m.quote, account: account)));
+        unawaited(_sendWaiting(m.id, textMessage(m.chat, m.id, m.body, urls: m.urls, quote: m.quote, account: account, replaces: _quietly(m))));
       } else {
         final stream = _stream;
         _toPeople = _toPeople.then((_) => _sendToPerson(m, stream));
@@ -646,6 +648,10 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// One after the other, or they arrive in another order.
   Future<void> _toPeople = Future.value();
 
+  /// The server doesn't ring for a change of a message. One that changes itself
+  /// is new everywhere, and still doesn't ring.
+  static String? _quietly(WaitingMessage m) => Result.isOne(m.body) ? m.id : null;
+
   Future<void> _sendToPerson(WaitingMessage m, int stream) async {
     // On a new stream, that one has its own go at it.
     bool current() => !_closed && stream == _stream;
@@ -672,7 +678,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       await _sendWaiting(
           m.id,
           textMessage(m.chat, m.id, sealed == null ? m.body : omemoFallback,
-              urls: m.urls, quote: sealed == null ? m.quote : quote, account: account, sealed: sealed, preview: about));
+              urls: m.urls, quote: sealed == null ? m.quote : quote, account: account, sealed: sealed, preview: about, replaces: _quietly(m)));
     } on SealError catch (e) {
       _notSent(m, current(), e.message);
     } on LinkError {
@@ -1774,7 +1780,8 @@ String quotable(ChatMessage m) {
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';
   if (SharedTheme.parse(text) case final theme?) return theme.line;
-  if (GameMessage.parse(text) != null || Score.parse(text) != null || Invite.parse(text) != null) return text.split('\n').first;
+  if (Invite.parse(text) case final invite?) return invite.said;
+  if (GameMessage.parse(text) != null || Score.parse(text) != null) return text.split('\n').first;
   if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';

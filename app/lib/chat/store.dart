@@ -876,7 +876,8 @@ class ChatStore {
     return (from: r?['older_from'] as String?, complete: r?['complete'] == 1);
   }
 
-  static const _unread = 'm.mine = 0 AND m.retracted = 0 AND m.at > '
+  // The result of a fast game is no news: it shows on the invitation.
+  static const _unread = "m.mine = 0 AND m.retracted = 0 AND NOT (substr(m.body, 1, 2) = '${GameMessage.hidden}' AND instr(m.body, char(10) || 'play: ') > 0) AND m.at > "
       "max(coalesce(c.read_at, 0), coalesce((SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'since'), 0))";
 
   /// Unread messages per chat, for the chats that have any.

@@ -1,3 +1,4 @@
+import 'package:client/chat/client.dart' show quotable;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -11,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:client/games/brawl.dart' show Fighter;
 import 'package:client/games/fast.dart';
 import 'package:client/games/invite.dart';
+import 'package:client/games/result.dart';
 import 'package:client/games/room.dart';
 import 'package:client/ui/brawl/painter.dart' show BrawlPainter;
 import 'package:client/ui/fast/room_screen.dart';
@@ -19,7 +21,7 @@ import 'package:client/ui/theme.dart';
 import 'package:client/xmpp/map_server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moxxmpp/moxxmpp.dart';
+import 'package:moxxmpp/moxxmpp.dart' hide Result;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:client/ui/fast/nicknames.dart';
@@ -121,7 +123,7 @@ class FakeTalk extends TalkMedia {
 }
 
 /// Opens a room for [kind] with Ana in it too, who sits second.
-Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? talk, Map<String, Object?> ana = const {}, int others = 1, Object rules = 1}) async {
+Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? talk, Map<String, Object?> ana = const {}, int others = 1, Object rules = 1, void Function(Result)? onResult}) async {
   final link = FakeLink();
   await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
   link.online();
@@ -136,7 +138,7 @@ Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? 
     child: MaterialApp(
       theme: appTheme(const Style(), Brightness.light),
       debugShowCheckedModeBanner: false,
-      home: RoomScreen(client, 'ana@example.net', Invite(kind, 'a' * 32, key: talk == null ? null : 'c' * 32),
+      home: RoomScreen(client, 'ana@example.net', Invite(kind, 'a' * 32, key: talk == null ? null : 'c' * 32), onResult: onResult,
           make: (about) => Room(const MapServer('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic x'), 'a' * 32, about, connect: (at, _) async {
                 expect('$at', 'wss://map.example.org/v1/play/${'a' * 32}');
                 return socket;
@@ -210,7 +212,8 @@ void main() {
   });
 
   testWidgets('Dust-up against each other: the room, the fight, and back', (t) async {
-    final s = await meet(t, FastKind.dustUp, who: 'Plank', ana: {'as': 'whirl'});
+    final results = <Result>[];
+    final s = await meet(t, FastKind.dustUp, who: 'Plank', ana: {'as': 'whirl'}, onResult: results.add);
     expect(find.text('Ana'), findsOneWidget);
     expect((s.said.last['about']! as Map)['as'], 'plank');
     s.says({'you': 0, 'players': [s.said.last['about'], {'who': 'ana@example.net', 'rules': FastKind.dustUp.rules, 'as': 'whirl'}]});
@@ -240,6 +243,10 @@ void main() {
     expect(find.textContaining('You won'), findsOneWidget);
     expect(s.said.last['stop'], true);
     await ui.picture(t, 'together-won');
+    // Seat 0 says it in the chat.
+    final told = results.single;
+    expect(told.text(), contains('play: dust-up, room: ${'a' * 32}, round: '));
+    expect(told.text(), contains('who: me@example.org ana@example.net, won: 0,'));
     s.says({'you': 0, 'players': [s.said.lastWhere((w) => w['about'] != null)['about']]});
     await frames(t, 2);
     expect(find.textContaining('You won'), findsOneWidget);
@@ -334,6 +341,28 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('👾 Dust-up, who dares?'), findsOneWidget);
     await ui.look(t, 'invite');
+    expect(quotable(ui.clientOf(t).store.messages('ana@example.net').first), '👾 Dust-up, who dares?');
+
+    // Three games later. Hers says so quietly, as a change of itself.
+    const ana = 'ana@example.net', me = 'me@example.org';
+    final client = ui.clientOf(t);
+    Result round(int n, List<int> won, {List<String> who = const [ana, me]}) => Result(FastKind.dustUp, 'b' * 32, n, who: who, won: won, points: const []);
+    void says(String id, Result r) => link.receive("<message from='$ana/x' to='$me' type='chat' id='$id'><body>${r.text()}</body><replace xmlns='urn:xmpp:message-correct:0' id='$id'/></message>");
+    says('r1', round(1, [1]));
+    says('r2', round(2, [0]));
+    // Not hers to say, and one that was said already.
+    says('r3', round(3, [0], who: ['bo@example.net', me]));
+    client.sayResult(ana, round(2, [1]));
+    final before = link.sent.length;
+    client.sayResult(ana, round(4, [1]));
+    await t.pumpAndSettle();
+    final sent = link.sent.skip(before).firstWhere((s) => s.firstTag('body') != null);
+    expect(sent.firstTag('replace')!.attributes['id'], sent.id);
+    expect([for (final w in client.tallies(ana)['b' * 32]!.wins) (w.who, w.wins)], [(me, 2), (ana, 1)]);
+    expect(find.text('👾 Dust-up'), findsOneWidget);
+    expect(find.text('🏆 2'), findsOneWidget);
+    expect(find.textContaining('the game is over'), findsNothing);
+    await ui.look(t, 'scoreboard');
     await t.tap(find.text('Join'));
     await frames(t, 20);
     // This chat server knows of no play server.

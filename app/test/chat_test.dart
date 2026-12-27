@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:client/games/invite.dart';
+import 'package:client/games/result.dart';
 import 'package:client/chat/client.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/files/kept.dart';
@@ -139,6 +141,15 @@ void main() {
       store.addAll([edit(false, 'back')]);
       final gone = store.messages(home).firstWhere((m) => !m.mine);
       expect((gone.retracted, gone.body), (true, ''));
+    });
+
+    test('the result of a fast game is nothing unread', () {
+      store.addAll([msg('a')]);
+      final before = store.unread()[home];
+      store.addAll([Incoming(chat: home, mine: false, at: t0.add(const Duration(hours: 9)), id: 'r', replaces: 'r', body: Result(FastKind.party, 'b' * 32, 7, who: const [home, me], won: const [0], points: const [9, 4]).text())]);
+      expect(store.unread()[home], before);
+      expect(store.aboutGames(home), hasLength(1));
+      expect(store.messages(home, moves: false), hasLength(1));
     });
 
     test('a cleared chat: from the account itself only, and what is waiting stays', () {

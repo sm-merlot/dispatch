@@ -9,6 +9,7 @@ import '../../calls/talk_media.dart';
 import '../../chat/client.dart';
 import '../../games/brawl.dart' show Fighter;
 import '../../games/invite.dart';
+import '../../games/result.dart';
 import '../../games/room.dart';
 import '../../games/talk.dart';
 import '../../words/tr.dart';
@@ -57,7 +58,7 @@ abstract class Meeting {
   Career? get career => null;
 
   /// Null when what the others say makes no sense.
-  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd});
+  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd});
 
   static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting(), FastKind.kitchen => KitchenMeeting(), FastKind.football => FootballMeeting(), FastKind.party => PartyMeeting() };
 }
@@ -71,7 +72,7 @@ Future<void> inviteToPlay(BuildContext context, ChatClient client, String chat, 
 
 /// Where people wait for each other, and between two games.
 class RoomScreen extends ConsumerStatefulWidget {
-  const RoomScreen(this.client, this.chat, this.invite, {super.key, this.mine, this.make});
+  const RoomScreen(this.client, this.chat, this.invite, {super.key, this.mine, this.make, this.onResult});
   final ChatClient client;
   final String chat;
   final Invite invite;
@@ -82,6 +83,7 @@ class RoomScreen extends ConsumerStatefulWidget {
 
   /// Only for tests.
   final Room Function(Guest)? make;
+  final void Function(Result)? onResult;
 
   @override
   ConsumerState<RoomScreen> createState() => _RoomScreenState();
@@ -101,6 +103,8 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   late final _life = AppLifecycleListener(onHide: () => _talk?.hidden(true), onShow: () => _talk?.hidden(false));
   Calls? _calls;
   bool _nowhere = false;
+  Result? _unsaid;
+  Timer? _saying;
   Widget? _game;
 
   Guest get _about => {..._mine, 'nick': nicknames.of(_who), 'who': widget.client.account, 'rules': widget.kind.rules};
@@ -150,13 +154,32 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   void _begin(Object? how, int seed, int seats) {
     final room = _room!, guests = room.guests;
     if (!mounted || how is! Map<String, Object?> || guests.length != seats) return;
-    final game = _meeting.game(room, guests, [for (final g in guests) _calledIn(g)], how, seed, onEnd: () {
+    final game = _meeting.game(room, guests, [for (final g in guests) _calledIn(g)], how, seed, onOver: (o) => _played(room.me, guests, seed, o), onEnd: () {
       if (!mounted) return;
       // In the middle of it: out of the room too.
       if (room.playing) return Navigator.of(context).pop();
       setState(() => _game = null);
     });
     setState(() => _game = game == null ? null : KeyedSubtree(key: ValueKey(seed), child: game));
+  }
+
+  /// All know how it ended, and one says it in the chat: the next one does when
+  /// that did not happen, as with an older app.
+  void _played(int me, List<Guest> guests, int seed, Outcome o) {
+    final who = [for (final g in guests) '${g['who']}'];
+    if (who.any((w) => w.isEmpty || w.contains(RegExp(r'[\s,]')))) return;
+    _say();
+    _unsaid = Result(widget.kind, widget.invite.room, seed, who: who, won: o.won, points: o.points);
+    me == 0 ? _say() : _saying = Timer(Duration(seconds: 4 * me), _say);
+  }
+
+  void _say() {
+    _saying?.cancel();
+    if (_unsaid case final result?) {
+      widget.onResult?.call(result);
+      widget.client.sayResult(widget.chat, result);
+    }
+    _unsaid = null;
   }
 
   String _nameOf(Guest g) => switch (g['who']) { final String who when who.length < 200 => nameOf(widget.client, who), _ => '?' };
@@ -183,6 +206,12 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
 
   @override
   void dispose() {
+    // Not while the screen goes.
+    if (_unsaid case final result?) {
+      final client = widget.client, chat = widget.chat;
+      scheduleMicrotask(() => client.sayResult(chat, result));
+    }
+    _saying?.cancel();
     nicknames.removeListener(_renamed);
     _life.dispose();
     _calls?.removeListener(_called);
@@ -285,16 +314,49 @@ class InviteCard extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(invite.line, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600)),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: color),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, invite))),
-            child: Text(tr('Join')),
-          ),
+  Widget build(BuildContext context) {
+    final tally = client.tallies(chat)[invite.room], style = TextStyle(color: color, fontSize: 15);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(tally == null ? invite.line : '${Invite.sign}${invite.kind.title}', style: style.copyWith(fontWeight: FontWeight.w600)),
+        if (tally != null) ...[
+          const SizedBox(height: 6),
+          if (invite.kind == FastKind.kitchen)
+            Text(tr('Best together: {0}', [tally.best]), style: style)
+          else
+            for (final (:who, :wins) in tally.wins)
+              MergeSemantics(
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+                  Flexible(child: Text(who == client.account ? tr('You') : nameOf(client, who), maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+                  Text('🏆 $wins', style: style.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                ]),
+              ),
+          if (_last(tally.results.last) case final last?) Text(tr('Last game: {0}', [last]), style: style.copyWith(fontSize: 13)),
         ],
-      );
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: color),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, invite))),
+          child: Text(tr('Join')),
+        ),
+      ],
+    );
+  }
+
+  /// One's own goals first.
+  String? _last(Result r) {
+    switch (r.kind) {
+      case FastKind.football when r.points.length == 2:
+        final [a, b] = [...r.points]..sort();
+        final seat = r.who.indexOf(client.account);
+        return seat < 0 || r.won.contains(seat) ? '$b:$a' : '$a:$b';
+      case FastKind.party when r.points.length >= r.who.length:
+        return [for (final (i, w) in r.who.indexed) '${w == client.account ? tr('You') : nameOf(client, w)} ${r.points[i]}'].join(' · ');
+      case FastKind.kitchen when r.points.isNotEmpty:
+        return '${r.points.first}';
+      case _:
+        return r.won.isEmpty ? tr('A draw') : null;
+    }
+  }
 }

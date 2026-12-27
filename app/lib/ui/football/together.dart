@@ -6,6 +6,7 @@ import '../../games/brawl.dart' show Fighter;
 import '../../games/cup.dart';
 import '../../games/football.dart';
 import '../../games/netplay.dart';
+import '../../games/result.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
 import '../brawl/brawl_screen.dart';
@@ -207,7 +208,7 @@ class FootballMeeting extends Meeting {
   }
 
   @override
-  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd}) {
+  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
     final skill = rules['skill'];
     if (skill is! int || skill < 0 || skill > 2 || guests.length > most) return null;
     final play = Netplay(Football([for (final g in guests) (fighter: _of(g), team: _team(g))], mates: _both(guests), skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
@@ -224,6 +225,7 @@ class FootballMeeting extends Meeting {
       steer: (g, press) => steer(press, g.players[play.me].team),
       go: tr('Kick-off!'),
       ending: _ending,
+      onOver: (g) => onOver((won: [for (var i = 0; i < guests.length; i++) if (g.players[i].team == g.winner) i], points: [...g.goals])),
       onEnd: onEnd,
     );
   }
