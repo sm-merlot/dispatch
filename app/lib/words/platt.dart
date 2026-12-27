@@ -1916,7 +1916,6 @@ const inPlatt = {
   'Remove all {0} other devices': 'All {0} ònnere Apparaade ewèckhoole',
   'Show security codes': 'Codes zeije',
   'End-to-end encrypted': 'Vòn Ènd zù Ènd verschlìsselt',
-  'Only you and {0} can read your messages.': 'Nur du ùnn {0} kìnne d’ Nòhrìschde lèse.',
   '{0} can\'t read your messages': '{0} kònn dinne Nòhrìschde nìtt lèse',
   'Some of their devices don\'t get your messages': 'E paar vòn sinne Apparaade krìeje dinne Nòhrìschde nìtt',
   'You switched off all of their devices.': 'Du hàsch all sinne Apparaade abgeschdéllt.',

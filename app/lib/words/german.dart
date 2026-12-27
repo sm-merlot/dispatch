@@ -1225,7 +1225,6 @@ const inGerman = {
   'Remove all {0} other devices': 'Alle {0} anderen Geräte entfernen',
   'Show security codes': 'Sicherheitscodes anzeigen',
   'End-to-end encrypted': 'Ende-zu-Ende-verschlüsselt',
-  'Only you and {0} can read your messages.': 'Nur du und {0} können eure Nachrichten lesen.',
   '{0} can\'t read your messages': '{0} kann deine Nachrichten nicht lesen',
   'Some of their devices don\'t get your messages': 'Manche Geräte dort bekommen deine Nachrichten nicht',
   'You switched off all of their devices.': 'Du hast alle Geräte dort ausgeschaltet.',

@@ -175,7 +175,6 @@ class _EncryptionScreenState extends ConsumerState<EncryptionScreen> {
       ListTile(
         leading: Icon(Icons.lock_outline, color: Theme.of(context).colorScheme.primary),
         title: Text(tr('End-to-end encrypted')),
-        subtitle: Text(tr('Only you and {0} can read your messages.', [name])),
       ),
       if (off > 0)
         ListTile(

@@ -2,4 +2,4 @@
 "dispatch-app": patch
 ---
 
-Privacy settings: two explanations less
+Fewer explanations in the privacy and encryption pages

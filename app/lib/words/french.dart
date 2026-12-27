@@ -1232,7 +1232,6 @@ const _french = {
   'Remove all {0} other devices': 'Retirer les {0} autres appareils',
   'Show security codes': 'Afficher les codes de sécurité',
   'End-to-end encrypted': 'Chiffré de bout en bout',
-  'Only you and {0} can read your messages.': 'Seuls {0} et toi pouvez lire vos messages.',
   '{0} can\'t read your messages': '{0} ne peut pas lire tes messages',
   'Some of their devices don\'t get your messages': 'Certains de ses appareils ne reçoivent pas tes messages',
   'You switched off all of their devices.': 'Tu as désactivé tous ses appareils.',
