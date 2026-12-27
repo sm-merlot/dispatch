@@ -2331,7 +2331,8 @@ class _ComposerState extends ConsumerState<_Composer> {
                       onContentInserted: _inserted,
                     ),
                     decoration: InputDecoration(
-                      hintText: widget.agent ? tr('Message') : widget.client.encryptsTo(widget.chat) ? tr('Encrypted message') : tr('Unencrypted message'),
+                      hintText: tr('Message'),
+                      prefixIcon: widget.agent ? null : EncryptionLock(widget.client, widget.chat),
                       isDense: true,
                       filled: ChatLook.of(context).background.isNotEmpty,
                       fillColor: Theme.of(context).colorScheme.surface,

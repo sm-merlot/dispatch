@@ -268,13 +268,11 @@ class _Part extends ConsumerWidget {
             children: [
               SwitchListTile(
                 title: Text(tr('Online and typing')),
-                subtitle: Text(tr('If off, you won\'t see other people\'s')),
                 value: !client.store.hidesOnline,
                 onChanged: (on) => client.setHidesOnline(!on),
               ),
               SwitchListTile(
                 title: InfoTitle(tr('Read receipts'), tr('Groups never show who read what in Dispatch. Your phone still tells the group how far you have read, so other apps could show it.')),
-                subtitle: Text(tr('If off, you won\'t see other people\'s')),
                 value: !client.store.hidesRead,
                 onChanged: (on) => client.setHidesRead(!on),
               ),
