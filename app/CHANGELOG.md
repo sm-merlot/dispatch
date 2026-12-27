@@ -1,5 +1,17 @@
 # dispatch-app
 
+## 0.116.0
+
+### Minor Changes
+
+- 304406b: Invitations to live games, and how they went, are in the small game tiles of the chat too.
+  
+  Too many cooks: each kitchen has up to three stars, and your best is kept for each chat. You see them where you choose the kitchen and in the chat. While you cook, the top shows how many points the next star needs.
+
+### Patch Changes
+
+- b89ce0f: Word by word: OK is a word, in English and in French. So are EMOJI and SELFIE, and in English EW and ZEN.
+
 ## 0.115.0
 
 ### Minor Changes
