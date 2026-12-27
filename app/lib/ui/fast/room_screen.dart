@@ -17,6 +17,7 @@ import '../../words/tr.dart';
 import '../brawl/painter.dart' show FighterView, brawlColors;
 import '../brawl/together.dart';
 import '../football/together.dart';
+import '../games/cabinet_screen.dart' show tellTrophies;
 import '../group_screen.dart' show nameOf;
 import '../kitchen/together.dart';
 import '../party/together.dart';
@@ -303,6 +304,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     if (_unsaid case final result?) {
       widget.onResult?.call(result);
       widget.client.sayResult(widget.chat, result);
+      if (mounted) unawaited(tellTrophies(context, widget.client));
     }
     _unsaid = null;
   }

@@ -5,24 +5,29 @@ import 'result.dart';
 /// Who won how often, the most first.
 typedef Wins = List<({String who, int wins})>;
 
+/// A game that was won. [kind]: a GameKind or a FastKind.
+typedef Won = ({Object kind, DateTime at, List<String> who, Set<String> won});
+
 extension Sessions on ChatClient {
   /// Longer than this without the end of a game, and it is another session.
   static const pause = Duration(hours: 3);
 
+  /// The games in [chat] that somebody won, in every kind, the oldest first.
+  List<Won> wonIn(String chat) => [
+        for (final g in games(chat).values)
+          if (g.ending?.winner case final winner?) (kind: g.kind, at: g.at, who: g.players, won: {winner}),
+        for (final tally in tallies(chat).values)
+          for (final r in tally.results)
+            if (r.won.isNotEmpty) (kind: r.kind, at: r.at!, who: r.who, won: {for (final seat in r.won) r.who[seat]}),
+      ]..sort((a, b) => a.at.compareTo(b.at));
+
   /// All that was won in [chat] in the session that goes on at [at], up to then:
   /// in every game, also the live ones. [games] is how many that were.
   ({int games, Wins wins}) session(String chat, DateTime at) {
-    final all = <({DateTime at, List<String> who, Set<String> won})>[
-      for (final g in games(chat).values)
-        if (g.ending?.winner case final winner?) (at: g.at, who: g.players, won: {winner}),
-      for (final tally in tallies(chat).values)
-        for (final r in tally.results)
-          if (r.won.isNotEmpty) (at: r.at!, who: r.who, won: {for (final seat in r.won) r.who[seat]}),
-    ]..removeWhere((g) => g.at.isAfter(at));
-    all.sort((a, b) => b.at.compareTo(a.at));
     final counts = <String, int>{};
     var count = 0, before = at;
-    for (final g in all) {
+    for (final g in wonIn(chat).reversed) {
+      if (g.at.isAfter(at)) continue;
       if (before.difference(g.at) > pause) break;
       before = g.at;
       count++;

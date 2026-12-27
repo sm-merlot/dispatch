@@ -116,8 +116,8 @@ class Drawing {
 /// next one draws. The fewer guesses, the more points. Who draws gets points
 /// too, more for a harder word, when somebody finds it.
 class Drawings extends Round {
-  Drawings._(this.setup, this.count, this.now, this.last, this.scores, this.out);
-  factory Drawings.deal(Setup setup, int players) => Drawings._(setup, 0, null, null, List.filled(players, 0), const {});
+  Drawings._(this.setup, this.count, this.now, this.past, this.scores, this.out);
+  factory Drawings.deal(Setup setup, int players) => Drawings._(setup, 0, null, const [], List.filled(players, 0), const {});
 
   /// The choices: how often everyone draws, and how many guesses there are.
   static const rounds = 'rounds', tries = 'tries';
@@ -132,8 +132,9 @@ class Drawings extends Round {
   /// Null while it is being drawn.
   final Drawing? now;
 
-  /// The one before.
-  final Drawing? last;
+  /// Those before, the last one last.
+  final List<Drawing> past;
+  Drawing? get last => past.lastOrNull;
   @override
   final List<int> scores;
   @override
@@ -185,7 +186,7 @@ class Drawings extends Round {
     if (parts.length != 4) return null;
     final level = Level.values.where((l) => '${l.index}' == parts[1]).firstOrNull, word = showWord(parts[2])?.trim(), sketch = Sketch.parse(parts[3]);
     if (level == null || word == null || _core(word).isEmpty || word.length > Drawing.longest || sketch == null) return null;
-    return Drawings._(setup, count, Drawing(seat, level, word, sketch, List.filled(scores.length, const [])), last, scores, out);
+    return Drawings._(setup, count, Drawing(seat, level, word, sketch, List.filled(scores.length, const [])), past, scores, out);
   }
 
   @override
@@ -194,12 +195,12 @@ class Drawings extends Round {
   /// On to the next drawing, once nobody has anything left to do with [d].
   Drawings _next(Drawing? d, Set<int> out) {
     final all = scores.length;
-    if (d != null && [for (var i = 0; i < all; i++) i].any((i) => i != d.by && !out.contains(i) && !_done(d, i))) return Drawings._(setup, count, d, last, scores, out);
+    if (d != null && [for (var i = 0; i < all; i++) i].any((i) => i != d.by && !out.contains(i) && !_done(d, i))) return Drawings._(setup, count, d, past, scores, out);
     var next = d == null ? count : count + 1;
     while (next < ofRounds * all && out.contains(next % all)) {
       next++;
     }
-    return Drawings._(setup, next, null, d ?? last, d == null ? scores : [for (final (i, s) in scores.indexed) s + pointsFor(d, i)], out);
+    return Drawings._(setup, next, null, [...past, ?d], d == null ? scores : [for (final (i, s) in scores.indexed) s + pointsFor(d, i)], out);
   }
 }
 

@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 
 import '../../chat/client.dart';
 import '../../games/invite.dart';
+import '../../games/cabinet.dart';
 import '../../games/merge.dart';
 import '../../games/secret.dart';
 import '../../sound/sounds.dart';
 import '../../words/tr.dart';
+import '../games/cabinet_screen.dart';
 import 'solo.dart';
 
 /// 2048. It goes on where one left it.
@@ -46,6 +48,9 @@ class _MergeScreenState extends State<MergeScreen> {
       _before = before;
     });
     unawaited(SoloStore.keep('2048', game.text));
+    if (game.highest == Merge.goal && before != null && before.highest < Merge.goal) {
+      unawaited(SoloStore.keepBest(Cabinet.tileKey, Merge.goal).then((_) => mounted ? tellTrophies(context, widget.client) : null));
+    }
     if (game.score > _best) {
       _best = game.score;
       unawaited(SoloStore.keepBest('2048', _best));
@@ -59,6 +64,7 @@ class _MergeScreenState extends State<MergeScreen> {
     unawaited(HapticFeedback.heavyImpact());
     sounds.play(secret.value ? Sfx.win : Sfx.over);
     messenger.showSnackBar(SnackBar(content: Text(secret.value ? tr('{0} and {1} are back', two) : tr('{0} and {1} are hidden again', two))));
+    if (secret.value && mounted) await tellTrophies(context, widget.client);
   }
 
   void _move(Way way) {
