@@ -1,5 +1,16 @@
 # dispatch-app
 
+## 0.99.0
+
+### Minor Changes
+
+- c98e00e: Live games are set up one step at a time: who you are, with the chosen character big and with its strengths, how you want to play, and then the rest. The game remembers who you were last, and Too many cooks and the party games don't ask for it
+- e71b2b6: Talk while you play: turn on the microphone in the waiting room of a live game, and hear everybody else who did, also during the game. The sound goes straight from phone to phone
+
+### Patch Changes
+
+- 8c97773: Live games are no longer offered in chats with bots and agents, who cannot play them
+
 ## 0.98.0
 
 ### Minor Changes
