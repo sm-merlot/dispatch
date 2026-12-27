@@ -63,23 +63,27 @@ class NicknameButton extends StatelessWidget {
           icon: const Icon(Icons.sell_outlined, size: 16),
           label: Text(nicknames.of(fighter).isEmpty ? tr('Give {0} a nickname', [fighter.title]) : '“${nicknames.of(fighter)}”'),
           onPressed: () async {
-            final name = await showDialog<String>(context: context, builder: (_) => _Naming(fighter));
+            final name = await askNickname(context, fighter, nicknames.of(fighter));
             if (name != null) await nicknames.name(fighter, name);
           },
         ),
       );
 }
 
+/// Null when it is left as it was.
+Future<String?> askNickname(BuildContext context, Fighter fighter, String now) => showDialog<String>(context: context, builder: (_) => _Naming(fighter, now));
+
 class _Naming extends StatefulWidget {
-  const _Naming(this.fighter);
+  const _Naming(this.fighter, this.now);
   final Fighter fighter;
+  final String now;
 
   @override
   State<_Naming> createState() => _NamingState();
 }
 
 class _NamingState extends State<_Naming> {
-  late final _name = TextEditingController(text: nicknames.of(widget.fighter));
+  late final _name = TextEditingController(text: widget.now);
 
   @override
   void dispose() {

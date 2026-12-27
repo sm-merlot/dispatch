@@ -167,14 +167,17 @@ class WhoButton extends StatelessWidget {
 
 /// All characters, small, and the chosen one big beside them.
 class FighterPage extends StatelessWidget {
-  const FighterPage(this.now, this.onChange, {super.key, required this.stats});
+  const FighterPage(this.now, this.onChange, {super.key, required this.stats, this.bot});
   final Fighter now;
   final void Function(Fighter) onChange;
   final Stats Function(Fighter) stats;
+
+  /// Below it, where it is chosen for a bot, and not who the user likes to be.
+  final Widget? bot;
   static const _gap = 5.0;
 
   void _take(Fighter f) {
-    unawaited(favourite.take(f));
+    if (bot == null) unawaited(favourite.take(f));
     onChange(f);
   }
 
@@ -226,7 +229,7 @@ class FighterPage extends StatelessWidget {
             Expanded(child: LinearProgressIndicator(value: much, minHeight: 8, borderRadius: BorderRadius.circular(4))),
           ]),
         for (final line in about.lines) Text(line, style: theme.textTheme.bodySmall),
-        NicknameButton(now),
+        bot ?? NicknameButton(now),
       ]),
     );
   }

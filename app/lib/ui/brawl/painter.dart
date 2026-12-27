@@ -1084,6 +1084,10 @@ class BrawlPainter extends CustomPainter {
         mood: Mood.wild,
       );
     }
+    if (a == Attack.angling && k >= 0) {
+      final body = Pose.smash(k);
+      return Pose(reach: Offset.lerp(Offset(f.radius * 1.2, 4), _rod, k), other: body.other, front: body.front, back: body.back, lean: 0.12 * k, swing: 0.35 * k, cast: _out(b) > 0, mood: Mood.wild);
+    }
     if (a.normal || a == Attack.lasso || a == Attack.angling || a == Attack.noodle || a == Attack.coverDrive || a == Attack.pole) {
       if (k < 0) {
         final back = Pose.smash(a == f.jab ? k * 0.45 : k);
@@ -1324,7 +1328,11 @@ class BrawlPainter extends CustomPainter {
     }
     if (stone) canvas.restore();
     canvas.restore();
-    if (b.hits && _over(b.attack!)) _swing(canvas, b, at, color);
+    if (b.attack == Attack.angling) {
+      _line(canvas, b, at);
+    } else if (b.hits && _over(b.attack!)) {
+      _swing(canvas, b, at, color);
+    }
     final name = seat < names.length ? names[seat] : '';
     if (name.isNotEmpty) {
       nameTag(canvas, name, at + Offset(0, -tall - (seat == me ? 86 : 62)), 19);
@@ -1809,6 +1817,33 @@ class BrawlPainter extends CustomPainter {
     return known;
   }
 
+  /// The hand with the rod, once it is thrown.
+  static const _rod = Offset(50, -14);
+
+  /// How far the line is out: quickly there, and then reeled in.
+  static double _out(Body b) {
+    final a = b.attack!, on = b.frame - a.before;
+    if (on < 0) return 0;
+    return on < a.on ? min(1.0, (on + 1) / 4) : max(0.0, 1 - (on - a.on + 1) / (a.after * 0.7));
+  }
+
+  /// A line from the tip of the rod, and a float at its end.
+  void _line(Canvas canvas, Body b, Offset at) {
+    final a = b.attack!, out = _out(b), k = _through(b);
+    if (out <= 0) return;
+    Offset seen(Offset p) => at + Offset(b.facing * p.dx, p.dy);
+    final hand = Offset.lerp(Offset(b.fighter.radius * 1.2, 4), _rod, k)!;
+    final tip = hand + Offset.fromDirection(rodTip.direction + 0.35 * k, rodTip.distance), far = Offset(a.x + b.fighter.reach + a.size * 0.5, a.y.toDouble());
+    // In a bow on its way out, and tight on its way back.
+    final now = Offset.lerp(tip + const Offset(0, 14), far, out)! - Offset(0, b.hits ? sin(out * pi) * 26 : 0);
+    final from = seen(tip), to = seen(now), low = seen(Offset((tip.dx + now.dx) / 2, b.hits ? max(tip.dy, now.dy) + 16 : (tip.dy + now.dy) / 2));
+    canvas.drawPath(Path()..moveTo(from.dx, from.dy)..quadraticBezierTo(low.dx, low.dy, to.dx, to.dy - 10), Paint()..color = const Color(0xfff4f0e6)..style = PaintingStyle.stroke..strokeWidth = 3);
+    for (final (start, tint) in const [(0.0, Colors.white), (pi, Color(0xffe0352f))]) {
+      canvas.drawArc(Rect.fromCircle(center: to, radius: 12), start, pi, true, Paint()..color = tint);
+    }
+    canvas.drawCircle(to, 12, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 3);
+  }
+
   /// Where it hits.
   void _swing(Canvas canvas, Body b, Offset at, Color color) {
     final a = b.attack!, done = (b.frame - a.before) / a.on;
@@ -1849,16 +1884,6 @@ class BrawlPainter extends CustomPainter {
           ..drawPath(noodle, Paint()..color = tint..style = PaintingStyle.stroke..strokeWidth = wide..strokeCap = StrokeCap.round)
           ..drawCircle(to, 19, Paint()..color = tint..style = PaintingStyle.stroke..strokeWidth = wide);
       }
-      return;
-    }
-    if (a == Attack.angling) {
-      // A line, and a float at its end.
-      final from = at + Offset(b.facing * 62.0, -34), low = Offset((from.dx + to.dx) / 2, to.dy + 14);
-      canvas.drawPath(Path()..moveTo(from.dx, from.dy)..quadraticBezierTo(low.dx, low.dy, to.dx, to.dy), Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 3);
-      for (final (start, tint) in const [(0.0, Colors.white), (pi, Color(0xffe0352f))]) {
-        canvas.drawArc(Rect.fromCircle(center: to, radius: 12), start, pi, true, Paint()..color = tint);
-      }
-      canvas.drawCircle(to, 12, Paint()..color = _ink..style = PaintingStyle.stroke..strokeWidth = 3);
       return;
     }
     if (a == Attack.flame) {

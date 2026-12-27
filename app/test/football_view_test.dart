@@ -37,8 +37,7 @@ void main() {
     await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
     link.online();
     await t.pumpAndSettle();
-    final client = ui.clientOf(t);
-    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.football, client: client, chat: client.account, seed: 1))));
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.football, seed: 1))));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Hoop'));
     await t.pump();
@@ -152,8 +151,7 @@ void main() {
     await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
     link.online();
     await t.pumpAndSettle();
-    final client = ui.clientOf(t);
-    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.football, client: client, chat: client.account, seed: 1))));
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.football, seed: 1))));
     await t.pump();
     await t.tap(find.bySemanticsLabel('Baton'));
     await t.tap(find.text('Next'));
@@ -233,11 +231,11 @@ void main() {
 
   testWidgets('with Ana in the other team, and not more than six', (t) async {
     final s = await meet(t, FastKind.football, ana: {'as': 'brick', 'team': 1});
-    s.says({'you': 0, 'players': [for (var i = 0; i < 7; i++) {'who': 'p$i@example.net', 'rules': FastKind.football.rules}]});
+    s.says({'you': 0, 'players': [for (var i = 0; i < 7; i++) {'who': 'p$i@example.net', 'rules': FastKind.football.rules, 'ready': true}]});
     await t.pump();
     await t.pump();
     expect(find.text('Up to 6 can play'), findsOneWidget);
-    s.says({'you': 0, 'players': [for (var i = 0; i < 2; i++) {'who': i == 0 ? 'me@example.org' : 'ana@example.net', 'rules': FastKind.football.rules, 'team': i}]});
+    s.says({'you': 0, 'players': [for (var i = 0; i < 2; i++) {'who': i == 0 ? 'me@example.org' : 'ana@example.net', 'rules': FastKind.football.rules, 'ready': true, 'team': i}]});
     await t.pump();
     await t.pump();
     await t.ensureVisible(find.text('Your two mates'));

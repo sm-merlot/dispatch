@@ -25,8 +25,7 @@ void main() {
     await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
     link.online();
     await t.pumpAndSettle();
-    final client = ui.clientOf(t);
-    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.kitchen, client: client, chat: client.account, seed: 1))));
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.kitchen, seed: 1))));
     await t.pump();
     // Alone with oneself nobody can come.
     expect(find.text('Together'), findsNothing);

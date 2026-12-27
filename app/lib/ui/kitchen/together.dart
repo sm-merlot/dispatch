@@ -7,7 +7,6 @@ import '../../games/result.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
 import '../brawl/brawl_screen.dart';
-import '../brawl/painter.dart';
 import '../fast/arena.dart';
 import '../fast/nicknames.dart';
 import '../fast/controller.dart' show Pad;
@@ -96,14 +95,18 @@ class KitchenMeeting extends Meeting {
         _ => tr('The boulangerie'),
       };
 
+  /// No computer can cook yet.
   @override
-  Widget sign(Guest guest, int seat) => FighterView(_of(guest), seat, size: 26);
+  bool get hasBots => false;
+
+  @override
+  int get least => 1;
 
   @override
   Map<String, Object?> get rules => {'level': _level};
 
   @override
-  Widget rulesView(BuildContext context, int people, VoidCallback onChange) => Choice(tr('Which kitchen'), [(-1, tr('Surprise me')), for (var i = 0; i < Kitchen.levels; i++) (i, _kitchen(i))], _level, (n) {
+  Widget rulesView(BuildContext context, int bots, VoidCallback onChange) => Choice(tr('Which kitchen'), [(-1, tr('Surprise me')), for (var i = 0; i < Kitchen.levels; i++) (i, _kitchen(i))], _level, (n) {
         _level = n;
         onChange();
       });
@@ -126,7 +129,7 @@ class KitchenMeeting extends Meeting {
   }
 
   @override
-  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
+  Widget? game(Room room, List<Guest> guests, List<Guest> bots, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
     final level = rules['level'];
     if (level is! int || level < -1 || level >= Kitchen.levels) return null;
     final play = Netplay(Kitchen(level < 0 ? seed % Kitchen.levels : level, [for (final g in guests) _of(g)], seed: seed), me: room.me, seats: guests.length, ready: 120);

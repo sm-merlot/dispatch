@@ -447,7 +447,7 @@ class PitchPainter extends CustomPainter {
             ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-32, top.dy - 6, 64, 10), const Radius.circular(5)), Paint()..color = Colors.black45)
             ..drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-32, top.dy - 6, 64 * full, 10), const Radius.circular(5)), Paint()..color = p.charge == Football.charged && p.power >= Football.full ? Colors.white : Color.lerp(const Color(0xffffe066), const Color(0xffe53935), p.charge > 0 ? full : 0)!);
         }
-        if (by >= 0 && by < names.length && names[by].isNotEmpty) nameTag(canvas, names[by], top - Offset(0, by == me ? 52 : 28), 20, color);
+        if ((p.bot ? i : by) case final who when who >= 0 && who < names.length && names[who].isNotEmpty) nameTag(canvas, names[who], top - Offset(0, by == me ? 52 : 28), 20, color);
       });
 
   @override

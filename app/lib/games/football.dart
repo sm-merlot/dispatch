@@ -90,9 +90,9 @@ enum Mate {
 }
 
 class Player {
-  Player(this.fighter, this.team, this.role, this.x, this.y, {this.mate});
+  Player(this.fighter, this.team, this.role, this.x, this.y, {this.mate, this.bot = false});
   Player._of(Player o)
-      : fighter = o.fighter, mate = o.mate, team = o.team, role = o.role, led = o.led, x = o.x, y = o.y, vx = o.vx, vy = o.vy, fx = o.fx, fy = o.fy,
+      : fighter = o.fighter, mate = o.mate, bot = o.bot, team = o.team, role = o.role, led = o.led, x = o.x, y = o.y, vx = o.vx, vy = o.vy, fx = o.fx, fy = o.fy,
         down = o.down, ice = o.ice, lunge = o.lunge, rest = o.rest, quick = o.quick, magnet = o.magnet, charge = o.charge, power = o.power,
         gift = o.gift, trick = o.trick, cool = o.cool, ring = o.ring, slow = o.slow, gold = o.gold, push = o.push, breath = o.breath, before = o.before, wait = o.wait, wish = o.wish;
 
@@ -100,6 +100,9 @@ class Player {
   /// [mate], and the keeper is neither.
   final Fighter? fighter;
   final Mate? mate;
+
+  /// Somebody the computer plays, whom no person can take over.
+  final bool bot;
   int get run => fighter?.run ?? mate!.run;
   int get weight => fighter?.weight ?? mate?.weight ?? 130;
   int get might => fighter?.might ?? mate?.might ?? 100;
@@ -246,15 +249,16 @@ class Trap {
 class Football implements Fast {
   /// [people] by their place: two in a team are at different ones, each a
   /// captain. The places that are left are for the [mates] of each team. The
-  /// captain of a team without people is the [foe], or anybody.
-  Football(List<({Fighter fighter, int team})> people, {List<List<Mate>> mates = const [[], []], Fighter? foe, int? pace, int? own, required this.skill, required int seed}) : own = own ?? skill, pace = pace ?? const [74, 83, 93, 100][skill], _dice = Dice(seed), seats = people.length {
+  /// captain of a team without people is the [foe], or anybody. The [bots] are
+  /// captains as well, right behind the people in [players].
+  Football(List<({Fighter fighter, int team})> people, {List<({Fighter fighter, int team})> bots = const [], List<List<Mate>> mates = const [[], []], Fighter? foe, int? pace, int? own, required this.skill, required int seed}) : own = own ?? skill, pace = pace ?? const [74, 83, 93, 100][skill], _dice = Dice(seed), seats = people.length {
     final mine = <Player>[];
     final taken = [<int>{}, <int>{}];
-    for (final p in people) {
+    for (final (i, p) in [...people, ...bots].indexed) {
       final team = taken[p.team].length < 3 ? p.team : 1 - p.team;
       final role = [3, 2, 1].firstWhere((r) => !taken[team].contains(r));
       taken[team].add(role);
-      mine.add(Player(p.fighter, team, role, 0, 0));
+      mine.add(Player(p.fighter, team, role, 0, 0, bot: i >= people.length));
     }
     players.addAll(mine);
     for (var team = 0; team < 2; team++) {
@@ -479,12 +483,12 @@ class Football implements Fast {
         final holder = players[ball.by];
         // The keeper's ball is played by the one furthest back.
         final first = [for (var o = 0; o < seats; o++) if (at[o] >= 0 && players[o].team == team) o].reduce((a, b) => players[a].role < players[b].role ? a : b);
-        if (holder.role == 0 ? s == first && ball.age < 480 : one) to = ball.by;
+        if (holder.role == 0 ? s == first && ball.age < 480 : one && !holder.bot) to = ball.by;
       } else if (one) {
         int near({int but = -1}) {
           var best = -1;
           for (final (i, p) in players.indexed) {
-            if (p.team != team || p.role == 0 || i == but || !p.stands && best >= 0) continue;
+            if (p.team != team || p.role == 0 || p.bot || i == but || !p.stands && best >= 0) continue;
             if (best < 0 || !players[best].stands || _far(p.x, p.y, ball.x, ball.y) < _far(players[best].x, players[best].y, ball.x, ball.y)) best = i;
           }
           return best;
@@ -494,7 +498,9 @@ class Football implements Fast {
         // A pass has the time to arrive at who it was for.
         final lost = has < 0 && ball.age > 45 && me.lunge == 0 && _far(me.x, me.y, ball.x, ball.y) > 150 + _far(close.x, close.y, ball.x, ball.y);
         if (wants) {
-          to = near(but: at[s]);
+          // With two bots there is nobody else.
+          final other = near(but: at[s]);
+          if (other >= 0) to = other;
         } else if (turned || lost || me.role == 0) {
           to = near();
         }
@@ -1024,7 +1030,7 @@ class Football implements Fast {
     final best = to ?? target(i);
     if (best == null) return;
     final o = players[best], far = _far(p.x, p.y, o.x, o.y), by = at.indexOf(i), led = p.led, push = max(0, p.push - 6);
-    if (by >= 0 && alone(p.team)) _become(by, best, p.before);
+    if (by >= 0 && alone(p.team) && !players[best].bot) _become(by, best, p.before);
     final long = far > (p.role == 0 ? 130 : p.mate == Mate.spring ? 90 : led ? 9999 : 330);
     if (over || long && led) {
       // It comes down right where they will be.

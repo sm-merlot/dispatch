@@ -307,6 +307,38 @@ void main() {
     expect(t.takeException(), null);
   });
 
+  testWidgets('a cast, from the first frame to the last', (t) async {
+    t.view
+      ..physicalSize = const Size(1500, 1080)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final games = [
+      for (var n = 9; n < 41; n += 2)
+        () {
+          final g = Brawl([Fighter.zwerg, Fighter.dot], seed: 3);
+          g.bodies[0].x = -110 * Brawl.one;
+          g.bodies[1].x = 330 * Brawl.one;
+          g.step([Press.special, 0]);
+          for (var i = 0; i < n; i++) {
+            g.step([0, 0]);
+          }
+          return g;
+        }(),
+    ];
+    await t.pumpWidget(RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: GridView.count(
+          crossAxisCount: 4,
+          childAspectRatio: 375 / 225,
+          children: [for (final g in games) CustomPaint(painter: BrawlPainter(g, Show()..camera = const Rect.fromLTWH(-260, -230, 520, 312), dark: false, me: -1))],
+        ),
+      ),
+    ));
+    await ui.picture(t, 'brawl-cast');
+    expect(t.takeException(), null);
+  });
+
   testWidgets('the places, by day and by night', (t) async {
     t.view
       ..physicalSize = const Size(1688, 1560)

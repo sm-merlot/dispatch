@@ -48,10 +48,14 @@ void emoji(Canvas canvas, String sign, Offset at, double size) {
   p.paint(canvas, at - Offset(p.width / 2, p.height / 2));
 }
 
+/// Before the name of whom the computer plays.
+const botSign = '🤖 ';
+
 /// Whose it is, above somebody.
 void nameTag(Canvas canvas, String name, Offset at, double size, [Color color = Colors.white]) {
+  final most = name.startsWith(botSign) ? 14 + botSign.length : 14;
   final words = TextPainter(
-    text: TextSpan(text: name.length > 14 ? '${name.substring(0, 13)}…' : name, style: TextStyle(fontFamily: 'Roboto', color: Color.lerp(color, Colors.white, 0.75), fontSize: size, fontWeight: FontWeight.w700, shadows: const [Shadow(blurRadius: 5), Shadow(blurRadius: 2)])),
+    text: TextSpan(text: name.length > most ? '${name.substring(0, most - 1)}…' : name, style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: const ['Noto Color Emoji'], color: Color.lerp(color, Colors.white, 0.75), fontSize: size, fontWeight: FontWeight.w700, shadows: const [Shadow(blurRadius: 5), Shadow(blurRadius: 2)])),
     textDirection: TextDirection.ltr,
   )..layout();
   words.paint(canvas, at - Offset(words.width / 2, 0));

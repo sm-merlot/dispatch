@@ -82,19 +82,15 @@ class PartyMeeting extends Meeting {
       };
 
   @override
-  Widget sign(Guest guest, int seat) => FighterView(_of(guest), seat, size: 26);
-
-  @override
   Map<String, Object?> get rules => {'rounds': _rounds, 'skill': _skill};
 
   @override
-  Widget rulesView(BuildContext context, int people, VoidCallback onChange) => Column(spacing: 12, children: [
+  Widget rulesView(BuildContext context, int bots, VoidCallback onChange) => Column(spacing: 12, children: [
         Choice(tr('How many games'), const [(2, '2'), (4, '4'), (6, '6')], _rounds, (n) {
           _rounds = n;
           onChange();
         }),
-        // Up to four the computer joins in.
-        if (people < 4)
+        if (bots > 0)
           Choice(tr('Difficulty'), skills, _skill, (n) {
             _skill = n;
             onChange();
@@ -119,10 +115,10 @@ class PartyMeeting extends Meeting {
   }
 
   @override
-  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
+  Widget? game(Room room, List<Guest> guests, List<Guest> bots, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
     final rounds = rules['rounds'], skill = rules['skill'];
     if (rounds is! int || rounds < 1 || rounds > Mini.values.length || skill is! int || skill < 0 || skill > 2) return null;
-    final play = Netplay(Party([for (final g in guests) _of(g)], rounds: rounds, skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
+    final play = Netplay(Party([for (final g in guests) _of(g)], bots: [for (final b in bots) _of(b)], rounds: rounds, skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
     room.join(play);
     final sparks = Sparks();
     return Arena.together(

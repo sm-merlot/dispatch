@@ -243,9 +243,8 @@ class _Shoot {
     _screen(_lying, EdgeInsets.zero);
     link.online();
     await t.pumpAndSettle();
-    final client = app.clientOf(t);
     favourite.value = Fighter.values.firstWhere((f) => f.title == who);
-    await t.pumpWidget(RepaintBoundary(child: MaterialApp(theme: appTheme(const Style(), Brightness.light), debugShowCheckedModeBanner: false, home: StartScreen(kind, client: client, chat: client.account, seed: 1))));
+    await t.pumpWidget(RepaintBoundary(child: MaterialApp(theme: appTheme(const Style(), Brightness.light), debugShowCheckedModeBanner: false, home: StartScreen(kind, seed: 1))));
     await t.pumpAndSettle();
     // Not all of the games ask everything.
     for (final step in [tr('Next'), tr('Alone'), tr('Go!')]) {

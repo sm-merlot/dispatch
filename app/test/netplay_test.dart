@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:client/games/brawl.dart';
+import 'package:client/games/football.dart';
 import 'package:client/games/netplay.dart';
+import 'package:client/games/party.dart';
 import 'package:client/games/room.dart';
 import 'package:client/xmpp/map_server.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +61,45 @@ void main() {
   test('all see the same fight, also when the way is long and shaky', () {
     for (final (seats, way, shaky) in [(2, 1, 0), (2, 3, 2), (4, 5, 4), (8, 8, 9)]) {
       play(seats: seats, way: way, shaky: shaky);
+    }
+  });
+
+  test('bots do the same on all devices, however late the others are heard', () {
+    const three = [Fighter.dot, Fighter.whirl, Fighter.kip];
+    final games = <(int, Fast Function())>[
+      for (final seed in [3, 40]) ...[
+        (3, () => Party(three, bots: [Fighter.blob, Fighter.kiwi], rounds: 6, skill: 2, seed: seed)),
+        (3, () => Football([for (final (i, f) in three.indexed) (fighter: f, team: i % 2)], bots: [(fighter: Fighter.brick, team: 0), (fighter: Fighter.nata, team: 1)], skill: 2, seed: seed)),
+        // Alone in a team with two bots, whom it can't become.
+        (1, () => Football([(fighter: Fighter.dot, team: 0)], bots: [(fighter: Fighter.brick, team: 0), (fighter: Fighter.nata, team: 0)], skill: 1, seed: seed)),
+      ],
+    ];
+    for (final (seats, make) in games) {
+      final chance = Random(seats), truth = make(), sides = [for (var i = 0; i < seats; i++) Netplay<Fast>(make(), me: i, seats: seats)], told = List.filled(seats, 0), ticks = <List<int>>[];
+      final now = List.filled(seats, 0);
+      for (final s in sides) {
+        s.way(const Duration(milliseconds: 150));
+      }
+      for (var t = 0; t < 2400; t++) {
+        final who = chance.nextInt(seats);
+        if (chance.nextInt(8) == 0) now[who] = chance.nextInt(256);
+        ticks.add([...now]);
+        for (final (s, side) in sides.indexed) {
+          side.tick(now[s]);
+          // In lumps, at another time for each.
+          if (chance.nextInt(7) > 0) continue;
+          side.told(told[s], ticks.sublist(told[s]));
+          told[s] = ticks.length;
+        }
+      }
+      for (final now in ticks) {
+        if (!truth.over) truth.step(now);
+        if (truth is Football) expect([for (final (i, p) in truth.players.indexed) if (p.bot) truth.at.contains(i)], everyElement(false));
+      }
+      for (final (s, side) in sides.indexed) {
+        side.told(told[s], ticks.sublist(told[s]));
+        expect(side.ended.check, truth.check, reason: '${truth.runtimeType}, side $s');
+      }
     }
   });
 

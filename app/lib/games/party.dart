@@ -70,11 +70,12 @@ class Drop {
 /// the same stick and the same button. Each brings as many points as there are
 /// others who did worse.
 class Party implements Fast {
-  Party(List<Fighter> people, {required int rounds, required this.skill, required int seed}) : seats = people.length, _dice = Dice(seed) {
-    guys.addAll([for (final f in people) Guy(f, person: true)]);
+  /// With [bots], or else with as many of the computer as it takes to be four.
+  Party(List<Fighter> people, {List<Fighter>? bots, required int rounds, required this.skill, required int seed}) : seats = people.length, _dice = Dice(seed) {
+    guys.addAll([for (final f in people) Guy(f, person: true), for (final f in bots ?? const <Fighter>[]) Guy(f)]);
     final others = [...Fighter.values]..removeWhere(people.contains);
     _dice.shuffle(others);
-    while (guys.length < 4) {
+    while (bots == null && guys.length < 4) {
       guys.add(Guy(others.removeLast()));
     }
     final all = [...Mini.values];

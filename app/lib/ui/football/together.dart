@@ -40,6 +40,10 @@ class FootballMeeting extends Meeting {
   @override
   int get most => Football.most;
 
+  /// Each team has a computer to play for it.
+  @override
+  int get least => 1;
+
   @override
   String get about => tr('Four against four, no referee. Alone on a team, you play everyone. Hold pass for a stronger one. With a full star, hold shoot for a super goal and let go when the needle is in the middle. A golden crate makes your skill super for ten seconds');
 
@@ -156,20 +160,33 @@ class FootballMeeting extends Meeting {
 
   @override
   Widget options(BuildContext context, Guest mine, void Function(Guest) onChange) => Column(spacing: 12, children: [
-        Choice(tr('Team'), [(0, tr('Reds')), (1, tr('Blues'))], _team(mine), (t) => onChange({...mine, 'team': t})),
+        _teams(mine, onChange),
         _pick(mine, onChange),
       ]);
 
-  static Widget _pick(Guest mine, void Function(Guest) onChange) => _Mates(_mates(mine), teamSeats[_team(mine)], (m) => onChange({...mine, 'mates': [for (final one in m) one.name]}));
+  static Widget _teams(Guest one, void Function(Guest) onChange) => Choice(tr('Team'), [for (final t in const [0, 1]) (t, _called(t))], _team(one), (t) => onChange({...one, 'team': t}));
+  static String _called(int team) => team == 0 ? tr('Reds') : tr('Blues');
 
   @override
-  Widget sign(Guest guest, int seat) => FighterView(_of(guest), teamSeats[_team(guest)], size: 26);
+  Widget botOptions(Guest bot, void Function(Guest) onChange) => _teams(bot, onChange);
+
+  /// Where somebody is missing.
+  @override
+  Guest newBot(List<Guest> all) => {'team': all.where((g) => _team(g) == 0).length > all.where((g) => _team(g) == 1).length ? 1 : 0};
+
+  @override
+  String team(Guest guest) => _called(_team(guest));
+
+  @override
+  int colour(Guest guest, int seat) => teamSeats[_team(guest)];
+
+  static Widget _pick(Guest mine, void Function(Guest) onChange) => _Mates(_mates(mine), teamSeats[_team(mine)], (m) => onChange({...mine, 'mates': [for (final one in m) one.name]}));
 
   @override
   Map<String, Object?> get rules => {'skill': _skill};
 
   @override
-  Widget rulesView(BuildContext context, int people, VoidCallback onChange) => Choice(tr('Difficulty'), skills, _skill, (n) {
+  Widget rulesView(BuildContext context, int bots, VoidCallback onChange) => Choice(tr('Difficulty'), skills, _skill, (n) {
         _skill = n;
         onChange();
       });
@@ -209,10 +226,10 @@ class FootballMeeting extends Meeting {
   }
 
   @override
-  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
+  Widget? game(Room room, List<Guest> guests, List<Guest> bots, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
     final skill = rules['skill'];
-    if (skill is! int || skill < 0 || skill > 2 || guests.length > most) return null;
-    final play = Netplay(Football([for (final g in guests) (fighter: _of(g), team: _team(g))], mates: _both(guests), skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
+    if (skill is! int || skill < 0 || skill > 2) return null;
+    final play = Netplay(Football([for (final g in guests) (fighter: _of(g), team: _team(g))], bots: [for (final b in bots) (fighter: _of(b), team: _team(b))], mates: _both(guests), skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
     room.join(play);
     final view = PitchView();
     return Arena.together(

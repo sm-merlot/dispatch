@@ -47,6 +47,9 @@ class Room extends ChangeNotifier {
 
   /// Whether the server passes on what one [tells] the others.
   bool passes = false;
+
+  /// Whether it begins a game for one, against bots.
+  bool alone = false;
   void Function(String what)? onTold;
   void tells(String what) => _say({'tell': what});
 
@@ -120,6 +123,7 @@ class Room extends ChangeNotifier {
         onTold?.call(what);
       case {'players': final List<Object?> all, 'you': final int you}:
         passes = said['tells'] == true;
+        alone = said['alone'] == true;
         guests = [for (final g in all) g is Guest ? g : const {}];
         me = you;
         // Over for the others, but not seen here: it was away for too long.
