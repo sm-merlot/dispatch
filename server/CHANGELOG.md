@@ -1,5 +1,11 @@
 # board-server
 
+## 0.29.1
+
+### Patch Changes
+
+- 4fdd227: No longer counts games that the app doesn't have any more.
+
 ## 0.29.0
 
 ### Minor Changes

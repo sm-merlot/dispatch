@@ -1,5 +1,13 @@
 # dispatch-app
 
+## 0.114.0
+
+### Minor Changes
+
+- 4fdd227: Hangman, Gin rummy, Last card and Rent day are gone for good. In your chats, old games of these show as a line of text.
+  
+  Android: "Suggest new photos" is gone, and with it the permission to see all your photos.
+
 ## 0.113.0
 
 ### Minor Changes
