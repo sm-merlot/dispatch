@@ -10,6 +10,7 @@ import '../../games/play.dart';
 import '../../words/tr.dart';
 import '../group_screen.dart' show nameOf;
 import 'game_panel.dart';
+import 'new_game.dart';
 
 /// The games that go on in all chats, those that wait for the user first.
 class GamesScreen extends ConsumerWidget {
@@ -19,6 +20,7 @@ class GamesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
         appBar: AppBar(title: Text(tr('Your games'))),
+        floatingActionButton: FloatingActionButton.extended(onPressed: () => _alone(context, ref), icon: const Icon(Icons.add), label: Text(tr('Play alone'))),
         body: SafeArea(
           child: ListenableBuilder(
             listenable: client,
@@ -37,6 +39,8 @@ class GamesScreen extends ConsumerWidget {
                 );
               }
               return ListView(
+                // Below the button.
+                padding: const EdgeInsets.only(bottom: 88),
                 children: [
                   for (final (title, waits) in [(tr('Your turn'), true), (tr('Waiting for the others'), false)])
                     if (all.where((g) => g.game.turnOf(me) == waits).toList() case final some when some.isNotEmpty) ...[
@@ -53,15 +57,23 @@ class GamesScreen extends ConsumerWidget {
         ),
       );
 
+  /// It is kept in the chat with oneself.
+  Future<void> _alone(BuildContext context, WidgetRef ref) async {
+    final id = await newGame(context, client, client.account);
+    if (id != null && context.mounted) _open(context, ref, client.me, id);
+  }
+
+  void _open(BuildContext context, WidgetRef ref, Contact chat, String game) {
+    ref.read(openGameProvider.notifier).open(chat.address, game);
+    ref.read(openChatProvider.notifier).open(PersonPeer(chat));
+    Navigator.of(context).pop();
+  }
+
   Widget _tile(BuildContext context, WidgetRef ref, Contact chat, Game game) => ListTile(
         leading: Icon(Icons.sports_esports_outlined, color: game.turnOf(client.account) ? Theme.of(context).colorScheme.primary : null),
         title: Text('${game.kind.title} · ${chat.isMe ? tr('You') : chat.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(gameWords(game, client.account, (a) => nameOf(client, a)), maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: Text(MaterialLocalizations.of(context).formatCompactDate(game.at.toLocal()), style: Theme.of(context).textTheme.bodySmall),
-        onTap: () {
-          ref.read(openGameProvider.notifier).open(chat.address, game.id);
-          ref.read(openChatProvider.notifier).open(PersonPeer(chat));
-          Navigator.of(context).pop();
-        },
+        onTap: () => _open(context, ref, chat, game.id),
       );
 }
