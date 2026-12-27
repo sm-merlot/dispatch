@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../games/brawl.dart' show Fighter;
 import '../../games/netplay.dart';
 import '../../games/party.dart';
+import '../../games/result.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
 import '../brawl/brawl_screen.dart';
@@ -117,7 +118,7 @@ class PartyMeeting extends Meeting {
   }
 
   @override
-  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd}) {
+  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
     final rounds = rules['rounds'], skill = rules['skill'];
     if (rounds is! int || rounds < 1 || rounds > Mini.values.length || skill is! int || skill < 0 || skill > 2) return null;
     final play = Netplay(Party([for (final g in guests) _of(g)], rounds: rounds, skill: skill, seed: seed), me: room.me, seats: guests.length, ready: 120);
@@ -132,6 +133,7 @@ class PartyMeeting extends Meeting {
       buttons: (_) => _buttons,
       go: tr('Let\'s party!'),
       ending: (g) => _ending(g, names),
+      onOver: (g) => onOver((won: [for (final i in g.winners) if (i < guests.length) i], points: [for (final p in g.guys.take(guests.length)) p.points])),
       onEnd: onEnd,
     );
   }

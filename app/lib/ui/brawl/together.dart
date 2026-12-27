@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../games/brawl.dart';
 import '../../games/netplay.dart';
+import '../../games/result.dart';
 import '../../games/room.dart';
 import '../../words/tr.dart';
 import '../fast/arena.dart';
@@ -76,7 +77,7 @@ class BrawlMeeting extends Meeting {
   }
 
   @override
-  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd}) {
+  Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required void Function(Outcome) onOver, required VoidCallback onEnd}) {
     final (computers, skill, place) = (rules['computers'], rules['skill'], rules['place']);
     if (computers is! int || skill is! int || computers < 0 || computers + guests.length > Brawl.most || skill < 0 || skill > 2 || place is! int || place < -1 || place >= Place.values.length) return null;
     final play = Netplay(
@@ -105,6 +106,7 @@ class BrawlMeeting extends Meeting {
           },
           null,
         ),
+        onOver: (g) => onOver((won: [if (g.fight.winner case final w? when w < guests.length) w], points: const [])),
         onEnd: onEnd,
       ),
     );

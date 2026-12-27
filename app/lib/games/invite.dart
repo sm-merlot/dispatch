@@ -30,8 +30,11 @@ class Invite {
 
   static const sign = '👾 ';
 
+  /// Its first line, without the key: to quote it.
+  String get said => '$sign${kind.english}, who dares?';
+
   /// In English, as all that is sent.
-  String text() => '$sign${kind.english}, who dares?${key == null ? '' : ' #$key'}\nplay: ${kind.id}, room: $room';
+  String text() => '$said${key == null ? '' : ' #$key'}\nplay: ${kind.id}, room: $room';
   String get line => '$sign${tr('{0}, who dares?', [kind.title])}';
 
   static final _said = RegExp(r'^👾 [^\n#]*(?:#([0-9a-f]{32}))?\nplay: ([a-z-]+), room: ([0-9a-f]{32})\s*$');

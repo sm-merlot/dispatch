@@ -8,6 +8,7 @@ import '../chat/peer.dart';
 import '../chat/poll.dart';
 import '../games/game.dart' show GameMessage;
 import '../games/invite.dart' show Invite;
+import '../games/result.dart' show Result;
 import '../games/score.dart' show Score;
 import '../games/play.dart';
 import '../chat/shared_theme.dart';
@@ -342,6 +343,7 @@ String preview(ChatMessage m) {
   if (SharedTheme.parse(m.body) case final theme?) return theme.line;
   if (Invite.parse(m.body) case final invite?) return invite.line;
   if (Score.parse(m.body) case final score?) return score.line;
+  if (Result.parse(m.body) case final result?) return '🕹 ${result.kind.title}: ${tr('the game is over')}';
   if (GameMessage.parse(m.body) case final game?) return gameLine(game, m);
   final body = textWithoutFiles(m);
   final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();

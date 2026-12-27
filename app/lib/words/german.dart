@@ -2122,4 +2122,6 @@ const inGerman = {
   'Not during a call': 'Nicht während eines Anrufs',
   'Update the app to play this game': 'Zum Spielen bitte die App aktualisieren',
   'Begun with an older version of the app: start a new game': 'Mit einer älteren Version der App begonnen: fang ein neues Spiel an',
+  'Best together: {0}': 'Zusammen am besten: {0}',
+  'Last game: {0}': 'Letztes Spiel: {0}',
 };
