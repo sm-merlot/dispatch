@@ -1402,7 +1402,6 @@ const inPlatt = {
   'This room is full.': 'Dèr Saal ìsch voll.',
   'They have begun already. Try again in a few minutes.': 'Se hònn schùnn òngefòng. Prowwìer ’s ìn e paar Minùtte nommòl.',
   'They went on without you.': 'Se hònn ohne disch widderschtgemacht.',
-  'Not the same version of the app: {0}': 'Nìtt dìe sèlb Version vòn der App: {0}',
   'Waiting for the others…': '’s wèrrd ùff d’ ònnere gewaart…',
   'Begin when all are here': 'Ònfònge, wènn all dò sìnn',
   '{0} begins': '{0} fòngt òn',
@@ -2115,4 +2114,7 @@ const inPlatt = {
   'Stop talking': 'Nìmméh rédde',
   'Turn on the microphone': 'Mikro ònschdélle',
   'Not during a call': 'Nìtt bie eme Ònruf',
+  'The app has to be updated first: {0}': 'D’ App mùss érscht aktualisìert wèrre: {0}',
+  'Update the app to play this game': 'Aktualisìer d’ App, fer das Schbiel ze schbiele',
+  'Begun with an older version of the app: start a new game': 'Mét ere äldere Version vòn der App òngefòng: Fòng e nèijes Schbiel òn',
 };

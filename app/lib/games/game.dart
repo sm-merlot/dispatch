@@ -3,6 +3,7 @@ import 'dart:math';
 import 'battleships.dart';
 import 'chess.dart';
 import 'dots.dart';
+import 'for_bots.dart';
 import 'gin.dart';
 import 'guessing.dart';
 import 'know.dart';
@@ -36,11 +37,20 @@ enum GameKind {
   final String id, english;
   String get title => tr(english);
 
+  /// Another number whenever the same moves lead to something else, or there are
+  /// new ones: only apps with the same can play together. Goes along with who
+  /// asks for a game, unless it is 1.
+  int get rules => 1;
+
   /// After its name, which can be a question.
   String get colon => english.endsWith('?') ? ' ' : ': ';
 
   /// Everyone guesses, and nobody has to wait for a turn.
   bool get guessing => this == hangman || this == drawing;
+
+  /// Whether an agent can play it: it has no eyes for a drawing, and could read
+  /// a word or an answer.
+  bool get forBots => !guessing && this != know && this != rent;
 
   static const quick = [ticTacToe, fourInARow, dots, signs];
   static const boards = [rent, chess, battleships];
@@ -87,7 +97,7 @@ enum GameKind {
 /// with how to answer: see [Game.howTo]. Which of them count is up
 /// to [Game.all].
 class GameMessage {
-  const GameMessage({required this.kind, required this.id, this.move, this.play, this.over = false, this.after, this.word, this.sketch});
+  const GameMessage({required this.kind, required this.id, this.move, this.play, this.over = false, this.after, this.word, this.sketch, this.rules = 1});
   final GameKind kind;
 
   /// Of the game, not the message.
@@ -106,10 +116,16 @@ class GameMessage {
   final String? word;
   final String? sketch;
 
+  /// Of the app that asks: see [GameKind.rules].
+  final int rules;
+
   static const shown = '🎮 ', hidden = '🕹 ';
 
   /// Gives up, and asks for a draw or agrees to it.
   static const resign = 'resign', draw = 'draw';
+
+  /// Not a move in any game: reminds an agent that it is on.
+  static const remind = 'go';
 
   static final _random = Random.secure();
   static String newId() => [for (var i = 0; i < 4; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
@@ -125,6 +141,7 @@ class GameMessage {
         if (after != null) 'after: $after',
         if (word != null) 'word: $word',
         if (sketch != null) 'sketch: $sketch',
+        if (rules != 1) 'rules: $rules',
       ].join(', ')}';
 
   /// The first line of a message, in the user's language. Null when it is not
@@ -162,7 +179,7 @@ class GameMessage {
     final kind = GameKind.values.where((k) => k.id == said['game']).firstOrNull;
     final id = said['id'], move = int.tryParse(said['move'] ?? '');
     if (kind == null || id == null || said.containsKey('move') != said.containsKey('play') || said.containsKey('move') && move == null) return null;
-    return GameMessage(kind: kind, id: id, move: move, play: said['play'], over: said['over'] == 'yes', after: said['after'], word: said['word'], sketch: said['sketch']);
+    return GameMessage(kind: kind, id: id, move: move, play: said['play'], over: said['over'] == 'yes', after: said['after'], word: said['word'], sketch: said['sketch'], rules: int.tryParse(said['rules'] ?? '') ?? 1);
   }
 }
 
@@ -207,6 +224,11 @@ class Game {
 
   bool get over => ending != null;
 
+  /// Begun by an app with other rules, so what is done in it can't be followed:
+  /// this one has to be updated, or the game is from before it was.
+  bool get tooNew => first.rules > kind.rules;
+  bool get tooOld => first.rules < kind.rules;
+
   /// What is to be guessed.
   String? get word => hangman?.word ?? drawing?.word;
 
@@ -216,7 +238,7 @@ class Game {
 
   /// Whether [who] can do something now.
   bool turnOf(String who) {
-    if (over) return false;
+    if (over || tooNew || tooOld) return false;
     if (kind.guessing) return who != by;
     if (table case final now?) return now.round == null ? now.canJoin(who) : now.waitsFor.contains(who);
     if (know case final now?) return (sideOf(who) != null || other == null) && !now.said.containsKey(sideOf(who) ?? 0);
@@ -226,6 +248,8 @@ class Game {
   /// For an agent, which has no board to look at: how it stands, and how to
   /// play. Its answer is a message like any other of a game.
   String get howTo {
+    // An agent never asks for a game, so it sits at the second seat.
+    if (table != null) return tableHowTo(this, 1);
     final now = position!;
     if (over) return '\n(The game is over. There is nothing to answer.)';
     // Only who doesn't read this can have asked for a draw, also out of turn.
@@ -259,10 +283,12 @@ class Game {
 (A game in Dispatch, just for fun: play to win, but don't take long. ${turn ? 'It is your move.' : 'It is my move.'}
 ${board.join('\n')}${offered ? '\nI would like a draw. To agree, the move is ${GameMessage.draw}.' : ''}
 Allowed: ${[if (offered) GameMessage.draw, if (turn) ...now.allowed].join(' ')}
-Answer with the notify skill, with a message of exactly these two lines, your move in place of MOVE:
+$howToAnswer''';
+  }
+
+  String get howToAnswer => '''Answer with the notify skill, with a message of exactly these two lines, your move in place of MOVE:
 ${GameMessage(kind: kind, id: id, move: moves + 1, play: 'MOVE').text()}
 To talk about it, send another message. To give up, the move is ${GameMessage.resign}.)''';
-  }
 
   static bool _sound(GameMessage m) => switch (m.kind) {
         GameKind.hangman => switch (showWord(m.word ?? '')) { final w? => Hangman.fits(w), null => false },
@@ -293,6 +319,11 @@ To talk about it, send another message. To give up, the move is ${GameMessage.re
   bool _take(String who, GameMessage m) {
     final play = m.play!;
     if (over) return false;
+    if (tooNew || tooOld) {
+      // Only that it is over can be said for sure.
+      if (m.over) ending = (winner: null, how: '');
+      return m.over;
+    }
     if (kind.guessing) {
       // Who set it can only give the answer away.
       if (who == by) {

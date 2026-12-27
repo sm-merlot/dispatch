@@ -111,7 +111,7 @@ class GamePanel extends ConsumerWidget {
       client.playGame(chat, game, move);
     }
 
-    final mine = game.turnOf(me), plays = game.sideOf(me) != null;
+    final mine = game.turnOf(me), other = game.tooNew || game.tooOld, plays = game.sideOf(me) != null;
     final asked = game.offers != null && game.offers != me && plays;
     final others = runningGames(client.games(chat), me).where((g) => g.id != game.id).toList();
     return Column(
@@ -138,7 +138,7 @@ class GamePanel extends ConsumerWidget {
                 ),
               ),
               if (others.isNotEmpty) _GamesMenu(others, client: client, chat: chat, others: true),
-              if (!game.over && (plays || game.by == me))
+              if (!game.over && !other && (plays || game.by == me))
                 PopupMenuButton<void>(
                   tooltip: tr('More about the game'),
                   itemBuilder: (_) => [
@@ -178,9 +178,9 @@ class GamePanel extends ConsumerWidget {
                   else if (game.table case final table?) ...[
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
-                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over ? play : null),
+                      child: TableView(game, me: me, nameOf: name, onPlay: mine ? play : null, onAny: plays && !game.over && !other ? play : null),
                     ),
-                    if (!game.over && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Begin'))),
+                    if (!game.over && !other && game.by == me && table.canBegin) FilledButton(onPressed: () => play(GameTable.begin), child: Text(tr('Begin'))),
                   ] else
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: _boardWidth(context) * (game.kind == GameKind.battleships ? 0.9 : 1)),
@@ -194,11 +194,11 @@ class GamePanel extends ConsumerWidget {
                         }
                       }, child: Text(tr('Not sent. Send again'))),
                   if (asked && !game.over) FilledButton(onPressed: () => play(GameMessage.draw), child: Text(tr('Agree to a draw'))),
-                  if (game.over && game.know == null && (plays || game.kind.guessing))
+                  if (game.tooOld || game.over && !game.tooNew && game.know == null && (plays || game.kind.guessing))
                     FilledButton.icon(
                       onPressed: () => _again(context, ref, client, chat, game),
                       icon: const Icon(Icons.replay),
-                      label: Text(game.kind.guessing ? tr('New game') : tr('Rematch')),
+                      label: Text(game.kind.guessing || game.tooOld ? tr('New game') : tr('Rematch')),
                     ),
                 ],
               ),
@@ -261,6 +261,7 @@ class _GameDockState extends ConsumerState<GameDock> {
     final me = widget.client.account, chat = widget.chat;
     final games = widget.client.games(chat);
     if (games.isEmpty) return const SizedBox.shrink();
+    if (widget.client.isModel(chat)) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? widget.client.remind(chat) : null);
     final now = ref.watch(openGameProvider);
     final open = now?.chat == chat ? openGame(games, now!.id) : null;
     if (widget.beside && open != null) return const SizedBox.shrink();

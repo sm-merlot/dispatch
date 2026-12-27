@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/client.dart';
 import '../../games/battleships.dart';
@@ -13,6 +14,8 @@ import '../../games/play.dart';
 import '../../games/position.dart';
 import '../../games/rows.dart';
 import '../../games/table.dart';
+import '../../games/word_by_word.dart';
+import '../../games/word_list.dart';
 import '../brawl/brawl_screen.dart';
 import '../brawl/painter.dart';
 import '../fast/start_screen.dart';
@@ -31,9 +34,8 @@ import '../../words/tr.dart';
 /// begun in [chat], or null.
 Future<String?> newGame(BuildContext context, ChatClient client, String chat) async {
   final navigator = Navigator.of(context);
-  // An agent has no eyes for a drawing, and could read the word. Nobody can hide
-  // ships from themselves, or guess what they say.
-  bool fits(GameKind kind) => (!kind.guessing && !kind.atTable && kind != GameKind.know || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && kind != GameKind.know || chat != client.account);
+  // Nobody can hide ships from themselves, or guess what they say.
+  bool fits(GameKind kind) => (kind.forBots || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && kind != GameKind.know || chat != client.account);
   // Three are enough to find them again.
   final last = {for (final g in client.games(chat).values.toList().reversed) g.kind}.where(fits).take(3).toList();
   // Those need eyes and thumbs.
@@ -94,6 +96,10 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
       return newKnow(navigator.context, client, chat);
     case final kind when kind.atTable:
       final setup = await showDialog<Setup>(context: navigator.context, builder: (_) => RulesDialog(kind, group: client.groups.has(chat)));
+      // An agent is told which words it could lay.
+      if (setup != null && kind == GameKind.words && client.isModel(chat) && navigator.mounted) {
+        await ProviderScope.containerOf(navigator.context).read(wordListProvider(WordByWord.lettersOf(setup)).future).then<void>((_) {}, onError: (_) {});
+      }
       return setup == null ? null : client.startGame(chat, kind, word: setup.text);
     case _:
       return client.startGame(chat, kind);

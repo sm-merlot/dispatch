@@ -251,8 +251,13 @@ void main() {
   });
 
   testWidgets('who has other rules can\'t play, and a full room says so', (t) async {
-    final s = await meet(t, FastKind.dustUp, rules: 99);
-    expect(find.text('Not the same version of the app: Ana'), findsOneWidget);
+    await meet(t, FastKind.dustUp, rules: 99);
+    // Hers are newer, and then older.
+    expect(find.text('The app has to be updated first: You'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+    final s = await meet(t, FastKind.dustUp, rules: 2);
+    expect(find.text('The app has to be updated first: Ana'), findsOneWidget);
     expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Go!')).onPressed, null);
     await s.close(WebSocketStatus.policyViolation, 'full');
     await t.pump();

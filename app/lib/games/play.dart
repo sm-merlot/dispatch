@@ -37,7 +37,7 @@ extension Games on ChatClient {
   String startGame(String chat, GameKind kind, {String? word, Sketch? sketch, String? after}) {
     usedGame(kind, finished: false);
     final id = GameMessage.newId();
-    final text = GameMessage(kind: kind, id: id, after: after, word: word == null ? null : hideWord(word), sketch: sketch?.text).text();
+    final text = GameMessage(kind: kind, id: id, after: after, word: word == null ? null : hideWord(word), sketch: sketch?.text, rules: kind.rules).text();
     sendAside(chat, isModel(chat) ? '$text${_fold(chat, [(who: account, at: DateTime.now(), body: text)])[id]!.howTo}' : text);
     return id;
   }
@@ -52,6 +52,19 @@ extension Games on ChatClient {
     if (before == null || now == null || key(before) == key(now)) return;
     if (now.over) usedGame(game.kind, finished: true);
     sendAside(chat, '${message(now.over).text(now.over ? _ended(now, play) : '')}${isModel(chat) ? now.howTo : ''}');
+  }
+
+  /// An agent does one thing for each message. When it is on again after that,
+  /// or what it said doesn't count, it has to be told. Three times at the most.
+  void remind(String chat) {
+    if (!isModel(chat)) return;
+    final last = store.messages(chat).firstOrNull;
+    if (last == null || last.mine || DateTime.now().difference(last.at) > const Duration(days: 1)) return;
+    final game = games(chat).values.where((g) => last.body.contains('id: ${g.id}')).lastOrNull;
+    if (game == null || !game.turnOf(chat)) return;
+    final reminder = GameMessage(kind: game.kind, id: game.id, move: game.moves + 1, play: GameMessage.remind).text();
+    if (store.aboutGames(chat).where((m) => m.mine && m.body.startsWith(reminder)).length >= 3) return;
+    sendAside(chat, '$reminder${game.howTo}');
   }
 
   /// Guesses a letter, a word or what it is.
@@ -70,6 +83,8 @@ extension Games on ChatClient {
 /// How it stands, for [me].
 String gameWords(Game game, String me, String Function(String address) nameOf) {
   String name(String? who) => who == null ? tr('Someone') : who == me ? tr('You') : nameOf(who);
+  if (game.tooNew) return tr('Update the app to play this game');
+  if (game.tooOld) return game.over ? tr('the game is over') : tr('Begun with an older version of the app: start a new game');
   final position = game.position;
   if (game.ending case (:final winner, :final how)) {
     if (game.word case final word?) {

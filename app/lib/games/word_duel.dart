@@ -73,13 +73,16 @@ class WordDuel extends Round {
     return null;
   }
 
+  static final _guess = RegExp(r'^(\d)-([A-Z]{5})$');
+
   /// Hidden from a quick look: the others may still be guessing.
   String says(String guess) => hideWord('${past.length + 1}-$guess');
 
+  /// An agent can't hide its guess, and says it as it is.
   @override
   WordDuel? play(int seat, String move) {
     if (!canAct(seat)) return null;
-    final m = RegExp(r'^(\d)-([A-Z]{5})$').firstMatch(showWord(move) ?? '');
+    final m = _guess.firstMatch(move) ?? _guess.firstMatch(showWord(move) ?? '');
     if (m == null || int.parse(m[1]!) != past.length + 1) return null;
     final guess = m[2]!;
     if (guesses[seat].contains(guess) || misses(seat, guess) != null) return null;
