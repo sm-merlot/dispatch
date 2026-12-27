@@ -1,3 +1,5 @@
+import 'package:client/ui/games/game_panel.dart' show GameTile;
+import 'package:client/games/game.dart';
 import 'package:client/chat/client.dart' show quotable;
 import 'dart:async';
 import 'dart:convert';
@@ -480,7 +482,7 @@ void main() {
     expect((talks.room, talks.key), ('b' * 32, 'c' * 32));
     link.receive("<message from='ana@example.net/x' to='me@example.org' type='chat' id='i1'><body>${invite.text()}</body></message>");
     await t.pumpAndSettle();
-    expect(find.text('👾 Dust-up, who\'s in?'), findsOneWidget);
+    expect(find.text('Dust-up: Want to join?'), findsOneWidget);
     await ui.look(t, 'invite');
     expect(quotable(ui.clientOf(t).store.messages('ana@example.net').first), '👾 Dust-up, who dares?');
 
@@ -500,10 +502,31 @@ void main() {
     final sent = link.sent.skip(before).firstWhere((s) => s.firstTag('body') != null);
     expect(sent.firstTag('replace')!.attributes['id'], sent.id);
     expect([for (final w in client.tallies(ana)['b' * 32]!.wins) (w.who, w.wins)], [(me, 2), (ana, 1)]);
-    expect(find.text('👾 Dust-up'), findsOneWidget);
-    expect(find.text('🏆 2'), findsOneWidget);
+    expect((find.text('Dust-up: You won').evaluate().length, find.text('Wins: You 2 · Ana 1').evaluate().length), (1, 1));
     expect(find.textContaining('the game is over'), findsNothing);
     await ui.look(t, 'scoreboard');
+    // Another one joins the tile, and so does a game with turns.
+    link.receive("<message from='$ana/x' to='$me' type='chat' id='i2'><body>${const GameMessage(kind: GameKind.ticTacToe, id: 'ttt').text()}</body></message>");
+    link.receive("<message from='$ana/x' to='$me' type='chat' id='i3'><body>${Invite(FastKind.party, 'd' * 32).text()}</body></message>");
+    says('r5', Result(FastKind.party, 'd' * 32, 5, who: const [ana, me], won: const [0], points: const [6, 2]));
+    await t.pumpAndSettle();
+    expect((find.byType(GameTile).evaluate().length, find.text('Party games: Ana won').evaluate().length, find.text('Ana 6 · You 2').evaluate().length, find.text('Wins: You 2 · Ana 2').evaluate().length), (1, 1, 1, 1));
+    // How well it went in a kitchen: the best of each counts.
+    link.receive("<message from='$ana/x' to='$me' type='chat' id='i4'><body>${Invite(FastKind.kitchen, 'e' * 32).text()}</body></message>");
+    says('r6', Result(FastKind.kitchen, 'e' * 32, 6, who: const [ana, me], won: const [], points: const [13]));
+    await t.pumpAndSettle();
+    expect(find.text('Too many cooks: Best together: 13'), findsOneWidget);
+    for (final (n, points) in const [[200, 0, 2], [90, 0, 1], [320, 3, 3], [20, 1, 0]].indexed) {
+      says('k$n', Result(FastKind.kitchen, 'e' * 32, 10 + n, who: const [ana, me], won: const [], points: points));
+    }
+    await t.pumpAndSettle();
+    expect('${client.kitchenStars(ana)}', '{0: 2, 3: 3, 1: 0}');
+    expect((find.text('Too many cooks: Two rooms ☆☆☆').evaluate().length, find.text('Points: 20 · ⭐ 5/30').evaluate().length), (1, 1));
+    await ui.look(t, 'tile-live');
+    await t.tap(find.byIcon(Icons.expand_more));
+    await t.pumpAndSettle();
+    expect((find.text('Dust-up: You won').evaluate().length, find.textContaining('Tic-tac-toe').evaluate().isNotEmpty), (1, true));
+    await ui.look(t, 'tile-live-open');
     await t.tap(find.text('Join'));
     await frames(t, 20);
     // This chat server knows of no play server.

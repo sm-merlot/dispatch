@@ -3,13 +3,13 @@ import 'secret.dart';
 
 /// The fast games one can meet for on the play server.
 enum FastKind {
-  dustUp('dust-up', 'Dust-up', rules: 17),
-  kitchen('kitchen', 'Too many cooks', rules: 15),
-  football('football', 'Studs up', rules: 16),
-  party('party', 'Party games', rules: 12);
+  dustUp('dust-up', 'Dust-up', '👾', rules: 17),
+  kitchen('kitchen', 'Too many cooks', '🍲', rules: 15),
+  football('football', 'Studs up', '⚽', rules: 16),
+  party('party', 'Party games', '🎉', rules: 12);
 
-  const FastKind(this.id, this.english, {required this.rules});
-  final String id, english;
+  const FastKind(this.id, this.english, this.sign, {required this.rules});
+  final String id, english, sign;
 
   /// Another number whenever the game goes on differently after the same
   /// presses: only apps with the same can play together.

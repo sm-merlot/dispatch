@@ -148,9 +148,7 @@ class _GameTile extends StatelessWidget {
           },
           switch (kind) {
             FastKind.dustUp => const FighterView(Fighter.dot, 0, size: 48),
-            FastKind.kitchen => const FittedBox(child: Text('🍲')),
-            FastKind.football => const FittedBox(child: Text('⚽')),
-            FastKind.party => const FittedBox(child: Text('🎉')),
+            _ => FittedBox(child: Text(kind.sign)),
           },
         ),
       final SoloKind kind => (kind.title, kind.about, FittedBox(child: Text(kind.sign))),

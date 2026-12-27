@@ -1,5 +1,6 @@
 import '../chat/client.dart';
 import 'invite.dart';
+import 'kitchen.dart';
 
 /// How a fast game ended for those who played: the seats that won, and points,
 /// which each game counts its own way.
@@ -21,6 +22,10 @@ class Result {
 
   /// When it was said, for one that was.
   final DateTime? at;
+
+  /// In a kitchen the points are for all, and then come the kitchen and its
+  /// stars, unless it is from an app before 0.116.
+  ({int level, int stars})? get kitchen => kind == FastKind.kitchen && points.length == 3 && points[1] < Kitchen.levels && points[2] <= Kitchen.mostStars ? (level: points[1], stars: points[2]) : null;
 
   static const _sign = '🕹 ';
 
@@ -79,6 +84,19 @@ extension Results on ChatClient {
     final tallies = {for (final MapEntry(:key, :value) in all.entries) key: Tally([...value.values])};
     kept[chat] = (version: version, tallies: tallies);
     return tallies;
+  }
+
+  /// The most stars that were got in each kitchen in [chat].
+  Map<int, int> kitchenStars(String chat) {
+    final best = <int, int>{};
+    // Signed out in the middle of it.
+    if (closed) return best;
+    for (final tally in tallies(chat).values) {
+      for (final r in tally.results) {
+        if (r.kitchen case (:final level, :final stars)? when stars > (best[level] ?? -1)) best[level] = stars;
+      }
+    }
+    return best;
   }
 
   /// Unless somebody has said it already.

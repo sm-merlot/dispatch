@@ -30,6 +30,6 @@ extension Sessions on ChatClient {
         counts[who] = (counts[who] ?? 0) + (g.won.contains(who) ? 1 : 0);
       }
     }
-    return (games: count, wins: [for (final MapEntry(:key, :value) in counts.entries) (who: key, wins: value)]..sort((a, b) => b.wins.compareTo(a.wins)));
+    return (games: count, wins: [for (final MapEntry(:key, :value) in counts.entries) (who: key, wins: value)]..sort((a, b) => a.wins != b.wins ? b.wins - a.wins : a.who == account ? -1 : b.who == account ? 1 : 0));
   }
 }

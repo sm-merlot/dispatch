@@ -240,6 +240,11 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   /// They are still there.
   void _touched() => setState(() => _left = _patience);
 
+  Widget? _rules(BuildContext context) {
+    if (_meeting case final KitchenMeeting kitchen) kitchen.stars = widget.client.kitchenStars(widget.chat);
+    return _meeting.rulesView(context, _bots.length, _touched);
+  }
+
   List<Guest> _botsIn(Object? said) => !_meeting.hasBots || said is! List<Object?> ? const [] : [for (final b in said.take(_meeting.most)) if (b is Guest) b];
 
   void _changeBots(List<Guest> now) {
@@ -481,7 +486,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
                   ),
                   if (guests.length < 2 && first) Text(tr('Just you? Play alone in your own chat, or under Your games'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
                   if (_talks case final talk?) TalkCard(talk),
-                  if (first) ?_meeting.rulesView(context, _bots.length, _touched),
+                  if (first) ?_rules(context),
                   ?_meeting.options(context, _mine, _choose),
                 ]),
     );
@@ -558,60 +563,4 @@ class _ReadyButton extends StatelessWidget {
   Widget build(BuildContext context) => on
       ? FilledButton.tonalIcon(onPressed: onTap, icon: const Icon(Icons.check_circle, color: Colors.green), label: Text(tr('Ready')))
       : FilledButton(onPressed: onTap, child: Text(tr('I\'m ready')));
-}
-
-/// An invitation in the chat.
-class InviteCard extends StatelessWidget {
-  const InviteCard(this.invite, {super.key, required this.client, required this.chat, required this.color});
-  final Invite invite;
-  final ChatClient client;
-  final String chat;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final tally = client.tallies(chat)[invite.room], style = TextStyle(color: color, fontSize: 15);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(tally == null ? invite.line : '${Invite.sign}${invite.kind.title}', style: style.copyWith(fontWeight: FontWeight.w600)),
-        if (tally != null) ...[
-          const SizedBox(height: 6),
-          if (invite.kind == FastKind.kitchen)
-            Text(tr('Best together: {0}', [tally.best]), style: style)
-          else
-            for (final (:who, :wins) in tally.wins)
-              MergeSemantics(
-                child: Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
-                  Flexible(child: Text(who == client.account ? tr('You') : nameOf(client, who), maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
-                  Text('🏆 $wins', style: style.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                ]),
-              ),
-          if (_last(tally.results.last) case final last?) Text(tr('Last game: {0}', [last]), style: style.copyWith(fontSize: 13)),
-        ],
-        TextButton(
-          style: TextButton.styleFrom(foregroundColor: color),
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, invite))),
-          child: Text(tr('Join')),
-        ),
-      ],
-    );
-  }
-
-  /// One's own goals first.
-  String? _last(Result r) {
-    switch (r.kind) {
-      case FastKind.football when r.points.length == 2:
-        final [a, b] = [...r.points]..sort();
-        final seat = r.who.indexOf(client.account);
-        return seat < 0 || r.won.contains(seat) ? '$b:$a' : '$a:$b';
-      case FastKind.party when r.points.length >= r.who.length:
-        return [for (final (i, w) in r.who.indexed) '${w == client.account ? tr('You') : nameOf(client, w)} ${r.points[i]}'].join(' · ');
-      case FastKind.kitchen when r.points.isNotEmpty:
-        return '${r.points.first}';
-      case _:
-        return r.won.isEmpty ? tr('A draw') : null;
-    }
-  }
 }

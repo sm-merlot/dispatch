@@ -82,7 +82,6 @@ import 'steps_view.dart';
 import 'found.dart';
 import 'search_screen.dart' show jumpProvider;
 import 'brawl/score_view.dart';
-import 'fast/room_screen.dart' show InviteCard;
 import 'report.dart';
 import 'theme_card.dart';
 import 'theme.dart';
@@ -588,12 +587,9 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                       : () => forward(context, client, [...rows[i].reversed]),
                                   game: client.takesOptions(chat) || m.retracted ? null : switch (Score.parse(m.body)) {
                                     final score? => (ink) => ScoreCard(score, client: client, chat: chat, color: ink),
-                                    null => switch (Invite.parse(m.body)) {
-                                      final invite? => (ink) => InviteCard(invite, client: client, chat: chat, color: ink),
-                                      null => switch (GameMessage.ofUnknown(m.body)) {
-                                        final line? => (ink) => Text(line, style: TextStyle(color: ink, fontSize: 15, height: 1.35)),
-                                        null => null,
-                                      },
+                                    null => switch (GameMessage.ofUnknown(m.body)) {
+                                      final line? => (ink) => Text(line, style: TextStyle(color: ink, fontSize: 15, height: 1.35)),
+                                      null => null,
                                     },
                                   },
                                   preview: client.previewOf(chat, m),
