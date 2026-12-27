@@ -9,6 +9,7 @@ import 'package:client/games/know.dart';
 import 'package:client/games/position.dart';
 import 'package:client/games/questions.dart';
 import 'package:client/games/rows.dart';
+import 'package:client/games/table.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 T run<T extends Position>(T from, String moves) => moves.split(' ').fold(from, (p, m) => p.play(m)! as T);
@@ -209,10 +210,79 @@ void main() {
       final back = Sketch.parse(sketch.text)!;
       expect([for (final s in back.strokes) (s.colour, s.width, s.points.last)], [(5, 1, const Point(255, 128)), (8, 2, const Point(3, 4))]);
       expect([for (final no in ['', '!!', 'AAAA', '8AABAAA']) Sketch.parse(no)], everyElement(isNull));
-      final set = GameMessage(kind: GameKind.drawing, id: 'g1', word: hideWord('Hot air balloon'), sketch: sketch.text).text();
-      String say(String what) => move(1, hideWord(what), kind: GameKind.drawing);
-      final g = game([(me, set), (ana, say('A cloud, or rain')), (bo, say('hot-air BALLOON')), (ana, say('Egg'))], group: true)!;
-      expect([g.ending?.winner, g.drawing!.tried, g.guessers], [bo, ['A cloud, or rain', 'hot-air BALLOON'], [ana, bo]]);
+      // From before there were rounds: only the line is left.
+      expect(game([(me, '🎮 Draw and guess, who dares?\ngame: draw, id: g1, word: ${hideWord('Egg')}, sketch: ${sketch.text}')]), isNull);
+      final start = GameMessage(kind: GameKind.drawing, id: 'g1', word: hideWord('seats=2;seed=7;rounds=1;tries=2'), rules: 2).text();
+      String say(String play) => move(1, play, kind: GameKind.drawing);
+      String draw(int n, int level, String word) => say('$n.$level.${hideWord(word)}.${sketch.text}');
+      String guess(int n, String what) => say('$n.${hideWord(what)}');
+      final said = [
+        (me, start),
+        (ana, draw(0, 0, 'Egg')), // not hers to draw
+        (me, draw(0, 2, 'Hot air balloon')),
+        (me, guess(0, 'Hot air balloon')),
+        (ana, guess(0, 'A cloud, or rain')),
+        (ana, guess(0, 'a cloud or rain')), // the same again costs nothing
+        (ana, guess(0, 'hot-air BALOON')),
+        (ana, draw(1, 0, 'Egg')),
+        (me, guess(0, 'Late')),
+        (me, guess(1, 'Leg')),
+      ];
+      final g = game(said)!, r = g.table!.round! as Drawings;
+      expect([r.scores, r.count, r.last!.word, r.triesLeft(0), g.turnOf(me), g.turnOf(ana)], [[3, 1], 1, 'Hot air balloon', 1, true, false]);
+      final end = game([...said, (me, guess(1, 'Ego'))])!;
+      expect([end.ending?.winner, (end.table!.round! as Drawings).scores], [me, [3, 1]]);
+      expect(game([...said, (me, say('1'))])!.over, isTrue);
+      expect(game([...said, (me, guess(1, 'egg'))])!.table!.round!.scores, [4, 2]);
+      expect(game([...said, (ana, say(GameMessage.resign))])!.ending?.winner, me);
+    });
+
+    test('draw and guess with more than two: in any order, and one can leave', () {
+      const sketch = Sketch([Stroke(5, 1, [Point(0, 0), Point(255, 128)])]);
+      Drawings go(Drawings g, List<(int, String)> all) => all.fold(g, (g, m) => g.play(m.$1, m.$2)!);
+      final first = Drawings.deal(const Setup(seats: 3, seed: 9, choices: {'rounds': 2, 'tries': 3}), 3);
+      final g = first.play(0, first.draws(Level.easy, 'Snail', sketch))!;
+      final said = [(1, g.says('Snake')), (2, g.says('Snial')), (1, g.passes)];
+      for (final order in [[0, 1, 2], [1, 0, 2], [0, 2, 1]]) {
+        final then = go(g, [for (final i in order) said[i]]);
+        expect([then.scores, then.count, then.turn, then.round], [[1, 0, 3], 1, 1, 1]);
+      }
+      // Who has to draw leaves, or who is the last to guess.
+      final then = go(g, said).leave(1);
+      expect((then.turn, then.count, then.last!.word), (2, 2, 'Snail'));
+      expect(go(g, [said[1]]).leave(1).scores, [1, 0, 3]);
+      expect(first.wordFor(Level.hard), first.wordFor(Level.hard));
+      expect({for (var i = 0; i < 6; i++) Drawings.deal(const Setup(seats: 2, seed: 5), 2).wordFor(Level.easy)}, hasLength(1));
+      expect(then.wordFor(Level.easy), isNot(first.wordFor(Level.easy)));
+    });
+
+    test('a match: the most wins, over as soon as nobody can catch up', () {
+      var n = 0;
+      final said = <({String who, DateTime at, String body})>[];
+      void say(String who, GameMessage m) => said.add((who: who, at: DateTime.utc(2026, 1, 1, 0, n++), body: m.text()));
+      // Whom [winner] beats, or nobody.
+      void round(String id, String? after, String? winner, {int match = 1}) {
+        say(me, GameMessage(kind: GameKind.ticTacToe, id: id, after: after, match: match));
+        if (winner != null) say(winner == me ? ana : me, GameMessage(kind: GameKind.ticTacToe, id: id, move: 1, play: GameMessage.resign, over: true));
+      }
+
+      Match? match(String id) => switch (Game.all(said, other: (by) => by == me ? ana : me)) { final all => Match.around(all, all[id]!) };
+      round('a', null, ana, match: 3);
+      expect(match('a')!.over, isFalse);
+      round('b', 'a', me);
+      expect((match('b')!.over, match('b')!.round, match('a')!.round), (false, 2, 1));
+      round('c', 'b', me);
+      expect((match('c')!.over, match('c')!.winner, match('c')!.wins.first.wins), (true, me, 2));
+      round('d', 'c', null);
+      expect(match('d'), isNull);
+      round('e', 'c', ana, match: 5);
+      round('f', 'e', ana);
+      round('g', 'f', ana);
+      expect((match('f')!.over, match('g')!.over, match('g')!.winner), (false, true, ana));
+      round('h', 'h', null);
+      round('i', 'j', null);
+      round('j', 'i', null);
+      expect((match('h'), match('j')), (null, null));
     });
 
     test('how well do you know me', () {

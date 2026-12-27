@@ -376,7 +376,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     };
     final complete = client.store.olderFrom(chat).complete;
     final since = agent ? null : client.store.keys.since;
-    final rows = groupPictures(messages, since: since);
+    final rows = groupMessages(messages, since: since, games: !client.takesOptions(chat));
     // Those share one row, so there may be nothing to scroll for older ones.
     if (messages.any((m) => isFromBefore(m, since))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -549,6 +549,15 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                         : null,
                                     onDelete: () => _delete(context, client, chat, peer.title, rows[i], gone),
                                   )
+                                else if (!client.takesOptions(chat) && isOfGame(m))
+                                  GameTile(
+                                    [...rows[i].reversed],
+                                    key: goal ? _target : null,
+                                    client: client,
+                                    chat: chat,
+                                    newest: i == 0,
+                                    onDelete: () => _delete(context, client, chat, peer.title, rows[i], gone),
+                                  )
                                 else _Bubble(
                                   key: goal ? _target : null,
                                   // A word that was found stands out itself.
@@ -574,19 +583,16 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                       : () => unawaited(reportPerson(context, client, m.sender ?? chat, m.sender == null ? peer.title : nameOf(client, m.sender!),
                                           said: [for (final m in rows[i].reversed) m.body].join('\n'))),
                                   // A shared place that moves on belongs to its chat.
-                                  onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null || GameMessage.parse(m.body) != null
+                                  onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null 
                                       ? null
                                       : () => forward(context, client, [...rows[i].reversed]),
-                                  game: client.takesOptions(chat) || m.retracted ? null : switch (GameMessage.parse(m.body)) {
-                                    final game? => (ink) => GameCard(game, client: client, chat: chat, color: ink, text: m.body.split('\n').first),
-                                    null => switch (Score.parse(m.body)) {
-                                      final score? => (ink) => ScoreCard(score, client: client, chat: chat, color: ink),
-                                      null => switch (Invite.parse(m.body)) {
-                                        final invite? => (ink) => InviteCard(invite, client: client, chat: chat, color: ink),
-                                        null => switch (GameMessage.ofUnknown(m.body)) {
-                                          final line? => (ink) => Text(line, style: TextStyle(color: ink, fontSize: 15, height: 1.35)),
-                                          null => null,
-                                        },
+                                  game: client.takesOptions(chat) || m.retracted ? null : switch (Score.parse(m.body)) {
+                                    final score? => (ink) => ScoreCard(score, client: client, chat: chat, color: ink),
+                                    null => switch (Invite.parse(m.body)) {
+                                      final invite? => (ink) => InviteCard(invite, client: client, chat: chat, color: ink),
+                                      null => switch (GameMessage.ofUnknown(m.body)) {
+                                        final line? => (ink) => Text(line, style: TextStyle(color: ink, fontSize: 15, height: 1.35)),
+                                        null => null,
                                       },
                                     },
                                   },
@@ -933,7 +939,7 @@ class _Added extends StatelessWidget {
 
 /// Whether [b] came right after [a], from the same side.
 bool _together(ChatMessage a, ChatMessage b) =>
-    a.mine == b.mine && a.sender == b.sender && b.at.difference(a.at).inMinutes < 3;
+    a.mine == b.mine && a.sender == b.sender && b.at.difference(a.at).inMinutes < 3 && !isOfGame(a) && !isOfGame(b);
 
 class _Day extends StatelessWidget {
   const _Day(this.at);

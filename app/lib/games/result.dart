@@ -8,7 +8,7 @@ typedef Outcome = ({List<int> won, List<int> points});
 /// A fast game that was played in a room, for the invitation to it, which counts
 /// them. It goes as a message that is not shown, and rings nowhere.
 class Result {
-  const Result(this.kind, this.room, this.round, {required this.who, required this.won, required this.points});
+  const Result(this.kind, this.room, this.round, {required this.who, required this.won, required this.points, this.at});
   final FastKind kind;
   final String room;
 
@@ -18,6 +18,9 @@ class Result {
   /// The addresses, by seat, and the seats that won.
   final List<String> who;
   final List<int> won, points;
+
+  /// When it was said, for one that was.
+  final DateTime? at;
 
   static const _sign = '🕹 ';
 
@@ -29,7 +32,7 @@ class Result {
   /// Whether it is one, for where nothing else is asked.
   static bool isOne(String body) => body.startsWith(_sign) && _said.hasMatch(body);
 
-  static Result? parse(String body) {
+  static Result? parse(String body, {DateTime? at}) {
     final m = body.startsWith(_sign) ? _said.firstMatch(body) : null;
     final kind = FastKind.values.where((k) => k.id == m?[1]).firstOrNull;
     if (kind == null) return null;
@@ -40,7 +43,7 @@ class Result {
 
     final who = m![4]!.split(' '), won = numbers(m[5]!), points = numbers(m[6]!);
     if (won == null || points == null || who.length > 8 || won.any((s) => s >= who.length)) return null;
-    return Result(kind, m[2]!, int.parse(m[3]!), who: who, won: won, points: points);
+    return Result(kind, m[2]!, int.parse(m[3]!), who: who, won: won, points: points, at: at);
   }
 }
 
@@ -69,7 +72,7 @@ extension Results on ChatClient {
     if (kept[chat] case final known? when known.version == version) return known.tallies;
     final all = <String, Map<int, Result>>{};
     for (final m in store.aboutGames(chat)) {
-      final r = Result.parse(m.body);
+      final r = Result.parse(m.body, at: m.at);
       // Several may have said it, but only who played.
       if (r != null && r.who.contains(m.mine ? account : m.sender ?? chat)) (all[r.room] ??= {}).putIfAbsent(r.round, () => r);
     }

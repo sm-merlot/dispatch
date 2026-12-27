@@ -55,12 +55,28 @@ class KitchenPainter extends CustomPainter {
     for (final i in order) {
       _cook(canvas, i);
     }
+    if (me < game.cooks.length) _chosen(canvas, game.cooks[me]);
     for (final t in game.tosses.where((t) => !t.lies)) {
       _toss(canvas, t);
     }
     if (game.prey case final at?) _bird(canvas, at);
     if (game.rushes) _rush(canvas, all);
     sparks.paint(canvas);
+  }
+
+  /// Around what the user's own cook would pick up, use or chop now.
+  void _chosen(Canvas canvas, Cook c) {
+    if (c.gone || c.away > 0) return;
+    final at = game.facing(c), lies = game.within(c, at);
+    if (at == null && lies == null) return;
+    final box = lies != null
+        ? Rect.fromCenter(center: Offset(lies.x / Kitchen.one, lies.y / Kitchen.one), width: 46, height: 46)
+        : Rect.fromLTWH(at! % Kitchen.wide * _steps, at ~/ Kitchen.wide * _steps, _steps, _steps);
+    final edge = RRect.fromRectAndRadius(box.inflate(1 + sin(game.time * 0.12) * 1.5), Radius.circular(lies != null ? 26 : 9));
+    canvas
+      ..drawRRect(edge, Paint()..color = Colors.white.withValues(alpha: 0.22))
+      ..drawRRect(edge, Paint()..color = const Color(0xff2a2430)..style = PaintingStyle.stroke..strokeWidth = 8)
+      ..drawRRect(edge, Paint()..color = const Color(0xffffe04a)..style = PaintingStyle.stroke..strokeWidth = 4.5);
   }
 
   void _toss(Canvas canvas, Toss t) {

@@ -306,7 +306,7 @@ class _ListPage extends ConsumerWidget {
                           open,
                           child: ListenableBuilder(
                             listenable: client!,
-                            builder: (_, _) => switch (openGame(client.games(game.chat), game.id)) {
+                            builder: (_, _) => switch (openGame(client.games(game.chat), game)) {
                               final now? => GamePanel(client: client, chat: game.chat, game: now),
                               null => const SizedBox(),
                             },
