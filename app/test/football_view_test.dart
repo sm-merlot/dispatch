@@ -3,6 +3,7 @@ import 'package:client/games/cup.dart';
 import 'package:client/games/fast.dart';
 import 'package:client/games/football.dart';
 import 'package:client/games/invite.dart';
+import 'package:client/ui/fast/nicknames.dart';
 import 'package:client/ui/fast/start_screen.dart';
 import 'package:client/ui/brawl/painter.dart' show Mood, Pose;
 import 'package:client/ui/football/mate.dart';
@@ -16,6 +17,7 @@ import 'room_test.dart' show frames, meet;
 import 'ui_test.dart' as ui;
 
 void main() {
+  setUp(() => favourite.value = Fighter.dot);
   testWidgets('the mates', (t) async {
     await ui.fonts(t);
     t.view
@@ -38,9 +40,15 @@ void main() {
     final client = ui.clientOf(t);
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.football, client: client, chat: client.account, seed: 1))));
     await t.pump();
-    await t.tap(find.text('Hoop'));
+    await t.tap(find.bySemanticsLabel('Hoop'));
     await t.pump();
+    await ui.look(t, 'football-who');
     expect(find.textContaining('is saved comes back'), findsOneWidget);
+    await t.tap(find.text('Next'));
+    await t.pumpAndSettle();
+    await ui.look(t, 'football-how');
+    await t.tap(find.text('Alone'));
+    await t.pumpAndSettle();
     // The last two that were tapped.
     for (final name in const ['Cone', 'Cactus']) {
       await t.ensureVisible(find.text(name));
@@ -49,9 +57,7 @@ void main() {
       await t.pump();
     }
     await ui.picture(t, 'football-mates');
-    await t.ensureVisible(find.text('Alone'));
-    await t.pump();
-    await t.tap(find.text('Alone'));
+    await t.tap(find.text('Go!'));
     await frames(t, 95);
     expect({for (final p in game(t).players) if (p.team == 0) p.mate}, {null, Mate.cone, Mate.cactus});
     await frames(t, 240);
@@ -135,7 +141,7 @@ void main() {
     expect(find.text('The reds won'), findsOneWidget);
     await t.tap(find.text('Stop'));
     await t.pumpAndSettle();
-    expect(find.text('Alone'), findsOneWidget);
+    expect(find.text('Go!'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -149,9 +155,14 @@ void main() {
     final client = ui.clientOf(t);
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(debugShowCheckedModeBanner: false, home: StartScreen(FastKind.football, client: client, chat: client.account, seed: 1))));
     await t.pump();
-    await t.tap(find.text('Baton'));
-    await t.pump();
+    await t.tap(find.bySemanticsLabel('Baton'));
+    await t.tap(find.text('Next'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Cups'));
+    await t.pumpAndSettle();
+    // Only the mates, no team.
+    expect(find.text('Which team'), findsNothing);
+    await t.tap(find.text('Go!'));
     await t.pumpAndSettle();
     await ui.look(t, 'cups');
     // Closed.
@@ -229,6 +240,7 @@ void main() {
     s.says({'you': 0, 'players': [for (var i = 0; i < 2; i++) {'who': i == 0 ? 'me@example.org' : 'ana@example.net', 'rules': FastKind.football.rules, 'team': i}]});
     await t.pump();
     await t.pump();
+    await t.ensureVisible(find.text('Your two mates'));
     await t.tap(find.text('Go!'));
     s.says({'start': s.said.last['start'], 'seed': 12, 'seats': 2});
     await t.pump();

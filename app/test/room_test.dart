@@ -69,7 +69,7 @@ class FakeSocket extends Stream<Object?> implements WebSocket {
 }
 
 /// Opens a room for [kind] with Ana in it too, who sits second.
-Future<FakeSocket> meet(WidgetTester t, FastKind kind, {Map<String, Object?> ana = const {}, int others = 1, Object rules = 1}) async {
+Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, Map<String, Object?> ana = const {}, int others = 1, Object rules = 1}) async {
   final link = FakeLink();
   await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
   link.online();
@@ -90,7 +90,12 @@ Future<FakeSocket> meet(WidgetTester t, FastKind kind, {Map<String, Object?> ana
   ));
   await t.pump();
   await t.pump();
-  final me = socket.said.first['about']! as Map<String, Object?>;
+  if (find.text('Next').evaluate().isNotEmpty) {
+    if (who != null) await t.tap(find.bySemanticsLabel(who));
+    await t.tap(find.text('Next'));
+    await t.pump();
+  }
+  final me = socket.said.lastWhere((w) => w['about'] != null)['about']! as Map<String, Object?>;
   expect((me['who'], me['rules']), ('me@example.org', kind.rules));
   socket.says({'you': 0, 'players': [me, for (var i = 0; i < others; i++) {'who': i == 0 ? 'ana@example.net' : 'p$i@example.net', 'rules': rules == 1 ? kind.rules : rules, ...ana}]});
   await t.pump();
@@ -105,6 +110,7 @@ Future<void> frames(WidgetTester t, int n) async {
 }
 
 void main() {
+  setUp(() => favourite.value = Fighter.dot);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('a nickname for a character: kept, told to the others, and above its head', (t) async {
@@ -114,7 +120,8 @@ void main() {
     Map<String, Object?> about() => s.said.lastWhere((w) => w['about'] != null)['about']! as Map<String, Object?>;
     // Short, and on one line, whatever they send.
     expect(find.text('Ana “Dizzy Lizzy th”'), findsOneWidget);
-    await t.ensureVisible(find.text('Give Dot a nickname'));
+    await t.tap(find.byTooltip('Change character'));
+    await t.pump();
     await t.tap(find.text('Give Dot a nickname'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), ' Knuckles ');
@@ -123,12 +130,11 @@ void main() {
     expect(about()['nick'], 'Knuckles');
     expect(find.text('“Knuckles”'), findsOneWidget);
     // Each has their own.
-    await t.ensureVisible(find.text('Plank'));
-    await t.tap(find.text('Plank'));
+    await t.tap(find.bySemanticsLabel('Plank'));
     await t.pumpAndSettle();
     expect(about()['nick'], '');
-    await t.ensureVisible(find.text('Dot'));
-    await t.tap(find.text('Dot'));
+    await t.tap(find.bySemanticsLabel('Dot'));
+    await t.tap(find.text('Done'));
     await t.pumpAndSettle();
     nicknames.value = const {};
     await nicknames.load();
@@ -148,10 +154,8 @@ void main() {
   });
 
   testWidgets('Dust-up against each other: the room, the fight, and back', (t) async {
-    final s = await meet(t, FastKind.dustUp, ana: {'as': 'whirl'});
+    final s = await meet(t, FastKind.dustUp, who: 'Plank', ana: {'as': 'whirl'});
     expect(find.text('Ana'), findsOneWidget);
-    await t.tap(find.text('Plank'));
-    await t.pump();
     expect((s.said.last['about']! as Map)['as'], 'plank');
     s.says({'you': 0, 'players': [s.said.last['about'], {'who': 'ana@example.net', 'rules': FastKind.dustUp.rules, 'as': 'whirl'}]});
     await t.pumpAndSettle();
@@ -180,7 +184,7 @@ void main() {
     expect(find.textContaining('You won'), findsOneWidget);
     expect(s.said.last['stop'], true);
     await ui.picture(t, 'together-won');
-    s.says({'you': 0, 'players': [s.said.first['about']]});
+    s.says({'you': 0, 'players': [s.said.lastWhere((w) => w['about'] != null)['about']]});
     await frames(t, 2);
     expect(find.textContaining('You won'), findsOneWidget);
     await t.tap(find.text('Back to the room'));

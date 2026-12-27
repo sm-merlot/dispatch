@@ -6,6 +6,7 @@ import 'package:client/ui/brawl/brawl_screen.dart';
 import 'package:client/ui/brawl/painter.dart';
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
+import 'package:client/ui/fast/nicknames.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'fake_link.dart';
 import 'ui_test.dart' as ui;
 
 void main() {
+  setUp(() => favourite.value = Fighter.dot);
   testWidgets('bubble, roll, grab and dizzy', (t) async {
     await ui.fonts(t);
     t.view
@@ -70,6 +72,16 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  /// Past who one is, and how to play.
+  Future<void> toOptions(WidgetTester t, String how) async {
+    await t.tap(find.text('Next'));
+    await t.pumpAndSettle();
+    if (how == 'Fight') await ui.look(t, 'brawl-how');
+    await t.ensureVisible(find.text(how));
+    await t.tap(find.text(how));
+    await t.pumpAndSettle();
+  }
+
   Brawl game(WidgetTester t) => t.state<BrawlFightState>(find.byType(BrawlFight)).game;
   Future<void> frames(WidgetTester t, int n) async {
     for (var i = 0; i < n; i++) {
@@ -80,9 +92,11 @@ void main() {
   testWidgets('choose, fight with thumbs, pause and stop', (t) async {
     await open(t);
     await ui.look(t, 'brawl-choose');
-    await t.tap(find.text('Brick'));
+    await t.tap(find.bySemanticsLabel('Brick'));
     await t.pump();
-    await t.ensureVisible(find.text('Fight!'));
+    await ui.look(t, 'brawl-brick');
+    await toOptions(t, 'Fight');
+    await ui.look(t, 'brawl-options');
     await t.tap(find.text('Fight!'));
     await frames(t, 100);
     final g = game(t), me = g.bodies.first;
@@ -117,7 +131,7 @@ void main() {
 
   testWidgets('with a keyboard, to the end, and once more', (t) async {
     await open(t);
-    await t.ensureVisible(find.text('Fight!'));
+    await toOptions(t, 'Fight');
     await t.tap(find.text('Fight!'));
     await frames(t, 100);
     final g = game(t), me = g.bodies.first, from = me.x;
@@ -139,6 +153,7 @@ void main() {
   for (final (name, others, light) in [('two', '1', Brightness.light), ('four', '3', Brightness.dark), ('eight', '7', Brightness.light)]) {
     testWidgets('pictures: $name', (t) async {
       await open(t, light: light);
+      await toOptions(t, 'Fight');
       await t.tap(find.text(others));
       await t.pump();
       await t.ensureVisible(find.text('Fight!'));
@@ -328,8 +343,7 @@ void main() {
 
   testWidgets('alone: a record is kept, and shared once', (t) async {
     await open(t);
-    await t.tap(find.text('Targets'));
-    await t.pumpAndSettle();
+    await toOptions(t, 'Targets');
     await ui.look(t, 'brawl-alone');
     await t.ensureVisible(find.text('Go!'));
     await t.tap(find.text('Go!'));
@@ -349,6 +363,8 @@ void main() {
     await t.tap(find.text('Stop'));
     await t.pumpAndSettle();
     expect(find.textContaining('Your best with Dot'), findsOneWidget);
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
     await t.tap(find.text('Long shot'));
     await t.pumpAndSettle();
     expect(find.textContaining('Your best with Dot'), findsNothing);

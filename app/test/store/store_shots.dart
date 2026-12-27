@@ -19,6 +19,7 @@ import 'package:client/omemo/keys.dart';
 import 'package:client/ui/brawl/brawl_screen.dart';
 import 'package:client/ui/brawl/character.dart';
 import 'package:client/ui/brawl/painter.dart' show brawlColors;
+import 'package:client/ui/fast/nicknames.dart';
 import 'package:client/ui/fast/start_screen.dart';
 import 'package:client/ui/looks.dart' show Style;
 import 'package:client/ui/theme.dart';
@@ -243,12 +244,15 @@ class _Shoot {
     link.online();
     await t.pumpAndSettle();
     final client = app.clientOf(t);
+    favourite.value = Fighter.values.firstWhere((f) => f.title == who);
     await t.pumpWidget(RepaintBoundary(child: MaterialApp(theme: appTheme(const Style(), Brightness.light), debugShowCheckedModeBanner: false, home: StartScreen(kind, client: client, chat: client.account, seed: 1))));
     await t.pumpAndSettle();
-    await t.tap(find.text(who));
-    await t.pumpAndSettle();
-    await t.ensureVisible(find.text(tr('Alone')));
-    await t.tap(find.text(tr('Alone')));
+    // Not all of the games ask everything.
+    for (final step in [tr('Next'), tr('Alone'), tr('Go!')]) {
+      if (find.text(step).evaluate().isEmpty) continue;
+      await t.tap(find.text(step));
+      await t.pumpAndSettle();
+    }
     await frames(t, 95 + until);
     final image = await _shoot();
     await t.pumpWidget(const SizedBox());

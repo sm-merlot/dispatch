@@ -14,12 +14,23 @@ import '../kitchen/together.dart';
 import '../party/together.dart';
 import 'arena.dart';
 import 'nicknames.dart';
+import 'setup.dart';
+
+/// What it is called, what can be chosen before it, if anything, and where it is
+/// played.
+typedef Career = ({String title, String about, Widget Function(Guest mine, void Function(Guest) onChange)? options, Widget Function(Guest mine, VoidCallback onEnd) screen});
 
 /// What a fast game brings to a [RoomScreen].
 abstract class Meeting {
   /// What this user begins with, and what they choose there.
   Guest get mine;
-  Widget choices(BuildContext context, Guest mine, void Function(Guest) onChange);
+
+  /// Whether it matters enough who one is to ask that first.
+  bool get asksWho => true;
+  Stats stats(Fighter f);
+
+  /// What else each can choose for themselves.
+  Widget? options(BuildContext context, Guest mine, void Function(Guest) onChange) => null;
 
   /// Beside the name of somebody in the room.
   Widget sign(Guest guest, int seat);
@@ -36,8 +47,8 @@ abstract class Meeting {
 
   Widget alone(Guest mine, int seed, {required VoidCallback onAgain, required VoidCallback onEnd});
 
-  /// Something longer than one game, for one person, and what it is called.
-  (String, Widget Function(Guest mine, VoidCallback onEnd))? get career => null;
+  /// Something longer than one game, for one person.
+  Career? get career => null;
 
   /// Null when what the others say makes no sense.
   Widget? game(Room room, List<Guest> guests, List<String> names, Map<String, Object?> rules, int seed, {required VoidCallback onEnd});
@@ -45,20 +56,23 @@ abstract class Meeting {
   static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting(), FastKind.kitchen => KitchenMeeting(), FastKind.football => FootballMeeting(), FastKind.party => PartyMeeting() };
 }
 
-/// Makes a room, invites the chat to it, and goes there.
-Future<void> inviteToPlay(BuildContext context, ChatClient client, String chat, FastKind kind) {
+/// Makes a room, invites the chat to it, and goes there, as who [mine] says.
+Future<void> inviteToPlay(BuildContext context, ChatClient client, String chat, FastKind kind, {required Guest mine}) {
   final room = Room.newName();
   client.sendAside(chat, Invite(kind, room).text());
-  return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, kind, room)));
+  return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, kind, room, mine: mine)));
 }
 
 /// Where people wait for each other, and between two games.
 class RoomScreen extends StatefulWidget {
-  const RoomScreen(this.client, this.chat, this.kind, this.name, {super.key, this.make});
+  const RoomScreen(this.client, this.chat, this.kind, this.name, {super.key, this.mine, this.make});
   final ChatClient client;
   final String chat;
   final FastKind kind;
   final String name;
+
+  /// Null when that is still to be chosen.
+  final Guest? mine;
 
   /// Only for tests.
   final Room Function(Guest)? make;
@@ -69,12 +83,16 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> with Sideways {
   late final Meeting _meeting = Meeting.of(widget.kind);
-  late Guest _mine = _meeting.mine;
+  late Guest _mine = widget.mine ?? _meeting.mine;
+
+  /// Whether it is asked who one is, and whether it has been.
+  late bool _asks = widget.mine == null && _meeting.asksWho, _asked = !_asks;
+  Fighter get _who => Fighter.values.asNameMap()[_mine['as']] ?? Fighter.dot;
   Room? _room;
   bool _nowhere = false;
   Widget? _game;
 
-  Guest get _about => {..._mine, 'nick': nicknames.of(Fighter.values.asNameMap()[_mine['as']] ?? Fighter.dot), 'who': widget.client.account, 'rules': widget.kind.rules};
+  Guest get _about => {..._mine, 'nick': nicknames.of(_who), 'who': widget.client.account, 'rules': widget.kind.rules};
 
   @override
   void initState() {
@@ -122,6 +140,16 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
   /// In the game: by their nickname, if they have one there.
   String _calledIn(Guest g) => switch (Nicknames.tidied(g['nick'])) { '' => _nameOf(g), final nick => nick };
 
+  void _choose(Guest now) {
+    setState(() => _mine = now);
+    _room?.tell(_about);
+  }
+
+  void _chosen() => setState(() {
+        _asks = false;
+        _asked = true;
+      });
+
   @override
   void dispose() {
     nicknames.removeListener(_renamed);
@@ -145,52 +173,47 @@ class _RoomScreenState extends State<RoomScreen> with Sideways {
     final guests = room?.guests ?? const <Guest>[];
     final first = room?.me == 0, old = guests.where((g) => g['rules'] != widget.kind.rules).toList();
     final many = guests.length > _meeting.most, ready = guests.length > 1 && old.isEmpty && !many;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.kind.title), toolbarHeight: 48, actions: [
-        if (first && wrong == null) Padding(padding: const EdgeInsets.only(right: 16), child: FilledButton(onPressed: ready ? () => room!.begin(_meeting.rules) : null, child: Text(tr('Go!')))),
-      ]),
-      body: SafeArea(
-        child: Center(
-          child: wrong != null
-              ? Text(wrong, textAlign: TextAlign.center)
-              : room == null || !room.here
-                  ? const CircularProgressIndicator()
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      child: Column(
-                        spacing: 14,
-                        children: [
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final (i, g) in guests.indexed) Chip(avatar: _meeting.sign(g, i), label: Text([_nameOf(g), if (Nicknames.tidied(g['nick']) case final nick when nick.isNotEmpty) '“$nick”'].join(' '))),
-                            ],
-                          ),
-                          _meeting.choices(context, _mine, (now) {
-                            setState(() => _mine = now);
-                            room.tell(_about);
-                          }),
-                          if (first) ?_meeting.rulesView(context, guests.length, () => setState(() {})),
-                          Text(
-                            old.isNotEmpty
-                                ? tr('Not the same version of the app: {0}', [old.map(_nameOf).join(', ')])
-                                : many
-                                    ? tr('Only {0} can play at the same time', [_meeting.most])
-                                : guests.length < 2
-                                    ? tr('Waiting for the others…')
-                                    : first
-                                        ? tr('Begin when all are here')
-                                        : tr('{0} begins', [_nameOf(guests.first)]),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-        ),
-      ),
+    if (_asks && wrong == null) {
+      return SetupPage(
+        title: tr('Who are you?'),
+        onBack: _asked ? _chosen : null,
+        action: FilledButton(onPressed: _chosen, child: Text(_asked ? tr('Done') : tr('Next'))),
+        child: FighterPage(_who, (f) => _choose({..._mine, 'as': f.name}), stats: _meeting.stats),
+      );
+    }
+    return SetupPage(
+      title: widget.kind.title,
+      who: wrong == null ? WhoButton(_who, () => setState(() => _asks = true)) : null,
+      action: first && wrong == null ? FilledButton(onPressed: ready ? () => room!.begin(_meeting.rules) : null, child: Text(tr('Go!'))) : null,
+      child: wrong != null
+          ? Center(child: Text(wrong, textAlign: TextAlign.center))
+          : room == null || !room.here
+              ? const Center(child: CircularProgressIndicator())
+              : SetupList([
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (i, g) in guests.indexed) Chip(avatar: _meeting.sign(g, i), label: Text([_nameOf(g), if (Nicknames.tidied(g['nick']) case final nick when nick.isNotEmpty) '“$nick”'].join(' '))),
+                    ],
+                  ),
+                  Text(
+                    old.isNotEmpty
+                        ? tr('Not the same version of the app: {0}', [old.map(_nameOf).join(', ')])
+                        : many
+                            ? tr('Only {0} can play at the same time', [_meeting.most])
+                            : guests.length < 2
+                                ? tr('Waiting for the others…')
+                                : first
+                                    ? tr('Begin when all are here')
+                                    : tr('{0} begins', [_nameOf(guests.first)]),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  if (first) ?_meeting.rulesView(context, guests.length, () => setState(() {})),
+                  ?_meeting.options(context, _mine, _choose),
+                ]),
     );
   }
 }

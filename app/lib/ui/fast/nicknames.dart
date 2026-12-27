@@ -35,6 +35,21 @@ class Nicknames extends ValueNotifier<Map<String, String>> {
 
 final nicknames = Nicknames();
 
+/// Who the user was last, in any of the games. They begin as that one again.
+class Favourite extends ValueNotifier<Fighter> {
+  Favourite() : super(Fighter.dot);
+  static const _key = 'character';
+
+  Future<void> load() async => value = Fighter.values.asNameMap()[(await SharedPreferences.getInstance()).getString(_key)] ?? Fighter.dot;
+
+  Future<void> take(Fighter f) async {
+    value = f;
+    await (await SharedPreferences.getInstance()).setString(_key, f.name);
+  }
+}
+
+final favourite = Favourite();
+
 /// Gives the chosen character a name.
 class NicknameButton extends StatelessWidget {
   const NicknameButton(this.fighter, {super.key});
