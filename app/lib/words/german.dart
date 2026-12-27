@@ -2124,4 +2124,5 @@ const inGerman = {
   'Begun with an older version of the app: start a new game': 'Mit einer älteren Version der App begonnen: fang ein neues Spiel an',
   'Best together: {0}': 'Zusammen am besten: {0}',
   'Last game: {0}': 'Letztes Spiel: {0}',
+  'Play alone': 'Allein spielen',
 };

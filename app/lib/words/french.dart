@@ -2131,4 +2131,5 @@ const _french = {
   'Begun with an older version of the app: start a new game': 'Commencé avec une ancienne version de l’appli\u00A0: lance une nouvelle partie',
   'Best together: {0}': 'Meilleur score ensemble\u00A0: {0}',
   'Last game: {0}': 'Dernière partie\u00A0: {0}',
+  'Play alone': 'Jouer seul',
 };

@@ -35,7 +35,7 @@ import '../../words/tr.dart';
 Future<String?> newGame(BuildContext context, ChatClient client, String chat) async {
   final navigator = Navigator.of(context);
   // Nobody can hide ships from themselves, or guess what they say.
-  bool fits(GameKind kind) => (kind.forBots || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && kind != GameKind.know || chat != client.account);
+  bool fits(GameKind kind) => (kind.forBots || !client.isModel(chat)) && (kind != GameKind.battleships && !kind.atTable && !kind.guessing && kind != GameKind.know || chat != client.account);
   // Three are enough to find them again.
   final last = {for (final g in client.games(chat).values.toList().reversed) g.kind}.where(fits).take(3).toList();
   // Those need eyes and thumbs.

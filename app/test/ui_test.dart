@@ -2572,6 +2572,20 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('A game: your turn')), findsWidgets);
     await t.tap(find.byTooltip('Your games'));
     await t.pumpAndSettle();
+    // From here one begins to play alone, too.
+    await t.tap(find.text('Play alone'));
+    await t.pumpAndSettle();
+    await look(t, 'games-alone');
+    await pickGame(t, 'Four in a row');
+    expect(find.text('Player 1'), findsWidgets);
+    expect(clientOf(t).games('me@example.org').values.single.kind, GameKind.fourInARow);
+    await t.tap(find.byTooltip('Close game').first);
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Your games'));
+    await t.pumpAndSettle();
+    await look(t, 'games-list');
     await t.tap(find.text('Tic-tac-toe · Ana'));
     await t.pumpAndSettle();
     await look(t, 'games-other');
