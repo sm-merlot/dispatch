@@ -1,5 +1,11 @@
 # board-server
 
+## 0.31.0
+
+### Minor Changes
+
+- 3b43e92: Shows the builds, open pull requests and newest versions of the repositories that a GitHub App may read (`GITHUB_APP_DIR`, `PROJECT_AGENTS`, `PROJECT_IMAGES`), with a page for each at `/v1/projects/<repo>`.
+
 ## 0.30.0
 
 ### Minor Changes
