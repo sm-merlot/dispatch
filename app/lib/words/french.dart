@@ -2066,4 +2066,10 @@ const _french = {
   'On mobile data': 'En données mobiles',
   'Never': 'Jamais',
   "Video uses about a third of the data and is less sharp. The other person's app needs to be up to date.": 'La vidéo utilise environ un tiers des données et est moins nette. L’appli de l’autre personne doit être à jour.',
+  'Merge': 'Fusionner',
+  'Merge #{0}?': 'Fusionner #{0} ?',
+  'No builds ran for it.': 'Aucun build n’a tourné.',
+  'Merged #{0}.': '#{0} fusionnée.',
+  "Can't merge #{0}: {1}.": 'Impossible de fusionner #{0} : {1}.',
+  'Merge on GitHub': 'Fusionner sur GitHub',
 };

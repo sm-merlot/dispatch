@@ -308,7 +308,7 @@ class Project {
 }
 
 class PullRequest {
-  const PullRequest({required this.number, required this.title, required this.updated, this.author = '', this.draft = false, this.release = false, this.state, this.url = ''});
+  const PullRequest({required this.number, required this.title, required this.updated, this.author = '', this.draft = false, this.release = false, this.workflows = false, this.state, this.sha = '', this.url = ''});
 
   factory PullRequest.fromJson(Json j) => PullRequest(
         number: j['number'] as int,
@@ -316,6 +316,8 @@ class PullRequest {
         author: j['author'] as String? ?? '',
         draft: j['draft'] == true,
         release: j['release'] == true,
+        workflows: j['workflows'] == true,
+        sha: j['sha'] as String? ?? '',
         state: _buildState(j['state']),
         updated: _time(j['updated']) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
         url: j['url'] as String? ?? '',
@@ -325,25 +327,37 @@ class PullRequest {
   final String title, author, url;
   final bool draft;
 
+  /// It changes workflows: only GitHub itself can merge it.
+  final bool workflows;
+
+  /// The commit that this is about.
+  final String sha;
+
   /// Merging it releases a version.
   final bool release;
 
   /// Of its builds; null when it has none.
   final BuildState? state;
   final DateTime updated;
+
+  bool get canBeMerged => !draft && !release && !workflows && sha.isNotEmpty && (state == null || state == BuildState.passed);
 }
 
 /// All that a project's page shows.
 class ProjectPage {
-  const ProjectPage({this.builds = const [], this.open = const [], this.released = const []});
+  const ProjectPage({this.builds = const [], this.open = const [], this.released = const [], this.canMerge = false});
   factory ProjectPage.fromJson(Json j) => ProjectPage(
         builds: _list(j['builds'], Build.fromJson),
         open: _list(j['open'], PullRequest.fromJson),
         released: _list(j['released'], Version.fromJson),
+        canMerge: j['can_merge'] == true,
       );
   final List<Build> builds;
   final List<PullRequest> open;
   final List<Version> released;
+
+  /// The server can merge a pull request.
+  final bool canMerge;
 }
 
 /// How fresh one half of the board is: [at] is the last good read, and

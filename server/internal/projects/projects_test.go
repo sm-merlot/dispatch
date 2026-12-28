@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,9 @@ import (
 	"sync/atomic"
 	"testing"
 )
+
+// What was merged by the tests, which run one after the other.
+var merged []string
 
 func answers(t *testing.T, all map[string]string) (*Reader, *atomic.Int32, *httptest.Server) {
 	t.Helper()
@@ -27,13 +31,23 @@ func answers(t *testing.T, all map[string]string) (*Reader, *atomic.Int32, *http
 				t.Error("no signed token")
 			}
 			w.WriteHeader(http.StatusCreated)
-			fmt.Fprint(w, `{"token":"secret","expires_at":"2099-01-01T00:00:00Z"}`)
+			fmt.Fprint(w, `{"token":"secret","expires_at":"2099-01-01T00:00:00Z","permissions":{"contents":"write","pull_requests":"write"}}`)
 			return
 		case r.URL.Path == "/token":
 			fmt.Fprint(w, `{"token":"secret"}`)
 			return
 		case r.Header.Get("Authorization") != "Bearer secret":
 			t.Errorf("%s without the token", r.URL.Path)
+		}
+		if r.Method == http.MethodPut {
+			body, _ := io.ReadAll(r.Body)
+			if r.URL.Path == "/repos/o/web/pulls/8/merge" {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				fmt.Fprint(w, `{"message":"Pull Request is not mergeable."}`)
+				return
+			}
+			merged = append(merged, r.URL.Path+" "+string(body))
+			return
 		}
 		key := r.URL.Path
 		for _, q := range []string{"branch", "head_sha"} {
@@ -80,6 +94,7 @@ var two = map[string]string{
 	"/repos/o/web/actions/runs":                runsJSON(runJSON(1, "Tests", "in_progress", ""), runJSON(3, "Bot", "completed", "skipped"), runJSON(1, "Tests", "completed", "success")),
 	"/repos/o/web/pulls":                       `[{"number":5,"title":"Release","updated_at":"2026-12-28T10:00:00Z","html_url":"https://x/5","user":{"login":"renovate[bot]"},"head":{"ref":"changeset-release/main","sha":"abc"}}]`,
 	"/repos/o/web/actions/runs?head_sha=abc":   runsJSON(runJSON(1, "Tests", "completed", "success")),
+	"/repos/o/web/pulls/5/files":               `[{"filename":".github/workflows/ci.yml"}]`,
 	"/repos/o/web/releases":                    `[{"tag_name":"app-v1.3.0","published_at":"2026-12-28T10:00:00Z","html_url":"https://x/r"},{"tag_name":"server-v0.9.0"},{"tag_name":"app-v1.2.0"},{"tag_name":"nightly"}]`,
 	"/repos/o/images/actions/runs?branch=main": runsJSON(),
 	"/repos/o/images/pulls":                    `[]`,
@@ -167,7 +182,7 @@ func TestPage(t *testing.T) {
 	if len(d.Builds) != 2 || d.Builds[0].State != Running || d.Builds[0].End != 0 || d.Builds[1].End == 0 {
 		t.Errorf("builds %+v", d.Builds)
 	}
-	if len(d.Open) != 1 || !d.Open[0].Release || d.Open[0].State != Passed || d.Open[0].Author != "renovate" {
+	if len(d.Open) != 1 || !d.Open[0].Release || d.Open[0].State != Passed || d.Open[0].Author != "renovate" || !d.Open[0].Workflows || !d.CanMerge {
 		t.Errorf("open %+v", d.Open)
 	}
 	if len(d.Released) != 3 || d.Released[2].Version != "1.2.0" {
@@ -197,5 +212,61 @@ func TestTelling(t *testing.T) {
 	}
 	if b := telling(was("skipped", "cancelled")); b != nil {
 		t.Errorf("says something: %+v", b)
+	}
+}
+
+func TestMerge(t *testing.T) {
+	sha, other := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	open := func(more string) string {
+		return `{"state":"open","head":{"ref":"fix","sha":"` + sha + `"}` + more + `}`
+	}
+	all := map[string]string{
+		"/installation/repositories":                  two["/installation/repositories"],
+		"/repos/o/web/pulls/6":                        open(""),
+		"/repos/o/web/pulls/7":                        open(`,"draft":true`),
+		"/repos/o/web/pulls/8":                        open(""),
+		"/repos/o/web/pulls/9":                        `{"state":"closed","head":{"ref":"fix","sha":"` + sha + `"}}`,
+		"/repos/o/web/pulls/10":                       `{"state":"open","head":{"ref":"changeset-release/main","sha":"` + sha + `"}}`,
+		"/repos/o/web/pulls/11":                       `{"state":"open","head":{"ref":"fix","sha":"` + other + `"}}`,
+		"/repos/o/web/actions/runs?head_sha=" + sha:   runsJSON(runJSON(1, "Tests", "completed", "success")),
+		"/repos/o/web/actions/runs?head_sha=" + other: runsJSON(runJSON(1, "Tests", "completed", "failure")),
+	}
+	r, _, _ := answers(t, all)
+	if _, err := r.All(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	merged = nil
+	for _, c := range []struct {
+		repo, number, sha string
+		code              int
+		says              string
+	}{
+		{"web", "6", other, 409, "changed"},
+		{"web", "6", "short", 400, ""},
+		{"web", "x", sha, 400, ""},
+		{"gone", "6", sha, 404, ""},
+		{"web", "7", sha, 409, "draft"},
+		{"web", "8", sha, 409, "not mergeable"},
+		{"web", "9", sha, 409, "not open"},
+		{"web", "10", sha, 409, "a release"},
+		{"web", "11", other, 409, "have not passed"},
+		{"web", "12", sha, 503, ""},
+		{"web", "6", sha, 200, ""},
+	} {
+		req := httptest.NewRequest("POST", "/", strings.NewReader(`{"sha":"`+c.sha+`"}`))
+		req.SetPathValue("repo", c.repo)
+		req.SetPathValue("number", c.number)
+		w := httptest.NewRecorder()
+		r.ServeMerge(w, req)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.says) {
+			t.Errorf("%s#%s: %d %s", c.repo, c.number, w.Code, w.Body)
+		}
+	}
+	want := `/repos/o/web/pulls/6/merge {"merge_method":"squash","sha":"` + sha + `"}`
+	if len(merged) != 1 || merged[0] != want {
+		t.Errorf("merged %q", merged)
+	}
+	if got := newest([]Version{{Name: "server"}, {Name: "app"}, {Name: "server"}}); len(got) != 2 || got[0].Name != "app" {
+		t.Errorf("newest %v", got)
 	}
 }

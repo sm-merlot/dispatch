@@ -14,6 +14,7 @@
 //	GITHUB_APP_DIR    a GitHub App that may read the projects: github_app_id,
 //	                  github_app_installation_id and its key as a .pem file (optional)
 //	PROJECT_AGENTS    projects of agents with another name: "agent=repo,agent=repo"
+//	PROJECT_MERGES    how pull requests are merged where not squashed: "repo=merge,..."
 //	PROJECT_IMAGES    images whose tags are the versions of a repo: "repo=ghcr.io/owner/name,..."
 //	LISTEN            address to listen on (default :8080)
 package main
@@ -171,7 +172,10 @@ func addProjects(hub *board.Hub, mux *http.ServeMux, token string, log *slog.Log
 	if err != nil {
 		return err
 	}
-	r := &projects.Reader{GitHub: gh, Log: log, Client: http.DefaultClient, Images: map[string][]string{}}
+	r := &projects.Reader{GitHub: gh, Log: log, Client: http.DefaultClient, Images: map[string][]string{}, Merges: map[string]string{}}
+	for _, p := range pairs(os.Getenv("PROJECT_MERGES")) {
+		r.Merges[p[0]] = p[1]
+	}
 	for _, p := range pairs(os.Getenv("PROJECT_IMAGES")) {
 		r.Images[p[0]] = append(r.Images[p[0]], p[1])
 	}
@@ -180,6 +184,7 @@ func addProjects(hub *board.Hub, mux *http.ServeMux, token string, log *slog.Log
 		hub.Helps[p[0]] = p[1]
 	}
 	mux.Handle("GET /v1/projects/{repo}", board.RequireToken(token, r))
+	mux.Handle("POST /v1/projects/{repo}/pulls/{number}/merge", board.RequireToken(token, http.HandlerFunc(r.ServeMerge)))
 	return nil
 }
 

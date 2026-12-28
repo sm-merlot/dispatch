@@ -94,6 +94,12 @@ final projectPageProvider = Provider<Future<ProjectPage> Function(String repo)?>
       final config => (repo) => projectPage(config, repo),
     });
 
+/// Merges a pull request. Null without a server.
+final mergeProvider = Provider<Future<String?> Function(String repo, PullRequest pull)?>((ref) => switch (ref.watch(configProvider).value) {
+      null => null,
+      final config => (repo, pull) => mergePull(config, repo, pull),
+    });
+
 /// What there is to know about a project: its open pull requests, its builds
 /// and its versions. Stays current while it is open.
 class ProjectScreen extends ConsumerStatefulWidget {
@@ -108,6 +114,9 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
   ProjectPage? _page;
   String? _wrong;
   bool _reading = false;
+
+  /// Those being merged, by number.
+  final _merging = <int>{};
   Timer? _again;
   late final AppLifecycleListener _life;
 
@@ -150,6 +159,41 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     } finally {
       _reading = false;
     }
+  }
+
+  Future<void> _merge(PullRequest pull) async {
+    final merge = ref.read(mergeProvider);
+    if (merge == null) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Merge #{0}?', [pull.number])),
+        content: Text(pull.state == null ? '${pull.title}\n\n${tr('No builds ran for it.')}' : pull.title),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Merge'))),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _merging.add(pull.number));
+    final why = await merge(widget.project.repo, pull);
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(why == null ? tr('Merged #{0}.', [pull.number]) : tr('Can\'t merge #{0}: {1}.', [pull.number, why]))));
+    }
+    if (!mounted) return;
+    await _read();
+    if (mounted) setState(() => _merging.remove(pull.number));
+  }
+
+  Widget? _action(PullRequest p, bool canMerge) {
+    if (_merging.contains(p.number)) return const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2));
+    if (p.release) return BuildIcon(p.state, size: 24);
+    if (!canMerge) return null;
+    if (p.canBeMerged) return FilledButton.tonal(onPressed: () => unawaited(_merge(p)), child: Text(tr('Merge')));
+    if (p.workflows) return IconButton(onPressed: () => openLink(p.url), tooltip: tr('Merge on GitHub'), icon: const Icon(Icons.open_in_new));
+    return null;
   }
 
   @override
@@ -207,7 +251,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
                       leading: p.release ? Icon(Icons.new_releases_outlined, color: theme.colorScheme.primary, semanticLabel: tr('Release')) : BuildIcon(p.state, size: 24),
                       title: Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                       subtitle: Text(['#${p.number}', p.author, if (p.draft) tr('Draft'), ago(p.updated)].join(' · ')),
-                      trailing: p.release ? BuildIcon(p.state, size: 24) : null,
+                      trailing: _action(p, page.canMerge),
                       onTap: () => openLink(p.url),
                     ),
                   header(tr('Builds')),
