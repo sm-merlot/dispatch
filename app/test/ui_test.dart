@@ -5176,7 +5176,7 @@ void main() {
       await t.pumpAndSettle();
       final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
       client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["previews"],"models":['
-          '{"name":"krea","title":"Krea 2","makes":["new"],"usual":["new"],"steps":8,"loras":[{"name":"film","strength":0.8}]},'
+          '{"name":"krea","title":"Krea 2","makes":["new"],"usual":["new"],"steps":8,"loras":[{"name":"film","strength":0.8,"own":{"title":"Old cinema"}}]},'
           '{"name":"zimage","makes":["new"],"usual":[],"loras":[]},'
           '{"name":"qwen","makes":["edit"],"usual":["edit"],"loras":[]}]}');
       await t.tap(find.text('Images'));
@@ -5189,7 +5189,7 @@ void main() {
       expect(find.text('The bot isn\'t answering. Showing its last list.'), findsOneWidget);
       expect(find.text('Default (Krea 2)'), findsOneWidget);
       expect(find.text('qwen'), findsNothing);
-      await t.tap(find.text('film'));
+      await t.tap(find.text('Old cinema'));
       await t.pumpAndSettle();
       expect(find.text('0.8'), findsOneWidget);
       await t.enterText(find.widgetWithText(TextField, 'Seed (next picture only)'), '7');
@@ -5197,7 +5197,7 @@ void main() {
       expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'loras': {'film': 0.8}, 'seed': 7});
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
-      expect(find.widgetWithText(InputChip, 'film 0.8'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Old cinema 0.8'), findsOneWidget);
       expect(find.widgetWithText(InputChip, 'Seed 7'), findsOneWidget);
       await t.enterText(messageOrPerson, 'a café');
       await t.pump();
@@ -5206,9 +5206,10 @@ void main() {
       expect(client.store.messages(bot).single.body, 'a café --lora film:0.8 --seed 7');
       expect(find.text('a café'), findsOneWidget);
       expect(find.descendant(of: find.byType(SentOptions), matching: find.text('seed 7')), findsOneWidget);
+      expect(find.descendant(of: find.byType(SentOptions), matching: find.text('Old cinema 0.8')), findsOneWidget);
       // The seed was for one time.
       expect(find.widgetWithText(InputChip, 'Seed 7'), findsNothing);
-      await t.tap(find.byTooltip('Without film 0.8'));
+      await t.tap(find.byTooltip('Without Old cinema 0.8'));
       await t.pumpAndSettle();
       expect(find.byType(InputChip), findsNothing);
 
@@ -5575,7 +5576,13 @@ void main() {
       expect(find.byType(CheckboxListTile), findsNothing);
       expect(row('Night'), findsNothing);
       expect(find.text('The bot isn\'t answering. Showing its last list.'), findsOneWidget);
+      await t.tap(find.widgetWithText(ChoiceChip, 'Krea 2'));
+      await t.pumpAndSettle();
+      expect((row('Relight').evaluate().length, row('Grain').evaluate().length, row('Clay').evaluate().length), (0, 1, 1));
       await picture(t, 'loras-manager');
+      await t.tap(find.widgetWithText(ChoiceChip, 'All models'));
+      await t.pumpAndSettle();
+      expect(row('Relight'), findsOneWidget);
       await t.longPress(find.descendant(of: find.byType(LoraSheet), matching: find.text('LoRAs')));
       await t.pumpAndSettle();
       expect(row('Night'), findsOneWidget);

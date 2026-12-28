@@ -168,6 +168,18 @@ class PictureMenu {
     return by.values.toList();
   }
 
+  /// What the user calls a LoRA, or else its name.
+  String loraWords(String name) {
+    for (final m in models) {
+      for (final l in m.loras) {
+        if (l.name == name && l.place.title.isNotEmpty) return l.place.title;
+      }
+    }
+    return name;
+  }
+
+  String modelWords(String name) => models.where((m) => m.name == name).firstOrNull?.label ?? name;
+
   List<PictureModel> of(PictureKind kind) => [for (final m in models) if (m.makes.contains(kind)) m];
 
   /// Null when it can't be read. What is not known is left out.
@@ -346,18 +358,25 @@ class PicturePrompt {
   final List<(String, String)> options;
   Set<String> get names => {for (final (name, _) in options) name};
 
-  /// To show one by one: 'krea', 'film 0.8', '12 steps'.
-  List<String> get words => [
+  /// To show one by one: 'krea', 'film 0.8', '12 steps'. By the user's own names
+  /// for them, where [menu] has some.
+  List<String> words([PictureMenu? menu]) => [
         for (final (name, value) in options)
           ...switch (name) {
-            'lora' => [for (final l in value.split(RegExp(r'\s*[,;]\s*'))) if (l.isNotEmpty) l.replaceFirst(':', ' ')],
+            'lora' => [for (final l in value.split(RegExp(r'\s*[,;]\s*'))) if (l.isNotEmpty) _lora(l, menu)],
             'steps' => [tr('{0} steps', [value])],
             'seed' => [tr('seed {0}', [value])],
             'preview' => [previewWords(int.tryParse(value))],
             'model' when value.toLowerCase() == PictureOptions.all => [tr('all models')],
+            'model' => [menu?.modelWords(value) ?? value],
             _ => [value],
           },
       ];
+
+  static String _lora(String written, PictureMenu? menu) {
+    final [name, ...strength] = written.split(':');
+    return [menu?.loraWords(name) ?? name, ...strength].join(' ');
+  }
 
   // As the bot reads them (imagebot/options.py). Phones turn "--" into a dash.
   static final _last =

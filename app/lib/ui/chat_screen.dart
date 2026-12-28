@@ -20,7 +20,7 @@ import '../calls/calls.dart';
 import '../calls/note.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
-import '../chat/picture_menu.dart' show PictureOptions, PicturePrompt, Repeat;
+import '../chat/picture_menu.dart' show PictureMenu, PictureOptions, PicturePrompt, Repeat;
 import '../chat/poll.dart';
 import '../chat/previews.dart' show LinkPreview;
 import '../chat/shared_theme.dart';
@@ -569,6 +569,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   agent: agent,
                                   asks: asks,
                                   options: client.takesOptions(chat),
+                                  menu: client.pictureMenu(chat),
                                   nameOf: (address) => nameOf(client, address),
                                   onQuote: _goTo,
                                   onPlace: (place) => openPlace(context, client, chat, m, place),
@@ -1036,6 +1037,7 @@ class _Bubble extends StatefulWidget {
     this.onBare,
     this.starred = false,
     this.options = false,
+    this.menu,
     required this.nameOf,
   });
 
@@ -1065,6 +1067,9 @@ class _Bubble extends StatefulWidget {
 
   /// With the picture bot: what a prompt ends with is shown one by one.
   final bool options;
+
+  /// That of the bot, for the user's own names.
+  final PictureMenu? menu;
   final bool lit;
   final Find? find;
   final void Function(Quote) onQuote;
@@ -1294,7 +1299,7 @@ class _BubbleState extends State<_Bubble> {
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
                             : _Linked(piece.text, look.text(ink), agent: widget.agent, find: find),
                     if (widget.preview case final preview?) PreviewCard(preview, color: ink, onRemove: widget.onBare!),
-                    if (prompt != null && prompt.options.isNotEmpty) SentOptions(prompt.words, color: ink),
+                    if (prompt != null && prompt.options.isNotEmpty) SentOptions(prompt.words(widget.menu), color: ink),
                   ],
                   const SizedBox(height: 2),
                   Wrap(

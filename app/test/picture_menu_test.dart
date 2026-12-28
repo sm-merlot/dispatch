@@ -62,12 +62,19 @@ void main() {
   test('a sent prompt is told from its options', () {
     final p = PicturePrompt.parse('a cat – orange --model krea —lora film:0.8, grain --steps 12 --size 64x64 --seed 7');
     expect(p.prompt, 'a cat – orange');
-    expect(p.words, ['krea', 'film 0.8', 'grain', '12 steps', '64x64', 'seed 7']);
+    expect(p.words(), ['krea', 'film 0.8', 'grain', '12 steps', '64x64', 'seed 7']);
+    final menu = PictureMenu(models: const [
+      PictureModel('krea', title: 'Krea 2', loras: [
+        PictureLora('film', title: 'Film look', place: LoraPlace(title: 'Old cinema')),
+        PictureLora('grain', title: 'Film grain'),
+      ]),
+    ]);
+    expect(p.words(menu), ['Krea 2', 'Old cinema 0.8', 'grain', '12 steps', '64x64', 'seed 7']);
     expect(PicturePrompt.parse('--model is a word').options, isEmpty);
-    expect(PicturePrompt.parse('x --model all').words, ['all models']);
-    expect(PicturePrompt.parse('x --preview 5 --seed 1').words, ['preview every 5 steps', 'seed 1']);
-    expect(PicturePrompt.parse('x --preview 1').words, ['preview every step']);
-    expect(PicturePrompt.parse('x --preview 0').words, ['no preview']);
+    expect(PicturePrompt.parse('x --model all').words(), ['all models']);
+    expect(PicturePrompt.parse('x --preview 5 --seed 1').words(), ['preview every 5 steps', 'seed 1']);
+    expect(PicturePrompt.parse('x --preview 1').words(), ['preview every step']);
+    expect(PicturePrompt.parse('x --preview 0').words(), ['no preview']);
   });
 
   test('another model takes its own LoRAs only', () {
