@@ -39,7 +39,7 @@ func answers(t *testing.T, all map[string]string) (*Reader, *atomic.Int32, *http
 		case r.Header.Get("Authorization") != "Bearer secret":
 			t.Errorf("%s without the token", r.URL.Path)
 		}
-		if r.Method == http.MethodPut {
+		if r.Method != http.MethodGet && !strings.HasSuffix(r.URL.Path, "/access_tokens") {
 			body, _ := io.ReadAll(r.Body)
 			if r.URL.Path == "/repos/o/web/pulls/8/merge" {
 				w.WriteHeader(http.StatusMethodNotAllowed)
@@ -47,6 +47,9 @@ func answers(t *testing.T, all map[string]string) (*Reader, *atomic.Int32, *http
 				return
 			}
 			merged = append(merged, r.URL.Path+" "+string(body))
+			if r.Method == http.MethodPost {
+				w.WriteHeader(http.StatusCreated)
+			}
 			return
 		}
 		key := r.URL.Path
@@ -212,6 +215,47 @@ func TestTelling(t *testing.T) {
 	}
 	if b := telling(was("skipped", "cancelled")); b != nil {
 		t.Errorf("says something: %+v", b)
+	}
+}
+
+func TestRelease(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	version := `{"state":"open","draft":true,"head":{"ref":"changeset-release/main","sha":"` + sha + `"}`
+	all := map[string]string{
+		"/installation/repositories": two["/installation/repositories"],
+		"/repos/o/web/pulls/6":       version + `}`,
+		"/repos/o/web/pulls/7":       version + `,"labels":[{"name":"release-pending"}]}`,
+		"/repos/o/web/pulls/8":       `{"state":"open","head":{"ref":"fix","sha":"` + sha + `"}}`,
+	}
+	const command = "/repos/o/web/contents/.github/workflows/release-command.yml"
+	r, _, _ := answers(t, all)
+	if _, err := r.All(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	merged = nil
+	for _, c := range []struct {
+		number, says string
+		code         int
+	}{
+		{"8", "not a release", 409},
+		{"7", "already", 409},
+		{"6", "no /release", 409},
+		{"6", "", 200},
+	} {
+		if c.code == 200 {
+			all[command] = `{"name":"release-command.yml"}`
+		}
+		req := httptest.NewRequest("POST", "/", strings.NewReader(`{"sha":"`+sha+`"}`))
+		req.SetPathValue("repo", "web")
+		req.SetPathValue("number", c.number)
+		w := httptest.NewRecorder()
+		r.ServeRelease(w, req)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.says) {
+			t.Errorf("#%s: %d %s", c.number, w.Code, w.Body)
+		}
+	}
+	if len(merged) != 1 || merged[0] != `/repos/o/web/issues/6/comments {"body":"/release"}` {
+		t.Errorf("sent %q", merged)
 	}
 }
 

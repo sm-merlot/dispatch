@@ -5799,7 +5799,7 @@ void main() {
           return ProjectPage.fromJson({
             'can_merge': true,
             'open': [
-              {'number': 339, 'title': 'chore: version packages', 'author': 'github-actions', 'release': true, 'state': 'passed', 'updated': 1},
+              {'number': 339, 'title': 'chore: version packages', 'author': 'github-actions', 'release': true, 'state': 'passed', 'sha': 'def', 'updated': 1},
               if (!merged.contains(13)) {'number': 13, 'title': 'Fix it', 'author': 'me', 'state': 'passed', 'sha': 'abc', 'updated': 1},
               {'number': 14, 'title': 'New runner', 'author': 'renovate', 'state': 'passed', 'sha': 'abc', 'workflows': true, 'updated': 1},
               {'number': 12, 'title': 'Update a package', 'author': 'renovate', 'draft': true, 'state': 'failed', 'updated': 1},
@@ -5882,6 +5882,14 @@ void main() {
       await merge('Merge');
       expect(find.text('Merged #13.'), findsOneWidget);
       expect(find.text('Fix it'), findsNothing);
+      await t.tap(find.text('Publish'));
+      await t.pumpAndSettle();
+      if (shots != null) await _shoot(t, 'project-publish-$name');
+      expect(find.text('Publish this release?'), findsOneWidget);
+      await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Publish')));
+      await t.pumpAndSettle();
+      expect(merged, [13, 339]);
+      expect(find.text('Publish'), findsNothing, reason: 'it was asked for');
       fails = true;
       await t.pump(const Duration(seconds: 21));
       await t.pump();

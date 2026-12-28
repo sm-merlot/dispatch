@@ -144,6 +144,8 @@ func (g *GitHub) get(ctx context.Context, path string, v any) error {
 			return fmt.Errorf("GitHub %s: %w", name, err)
 		}
 		old = answer{etag: resp.Header.Get("ETag"), body: body}
+	case resp.StatusCode == http.StatusNotFound:
+		return fmt.Errorf("GitHub %s: %w", name, errNotFound)
 	default:
 		return fmt.Errorf("GitHub %s: %s", name, resp.Status)
 	}
@@ -153,6 +155,8 @@ func (g *GitHub) get(ctx context.Context, path string, v any) error {
 	}
 	return nil
 }
+
+var errNotFound = errors.New("not found")
 
 // Writes says whether the app may merge, once it has read something.
 func (g *GitHub) Writes() bool {
@@ -169,8 +173,8 @@ type Refused struct {
 
 func (r *Refused) Error() string { return fmt.Sprintf("GitHub: %d %s", r.Status, r.Message) }
 
-// put changes something.
-func (g *GitHub) put(ctx context.Context, path string, v any) error {
+// send changes something, by PUT or POST.
+func (g *GitHub) send(ctx context.Context, method, path string, v any) error {
 	token, err := g.bearer(ctx)
 	if err != nil {
 		return err
@@ -179,7 +183,7 @@ func (g *GitHub) put(ctx context.Context, path string, v any) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, g.API+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, g.API+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -190,7 +194,7 @@ func (g *GitHub) put(ctx context.Context, path string, v any) error {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusOK {
+	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated {
 		return nil
 	}
 	var said struct {

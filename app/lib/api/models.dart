@@ -308,7 +308,7 @@ class Project {
 }
 
 class PullRequest {
-  const PullRequest({required this.number, required this.title, required this.updated, this.author = '', this.draft = false, this.release = false, this.workflows = false, this.state, this.sha = '', this.url = ''});
+  const PullRequest({required this.number, required this.title, required this.updated, this.author = '', this.draft = false, this.release = false, this.workflows = false, this.releasing = false, this.state, this.sha = '', this.url = ''});
 
   factory PullRequest.fromJson(Json j) => PullRequest(
         number: j['number'] as int,
@@ -317,6 +317,7 @@ class PullRequest {
         draft: j['draft'] == true,
         release: j['release'] == true,
         workflows: j['workflows'] == true,
+        releasing: j['releasing'] == true,
         sha: j['sha'] as String? ?? '',
         state: _buildState(j['state']),
         updated: _time(j['updated']) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
@@ -335,6 +336,9 @@ class PullRequest {
 
   /// Merging it releases a version.
   final bool release;
+
+  /// Its release was asked for and waits for the tests.
+  final bool releasing;
 
   /// Of its builds; null when it has none.
   final BuildState? state;

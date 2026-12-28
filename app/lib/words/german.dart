@@ -2065,4 +2065,9 @@ const inGerman = {
   'Merged #{0}.': '#{0} gemergt.',
   "Can't merge #{0}: {1}.": '#{0} kann nicht gemergt werden: {1}.',
   'Merge on GitHub': 'Auf GitHub mergen',
+  'Publish': 'Veröffentlichen',
+  'Publish this release?': 'Dieses Release veröffentlichen?',
+  'The new version goes out by itself. Where a project has a full test run, that comes first.': 'Die neue Version geht von selbst raus. Hat ein Projekt einen vollständigen Testlauf, kommt der zuerst.',
+  'The release is on its way.': 'Das Release ist unterwegs.',
+  "Can't publish the release: {0}.": 'Das Release kann nicht veröffentlicht werden: {0}.',
 };

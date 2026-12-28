@@ -185,6 +185,7 @@ func addProjects(hub *board.Hub, mux *http.ServeMux, token string, log *slog.Log
 	}
 	mux.Handle("GET /v1/projects/{repo}", board.RequireToken(token, r))
 	mux.Handle("POST /v1/projects/{repo}/pulls/{number}/merge", board.RequireToken(token, http.HandlerFunc(r.ServeMerge)))
+	mux.Handle("POST /v1/projects/{repo}/pulls/{number}/release", board.RequireToken(token, http.HandlerFunc(r.ServeRelease)))
 	return nil
 }
 

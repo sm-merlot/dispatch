@@ -117,6 +117,9 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
 
   /// Those being merged, by number.
   final _merging = <int>{};
+
+  /// The commits whose release was asked for here. The page says so only later.
+  final _asked = <String>{};
   Timer? _again;
   late final AppLifecycleListener _life;
 
@@ -164,14 +167,17 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
   Future<void> _merge(PullRequest pull) async {
     final merge = ref.read(mergeProvider);
     if (merge == null) return;
+    final (question, about, yes) = pull.release
+        ? (tr('Publish this release?'), tr('The new version goes out by itself. Where a project has a full test run, that comes first.'), tr('Publish'))
+        : (tr('Merge #{0}?', [pull.number]), pull.state == null ? '${pull.title}\n\n${tr('No builds ran for it.')}' : pull.title, tr('Merge'));
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(tr('Merge #{0}?', [pull.number])),
-        content: Text(pull.state == null ? '${pull.title}\n\n${tr('No builds ran for it.')}' : pull.title),
+        title: Text(question),
+        content: Text(about),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Merge'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(yes)),
         ],
       ),
     );
@@ -180,8 +186,15 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     setState(() => _merging.add(pull.number));
     final why = await merge(widget.project.repo, pull);
     if (messenger.mounted) {
-      messenger.showSnackBar(SnackBar(content: Text(why == null ? tr('Merged #{0}.', [pull.number]) : tr('Can\'t merge #{0}: {1}.', [pull.number, why]))));
+      messenger.showSnackBar(SnackBar(
+          content: Text(switch ((why, pull.release)) {
+        (null, false) => tr('Merged #{0}.', [pull.number]),
+        (null, true) => tr('The release is on its way.'),
+        (final why?, false) => tr('Can\'t merge #{0}: {1}.', [pull.number, why]),
+        (final why?, true) => tr('Can\'t publish the release: {0}.', [why]),
+      })));
     }
+    if (why == null && pull.release) _asked.add(pull.sha);
     if (!mounted) return;
     await _read();
     if (mounted) setState(() => _merging.remove(pull.number));
@@ -189,8 +202,9 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
 
   Widget? _action(PullRequest p, bool canMerge) {
     if (_merging.contains(p.number)) return const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2));
-    if (p.release) return BuildIcon(p.state, size: 24);
-    if (!canMerge) return null;
+    if (p.release && (p.releasing || _asked.contains(p.sha))) return const BuildIcon(BuildState.running, size: 24);
+    if (!canMerge) return p.release ? BuildIcon(p.state, size: 24) : null;
+    if (p.release) return FilledButton(onPressed: () => unawaited(_merge(p)), child: Text(tr('Publish')));
     if (p.canBeMerged) return FilledButton.tonal(onPressed: () => unawaited(_merge(p)), child: Text(tr('Merge')));
     if (p.workflows) return IconButton(onPressed: () => openLink(p.url), tooltip: tr('Merge on GitHub'), icon: const Icon(Icons.open_in_new));
     return null;

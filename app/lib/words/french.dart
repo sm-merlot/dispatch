@@ -2072,4 +2072,9 @@ const _french = {
   'Merged #{0}.': '#{0} fusionnée.',
   "Can't merge #{0}: {1}.": 'Impossible de fusionner #{0} : {1}.',
   'Merge on GitHub': 'Fusionner sur GitHub',
+  'Publish': 'Publier',
+  'Publish this release?': 'Publier cette version ?',
+  'The new version goes out by itself. Where a project has a full test run, that comes first.': 'La nouvelle version sort toute seule. Si le projet a une série complète de tests, elle passe d’abord.',
+  'The release is on its way.': 'La version est en route.',
+  "Can't publish the release: {0}.": 'Impossible de publier la version : {0}.',
 };
