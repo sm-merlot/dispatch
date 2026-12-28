@@ -1,5 +1,17 @@
 # dispatch-app
 
+## 0.129.0
+
+### Minor Changes
+
+- bb7f8da: Extend a picture of the image bot on any side: it fills in what could be there.
+- 3299351: Upscale a picture of the image bot, two or three times as large.
+
+### Patch Changes
+
+- a22dbe5: A prompt with a marked area shows the photo behind the mark, also when the photo was sent with it.
+- a22dbe5: A reply to a picture in the image bot's chat, also to one of your own, has the brush to mark an area.
+
 ## 0.128.0
 
 ### Minor Changes
