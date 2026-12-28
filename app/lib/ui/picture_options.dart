@@ -143,14 +143,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: OutlinedButton.icon(
-                    onPressed: () => showModalBottomSheet<void>(
-                      context: context,
-                      showDragHandle: true,
-                      isScrollControlled: true,
-                      useSafeArea: true,
-                      constraints: const BoxConstraints(maxWidth: 640),
-                      builder: (_) => LoraSheet(client: widget.client, chat: widget.chat, kind: _kind),
-                    ),
+                    onPressed: () => unawaited(showLoras(context, widget.client, widget.chat, _kind)),
                     icon: Icon(few ? Icons.tune : Icons.add),
                     label: Text(few ? tr('Manage LoRAs') : tr('Add LoRAs ({0})', [loras.length])),
                   ),
@@ -224,12 +217,24 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
       );
 }
 
-/// All LoRAs of the model, to search and choose from.
+/// Those of the chosen model to choose from, or without [kind] all there are,
+/// to manage them.
+Future<void> showLoras(BuildContext context, ChatClient client, String chat, [PictureKind? kind]) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (_) => LoraSheet(client: client, chat: chat, kind: kind),
+    );
+
+/// All LoRAs of the model, to search and choose from. Without [kind] those of
+/// all models, and nothing to choose.
 class LoraSheet extends StatefulWidget {
   const LoraSheet({super.key, required this.client, required this.chat, required this.kind});
   final ChatClient client;
   final String chat;
-  final PictureKind kind;
+  final PictureKind? kind;
 
   @override
   State<LoraSheet> createState() => _LoraSheetState();
@@ -240,6 +245,25 @@ class _LoraSheetState extends State<LoraSheet> {
 
   /// Null for all groups.
   String? _group;
+
+  /// The picture options have asked already.
+  late bool _asking = widget.kind == null;
+  bool _silent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_asking) unawaited(_ask());
+  }
+
+  Future<void> _ask() async {
+    final answered = await widget.client.askPictureMenu(widget.chat);
+    if (!mounted) return;
+    setState(() {
+      _asking = false;
+      _silent = !answered;
+    });
+  }
 
   /// Puts the hidden ones on the list, or away again.
   void _turn() {
@@ -260,9 +284,15 @@ class _LoraSheetState extends State<LoraSheet> {
         builder: (context, _) {
           final theme = Theme.of(context);
           final menu = widget.client.pictureMenu(widget.chat);
-          final now = widget.client.pictureOptions(widget.chat, widget.kind);
+          final kind = widget.kind;
+          final now = kind == null ? const PictureOptions() : widget.client.pictureOptions(widget.chat, kind);
+          final on = {if (kind == null && menu != null) for (final (l, models) in menu.loras) l.name: models};
           final hidden = widget.client.showsHiddenLoras(widget.chat);
-          final all = inGroups(menu == null ? const [] : now.lorasIn(menu, widget.kind, hidden: hidden));
+          final all = inGroups(menu == null
+              ? const []
+              : kind != null
+                  ? now.lorasIn(menu, kind, hidden: hidden)
+                  : [for (final (l, _) in menu.loras) if (hidden || !l.place.hidden) l]);
           final group = all.any((g) => g.$1 == _group) ? _group : null;
           final found = [
             for (final (name, loras) in all)
@@ -297,6 +327,15 @@ class _LoraSheetState extends State<LoraSheet> {
                     ],
                   ),
                 ),
+                if (_asking)
+                  Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: LinearProgressIndicator(semanticsLabel: tr('Loading')))
+                else if (_silent || kind == null && menu != null && !menu.ready)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Text(_silent
+                        ? menu == null ? tr('The bot isn\'t answering.') : tr('The bot isn\'t answering. Showing its last list.')
+                        : menu!.worker.isEmpty ? tr('The image computer is off.') : tr('The {0} is off.', [menu.worker])),
+                  ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: TextField(
@@ -343,7 +382,7 @@ class _LoraSheetState extends State<LoraSheet> {
                                     ),
                                   ),
                                 ),
-                              SliverList.builder(itemCount: loras.length, itemBuilder: (_, i) => _row(loras[i], now, menu!)),
+                              SliverList.builder(itemCount: loras.length, itemBuilder: (_, i) => _row(loras[i], now, menu!, on[loras[i].name])),
                             ],
                             const SliverToBoxAdapter(child: SizedBox(height: 24)),
                           ],
@@ -365,16 +404,28 @@ class _LoraSheetState extends State<LoraSheet> {
         }),
       );
 
-  Widget _row(PictureLora l, PictureOptions now, PictureMenu menu) => CheckboxListTile(
+  /// [models] have it, if that is to be said: then there is nothing to choose.
+  Widget _row(PictureLora l, PictureOptions now, PictureMenu menu, List<PictureModel>? models) {
+    final title = l.place.hidden
+        ? Row(spacing: 6, children: [
+            Flexible(child: Text(l.short)),
+            Icon(Icons.visibility_off_outlined, size: 16, semanticLabel: tr('Sensitive')),
+          ])
+        : Text(l.short);
+    if (models != null) {
+      return ListTile(
+        dense: true,
+        title: title,
+        subtitle: Text([for (final m in models) m.label].join(', ')),
+        trailing: menu.arranges ? const Icon(Icons.chevron_right) : null,
+        onTap: menu.arranges ? () => _open(l, menu) : null,
+      );
+    }
+    return CheckboxListTile(
         controlAffinity: ListTileControlAffinity.leading,
         dense: true,
         value: now.loras.containsKey(l.name),
-        title: l.place.hidden
-            ? Row(spacing: 6, children: [
-                Flexible(child: Text(l.short)),
-                Icon(Icons.visibility_off_outlined, size: 16, semanticLabel: tr('Sensitive')),
-              ])
-            : Text(l.short),
+        title: title,
         subtitle: l.words.isEmpty ? null : Text(l.words, maxLines: 1, overflow: TextOverflow.ellipsis),
         secondary: !menu.arranges
             ? null
@@ -383,8 +434,9 @@ class _LoraSheetState extends State<LoraSheet> {
                 tooltip: tr('Options for {0}', [l.label]),
                 icon: const Icon(Icons.more_vert),
               ),
-        onChanged: (on) => widget.client.setPictureOptions(widget.chat, widget.kind, now.withLora(l.name, on! ? l.strength.clamp(0, 1.5) : null)),
+        onChanged: (on) => widget.client.setPictureOptions(widget.chat, widget.kind!, now.withLora(l.name, on! ? l.strength.clamp(0, 1.5) : null)),
       );
+  }
 }
 
 String loraGroupWords(String group) => switch (group) { '' => tr('Other'), pinnedLoras => tr('Pinned'), 'Light' => tr('Lighting'), _ when PictureLora.groups.contains(group) => tr(group), _ => group };

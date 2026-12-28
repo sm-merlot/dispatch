@@ -157,6 +157,17 @@ class PictureMenu {
   final List<LoraAdding> adding;
   final List<PictureModel> models;
 
+  /// Each LoRA once, and the models that have it.
+  List<(PictureLora, List<PictureModel>)> get loras {
+    final by = <String, (PictureLora, List<PictureModel>)>{};
+    for (final m in models) {
+      for (final l in m.loras) {
+        (by[l.name] ??= (l, [])).$2.add(m);
+      }
+    }
+    return by.values.toList();
+  }
+
   List<PictureModel> of(PictureKind kind) => [for (final m in models) if (m.makes.contains(kind)) m];
 
   /// Null when it can't be read. What is not known is left out.
