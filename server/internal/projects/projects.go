@@ -59,9 +59,15 @@ type Pull struct {
 	// Release: merging it releases a version.
 	Release bool `json:"release,omitempty"`
 	// State of its builds. Empty when it has none.
-	State   State  `json:"state,omitempty"`
-	Updated int64  `json:"updated"`
-	URL     string `json:"url"`
+	State State `json:"state,omitempty"`
+	// SHA is the commit that all this is about.
+	SHA string `json:"sha"`
+	// Workflows: it changes those, which a GitHub App may not merge.
+	Workflows bool `json:"workflows,omitempty"`
+	// Releasing: its release was asked for and waits for the tests.
+	Releasing bool   `json:"releasing,omitempty"`
+	Updated   int64  `json:"updated"`
+	URL       string `json:"url"`
 }
 
 // Project is a repository in short.
@@ -83,6 +89,9 @@ type Detail struct {
 	Builds   []Build   `json:"builds"`
 	Open     []Pull    `json:"open"`
 	Released []Version `json:"released"`
+	// CanMerge: a pull request can be merged (POST .../pulls/<number>/merge),
+	// and one that releases be released (.../release).
+	CanMerge bool `json:"can_merge,omitempty"`
 }
 
 // Reader reads the projects from GitHub.
@@ -92,6 +101,9 @@ type Reader struct {
 	// Images are those whose tags are the versions of a repository that has no
 	// releases, by the repository: "ghcr.io/owner/name".
 	Images map[string][]string
+	// Merges has how pull requests are merged, by the repository: "merge" or
+	// "rebase". Without one they are squashed.
+	Merges map[string]string
 	Client *http.Client
 
 	mu    sync.Mutex
@@ -105,7 +117,6 @@ type repo struct {
 	Branch   string `json:"default_branch"`
 	URL      string `json:"html_url"`
 	Archived bool   `json:"archived"`
-	Fork     bool   `json:"fork"`
 }
 
 // ErrUnknown: there is no such project.
@@ -126,7 +137,7 @@ func (r *Reader) All(ctx context.Context) ([]Project, error) {
 			break
 		}
 	}
-	repos = slices.DeleteFunc(repos, func(x repo) bool { return x.Archived || x.Fork })
+	repos = slices.DeleteFunc(repos, func(x repo) bool { return x.Archived })
 	known := make(map[string]repo, len(repos))
 	for _, x := range repos {
 		known[x.Name] = x
@@ -194,7 +205,7 @@ func (r *Reader) One(ctx context.Context, name string) (Detail, error) {
 	if !ok {
 		return Detail{}, ErrUnknown
 	}
-	d := Detail{Project: Project{Repo: x.Name, URL: x.URL}, Builds: []Build{}, Open: []Pull{}, Released: []Version{}}
+	d := Detail{Project: Project{Repo: x.Name, URL: x.URL}, Builds: []Build{}, Open: []Pull{}, Released: []Version{}, CanMerge: r.GitHub.Writes()}
 	runs, err := r.runs(ctx, x, "per_page=50")
 	if err != nil {
 		return d, err
@@ -221,7 +232,11 @@ func (r *Reader) One(ctx context.Context, name string) (Detail, error) {
 			y := pulls[i]
 			d.Open[i] = Pull{
 				Number: y.Number, Title: y.Title, Author: strings.TrimSuffix(y.User.Login, "[bot]"), Draft: y.Draft,
-				Release: strings.HasPrefix(y.Head.Ref, "changeset-release/"), Updated: y.Updated.Unix(), URL: y.URL,
+				Release: strings.HasPrefix(y.Head.Ref, releases), Updated: y.Updated.Unix(), URL: y.URL, SHA: y.Head.SHA, Releasing: y.releasing(),
+			}
+			var err error
+			if d.Open[i].Workflows, err = r.workflows(ctx, x, y.Number); err != nil {
+				r.Log.Warn("files of a pull request not read", "repo", x.Name, "number", y.Number, "err", err)
 			}
 			// Without it the pull request is still worth showing.
 			runs, err := r.runs(ctx, x, "head_sha="+url.QueryEscape(y.Head.SHA)+"&per_page=30")
@@ -241,6 +256,114 @@ func (r *Reader) One(ctx context.Context, name string) (Detail, error) {
 	d.Released = append(d.Released, released[:min(len(released), 10)]...)
 	return d, nil
 }
+
+// workflows: the pull request changes some.
+func (r *Reader) workflows(ctx context.Context, x repo, number int) (bool, error) {
+	var files []struct {
+		Name string `json:"filename"`
+		Was  string `json:"previous_filename"`
+	}
+	err := r.GitHub.get(ctx, fmt.Sprintf("/repos/%s/pulls/%d/files?per_page=100", x.FullName, number), &files)
+	const place = ".github/workflows/"
+	for _, f := range files {
+		if strings.HasPrefix(f.Name, place) || strings.HasPrefix(f.Was, place) {
+			return true, err
+		}
+	}
+	return false, err
+}
+
+// No says why something is not done, in words for the user.
+type No string
+
+func (n No) Error() string { return string(n) }
+
+// Merge merges a pull request, as it was at the commit sha: one that has
+// changed since is not what the user saw.
+func (r *Reader) Merge(ctx context.Context, name string, number int, sha string) error {
+	x, p, err := r.asSeen(ctx, name, number, sha)
+	if err != nil {
+		return err
+	}
+	switch {
+	case p.Draft:
+		return No("it is a draft")
+	case strings.HasPrefix(p.Head.Ref, releases):
+		return No("it is a release")
+	}
+	runs, err := r.runs(ctx, x, "head_sha="+url.QueryEscape(sha)+"&per_page=30")
+	if err != nil {
+		return err
+	}
+	if b := telling(runs); b != nil && b.State != Passed {
+		return No("its builds have not passed")
+	}
+	how := cmp.Or(r.Merges[name], "squash")
+	err = r.send(ctx, http.MethodPut, fmt.Sprintf("/repos/%s/pulls/%d/merge", x.FullName, number), map[string]string{"sha": sha, "merge_method": how})
+	if err == nil {
+		r.Log.Info("merged", "repo", name, "number", number, "sha", sha)
+	}
+	return err
+}
+
+// Release asks for the release that a pull request stands for, by the comment
+// that the repository's own workflow listens to.
+func (r *Reader) Release(ctx context.Context, name string, number int, sha string) error {
+	x, p, err := r.asSeen(ctx, name, number, sha)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !strings.HasPrefix(p.Head.Ref, releases):
+		return No("it is not a release")
+	case p.releasing():
+		return No("it is being released already")
+	}
+	var file struct{}
+	if err := r.GitHub.get(ctx, "/repos/"+x.FullName+"/contents/.github/workflows/release-command.yml", &file); err != nil {
+		if errors.Is(err, errNotFound) {
+			return No("the project has no /release command")
+		}
+		return err
+	}
+	err = r.send(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/comments", x.FullName, number), map[string]string{"body": "/release"})
+	if err == nil {
+		r.Log.Info("release asked for", "repo", name, "number", number, "sha", sha)
+	}
+	return err
+}
+
+// asSeen is an open pull request that is still at the commit sha.
+func (r *Reader) asSeen(ctx context.Context, name string, number int, sha string) (x repo, p pull, err error) {
+	r.mu.Lock()
+	x, ok := r.known[name]
+	r.mu.Unlock()
+	if !ok {
+		return x, p, ErrUnknown
+	}
+	err = r.GitHub.get(ctx, fmt.Sprintf("/repos/%s/pulls/%d", x.FullName, number), &p)
+	switch {
+	case err != nil:
+	case p.State != "open":
+		err = No("it is not open any more")
+	case p.Head.SHA != sha:
+		err = No("it has changed since")
+	}
+	return x, p, err
+}
+
+// send changes something on GitHub, whose refusal is for the user to read.
+func (r *Reader) send(ctx context.Context, method, path string, v any) error {
+	err := r.GitHub.send(ctx, method, path, v)
+	if refused, ok := errors.AsType[*Refused](err); ok && refused.Status < 500 {
+		r.Log.Warn("refused", "path", path, "err", err)
+		return No("GitHub says: " + strings.TrimSuffix(refused.Message, "."))
+	}
+	return err
+}
+
+// releases is what the branches of the pull requests that release begin with.
+const releases = "changeset-release/"
 
 type run struct {
 	Workflow   int64     `json:"workflow_id"`
@@ -309,6 +432,7 @@ type pull struct {
 	Number  int       `json:"number"`
 	Title   string    `json:"title"`
 	Draft   bool      `json:"draft"`
+	State   string    `json:"state"`
 	Updated time.Time `json:"updated_at"`
 	URL     string    `json:"html_url"`
 	User    struct {
@@ -318,6 +442,19 @@ type pull struct {
 		Ref string `json:"ref"`
 		SHA string `json:"sha"`
 	} `json:"head"`
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
+}
+
+// releasing: the release command waits for its tests.
+func (p pull) releasing() bool {
+	for _, l := range p.Labels {
+		if l.Name == "release-pending" {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Reader) pulls(ctx context.Context, x repo) ([]pull, error) {
@@ -383,6 +520,9 @@ func newest(all []Version) []Version {
 			out = append(out, v)
 		}
 	}
+	// That of the whole, or of the app, says more than that of its server.
+	rank := func(v Version) int { return slices.Index([]string{"app", ""}, v.Name) }
+	slices.SortStableFunc(out, func(a, b Version) int { return rank(b) - rank(a) })
 	return out
 }
 
@@ -467,6 +607,38 @@ func (r *Reader) read(ctx context.Context, address, token string, v any) error {
 		return fmt.Errorf("%s: %s", req.URL.Path, resp.Status)
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(v)
+}
+
+// ServeMerge merges the pull request {number} of {repo}, as {"sha": "..."}.
+func (r *Reader) ServeMerge(w http.ResponseWriter, req *http.Request) { r.serve(w, req, r.Merge) }
+
+// ServeRelease asks for the release of one, likewise.
+func (r *Reader) ServeRelease(w http.ResponseWriter, req *http.Request) { r.serve(w, req, r.Release) }
+
+func (r *Reader) serve(w http.ResponseWriter, req *http.Request, do func(ctx context.Context, repo string, number int, sha string) error) {
+	number, err := strconv.Atoi(req.PathValue("number"))
+	var said struct {
+		SHA string `json:"sha"`
+	}
+	if err != nil || json.NewDecoder(io.LimitReader(req.Body, 1<<10)).Decode(&said) != nil || !commit.MatchString(said.SHA) {
+		http.Error(w, "which one?", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(req.Context(), 15*time.Second)
+	defer cancel()
+	err = do(ctx, req.PathValue("repo"), number, said.SHA)
+	no, refused := errors.AsType[No](err)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusOK)
+	case errors.Is(err, ErrUnknown):
+		http.Error(w, err.Error(), http.StatusNotFound)
+	case refused:
+		http.Error(w, no.Error(), http.StatusConflict)
+	default:
+		r.Log.Error("not done", "path", req.URL.Path, "repo", req.PathValue("repo"), "number", number, "err", err)
+		http.Error(w, "GitHub can't be reached", http.StatusServiceUnavailable)
+	}
 }
 
 // ServeHTTP gives the page of the project {repo}.

@@ -136,6 +136,11 @@ Future<String> latestAppChangelog(ServerConfig config, {http.Client Function() n
 Future<ProjectPage> projectPage(ServerConfig config, String repo, {http.Client Function() newClient = http.Client.new}) async =>
     ProjectPage.fromJson(jsonDecode(await _ask(config, 'GET', '/v1/projects/${Uri.encodeComponent(repo)}', newClient: newClient)) as Json);
 
+/// Merges a pull request, or asks for its release if it stands for one, as it was
+/// at the commit that the user saw. Null when that was done, else why not.
+Future<String?> mergePull(ServerConfig config, String repo, PullRequest pull, {http.Client Function() newClient = http.Client.new}) =>
+    _why(_ask(config, 'POST', '/v1/projects/${Uri.encodeComponent(repo)}/pulls/${pull.number}/${pull.release ? 'release' : 'merge'}', body: {'sha': pull.sha}, newClient: newClient));
+
 /// Asks an agent to wrap up. Null when it will be asked, else why not.
 Future<String?> askToWrapUp(ServerConfig config, String agent, {http.Client Function() newClient = http.Client.new}) =>
     _why(_ofAgent(config, 'POST', agent, 'wrapup', newClient: newClient));
