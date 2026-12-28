@@ -67,5 +67,5 @@ echo "== after an update: other containers, the same data"
 dc up -d --pull never --force-recreate --wait --wait-timeout 120 || true
 client again
 echo "== only the door is open"
-[ "$(dc exec -T tailscale netstat -tln | awk '/0.0.0.0/ {sub(/.*:/, "", $4); print $4}' | sort -n | xargs)" = "443 5222 8443" ]
+[ "$(dc exec -T tailscale netstat -tln | awk '/LISTEN/ && $4 !~ /^127/ {sub(/.*:/, "", $4); print $4}' | sort -nu | xargs)" = "443 5222 8443" ]
 echo "All good"

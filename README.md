@@ -38,4 +38,4 @@ Versions come from changesets, as in the other projects: see [.changeset/README.
 
 ## Licence
 
-[GPL-3.0](LICENSE): the encryption (`libsignal_protocol_dart`) is under it, and so is the app. Our copy of moxxmpp is MIT, the fonts are under the Open Font License. Bring your own chat server: [docs/own-server.md](docs/own-server.md).
+[GPL-3.0](LICENSE): the encryption (`libsignal_protocol_dart`) is under it, and so is the app. Our copy of moxxmpp is MIT, the fonts are under the Open Font License. Bring your own chat server: [docs/own-server.md](docs/own-server.md). Run your own Claude agents: [docs/own-agents.md](docs/own-agents.md).
