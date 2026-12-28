@@ -1,5 +1,11 @@
 # board-server
 
+## 0.34.0
+
+### Minor Changes
+
+- 5755547: A project's page lists the versions of each part, such as the app and its server, under its own heading.
+
 ## 0.33.0
 
 ### Minor Changes
