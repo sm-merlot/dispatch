@@ -12,6 +12,7 @@ RUN rm -rf /etc/claude-skills /usr/local/bin/k8s-run /usr/local/bin/k8s-dev /usr
  && sed -i '/k8s-run/d; /kubectl/d' /etc/zsh/zshrc \
  && install -d -o node -g node /data /data/home /data/workspace /data/code-server
 COPY managed-settings.json /etc/claude-code/managed-settings.json
+COPY nas-run /usr/local/bin/nas-run
 COPY skills /opt/dispatch/skills
 COPY hooks /opt/dispatch/hooks
 COPY general-role.md start.sh /opt/dispatch/

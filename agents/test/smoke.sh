@@ -45,8 +45,17 @@ dc up -d --pull never --quiet-pull --wait --wait-timeout 120 || true
 echo "== what is in place"
 dc exec -T workspace claude --version
 [ "$(dc exec -T workspace sh -c 'stat -c %U /data/home /data/workspace/.agents | sort -u')" = node ]
-dc cp -q test/claude.sh workspace:/tmp/claude
+dc cp test/claude.sh workspace:/tmp/claude
 dc exec -T workspace sh -c 'rm /data/home/.local/bin/claude && cp /tmp/claude /data/home/.local/bin/claude && chmod +x /data/home/.local/bin/claude'
+
+echo "== nas-run, with this machine as the NAS"
+mkdir -p "$tmp/bin" "$tmp/home/.config"
+printf '#!/bin/bash\nshift 3\nexec bash -c "$*"\n' > "$tmp/bin/ssh" && chmod +x "$tmp/bin/ssh"
+echo host=nas > "$tmp/home/.config/nas-run"
+nas_run() { HOME=$tmp/home NAS_RUN_CONTAINER=$(dc ps -q workspace) PATH=$tmp/bin:$PATH workspace/nas-run --image alpine:3 --dir /data/workspace "$@"; }
+[ "$(nas_run 'echo "it'"'"'s $(id -u)" > made && cat made')" = "it's 1000" ]
+[ "$(dc exec -T workspace cat made)" = "it's 1000" ]
+rc=0; nas_run 'exit 7' || rc=$?; [ $rc = 7 ]
 
 client() {
   docker run --rm --network smoke_default -v "$tmp/certs/$host.crt:/ca.crt:ro" -v "$PWD/test/client.py:/client.py:ro" \
