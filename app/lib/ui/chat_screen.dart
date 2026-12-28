@@ -20,6 +20,7 @@ import '../calls/calls.dart';
 import '../calls/note.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
+import '../chat/picture_job.dart';
 import '../chat/picture_menu.dart' show PictureMenu, PictureOptions, PicturePrompt, Repeat;
 import '../chat/poll.dart';
 import '../chat/previews.dart' show LinkPreview;
@@ -67,6 +68,7 @@ import 'look_screen.dart';
 import 'media_screen.dart';
 import 'marks.dart';
 import 'patience.dart';
+import 'picture_job_view.dart';
 import 'picture_options.dart';
 import 'preview_card.dart';
 import 'picture_editor.dart';
@@ -588,6 +590,12 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null 
                                       ? null
                                       : () => forward(context, client, [...rows[i].reversed]),
+                                  picture: !client.takesOptions(chat) || m.mine || m.retracted
+                                      ? null
+                                      : switch (PictureJob.parse(m.body)) {
+                                          null => null,
+                                          final job => (ink) => PictureJobView(m, job, client: client, chat: chat, color: ink),
+                                        },
                                   game: client.takesOptions(chat) || m.retracted ? null : switch (Score.parse(m.body)) {
                                     final score? => (ink) => ScoreCard(score, client: client, chat: chat, color: ink),
                                     null => switch (GameMessage.ofUnknown(m.body)) {
@@ -1034,6 +1042,7 @@ class _Bubble extends StatefulWidget {
     this.onStar,
     this.preview,
     this.game,
+    this.picture,
     this.onBare,
     this.starred = false,
     this.options = false,
@@ -1054,6 +1063,9 @@ class _Bubble extends StatefulWidget {
 
   /// The game the message is about, in the colour of its text.
   final Widget Function(Color ink)? game;
+
+  /// Of a picture that the bot is making.
+  final Widget Function(Color ink)? picture;
   final VoidCallback? onBare;
   final bool starred;
   final String session;
@@ -1286,6 +1298,8 @@ class _BubbleState extends State<_Bubble> {
                       PlaceCard(place, color: ink, mine: m.mine, onTap: () => widget.onPlace(place))
                     else if (SharedTheme.parse(text) case final shared?)
                       ThemeCard(shared, color: ink, mine: m.mine)
+                    else if (widget.picture case final picture? when widget.find == null)
+                      picture(ink)
                     else if (widget.game case final game?)
                       game(ink)
                     else if (gif != null)

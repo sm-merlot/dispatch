@@ -29,6 +29,7 @@ import 'shared_note.dart';
 import 'shared_theme.dart';
 import '../device_model.dart';
 import 'own_devices.dart';
+import 'picture_job.dart';
 import 'picture_menu.dart';
 import 'previews.dart';
 import 'poll.dart';
@@ -1035,6 +1036,33 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!_closed) _dropHidden(chat);
     return true;
   }
+
+  /// Has the bot cancel the job of its message [id]. False when it did not say
+  /// that it did.
+  Future<bool> cancelPicture(String chat, String id) => askPictureMenu(chat, order: 'cancel $id');
+
+  /// The picture that the bot is making now, or else the first that waits.
+  (ChatMessage, PictureJob)? pictureInWork(String chat) {
+    if (!takesOptions(chat)) return null;
+    (ChatMessage, PictureJob)? waiting;
+    for (final m in store.messages(chat, limit: 50)) {
+      if (m.mine || m.retracted) continue;
+      final job = PictureJob.parse(m.body);
+      if (job == null) continue;
+      if (!job.waits) return (m, job);
+      waiting = (m, job); // from the newest to the oldest
+    }
+    return waiting;
+  }
+
+  /// When the bot said what stands in [m] now, as far as this app saw it.
+  DateTime saidAt(ChatMessage m) {
+    if (_said case (final id, final body, final at) when id == m.id && body == m.body) return at;
+    final now = DateTime.now();
+    _said = (m.id, m.body, now);
+    return now;
+  }
+  (String id, String body, DateTime at)? _said;
 
   /// Has the computer add the one behind [link], for all models that it has a
   /// version for. False when the bot did not say that it will. How it goes is
