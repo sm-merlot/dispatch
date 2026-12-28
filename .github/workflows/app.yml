@@ -18,7 +18,7 @@ jobs:
     # The image tag is the Flutter pin.
     # Our own machines: nothing from a fork runs on them.
     if: github.event.pull_request.head.repo.fork != true
-    runs-on: homelab-2gb
+    runs-on: homelab-4gb
     container: ghcr.io/sm-merlot/flutter:3.47.2
     defaults:
       run:
