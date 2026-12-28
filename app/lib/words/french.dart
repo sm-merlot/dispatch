@@ -2039,4 +2039,10 @@ const _french = {
   'Not added: the bot isn\'t answering.': 'Non ajouté : le bot ne répond pas.',
   'Not added.': 'Non ajouté.',
   'You can close this, it goes on.': 'Tu peux fermer, ça continue.',
+  'Hide on this device': 'Masquer sur cet appareil',
+  'Hide {0} on this device?': 'Masquer {0} sur cet appareil ?',
+  'Its messages are deleted here and new ones are not loaded. Nothing changes on your other devices.\n\nTo bring it back, hold the title “Settings” in the settings. It then starts empty.': 'Ses messages sont supprimés ici et les nouveaux ne sont pas chargés. Rien ne change sur tes autres appareils.\n\nPour le retrouver, appuie longuement sur le titre « Réglages » dans les paramètres. Il repart alors de zéro.',
+  'Hidden on this device': 'Masqués sur cet appareil',
+  'Hide': 'Masquer',
+  'Show': 'Afficher',
 };

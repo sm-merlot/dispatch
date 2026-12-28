@@ -253,7 +253,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         Incoming.parse(m.message, account: account, archiveId: m.id, archivedAt: m.at, opened: opened, room: room);
     final all = [
       for (final m in page.messages)
-        if (parse(m) case final i?) (m, i),
+        if (parse(m) case final i? when !hides(i.chat)) (m, i),
     ];
     if (!all.any((m) => m.$2.sealed != null)) {
       final read = [for (final (_, m) in all) if (_isChat(m.chat)) m];
@@ -267,6 +267,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         if (clear != null && _isChat(clear.chat)) read.add(clear);
       }
       if (_closed) throw SealError(tr('Signed out'));
+      read.removeWhere((m) => hides(m.chat)); // since a moment ago
       save(read, store.keys.commit);
       return read;
     });
@@ -320,17 +321,45 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final _askedBefore = <String>{};
 
   /// The people on the contact list and the groups, in no particular order.
-  Iterable<Contact> get people => _contacts.values.followedBy(groups.all);
-  Contact? person(String address) => address == account ? me : _contacts[address] ?? groups[address];
+  Iterable<Contact> get people => _contacts.values.where((c) => !hides(c.address)).followedBy(groups.all);
+  Contact? person(String address) => address == account ? me : hides(address) ? null : _contacts[address] ?? groups[address];
+
+  /// This device leaves the chat out: it shows nothing of it, and doesn't
+  /// decrypt or keep what comes. The server sends all chats in one, so it does
+  /// arrive.
+  bool hides(String chat) => store.hidden.contains(chat);
+
+  /// Address and name of those that are left out.
+  Map<String, String> get hiddenChats => {for (final c in store.hidden) c: _contacts[c]?.title ?? c};
+
+  void hide(String chat) {
+    if (_closed) return;
+    _setTyping(chat, false);
+    _typedUntil.remove(chat);
+    _editing.remove(chat);
+    _answering.remove(chat);
+    drafts.remove(chat);
+    _menus.remove(chat);
+    store.hide(chat);
+    _changed();
+  }
+
+  /// With new messages only.
+  void unhide(String chat) {
+    if (_closed) return;
+    store.unhide(chat);
+    unawaited(omemo.renew(chat, _answers));
+    _changed();
+  }
 
   /// The account's chat with itself.
   late final Contact me = Me(account);
 
   /// Unread messages per chat with an agent or a contact.
-  Map<String, int> unread() => store.unread()..removeWhere((chat, _) => !isAgent(chat) && !_contacts.containsKey(chat) && !groups.has(chat));
+  Map<String, int> unread() => store.unread()..removeWhere((chat, _) => !isAgent(chat) && !_contacts.containsKey(chat) && !groups.has(chat) || hides(chat));
 
   /// Who asks to be a contact.
-  List<String> get asking => _asking.toList()..sort();
+  List<String> get asking => _asking.where((a) => !hides(a)).toList()..sort();
 
   Future<void> _fetchContacts(int run) async {
     var wait = const Duration(seconds: 2);
@@ -557,12 +586,12 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (groups.heard(message) || themes.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
-    if (m.sealed == null && _opening == 0) return _take(m, caughtUp: _caughtUp);
+    if ((m.sealed == null || hides(m.chat)) && _opening == 0) return _take(m, caughtUp: _caughtUp);
     // Those behind an encrypted one wait for it, to stay in order.
     final caughtUp = _caughtUp;
     _opening++;
     unawaited(omemo.inTurn(() async {
-      final clear = m.sealed == null
+      final clear = m.sealed == null || hides(m.chat)
           ? m
           : await _open(m, (opened) => Incoming.parse(message, account: account, opened: opened));
       if (_closed) return;
@@ -581,7 +610,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void _take(Incoming m, {required bool caughtUp, void Function()? and}) {
     if (caughtUp && m.archiveId != null && store.caughtUpTo == null) store.startFrom(m.archiveId!, _began);
     final upTo = caughtUp ? m.archiveId : null;
-    if (!_isChat(m.chat)) {
+    if (!_isChat(m.chat) || hides(m.chat)) {
       if (upTo != null || and != null) store.addAll(const [], caughtUpTo: upTo, and: and);
       return;
     }
@@ -1643,7 +1672,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Fetches older messages from the archive, until there is something new to
   /// show or nothing more.
   Future<void> loadOlder(String chat) async {
-    if (_state != LinkState.online || groups.has(chat) || !_loading.add(chat)) return;
+    if (_state != LinkState.online || groups.has(chat) || hides(chat) || !_loading.add(chat)) return;
     try {
       final had = store.count(chat);
       for (var i = 0; i < 10; i++) {

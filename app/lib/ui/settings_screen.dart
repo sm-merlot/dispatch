@@ -17,6 +17,7 @@ import '../update/update.dart';
 import '../chat/accounts.dart';
 import '../gifs/gifs.dart';
 import 'account_screen.dart';
+import 'hidden_chats.dart';
 import 'accounts_screen.dart';
 import 'accounts.dart';
 import 'app_lock.dart';
@@ -111,7 +112,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsPart.about => [version, ?newsOf(version, board?.appLatest ?? '')].join(' · '),
         };
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Settings'))),
+      // Not said here, that is the point of it: see hideChat.
+      appBar: AppBar(title: GestureDetector(behavior: HitTestBehavior.opaque, onLongPress: () => showHiddenChats(context, ref), child: Text(tr('Settings')))),
       body: SafeArea(
         child: LayoutBuilder(builder: (context, space) {
           final beside = space.maxWidth >= 720;

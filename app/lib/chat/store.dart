@@ -380,6 +380,28 @@ class ChatStore {
   String? pictureOptions(String chat) => _meta('options $chat');
   void setPictureOptions(String chat, String json) => _setMeta('options $chat', json);
 
+  /// The chats that this device leaves out: it keeps nothing of them.
+  late final Set<String> hidden = {...jsonDecode(_meta('hidden chats') ?? '[]') as List};
+
+  /// Also deletes what is here of [chat], even what was still to be sent.
+  void hide(String chat) => _together(() {
+        hidden.add(chat);
+        _setMeta('hidden chats', jsonEncode([...hidden]));
+        _dropped.addAll([for (final r in _db.select('SELECT url FROM messages WHERE chat = ? AND url IS NOT NULL', [chat])) ..._split(r['url'])]);
+        for (final table in ['messages', 'reactions', 'changes', 'early_receipts', 'forgotten', 'chats']) {
+          _db.execute('DELETE FROM $table WHERE chat = ?', [chat]);
+        }
+        _db.execute('DELETE FROM meta WHERE key IN (?, ?, ?, ?)', ['menu $chat', 'options $chat', 'hidden loras $chat', 'before $chat']);
+      });
+
+  /// From here on. What came meanwhile could mostly not be read any more.
+  void unhide(String chat) => _together(() {
+        hidden.remove(chat);
+        _setMeta('hidden chats', jsonEncode([...hidden]));
+        _chat(chat);
+        _db.execute('UPDATE chats SET complete = 1 WHERE chat = ?', [chat]);
+      });
+
   String? get caughtUpTo => _meta('caught_up_to');
 
   /// Starts keeping up from here. Older messages count as read.
@@ -659,6 +681,7 @@ class ChatStore {
       return _together(() {
         final before = _db.select('SELECT count(*) AS n FROM messages WHERE secrecy <> ?', [Secrecy.unreadable.index]).first['n'] as int;
         for (final m in messages) {
+          if (hidden.contains(m[0])) continue;
           if (_forgotten(m[0]! as String, m[1] == 1, m[2]! as String)) continue;
           if ((m[_columns.indexOf('at')]! as int) <= (_clearedAt(m[0]! as String) ?? 0)) continue;
           // This device may have it, but not be able to read it.
