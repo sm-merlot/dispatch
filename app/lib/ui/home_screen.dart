@@ -373,7 +373,9 @@ List<({HomeTab tab, IconData icon, String label, int count})> _tabs(WidgetRef re
   }
   final alerts = ref.watch(boardProvider.select((v) => v.board?.alerts.length ?? 0));
   return [
-    (tab: HomeTab.agents, icon: Icons.smart_toy_outlined, label: tr('Agents'), count: agents),
+    ref.watch(boardProvider.select((v) => v.board?.projects.isNotEmpty ?? false))
+        ? (tab: HomeTab.agents, icon: Icons.folder_outlined, label: tr('Projects'), count: agents)
+        : (tab: HomeTab.agents, icon: Icons.smart_toy_outlined, label: tr('Agents'), count: agents),
     (tab: HomeTab.chats, icon: Icons.chat_bubble_outline, label: tr('Chats'), count: people),
     (tab: HomeTab.alerts, icon: Icons.notifications_outlined, label: tr('Alerts'), count: alerts),
   ];

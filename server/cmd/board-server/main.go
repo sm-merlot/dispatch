@@ -11,6 +11,10 @@
 //	FCM_KEY           Google's service account key (JSON text)
 //	IMAGE_TAGS_URL    lists the image's tags, for the newest versions (default: Docker Hub)
 //	AGENT_TAGS_URL    the same for the agent server's image
+//	GITHUB_APP_DIR    a GitHub App that may read the projects: github_app_id,
+//	                  github_app_installation_id and its key as a .pem file (optional)
+//	PROJECT_AGENTS    projects of agents with another name: "agent=repo,agent=repo"
+//	PROJECT_IMAGES    images whose tags are the versions of a repo: "repo=ghcr.io/owner/name,..."
 //	LISTEN            address to listen on (default :8080)
 package main
 
@@ -25,12 +29,14 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/sm-merlot/dispatch/server"
 	"github.com/sm-merlot/dispatch/server/internal/board"
 	"github.com/sm-merlot/dispatch/server/internal/play"
+	"github.com/sm-merlot/dispatch/server/internal/projects"
 	"github.com/sm-merlot/dispatch/server/internal/push"
 	"github.com/sm-merlot/dispatch/server/internal/tiles"
 	"github.com/sm-merlot/dispatch/server/internal/usage"
@@ -97,6 +103,9 @@ func run(log *slog.Logger) error {
 		}
 		hub.CanWrapUp, hub.CanWatch = true, true
 	}
+	if err := addProjects(hub, mux, token, log); err != nil {
+		return err
+	}
 	internal := http.NewServeMux()
 	games, err := addMap(mux, internal, log)
 	if err != nil {
@@ -118,6 +127,59 @@ func run(log *slog.Logger) error {
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	return nil
+}
+
+// pairs reads "a=b,c=d".
+func pairs(s string) [][2]string {
+	var out [][2]string
+	for p := range strings.SplitSeq(s, ",") {
+		if a, b, ok := strings.Cut(strings.TrimSpace(p), "="); ok {
+			out = append(out, [2]string{a, b})
+		}
+	}
+	return out
+}
+
+// addProjects shows the repositories, when there is a GitHub App to read them.
+func addProjects(hub *board.Hub, mux *http.ServeMux, token string, log *slog.Logger) error {
+	dir := os.Getenv("GITHUB_APP_DIR")
+	if dir == "" {
+		log.Info("no projects: GITHUB_APP_DIR is not set")
+		return nil
+	}
+	app, err := os.ReadFile(filepath.Join(dir, "github_app_id"))
+	if err != nil {
+		return err
+	}
+	installation, err := os.ReadFile(filepath.Join(dir, "github_app_installation_id"))
+	if err != nil {
+		return err
+	}
+	// As a field of its own, or as the file that GitHub gives.
+	key, err := os.ReadFile(filepath.Join(dir, "github_app_private_key"))
+	if err != nil {
+		files, _ := filepath.Glob(filepath.Join(dir, "*.pem"))
+		if len(files) == 0 {
+			return errors.New("no github_app_private_key or .pem in GITHUB_APP_DIR")
+		}
+		if key, err = os.ReadFile(files[0]); err != nil {
+			return err
+		}
+	}
+	gh, err := projects.NewGitHub(strings.TrimSpace(string(app)), strings.TrimSpace(string(installation)), key)
+	if err != nil {
+		return err
+	}
+	r := &projects.Reader{GitHub: gh, Log: log, Client: http.DefaultClient, Images: map[string][]string{}}
+	for _, p := range pairs(os.Getenv("PROJECT_IMAGES")) {
+		r.Images[p[0]] = append(r.Images[p[0]], p[1])
+	}
+	hub.Projects, hub.Helps = r.All, map[string]string{}
+	for _, p := range pairs(os.Getenv("PROJECT_AGENTS")) {
+		hub.Helps[p[0]] = p[1]
+	}
+	mux.Handle("GET /v1/projects/{repo}", board.RequireToken(token, r))
 	return nil
 }
 

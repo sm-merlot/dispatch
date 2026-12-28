@@ -4,8 +4,12 @@ import (
 	"context"
 	"log/slog"
 	"reflect"
+	"slices"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/sm-merlot/dispatch/server/internal/projects"
 )
 
 // Hub polls the sources and hands each change to the connected apps. With no
@@ -24,6 +28,10 @@ type Hub struct {
 	Releases ReleaseReader
 	// AgentReleases does so for the agent server, as Releases.Server. Optional.
 	AgentReleases ReleaseReader
+	// Projects reads the repositories. Optional.
+	Projects func(context.Context) ([]projects.Project, error)
+	// Helps has the project of an agent whose name is not that of one.
+	Helps map[string]string
 	// ChatDomain and Version are passed on to the apps.
 	ChatDomain string
 	Version    string
@@ -59,7 +67,52 @@ func (h *Hub) Run(ctx context.Context) {
 			}
 		})
 	}
+	if h.Projects != nil {
+		wake := make(chan struct{}, 1)
+		h.mu.Lock()
+		h.wakes = append(h.wakes, wake)
+		h.mu.Unlock()
+		wg.Go(func() { h.projects(ctx, wake) })
+	}
 	wg.Wait()
+}
+
+// projects reads them once a minute while an app is connected: GitHub has a
+// limit. Not at once for each app that connects.
+func (h *Hub) projects(ctx context.Context, wake chan struct{}) {
+	for {
+		c, cancel := context.WithTimeout(ctx, time.Minute)
+		all, err := h.Projects(c)
+		cancel()
+		h.apply("projects", err, func(s *Snapshot) *Source {
+			if err == nil {
+				s.Projects = all
+			}
+			was := Source{}
+			if s.ProjectsSource != nil {
+				was = *s.ProjectsSource
+			}
+			s.ProjectsSource = &was
+			return s.ProjectsSource
+		}, "Can't read GitHub")
+		read := time.Now()
+		for next := false; !next; {
+			every := 15 * time.Minute
+			if h.interval() == h.Fast {
+				every = time.Minute
+			}
+			t := time.NewTimer(time.Until(read.Add(every)))
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-wake: // an app connected: the wait may be shorter now
+			case <-t.C:
+				next = true
+			}
+			t.Stop()
+		}
+	}
 }
 
 // readReleases keeps what it knew when the read fails: the apps can do without.
@@ -171,6 +224,9 @@ func (h *Hub) tell() {
 
 func withoutTimes(s Snapshot) Snapshot {
 	s.SessionsSource.At, s.AlertsSource.At = 0, 0
+	if s.ProjectsSource != nil {
+		s.ProjectsSource = &Source{Error: s.ProjectsSource.Error}
+	}
 	return s
 }
 
@@ -184,6 +240,7 @@ func (h *Hub) Snapshot() Snapshot {
 	s.ServerVersion = h.Version
 	s.CanWrapUp = h.CanWrapUp
 	s.CanWatch = h.CanWatch
+	h.match(&s)
 	if s.Sessions == nil {
 		s.Sessions = []Session{}
 	}
@@ -191,6 +248,26 @@ func (h *Hub) Snapshot() Snapshot {
 		s.Alerts = []Alert{}
 	}
 	return s
+}
+
+// match brings the agents and the projects together: they have the same name,
+// or Helps says so.
+func (h *Hub) match(s *Snapshot) {
+	if len(s.Projects) == 0 {
+		return
+	}
+	s.Projects, s.Sessions = slices.Clone(s.Projects), slices.Clone(s.Sessions)
+	for i, a := range s.Sessions {
+		repo, helps := h.Helps[a.Name]
+		for j, p := range s.Projects {
+			switch {
+			case helps && p.Repo == repo:
+				s.Sessions[i].Repo = p.Repo
+			case !helps && strings.EqualFold(p.Repo, a.Name):
+				s.Projects[j].Agent = a.Name
+			}
+		}
+	}
 }
 
 // Refresh reads everything again at once.

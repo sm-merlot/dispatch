@@ -1,0 +1,201 @@
+package projects
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func answers(t *testing.T, all map[string]string) (*Reader, *atomic.Int32, *httptest.Server) {
+	t.Helper()
+	var full atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/app/installations/7/access_tokens":
+			if strings.Count(r.Header.Get("Authorization"), ".") != 2 {
+				t.Error("no signed token")
+			}
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"token":"secret","expires_at":"2099-01-01T00:00:00Z"}`)
+			return
+		case r.URL.Path == "/token":
+			fmt.Fprint(w, `{"token":"secret"}`)
+			return
+		case r.Header.Get("Authorization") != "Bearer secret":
+			t.Errorf("%s without the token", r.URL.Path)
+		}
+		key := r.URL.Path
+		for _, q := range []string{"branch", "head_sha"} {
+			if v := r.URL.Query().Get(q); v != "" {
+				key += "?" + q + "=" + v
+			}
+		}
+		body, ok := all[key]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("ETag", `"1"`)
+		if r.Header.Get("If-None-Match") == `"1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		full.Add(1)
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	k, _ := rsa.GenerateKey(rand.Reader, 2048)
+	gh, err := NewGitHub("1", "7", pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh.API = srv.URL
+	return &Reader{GitHub: gh, Log: slog.New(slog.DiscardHandler), Client: srv.Client()}, &full, srv
+}
+
+func runJSON(workflow int, name, status, conclusion string) string {
+	return fmt.Sprintf(`{"workflow_id":%d,"name":%q,"display_title":"A change","head_branch":"main","status":%q,"conclusion":%q,"run_started_at":"2026-12-28T10:00:00Z","updated_at":"2026-12-28T10:05:00Z","html_url":"https://x/1"}`, workflow, name, status, conclusion)
+}
+
+func runsJSON(all ...string) string { return `{"workflow_runs":[` + strings.Join(all, ",") + `]}` }
+
+var two = map[string]string{
+	"/installation/repositories": `{"repositories":[
+		{"name":"web","full_name":"o/web","default_branch":"main","html_url":"https://x/web"},
+		{"name":"images","full_name":"o/images","default_branch":"main","html_url":"https://x/images"},
+		{"name":"gone","full_name":"o/gone","default_branch":"main","archived":true}]}`,
+	// The failure of Tests was put right since, and a skipped one says nothing.
+	"/repos/o/web/actions/runs?branch=main":    runsJSON(runJSON(3, "Bot", "completed", "skipped"), runJSON(1, "Tests", "completed", "success"), runJSON(2, "Deploy", "completed", "failure"), runJSON(1, "Tests", "completed", "failure")),
+	"/repos/o/web/actions/runs":                runsJSON(runJSON(1, "Tests", "in_progress", ""), runJSON(3, "Bot", "completed", "skipped"), runJSON(1, "Tests", "completed", "success")),
+	"/repos/o/web/pulls":                       `[{"number":5,"title":"Release","updated_at":"2026-12-28T10:00:00Z","html_url":"https://x/5","user":{"login":"renovate[bot]"},"head":{"ref":"changeset-release/main","sha":"abc"}}]`,
+	"/repos/o/web/actions/runs?head_sha=abc":   runsJSON(runJSON(1, "Tests", "completed", "success")),
+	"/repos/o/web/releases":                    `[{"tag_name":"app-v1.3.0","published_at":"2026-12-28T10:00:00Z","html_url":"https://x/r"},{"tag_name":"server-v0.9.0"},{"tag_name":"app-v1.2.0"},{"tag_name":"nightly"}]`,
+	"/repos/o/images/actions/runs?branch=main": runsJSON(),
+	"/repos/o/images/pulls":                    `[]`,
+	"/repos/o/images/releases":                 `[]`,
+	"/repos/o/images/tags":                     `[]`,
+	"/v2/o/flutter/tags/list":                  `{"tags":["3.9.0-arm64","3.9.0","latest","3.10.1"]}`,
+	"/v2/o/review/tags/list":                   `{"tags":["latest","1111111111111111111111111111111111111111","2222222222222222222222222222222222222222"]}`,
+}
+
+func TestAll(t *testing.T) {
+	r, full, srv := answers(t, two)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	r.Images = map[string][]string{"images": {host + "/o/flutter", host + "/o/review"}}
+	all, err := r.All(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 2 || all[0].Repo != "images" || all[1].Repo != "web" {
+		t.Fatalf("got %+v", all)
+	}
+	web := all[1]
+	if web.Build == nil || web.Build.Name != "Deploy" || web.Build.State != Failed || web.Pulls != 1 {
+		t.Errorf("web: %+v %+v", web, web.Build)
+	}
+	short := func(all []Version) (out []string) {
+		for _, v := range all {
+			out = append(out, v.Name+" "+v.Version)
+		}
+		return
+	}
+	if got, want := short(web.Versions), []string{"app 1.3.0", "server 0.9.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("versions %v, want %v", got, want)
+	}
+	if got, want := short(all[0].Versions), []string{"flutter 3.10.1", "review 2222222"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("image versions %v, want %v", got, want)
+	}
+	if all[0].Build != nil {
+		t.Errorf("a build from nowhere: %+v", all[0].Build)
+	}
+
+	// Again: GitHub sends nothing that has not changed. The images are elsewhere.
+	before := full.Load()
+	again, err := r.All(context.Background())
+	if err != nil || !reflect.DeepEqual(again, all) {
+		t.Errorf("again: %+v %v", again, err)
+	}
+	if n := full.Load() - before; n != 2 {
+		t.Errorf("%d read in full again, want the 2 images", n)
+	}
+}
+
+func TestOneThatCantBeRead(t *testing.T) {
+	some := map[string]string{"/installation/repositories": two["/installation/repositories"]}
+	r, _, _ := answers(t, some)
+	r.last = map[string]Project{"web": {Repo: "web", Pulls: 3}}
+	all, err := r.All(context.Background())
+	if err != nil || len(all) != 2 || all[1].Pulls != 3 {
+		t.Errorf("got %+v %v", all, err)
+	}
+}
+
+func TestPage(t *testing.T) {
+	r, _, _ := answers(t, two)
+	ask := func(name string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/", nil)
+		req.SetPathValue("repo", name)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+	r.Images = nil
+	if _, err := r.All(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"gone", "..", "other/web"} {
+		if w := ask(name); w.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", name, w.Code)
+		}
+	}
+	w := ask("web")
+	var d Detail
+	if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil || w.Code != 200 {
+		t.Fatal(w.Code, err)
+	}
+	if len(d.Builds) != 2 || d.Builds[0].State != Running || d.Builds[0].End != 0 || d.Builds[1].End == 0 {
+		t.Errorf("builds %+v", d.Builds)
+	}
+	if len(d.Open) != 1 || !d.Open[0].Release || d.Open[0].State != Passed || d.Open[0].Author != "renovate" {
+		t.Errorf("open %+v", d.Open)
+	}
+	if len(d.Released) != 3 || d.Released[2].Version != "1.2.0" {
+		t.Errorf("released %+v", d.Released)
+	}
+	if w := ask("images"); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("without its builds: %d", w.Code)
+	}
+}
+
+func TestTelling(t *testing.T) {
+	was := func(s ...string) []run {
+		var out []run
+		for i, x := range s {
+			status := "completed"
+			if x == "" {
+				status = "queued"
+			}
+			out = append(out, run{Workflow: int64(i), Name: x, Status: status, Conclusion: x})
+		}
+		return out
+	}
+	for want, runs := range map[State][]run{Running: was("failure", ""), Failed: was("success", "timed_out"), Passed: was("cancelled", "success")} {
+		if b := telling(runs); b == nil || b.State != want {
+			t.Errorf("%v: %+v", want, b)
+		}
+	}
+	if b := telling(was("skipped", "cancelled")); b != nil {
+		t.Errorf("says something: %+v", b)
+	}
+}
