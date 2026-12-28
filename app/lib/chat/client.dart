@@ -1154,14 +1154,30 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// Whether the next prompt changes a picture: one goes with it, or it
-  /// answers a message with one.
-  PictureKind nextPicture(String chat) {
-    if (attached(chat).any((f) => f.isPicture)) return PictureKind.edit;
+  /// answers a message with one, or the user has chosen so.
+  PictureKind nextPicture(String chat) => _withOne(chat) || editsPictures(chat) ? PictureKind.edit : PictureKind.fresh;
+
+  /// The user wants to change pictures, so a prompt without one is a mistake.
+  bool editsPictures(String chat) => _edits.contains(chat);
+  final _edits = <String>{};
+
+  void setEditsPictures(String chat, bool edits) {
+    if (_closed) return;
+    edits ? _edits.add(chat) : _edits.remove(chat);
+    _changed();
+  }
+
+  /// [text] is a prompt that needs a picture, and there is none.
+  bool lacksPicture(String chat, String text) =>
+      takesOptions(chat) && editsPictures(chat) && !_withOne(chat) && !PictureOptions.isAgain(text) && !PictureOptions.isOrder(text);
+
+  bool _withOne(String chat) {
+    if (attached(chat).any((f) => f.isPicture)) return true;
     final quote = answering(chat);
-    if (quote == null) return PictureKind.fresh;
+    if (quote == null) return false;
     final m = store.messages(chat, limit: 500).where((m) => m.mine == quote.mine && m.id == quote.id).firstOrNull;
     // When it is done, its message about that stands for the picture.
-    return m != null && (_pictureOf(m) != null || !m.mine && m.body.startsWith('Done')) ? PictureKind.edit : PictureKind.fresh;
+    return m != null && (_pictureOf(m) != null || !m.mine && m.body.startsWith('Done'));
   }
 
   /// What the bot makes of [text]. "again" is what it repeats: the job of the
@@ -1426,6 +1442,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   void answerTo(String chat, ChatMessage? message) {
     endEdit(chat);
+    _marked.remove(chat); // it was for the picture before
     if (message == null) {
       _answering.remove(chat);
     } else {
@@ -1489,11 +1506,42 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     final files = _attached[chat];
     final i = files?.indexOf(old) ?? -1;
     if (i < 0 || isSending(chat)) return;
+    if (identical(old, toMark(chat))) _marked.remove(chat);
     files![i] = by;
     _changed();
   }
 
+  /// What is to change of the next picture for the bot, see `markArea`.
+  Uint8List? marked(String chat) => _marked[chat]?.bytes;
+  final _marked = <String, Attachment>{};
+
+  /// Of the picture in [answered], or else of the first one that is attached.
+  void mark(String chat, Uint8List? mask, {ChatMessage? answered}) {
+    if (_closed || isSending(chat)) return;
+    if (answered != null) answerTo(chat, answered);
+    if (mask == null) {
+      _marked.remove(chat);
+    } else {
+      _marked[chat] = Attachment(name: 'mask.png', bytes: mask, mime: 'image/png');
+    }
+    _changed();
+  }
+
+  /// Whether the bot can change a part only.
+  bool canMark(String chat) => takesOptions(chat) && (pictureMenu(chat)?.of(PictureKind.edit).any((m) => m.masks) ?? false);
+
+  /// The attached picture that a mark would be for. The one that is answered
+  /// would come before it.
+  Attachment? toMark(String chat) => _answering[chat] != null ? null : attached(chat).where((f) => f.isPicture).firstOrNull;
+
+  /// The address of the picture in [message], or null.
+  String? pictureIn(ChatMessage message) => _pictureOf(message);
+
+  /// The picture that [quote] is about.
+  String? pictureBehind(String chat, Quote? quote) => _withPicture(chat, quote)?.picture;
+
   void detach(String chat, Attachment file) {
+    if (identical(file, toMark(chat))) _marked.remove(chat);
     _attached[chat]?.remove(file);
     _changed();
   }
@@ -1502,7 +1550,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// when a file can't be sent; then all of it stays as it was.
   Future<void> sendWithFiles(String chat, String text) async {
     final files = [...attached(chat)];
-    if (files.isEmpty || !_sending.add(chat)) return;
+    final mask = _marked[chat];
+    if (files.isEmpty && mask == null || !_sending.add(chat)) return;
     _changed();
     try {
       if (!isAgent(chat) && !groups.has(chat)) await omemo.look(chat);
@@ -1514,6 +1563,13 @@ class ChatClient extends ChangeNotifier implements LinkListener {
           f._url = await (sealing ? _uploadSealed(f) : _link.upload(f.name, f.bytes, f.mime));
         }
         if (_closed) return;
+      }
+      if (mask != null) {
+        // Its address has the key with it.
+        if (!sealing) throw LinkError(tr('Not encrypted'));
+        mask._url ??= await _uploadSealed(mask);
+        if (_closed) return;
+        text = '${text.trim()} --mask ${mask._url}';
       }
       final urls = [for (final f in files) f._url!];
       used(Feature.file);
@@ -1528,6 +1584,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         store.addWaiting(chat, _newId(), [if (text.trim().isNotEmpty) text.trim(), ...urls].join('\n'), _after(chat), urls: urls, quote: _answering.remove(chat));
       }
       _attached.remove(chat);
+      _marked.remove(chat);
       drafts.remove(chat);
       lookAt(chat, '');
     } finally {
@@ -1875,7 +1932,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 String quotable(ChatMessage m) {
   final text = [
     for (final l in m.body.split('\n'))
-      if (!m.urls.contains(l.trim()) && !l.trimLeft().startsWith('```')) l,
+      if (!m.urls.contains(l.trim()) && !l.trimLeft().startsWith('```')) PicturePrompt.withoutMask(l),
   ].join('\n').trim();
   if (Place.parse(text) case final place?) return place.until == null ? '📍 Location' : '📍 Live location';
   if (Poll.parse(text) case final poll?) return '📊 ${poll.question}';

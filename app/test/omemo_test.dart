@@ -897,6 +897,31 @@ void main() {
     expect(unsealFile(Uint8List.fromList(up), Uri.parse(file.body).fragment), throwsA(isA<SealedFileError>()));
   });
 
+  test('a marked area goes up encrypted, and its address behind the prompt', () async {
+    final a = await user(alice), b = await user(bob);
+    await a.client.omemo.look(bob);
+    final mask = Uint8List.fromList(utf8.encode('white here, black there'));
+    a.client.send(bob, 'A photo');
+    await until(() => a.said(bob).isNotEmpty, 'one');
+    a.client.mark(bob, mask, answered: a.said(bob).single);
+    await a.client.sendWithFiles(bob, 'a red hat --seed 4');
+    await until(() => b.said(alice).length == 2, 'both');
+    final m = b.said(alice).last;
+    expect((m.urls.length, m.quote?.text, a.client.marked(bob), a.client.answering(bob)), (0, 'A photo', null, null));
+    final p = PicturePrompt.parse(m.body);
+    expect([p.prompt, ...p.names, ...p.words()], ['a red hat', 'seed', 'mask', 'seed 4']);
+    expect(await unsealFile(Uint8List.fromList(a.link.files.values.single), Uri.parse(p.mask!).fragment), mask);
+    expect(quotable(m), 'a red hat --seed 4');
+
+    // Of the first attached picture, and gone with it.
+    final one = Attachment(name: 'a.png', bytes: mask, mime: 'image/png'), two = Attachment(name: 'b.png', bytes: mask, mime: 'image/png');
+    a.client..attach(bob, one)..attach(bob, two)..mark(bob, mask);
+    a.client.detach(bob, two);
+    expect((a.client.toMark(bob), a.client.marked(bob)), (one, mask));
+    a.client.detach(bob, one);
+    expect(a.client.marked(bob), isNull);
+  });
+
   test('a quote is inside the encrypted text', () async {
     final a = await user(alice), b = await user(bob);
     a.client.send(bob, 'Lunch at noon?');

@@ -34,12 +34,23 @@ class PictureOptionsSheet extends StatefulWidget {
 }
 
 class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
-  late final PictureKind _kind = widget.client.nextPicture(widget.chat);
+  late PictureKind _kind = widget.client.nextPicture(widget.chat);
   late final _steps = TextEditingController(text: '${_now.steps ?? ''}');
   late final _seed = TextEditingController(text: '${_now.seed ?? ''}');
   bool _asking = false, _silent = false;
 
   PictureOptions get _now => widget.client.pictureOptions(widget.chat, _kind);
+
+  /// Also without a picture yet: "Same seed" below one takes these.
+  void _pick(PictureKind kind) {
+    setState(() {
+      _kind = kind;
+      _steps.text = '${_now.steps ?? ''}';
+      _seed.text = '${_now.seed ?? ''}';
+    });
+    widget.client.setEditsPictures(widget.chat, kind == PictureKind.edit);
+  }
+
   void _set(PictureOptions options) => widget.client.setPictureOptions(widget.chat, _kind, options);
 
   @override
@@ -102,7 +113,13 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             Row(
               children: [
                 Expanded(
-                  child: Text(_kind == PictureKind.fresh ? tr('New pictures') : tr('Editing pictures'), style: theme.textTheme.titleLarge),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (kind, label) in [(PictureKind.fresh, tr('New pictures')), (PictureKind.edit, tr('Editing pictures'))])
+                        ChoiceChip(label: Text(label), selected: kind == _kind, onSelected: (_) => _pick(kind)),
+                    ],
+                  ),
                 ),
                 TextButton(
                   onPressed: now.isEmpty
@@ -667,7 +684,9 @@ class ChosenOptions extends StatelessWidget {
   Widget build(BuildContext context) {
     final kind = client.nextPicture(chat);
     final o = client.pictureOptions(chat, kind);
-    if (o.isEmpty) return const SizedBox.shrink();
+    final marked = client.marked(chat);
+    final edits = client.editsPictures(chat);
+    if (o.isEmpty && marked == null && !edits) return const SizedBox.shrink();
     final menu = client.pictureMenu(chat);
     String model(String name) => name == PictureOptions.all ? tr('All models') : menu?.modelWords(name) ?? name;
     Widget chip(String label, PictureOptions without) => InputChip(
@@ -684,6 +703,22 @@ class ChosenOptions extends StatelessWidget {
         child: Row(
           spacing: 6,
           children: [
+            if (edits)
+              InputChip(
+                label: Text(tr('Editing pictures')),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => pickPictureOptions(context, client, chat),
+                onDeleted: () => client.setEditsPictures(chat, false),
+                deleteButtonTooltipMessage: tr('Without {0}', [tr('Editing pictures')]),
+              ),
+            if (marked != null)
+              InputChip(
+                avatar: Image.memory(marked, fit: BoxFit.contain, excludeFromSemantics: true),
+                label: Text(tr('Marked area')),
+                visualDensity: VisualDensity.compact,
+                onDeleted: client.isSending(chat) ? null : () => client.mark(chat, null),
+                deleteButtonTooltipMessage: tr('Without {0}', [tr('Marked area')]),
+              ),
             if (o.model case final name?)
               // Its LoRAs may not be the usual model's.
               chip(model(name), menu == null ? o.withModel(null) : o.withModel(null).fitting(menu, kind, hidden: client.showsHiddenLoras(chat))),

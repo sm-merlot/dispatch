@@ -2073,4 +2073,12 @@ const inPlatt = {
   'Making a picture': 'E Bìld wèrrd gemacht',
   "The bot didn't cancel it.": 'De Bot hatt ’s nìtt abgebroch.',
   'Cancelling…': 'Wèrrd abgebroch…',
+  'Mark an area': 'E Schdìck markìere',
+  'Paint over what is to change. The rest stays as it is.': 'Mòòl iwwer das, was geännert wèrre soll. De Rescht bliebt, wìe èr ìsch.',
+  'Eraser': 'Gùmmi',
+  'Brush size': 'Pìnselgréés',
+  'Swap marked and unmarked': 'Markìerùng ùmdrèhe',
+  'Marked area': 'Markìertes Schdìck',
+  'Write what should be in the marked area.': 'Schrieb, was ìns markìerde Schdìck soll.',
+  'Add a picture to edit, or reply to one.': 'Hool e Bìld dezù, fer ’s ze ännere, odder òntwòrt ùff èèns.',
 };
