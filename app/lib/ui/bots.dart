@@ -35,7 +35,7 @@ Session _lastHeard(Session s, ChatClient? client) {
   final last = client.store.messages(client.address(s.name), limit: 10).where((m) => !m.mine).firstOrNull?.at;
   final since = s.since;
   if (last == null || since != null && !last.isAfter(since)) return s;
-  return Session(name: s.name, title: s.title, state: s.state, status: s.status, since: last);
+  return Session(name: s.name, title: s.title, state: s.state, status: s.status, since: last, repo: s.repo);
 }
 
 /// The agents on the board, and the bots, which are not on it.

@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/sm-merlot/dispatch/server/internal/projects"
 )
 
 const boardJSON = `{"sessions":[
@@ -225,5 +227,25 @@ func TestReleases(t *testing.T) {
 	check()
 	if s := h.Snapshot(); s.AgentLatest != "0.9.0" {
 		t.Errorf("agent server %q", s.AgentLatest)
+	}
+}
+
+func TestProjectsHaveTheirAgents(t *testing.T) {
+	h := &Hub{
+		Helps: map[string]string{"charts": "home"},
+		snap: Snapshot{
+			Sessions: []Session{{Name: "charts"}, {Name: "home"}, {Name: "stitches"}, {Name: "general"}},
+			Projects: []projects.Project{{Repo: "home"}, {Repo: "Stitches"}, {Repo: "ci"}},
+		},
+	}
+	s := h.Snapshot()
+	if s.Projects[0].Agent != "home" || s.Projects[1].Agent != "stitches" || s.Projects[2].Agent != "" {
+		t.Errorf("projects %+v", s.Projects)
+	}
+	if s.Sessions[0].Repo != "home" || s.Sessions[1].Repo != "" {
+		t.Errorf("sessions %+v", s.Sessions)
+	}
+	if h.snap.Projects[0].Agent != "" || h.snap.Sessions[0].Repo != "" {
+		t.Error("changed what it keeps")
 	}
 }

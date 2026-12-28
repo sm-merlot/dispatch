@@ -75,6 +75,7 @@ import 'video_editor.dart';
 import 'video_view.dart';
 import 'voice_view.dart';
 import 'poll_view.dart';
+import 'project_screen.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
 import 'stickers.dart';
@@ -491,6 +492,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             child: Column(
               children: [
                 LinkNotice(client),
+                if (peer case AgentPeer(:final session)) _ProjectOf(session),
                 if (!client.takesOptions(chat))
                   GameDock(
                     client: client,
@@ -954,6 +956,27 @@ class _Day extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Text(text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelMedium),
+    );
+  }
+}
+
+/// How the project of an agent is doing, above its chat.
+class _ProjectOf extends ConsumerWidget {
+  const _ProjectOf(this.session);
+  final Session session;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final project = ref.watch(boardProvider.select((v) => v.board?.projectOf(session)));
+    if (project == null) return const SizedBox.shrink();
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: ProjectLine(
+        project,
+        now: ref.watch(serverNowProvider),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        onTap: () => openProject(context, project),
+      ),
     );
   }
 }

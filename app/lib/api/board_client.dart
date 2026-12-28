@@ -132,6 +132,10 @@ Future<String> serverChangelog(ServerConfig config, {bool agents = false, http.C
 Future<String> latestAppChangelog(ServerConfig config, {http.Client Function() newClient = http.Client.new}) async =>
     (jsonDecode(await _ask(config, 'GET', '/v1/app/changelog', newClient: newClient)) as Json)['changelog'] as String;
 
+/// The page of a project. Throws a [ServerFailure].
+Future<ProjectPage> projectPage(ServerConfig config, String repo, {http.Client Function() newClient = http.Client.new}) async =>
+    ProjectPage.fromJson(jsonDecode(await _ask(config, 'GET', '/v1/projects/${Uri.encodeComponent(repo)}', newClient: newClient)) as Json);
+
 /// Asks an agent to wrap up. Null when it will be asked, else why not.
 Future<String?> askToWrapUp(ServerConfig config, String agent, {http.Client Function() newClient = http.Client.new}) =>
     _why(_ofAgent(config, 'POST', agent, 'wrapup', newClient: newClient));

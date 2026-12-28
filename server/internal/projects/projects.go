@@ -1,0 +1,489 @@
+// Package projects tells how the repositories are doing: their builds, their
+// open pull requests and their newest versions.
+package projects
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// State of a build, as the apps show it.
+type State string
+
+const (
+	Running State = "running"
+	Failed  State = "failed"
+	Passed  State = "passed"
+)
+
+// Build is one run of a workflow. Times are epoch seconds.
+type Build struct {
+	Name   string `json:"name"`
+	Title  string `json:"title,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	State  State  `json:"state"`
+	At     int64  `json:"at"`
+	// End is when it was over, 0 while it runs.
+	End int64  `json:"end,omitempty"`
+	URL string `json:"url"`
+}
+
+// Version is one that was released.
+type Version struct {
+	// Name is the part of the repository it is of. Empty when it is of all.
+	Name    string `json:"name,omitempty"`
+	Version string `json:"version"`
+	At      int64  `json:"at,omitempty"`
+	URL     string `json:"url,omitempty"`
+}
+
+// Pull is an open pull request.
+type Pull struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	Author string `json:"author"`
+	Draft  bool   `json:"draft,omitempty"`
+	// Release: merging it releases a version.
+	Release bool `json:"release,omitempty"`
+	// State of its builds. Empty when it has none.
+	State   State  `json:"state,omitempty"`
+	Updated int64  `json:"updated"`
+	URL     string `json:"url"`
+}
+
+// Project is a repository in short.
+type Project struct {
+	Repo string `json:"repo"`
+	URL  string `json:"url"`
+	// Agent is who works on it, by name. Empty when nobody does.
+	Agent string `json:"agent,omitempty"`
+	// Build is the one on the main branch that tells how it is doing.
+	Build *Build `json:"build,omitempty"`
+	Pulls int    `json:"pulls,omitempty"`
+	// Versions has the newest of each part.
+	Versions []Version `json:"versions,omitempty"`
+}
+
+// Detail is a project's page.
+type Detail struct {
+	Project
+	Builds   []Build   `json:"builds"`
+	Open     []Pull    `json:"open"`
+	Released []Version `json:"released"`
+}
+
+// Reader reads the projects from GitHub.
+type Reader struct {
+	GitHub *GitHub
+	Log    *slog.Logger
+	// Images are those whose tags are the versions of a repository that has no
+	// releases, by the repository: "ghcr.io/owner/name".
+	Images map[string][]string
+	Client *http.Client
+
+	mu    sync.Mutex
+	known map[string]repo
+	last  map[string]Project
+}
+
+type repo struct {
+	Name     string `json:"name"`
+	FullName string `json:"full_name"`
+	Branch   string `json:"default_branch"`
+	URL      string `json:"html_url"`
+	Archived bool   `json:"archived"`
+	Fork     bool   `json:"fork"`
+}
+
+// ErrUnknown: there is no such project.
+var ErrUnknown = errors.New("no such project")
+
+// All reads every project, by name. One that can't be read stays as it was.
+func (r *Reader) All(ctx context.Context) ([]Project, error) {
+	var repos []repo
+	for page := 1; ; page++ {
+		var got struct {
+			Repositories []repo `json:"repositories"`
+		}
+		if err := r.GitHub.get(ctx, fmt.Sprintf("/installation/repositories?per_page=100&page=%d", page), &got); err != nil {
+			return nil, err
+		}
+		repos = append(repos, got.Repositories...)
+		if len(got.Repositories) < 100 {
+			break
+		}
+	}
+	repos = slices.DeleteFunc(repos, func(x repo) bool { return x.Archived || x.Fork })
+	known := make(map[string]repo, len(repos))
+	for _, x := range repos {
+		known[x.Name] = x
+	}
+	r.mu.Lock()
+	r.known = known
+	last := r.last
+	r.mu.Unlock()
+
+	all := make([]Project, len(repos))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 6)
+	for i, x := range repos {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			p, err := r.short(ctx, x)
+			if err != nil {
+				r.Log.Warn("project not read", "repo", x.Name, "err", err)
+				var had bool
+				if p, had = last[x.Name]; !had {
+					p = Project{Repo: x.Name, URL: x.URL}
+				}
+			}
+			all[i] = p
+		})
+	}
+	wg.Wait()
+	slices.SortFunc(all, func(a, b Project) int { return strings.Compare(strings.ToLower(a.Repo), strings.ToLower(b.Repo)) })
+	last = make(map[string]Project, len(all))
+	for _, p := range all {
+		last[p.Repo] = p
+	}
+	r.mu.Lock()
+	r.last = last
+	r.mu.Unlock()
+	return all, nil
+}
+
+func (r *Reader) short(ctx context.Context, x repo) (Project, error) {
+	p := Project{Repo: x.Name, URL: x.URL}
+	runs, err := r.runs(ctx, x, "branch="+url.QueryEscape(x.Branch)+"&per_page=30")
+	if err != nil {
+		return p, err
+	}
+	p.Build = telling(runs)
+	pulls, err := r.pulls(ctx, x)
+	if err != nil {
+		return p, err
+	}
+	p.Pulls = len(pulls)
+	released, err := r.released(ctx, x)
+	if err != nil {
+		return p, err
+	}
+	p.Versions = newest(released)
+	return p, nil
+}
+
+// One reads the page of a project.
+func (r *Reader) One(ctx context.Context, name string) (Detail, error) {
+	r.mu.Lock()
+	x, ok := r.known[name]
+	r.mu.Unlock()
+	if !ok {
+		return Detail{}, ErrUnknown
+	}
+	d := Detail{Project: Project{Repo: x.Name, URL: x.URL}, Builds: []Build{}, Open: []Pull{}, Released: []Version{}}
+	runs, err := r.runs(ctx, x, "per_page=50")
+	if err != nil {
+		return d, err
+	}
+	for _, y := range runs {
+		if s := y.state(); s != "" && len(d.Builds) < 15 {
+			d.Builds = append(d.Builds, y.build(s))
+		}
+	}
+	main, err := r.runs(ctx, x, "branch="+url.QueryEscape(x.Branch)+"&per_page=30")
+	if err != nil {
+		return d, err
+	}
+	d.Build = telling(main)
+	pulls, err := r.pulls(ctx, x)
+	if err != nil {
+		return d, err
+	}
+	d.Pulls = len(pulls)
+	d.Open = make([]Pull, min(len(pulls), 20))
+	var wg sync.WaitGroup
+	for i := range d.Open {
+		wg.Go(func() {
+			y := pulls[i]
+			d.Open[i] = Pull{
+				Number: y.Number, Title: y.Title, Author: strings.TrimSuffix(y.User.Login, "[bot]"), Draft: y.Draft,
+				Release: strings.HasPrefix(y.Head.Ref, "changeset-release/"), Updated: y.Updated.Unix(), URL: y.URL,
+			}
+			// Without it the pull request is still worth showing.
+			runs, err := r.runs(ctx, x, "head_sha="+url.QueryEscape(y.Head.SHA)+"&per_page=30")
+			if err != nil {
+				r.Log.Warn("builds of a pull request not read", "repo", x.Name, "number", y.Number, "err", err)
+			} else if b := telling(runs); b != nil {
+				d.Open[i].State = b.State
+			}
+		})
+	}
+	wg.Wait()
+	released, err := r.released(ctx, x)
+	if err != nil {
+		return d, err
+	}
+	d.Versions = newest(released)
+	d.Released = append(d.Released, released[:min(len(released), 10)]...)
+	return d, nil
+}
+
+type run struct {
+	Workflow   int64     `json:"workflow_id"`
+	Name       string    `json:"name"`
+	Title      string    `json:"display_title"`
+	Branch     string    `json:"head_branch"`
+	Status     string    `json:"status"`
+	Conclusion string    `json:"conclusion"`
+	Started    time.Time `json:"run_started_at"`
+	Updated    time.Time `json:"updated_at"`
+	URL        string    `json:"html_url"`
+}
+
+// state is empty for one that says nothing: it was skipped or cancelled.
+func (x run) state() State {
+	if x.Status != "completed" {
+		return Running
+	}
+	switch x.Conclusion {
+	case "success":
+		return Passed
+	case "failure", "timed_out", "startup_failure":
+		return Failed
+	}
+	return ""
+}
+
+func (x run) build(s State) Build {
+	b := Build{Name: x.Name, Title: x.Title, Branch: x.Branch, State: s, At: x.Started.Unix(), URL: x.URL}
+	if s != Running {
+		b.End = x.Updated.Unix()
+	}
+	return b
+}
+
+// telling picks the build that says how things are, from the last of each
+// workflow: one that runs, else one that failed, else the newest. runs has the
+// newest first.
+func telling(runs []run) *Build {
+	seen := map[int64]bool{}
+	var best *Build
+	rank := map[State]int{Passed: 1, Failed: 2, Running: 3}
+	for _, x := range runs {
+		s := x.state()
+		if s == "" || seen[x.Workflow] {
+			continue
+		}
+		seen[x.Workflow] = true
+		if best == nil || rank[s] > rank[best.State] {
+			b := x.build(s)
+			best = &b
+		}
+	}
+	return best
+}
+
+func (r *Reader) runs(ctx context.Context, x repo, query string) ([]run, error) {
+	var got struct {
+		Runs []run `json:"workflow_runs"`
+	}
+	err := r.GitHub.get(ctx, "/repos/"+x.FullName+"/actions/runs?"+query, &got)
+	return got.Runs, err
+}
+
+type pull struct {
+	Number  int       `json:"number"`
+	Title   string    `json:"title"`
+	Draft   bool      `json:"draft"`
+	Updated time.Time `json:"updated_at"`
+	URL     string    `json:"html_url"`
+	User    struct {
+		Login string `json:"login"`
+	} `json:"user"`
+	Head struct {
+		Ref string `json:"ref"`
+		SHA string `json:"sha"`
+	} `json:"head"`
+}
+
+func (r *Reader) pulls(ctx context.Context, x repo) ([]pull, error) {
+	var got []pull
+	err := r.GitHub.get(ctx, "/repos/"+x.FullName+"/pulls?state=open&sort=updated&direction=desc&per_page=100", &got)
+	return got, err
+}
+
+// released is every version known, the newest first: from the releases, else
+// from the tags, else from the tags of its images.
+func (r *Reader) released(ctx context.Context, x repo) ([]Version, error) {
+	var releases []struct {
+		Tag   string    `json:"tag_name"`
+		Draft bool      `json:"draft"`
+		At    time.Time `json:"published_at"`
+		URL   string    `json:"html_url"`
+	}
+	if err := r.GitHub.get(ctx, "/repos/"+x.FullName+"/releases?per_page=30", &releases); err != nil {
+		return nil, err
+	}
+	var all []Version
+	for _, y := range releases {
+		if v, ok := parse(y.Tag); ok && !y.Draft {
+			v.At, v.URL = y.At.Unix(), y.URL
+			all = append(all, v)
+		}
+	}
+	if len(all) > 0 {
+		return all, nil
+	}
+	var tags []struct {
+		Name string `json:"name"`
+	}
+	if err := r.GitHub.get(ctx, "/repos/"+x.FullName+"/tags?per_page=100", &tags); err != nil {
+		return nil, err
+	}
+	for _, y := range tags {
+		if v, ok := parse(y.Name); ok {
+			v.URL = x.URL + "/tree/" + url.PathEscape(y.Name)
+			all = append(all, v)
+		}
+	}
+	if len(all) == 0 {
+		for _, image := range r.Images[x.Name] {
+			v, err := r.image(ctx, image)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, v...)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b Version) int { return cmp.Or(strings.Compare(a.Name, b.Name), -compare(a.Version, b.Version)) })
+	return all, nil
+}
+
+// newest is the first of each part, of a list with the newest first.
+func newest(all []Version) []Version {
+	seen := map[string]bool{}
+	var out []Version
+	for _, v := range all {
+		if !seen[v.Name] {
+			seen[v.Name] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// Such as v1.2.0, server-v0.30.0 and 3.47.2.
+var version = regexp.MustCompile(`^(?:(.+?)[-@/])?v?(\d+\.\d+\.\d+)$`)
+
+func parse(tag string) (Version, bool) {
+	m := version.FindStringSubmatch(tag)
+	if m == nil {
+		return Version{}, false
+	}
+	return Version{Name: m[1], Version: m[2]}, true
+}
+
+func compare(a, b string) int {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range min(len(x), len(y)) {
+		m, errM := strconv.Atoi(x[i])
+		n, errN := strconv.Atoi(y[i])
+		if errM == nil && errN == nil && m != n {
+			return cmp.Compare(m, n)
+		}
+	}
+	return 0
+}
+
+var commit = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// image reads the versions of a public image from its tags. One that has only
+// commits for them has its last as the version.
+func (r *Reader) image(ctx context.Context, image string) ([]Version, error) {
+	host, path, ok := strings.Cut(image, "/")
+	if !ok {
+		return nil, fmt.Errorf("%q is no image", image)
+	}
+	name := path[strings.LastIndex(path, "/")+1:]
+	base := "https://" + host
+	if strings.HasPrefix(host, "127.0.0.1:") { // in tests
+		base = "http://" + host
+	}
+	var token struct {
+		Token string `json:"token"`
+	}
+	if err := r.read(ctx, base+"/token?scope="+url.QueryEscape("repository:"+path+":pull"), "", &token); err != nil {
+		return nil, err
+	}
+	var list struct {
+		Tags []string `json:"tags"`
+	}
+	if err := r.read(ctx, base+"/v2/"+path+"/tags/list?n=1000", token.Token, &list); err != nil {
+		return nil, err
+	}
+	var all []Version
+	last := ""
+	for _, t := range list.Tags {
+		if v, ok := parse(t); ok && v.Name == "" {
+			all = append(all, Version{Name: name, Version: v.Version, URL: base + "/" + path})
+		} else if commit.MatchString(t) {
+			last = t // the registry has them in the order they came
+		}
+	}
+	if len(all) == 0 && last != "" {
+		all = append(all, Version{Name: name, Version: last[:7], URL: base + "/" + path})
+	}
+	return all, nil
+}
+
+func (r *Reader) read(ctx context.Context, address, token string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := r.Client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s: %s", req.URL.Path, resp.Status)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(v)
+}
+
+// ServeHTTP gives the page of the project {repo}.
+func (r *Reader) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	ctx, cancel := context.WithTimeout(req.Context(), 15*time.Second)
+	defer cancel()
+	d, err := r.One(ctx, req.PathValue("repo"))
+	switch {
+	case errors.Is(err, ErrUnknown):
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	case err != nil:
+		r.Log.Error("project not read", "repo", req.PathValue("repo"), "err", err)
+		http.Error(w, "GitHub can't be read", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(d)
+}

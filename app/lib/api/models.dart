@@ -25,6 +25,7 @@ class Session {
     this.wrapupAt,
     this.wrapupSent,
     this.wrapped,
+    this.repo = '',
   });
 
   factory Session.fromJson(Json j) => Session(
@@ -41,6 +42,7 @@ class Session {
         wrapupAt: _time(j['wrapup_at']),
         wrapupSent: _time(j['wrapup_sent']),
         wrapped: Wrapped.parse(j['wrapped']),
+        repo: j['repo'] as String? ?? '',
       );
 
   final String name;
@@ -65,6 +67,9 @@ class Session {
 
   /// How its last wrap-up ended.
   final Wrapped? wrapped;
+
+  /// The project it helps with, which is another agent's.
+  final String repo;
 
   bool get isGeneral => name == 'general';
 
@@ -237,6 +242,110 @@ class Alert {
   final DateTime? since;
 }
 
+enum BuildState { running, failed, passed }
+
+/// One run of a workflow.
+class Build {
+  const Build({required this.name, required this.state, required this.at, this.end, this.title = '', this.branch = '', this.url = ''});
+
+  static Build? parse(Object? raw) => raw is Json ? Build.fromJson(raw) : null;
+
+  factory Build.fromJson(Json j) => Build(
+        name: j['name'] as String? ?? '',
+        title: j['title'] as String? ?? '',
+        branch: j['branch'] as String? ?? '',
+        state: _buildState(j['state']) ?? BuildState.passed,
+        at: _time(j['at']) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        end: _time(j['end']),
+        url: j['url'] as String? ?? '',
+      );
+
+  final String name, title, branch, url;
+  final BuildState state;
+  final DateTime at;
+
+  /// Null while it runs.
+  final DateTime? end;
+}
+
+BuildState? _buildState(Object? raw) => BuildState.values.asNameMap()[raw];
+
+/// A version that was released, of the part [name] of a project.
+class Version {
+  const Version(this.version, {this.name = '', this.at, this.url = ''});
+  factory Version.fromJson(Json j) =>
+      Version(j['version'] as String, name: j['name'] as String? ?? '', at: _time(j['at']), url: j['url'] as String? ?? '');
+  final String version, name, url;
+  final DateTime? at;
+}
+
+/// A repository, and the agent who works on it.
+class Project {
+  const Project({required this.repo, this.url = '', this.agent = '', this.build, this.pulls = 0, this.versions = const []});
+
+  factory Project.fromJson(Json j) => Project(
+        repo: j['repo'] as String,
+        url: j['url'] as String? ?? '',
+        agent: j['agent'] as String? ?? '',
+        build: Build.parse(j['build']),
+        pulls: j['pulls'] as int? ?? 0,
+        versions: _list(j['versions'], Version.fromJson),
+      );
+
+  final String repo, url;
+
+  /// Its name. Empty when nobody does.
+  final String agent;
+
+  /// The one that says how the project is doing.
+  final Build? build;
+
+  /// How many pull requests are open.
+  final int pulls;
+
+  /// The newest of each part.
+  final List<Version> versions;
+}
+
+class PullRequest {
+  const PullRequest({required this.number, required this.title, required this.updated, this.author = '', this.draft = false, this.release = false, this.state, this.url = ''});
+
+  factory PullRequest.fromJson(Json j) => PullRequest(
+        number: j['number'] as int,
+        title: j['title'] as String? ?? '',
+        author: j['author'] as String? ?? '',
+        draft: j['draft'] == true,
+        release: j['release'] == true,
+        state: _buildState(j['state']),
+        updated: _time(j['updated']) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        url: j['url'] as String? ?? '',
+      );
+
+  final int number;
+  final String title, author, url;
+  final bool draft;
+
+  /// Merging it releases a version.
+  final bool release;
+
+  /// Of its builds; null when it has none.
+  final BuildState? state;
+  final DateTime updated;
+}
+
+/// All that a project's page shows.
+class ProjectPage {
+  const ProjectPage({this.builds = const [], this.open = const [], this.released = const []});
+  factory ProjectPage.fromJson(Json j) => ProjectPage(
+        builds: _list(j['builds'], Build.fromJson),
+        open: _list(j['open'], PullRequest.fromJson),
+        released: _list(j['released'], Version.fromJson),
+      );
+  final List<Build> builds;
+  final List<PullRequest> open;
+  final List<Version> released;
+}
+
 /// How fresh one half of the board is: [at] is the last good read, and
 /// [error] is set while reading fails.
 class Source {
@@ -267,6 +376,8 @@ class Board {
     this.agentLatest = '',
     this.canWrapUp = false,
     this.canWatch = false,
+    this.projects = const [],
+    this.projectsSource = const Source(),
     this.json,
   });
 
@@ -285,6 +396,8 @@ class Board {
         agentLatest: j['agent_latest'] as String? ?? '',
         canWrapUp: j['can_wrap_up'] == true,
         canWatch: j['can_watch'] == true,
+        projects: _list(j['projects'], Project.fromJson),
+        projectsSource: Source.fromJson(j['projects_source'] as Json?),
         json: j,
       );
 
@@ -293,6 +406,13 @@ class Board {
 
   /// The server tells what an agent does, and can stop it.
   final bool canWatch;
+
+  /// Empty when the server can't read any.
+  final List<Project> projects;
+  final Source projectsSource;
+
+  /// The one that an agent works on.
+  Project? projectOf(Session s) => projects.where((p) => p.agent == s.name).firstOrNull;
 
   /// What it was read from, to keep it on the device.
   final Json? json;

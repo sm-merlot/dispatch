@@ -24,6 +24,7 @@ import 'package:client/games/guessing.dart';
 import 'package:client/games/position.dart';
 import 'package:client/games/rows.dart';
 import 'package:client/stickers/own.dart';
+import 'package:client/ui/project_screen.dart';
 import 'package:client/ui/games/choices.dart' show RulesDialog;
 import 'package:client/ui/games/draw_page.dart';
 import 'package:client/ui/stickers.dart';
@@ -5782,6 +5783,91 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     await close(t);
   });
+
+  for (final (name, size) in [('phone', const Size(390, 844)), ('wide', const Size(1200, 800))]) {
+    testWidgets('projects have their builds, on a $name', (t) async {
+      if (shots != null) await fonts(t);
+      final asked = <String>[];
+      var fails = false;
+      final link = FakeLink();
+      final feed = await open(t, size: size, account: MemoryAccount(signedIn), link: link, more: [
+        projectPageProvider.overrideWithValue((repo) async {
+          asked.add(repo);
+          if (fails) throw const ServerFailure('no');
+          return ProjectPage.fromJson({
+            'open': [
+              {'number': 339, 'title': 'chore: version packages', 'author': 'github-actions', 'release': true, 'state': 'passed', 'updated': 1},
+              {'number': 12, 'title': 'Update a package', 'author': 'renovate', 'draft': true, 'state': 'failed', 'updated': 1},
+            ],
+            'builds': [
+              {'name': 'Tests', 'title': 'A change', 'branch': 'main', 'state': 'running', 'at': ago(4).millisecondsSinceEpoch ~/ 1000},
+              {'name': 'Release', 'title': 'Another', 'branch': 'main', 'state': 'failed', 'at': 1, 'end': 2},
+            ],
+            'released': [{'name': 'app', 'version': '1.5.2', 'at': 1, 'url': 'https://example.org'}],
+          });
+        }),
+      ]);
+      final b = board();
+      await send(t, feed, Board(
+        now: b.now, chatDomain: b.chatDomain, usage: b.usage, sessionsSource: b.sessionsSource, alertsSource: b.alertsSource,
+        sessions: [
+          ...b.sessions,
+          Session(name: 'charts', title: 'Charts', state: SessionState.offline, since: ago(500), repo: 'home'),
+        ],
+        projects: [
+          Project(repo: 'home', agent: 'home', pulls: 3, build: Build(name: 'Checks', state: BuildState.passed, at: ago(30))),
+          Project(repo: 'Stitches', agent: 'stitches', build: Build(name: 'Tests', state: BuildState.running, at: ago(4)), versions: const [Version('1.5.2')]),
+          Project(repo: 'camkeeper', agent: 'camkeeper', build: Build(name: 'Release', state: BuildState.failed, at: ago(60)), versions: const [Version('1.2.0')]),
+          const Project(repo: 'ci-images', versions: [Version('3.50.4', name: 'flutter')]),
+        ],
+        projectsSource: Source(at: ago(0)),
+      ));
+      link.online();
+      await t.pumpAndSettle();
+      expect(find.text('Projects'), findsOneWidget);
+      expect(find.text('Agents'), findsNothing);
+      expect(t.takeException(), isNull);
+      if (shots != null) await _shoot(t, 'projects-$name');
+      expect(find.widgetWithText(ProjectLine, '1.5.2'), findsOneWidget);
+      final list = find.descendant(of: find.byType(SessionsView), matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down));
+      await t.scrollUntilVisible(find.text('Other repositories'), 200, scrollable: list.last);
+      expect(find.text('Charts · home'), findsOneWidget);
+      expect(find.text('ci-images'), findsNothing);
+      await t.ensureVisible(find.text('Other repositories'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Other repositories'));
+      await t.pumpAndSettle();
+      if (shots != null) await _shoot(t, 'projects-other-$name');
+      await t.ensureVisible(find.text('ci-images'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('ci-images'));
+      await t.pumpAndSettle();
+      expect([...asked, find.text('Open chat').evaluate().length], ['ci-images', 0]);
+      await t.pageBack();
+      await t.pumpAndSettle();
+
+      // Of an agent that is closed, from the list, and on to its chat.
+      await t.tap(find.byTooltip('Project').first);
+      await t.pumpAndSettle();
+      expect(asked.last, 'camkeeper');
+      expect(find.text('chore: version packages'), findsOneWidget);
+      expect(find.text('app 1.5.2'), findsOneWidget);
+      if (shots != null) await _shoot(t, 'project-$name');
+      fails = true;
+      await t.pump(const Duration(seconds: 21));
+      await t.pump();
+      expect(find.text('Can\'t read the project: no.'), findsOneWidget);
+      expect(find.text('app 1.5.2'), findsOneWidget, reason: 'what was known stays');
+      await t.tap(find.text('Open chat'));
+      await t.pumpAndSettle();
+      expect(find.descendant(of: find.byType(ChatScreen), matching: find.byType(ProjectLine)), findsOneWidget);
+      if (shots != null) await _shoot(t, 'project-chat-$name');
+      await t.tap(find.descendant(of: find.byType(ChatScreen), matching: find.byType(ProjectLine)));
+      await t.pumpAndSettle();
+      expect(find.byType(ProjectScreen), findsOneWidget);
+      await close(t);
+    });
+  }
 
   testWidgets('the settings have pages, beside the list where there is room', (t) async {
     if (shots != null) await fonts(t);

@@ -13,6 +13,7 @@ import 'chat_screen.dart';
 import 'dressed_row.dart';
 import 'looks.dart';
 import 'people_view.dart' show ContactRequest;
+import 'project_screen.dart';
 import 'search_field.dart';
 import 'session_icon.dart';
 import 'status_sheet.dart' show StateIcon, StatusSummary;
@@ -52,6 +53,13 @@ bool _matches(Session s, String search) {
   return search.toLowerCase().split(RegExp(r'\s+')).every(text.contains);
 }
 
+/// Those who are no project's: General and the bots.
+bool _assists(Session s) => s.isGeneral || s.name.contains('@');
+
+/// With projects, General and the bots come first, as [_Assistants]. The rest is
+/// as without: each agent has the last build of its project, and the projects
+/// without one are folded away at the end.
+///
 /// General first, then the busy sessions, then the idle ones, then the offline
 /// ones as a plain list, the last to close on top. The bots are among them.
 /// With room for two columns the busy ones are on the left and the idle ones on
@@ -92,6 +100,7 @@ class SessionsView extends ConsumerWidget {
             ? null
             : () => openChat(context, ref, peerOf(s, client));
     final styles = ref.watch(lookProvider.select((l) => l.value?.chats)) ?? const {};
+    final projects = board.projects.isNotEmpty;
     Widget card(Session s) => DressedRow(
         style: styles[s.name],
         child: SessionCard(
@@ -100,6 +109,7 @@ class SessionsView extends ConsumerWidget {
           now: now,
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 36),
+          project: board.projectOf(s),
           unread: unread[client?.address(s.name)] ?? 0,
           picked: picked.isEmpty ? null : picked.contains(s.name),
           onTap: onTap(s),
@@ -115,16 +125,33 @@ class SessionsView extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(left, 8, right, 8),
           selected: s.name == open,
           icon: SessionIcon(session: s, client: client, size: 28),
+          project: board.projectOf(s),
+          tall: projects,
           unread: unread[client?.address(s.name)] ?? 0,
           onTap: onTap(s),
         )));
     final search = ref.watch(searchProvider).trim();
     final general = board.sessions.where((s) => s.isGeneral).firstOrNull;
     final all = withBots(board.sessions, client);
-    final others = all.where((s) => !s.isGeneral && _matches(s, search));
+    final others = all.where((s) => !(projects ? _assists(s) : s.isGeneral) && _matches(s, search));
+    final loose = [
+      for (final p in board.projects)
+        if (!board.sessions.any((s) => s.name == p.agent) && p.repo.toLowerCase().contains(search.toLowerCase())) p,
+    ];
+    final assistants = !projects
+        ? null
+        : _Assistants([
+            for (final s in all)
+              if (_assists(s))
+                (session: s, unread: unread[client?.address(s.name)] ?? 0, selected: s.name == open, onTap: picked.isEmpty ? onTap(s) : null),
+          ], client: client, now: now);
+    final hint = projects ? tr('Search projects') : tr('Search agents');
     List<Session> those(SessionState state) => inState(others, state);
-    final (busy, idle, offline) = (those(SessionState.busy), those(SessionState.idle), those(SessionState.offline));
-    final generalFound = general != null && _matches(general, search);
+    final running = those(SessionState.busy);
+    // Those who wait for an answer first.
+    final busy = projects ? [...running.where((s) => s.asking != null), ...running.where((s) => s.asking == null)] : running;
+    final (idle, offline) = (those(SessionState.idle), those(SessionState.offline));
+    final generalFound = !projects && general != null && _matches(general, search);
     final summary = StatusSummary(
       board: board,
       sessions: all,
@@ -161,12 +188,12 @@ class SessionsView extends ConsumerWidget {
                             children: [
                               Expanded(child: status),
                               // Here it leaves the two columns in line with those below.
-                              Row(spacing: 4, children: [Expanded(child: SearchField(searchProvider, tr('Search agents'))), ?settings]),
+                              Row(spacing: 4, children: [Expanded(child: SearchField(searchProvider, hint)), ?settings]),
                             ],
                           ),
                         ),
                         const SizedBox(width: _gap),
-                        Expanded(child: general == null ? const SizedBox() : card(general)),
+                        Expanded(child: assistants ?? (general == null ? const SizedBox() : card(general))),
                       ],
                     ),
                   )
@@ -179,16 +206,22 @@ class SessionsView extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverToBoxAdapter(child: SourceNote(source: board.sessionsSource, now: now)),
               ),
+              if (projects)
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverToBoxAdapter(child: SourceNote(source: board.projectsSource, now: now)),
+                ),
+              if (!two && assistants != null && search.isEmpty) above(assistants),
               if (!two && board.sessions.isNotEmpty)
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, _gap),
-                  sliver: SliverToBoxAdapter(child: SearchField(searchProvider, tr('Search agents'))),
+                  sliver: SliverToBoxAdapter(child: SearchField(searchProvider, hint)),
                 ),
-              if (search.isNotEmpty && others.isEmpty && !generalFound)
+              if (search.isNotEmpty && others.isEmpty && !generalFound && loose.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(tr('No agents match “{0}”.', [search]), textAlign: TextAlign.center),
+                    child: Text(projects ? tr('No projects match “{0}”.', [search]) : tr('No agents match “{0}”.', [search]), textAlign: TextAlign.center),
                   ),
                 ),
               if (client != null)
@@ -229,6 +262,7 @@ class SessionsView extends ConsumerWidget {
                       : offlineRow(offline[i]),
                 ),
               ],
+              if (loose.isNotEmpty) SliverToBoxAdapter(child: _Loose(loose, now: now, open: search.isNotEmpty)),
               const SliverToBoxAdapter(child: SizedBox(height: 24)),
             ],
           ),
@@ -252,6 +286,95 @@ class SessionsView extends ConsumerWidget {
           if (sessions.isEmpty) SliverToBoxAdapter(child: Text(tr('None'))) else _cards(sessions, card),
         ],
       );
+}
+
+typedef _Assistant = ({Session session, int unread, bool selected, VoidCallback? onTap});
+
+/// General and the bots, a line each.
+class _Assistants extends StatelessWidget {
+  const _Assistants(this.all, {required this.client, required this.now});
+  final List<_Assistant> all;
+  final ChatClient? client;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      color: theme.colorScheme.surfaceContainer,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (final a in all)
+            InkWell(
+              onTap: a.onTap,
+              child: Container(
+                color: a.selected ? theme.colorScheme.secondaryContainer : null,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  children: [
+                    SessionIcon(session: a.session, client: client, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(a.session.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    if (a.unread > 0) Padding(padding: const EdgeInsets.only(right: 8), child: Unread(a.unread)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: Text(cardWords(a.session, now),
+                          textAlign: TextAlign.end,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    ),
+                    const SizedBox(width: 6),
+                    StateIcon(a.session.state),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The projects that no agent works on.
+class _Loose extends StatelessWidget {
+  const _Loose(this.projects, {required this.now, required this.open});
+  final List<Project> projects;
+  final DateTime now;
+
+  /// Shown at once: one was searched for.
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = projects.any((p) => p.build?.state == BuildState.failed);
+    return ExpansionTile(
+      key: ValueKey(open),
+      initiallyExpanded: open,
+      shape: const Border(),
+      title: Row(spacing: 8, children: [
+        Flexible(child: _Header(tr('Other repositories'))),
+        if (failed) const BuildIcon(BuildState.failed),
+      ]),
+      children: [
+        for (final p in projects)
+          InkWell(
+            onTap: () => openProject(context, p),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 2,
+                children: [Text(p.repo), ProjectLine(p, now: now)],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// How many are picked, and what to do with them.
@@ -308,9 +431,13 @@ class SessionCard extends StatelessWidget {
     this.dressed = false,
     this.unread = 0,
     this.picked,
+    this.project,
     this.onTap,
     this.onPick,
   });
+
+  /// Its last build has a line of its own.
+  final Project? project;
   final Session session;
   final DateTime now;
   final Widget icon;
@@ -364,6 +491,11 @@ class SessionCard extends StatelessWidget {
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
+                  if (session.repo.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text(session.repo, style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                    ),
                   if (unread > 0) Unread(unread),
                 ],
               ),
@@ -391,6 +523,8 @@ class SessionCard extends StatelessWidget {
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
+              if (project case final p?)
+                ProjectLine(p, now: now, padding: const EdgeInsets.only(top: 10), onTap: picked == null ? () => openProject(context, p) : null),
             ],
           ),
         ),
@@ -402,8 +536,10 @@ class SessionCard extends StatelessWidget {
 }
 
 class _OfflineRow extends StatelessWidget {
-  const _OfflineRow(this.session, this.now, {required this.padding, required this.icon, required this.unread, required this.selected, this.onTap});
+  const _OfflineRow(this.session, this.now, {this.project, required this.tall, required this.padding, required this.icon, required this.unread, required this.selected, this.onTap});
   final EdgeInsets padding;
+  final Project? project;
+  final bool tall;
   final bool selected;
   final Session session;
   final DateTime now;
@@ -428,7 +564,7 @@ class _OfflineRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(session.title),
+                  Text(session.repo.isEmpty ? session.title : '${session.title} · ${session.repo}'),
                   if (session.closingNote case final note?)
                     Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted)),
                 ],
@@ -438,6 +574,17 @@ class _OfflineRow extends StatelessWidget {
             if (session.since != null)
               Text(span(now.difference(session.since!)),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted)),
+            // As high in a row without one: two are side by side.
+            if (tall && project == null) const SizedBox(height: 36),
+            if (project case final p?)
+              SizedBox(
+                height: 36,
+                child: IconButton(
+                  onPressed: () => openProject(context, p),
+                  tooltip: tr('Project'),
+                  icon: BuildIcon(p.build?.state, size: 20),
+                ),
+              ),
           ],
         ),
       ),
