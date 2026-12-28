@@ -82,6 +82,18 @@ For bigger things there are two ways:
 
 They have no access to Docker otherwise.
 
+## Your notes and other shared folders
+
+A folder that you share from the NAS, such as notes that you open in Windows, can be there for the agents too. They see it as `/data/workspace/notes`, and you go on using the share as before.
+
+1. In the file, under `workspace`, remove the `# ` before `- /mnt/tank/notes:/data/workspace/notes`, and put your folder's path on the NAS in place of `/mnt/tank/notes`. TrueNAS shows it under Shares. Add `:ro` at the end if the agents should only read.
+2. The agents are user number 1000 on the NAS. On TrueNAS: Datasets, the folder's dataset, Permissions, Edit. Add an entry for user 1000 (make a user with that number if there is none) with Modify, or Read, and apply it to what is in the folder. Leave the other entries, they are what lets Windows in.
+3. Paste the file again under Edit in the app.
+
+Agents can change and delete what they can write to. Turn on snapshots for the dataset first (Data Protection, Periodic Snapshot Tasks).
+
+If the share is on another computer, mount it on the NAS first, or let the agents reach that computer over SSH.
+
 ## Access to the NAS
 
 Without this step the agents only see their own container. With it they can look after the machine as well: they get a key for SSH.
@@ -140,8 +152,9 @@ What you will need to know:
 3. The user name, what the agents should call them, the timezone.
 4. How much memory the agents may use. Look at what is free, and suggest a `mem_limit`.
 5. Whether the agents should have the access to the machine that you have now. Say plainly what that allows. If yes: which account, and do they have backups of what matters?
-6. Whether they use GitHub, and where bigger builds should run: with `nas-run`, or in GitHub Actions.
-7. Which of your own things should come along: skills, CLAUDE.md, MCP servers, projects. Copy only what they say, without credentials.
+6. Whether they have shared folders that the agents should see (notes on a Windows share, for example): which ones, where they are, read only or not, and whether there are snapshots of them.
+7. Whether they use GitHub, and where bigger builds should run: with `nas-run`, or in GitHub Actions.
+8. Which of your own things should come along: skills, CLAUDE.md, MCP servers, projects. Copy only what they say, without credentials.
 
 What only the owner can do: make the Tailscale account and key and turn on HTTPS certificates, sign in to Claude and GitHub, and the steps in the app. Give them these one at a time.
 
@@ -149,7 +162,7 @@ How to go about it:
 
 1. Check the machine: `docker compose version`, free memory and disk, x86-64, and that no app is called `dispatch`. Nothing needs a free port.
 2. Fill in the file on the owner's computer, readable by them only (mode 600). Make the password and the token yourself (`openssl rand -hex 24`), and tell the owner where they are instead of printing them. The auth key is best put into the file by the owner.
-3. Leave everything under the settings as it is, except `mem_limit`. If something seems to need another change, ask.
+3. Leave everything under the settings as it is, except `mem_limit` and the shared folders. If something seems to need another change, ask.
 4. Start it. On TrueNAS use the web interface with the owner, or, as an admin there, `midclt call -j app.create` with `app_name`, `custom_app: true` and `custom_compose_config_string`. Check the call in that version's API documentation first. Don't start it with plain `docker compose` on TrueNAS: it wouldn't know about the app.
 5. Check, and don't go on before it is right:
    - all six containers are running, and none restarts again and again;
@@ -157,7 +170,8 @@ How to go about it:
    - `https://<host>:8443` shows the password page.
 6. Have the owner sign in to Claude (step 4) and set up the app (step 5). General answering "hello" in Dispatch is the proof that all of it works.
 7. If they said yes to access: follow "Access to the NAS". Make a **new** key inside the container; never copy yours. Use the same account as you, or the narrower one that they chose. Check `ssh nas true`, and `nas-run --image alpine:3 "echo works"`. If a password is needed for `sudo`, ask before you change that.
-8. Write `/data/workspace/CLAUDE.md`: what this machine is and what runs on it, how to reach it, where bigger builds run, and what the owner wants to be asked about first. All agents read it. No secrets in it.
-9. Tell the owner what you did, what you didn't check, and where the file with the settings is.
+8. For shared folders, follow "Your notes and other shared folders". Look at the permissions that are there and write them down before you add one, never replace them, and check afterwards that the owner can still open and save a file from Windows.
+9. Write `/data/workspace/CLAUDE.md`: what this machine is and what runs on it, how to reach it, where the notes are and how they are kept, where bigger builds run, and what the owner wants to be asked about first. All agents read it. No secrets in it.
+10. Tell the owner what you did, what you didn't check, and where the file with the settings is.
 
 Don't open ports on the router, don't give the containers the Docker socket or more rights, and don't change or remove other apps, datasets or volumes.

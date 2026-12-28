@@ -119,6 +119,8 @@ services:
       - home:/data/home
       - workspace:/data/workspace
       - vscode:/data/code-server
+      # A folder of this machine for the agents, such as shared notes:
+      # - /mnt/tank/notes:/data/workspace/notes
     healthcheck:
       test: [CMD, tmux, has-session, -t, main]
       interval: 10s

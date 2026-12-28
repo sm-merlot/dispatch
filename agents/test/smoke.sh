@@ -14,14 +14,15 @@ printf 'FROM scottyjoe9/agent-server:0.16.0\nCOPY agent-server /usr/local/bin/ag
 printf 'FROM scottyjoe9/board-server:latest\nCOPY board-server /board-server\n' | docker build -q -t scottyjoe9/board-server:latest -f - "$tmp"
 docker pull -q alpine:3
 
-mkdir "$tmp/certs"
+mkdir "$tmp/certs" "$tmp/notes"
+echo "buy milk" > "$tmp/notes/list.md" && chmod 777 "$tmp/notes"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$host" -addext "subjectAltName=DNS:$host" \
   -keyout "$tmp/certs/$host.key" -out "$tmp/certs/$host.crt" 2>/dev/null
 # As someone fills it in, by hand.
 sed -e "s/dispatch.CHANGE-ME.ts.net/$host/" \
   -e 's/&user CHANGE-ME/\&user sam/' -e 's/&password CHANGE-ME/\&password a-long-password/' \
   -e 's/&token CHANGE-ME/\&token 0123456789abcdef0123456789abcdef/' -e 's/&name CHANGE-ME/\&name Sam/' \
-  -e 's#&timezone CHANGE-ME#\&timezone Australia/Sydney#' compose.yaml > "$tmp/compose.yaml"
+  -e "s|# - /mnt/tank/notes|- $tmp/notes|" -e 's#&timezone CHANGE-ME#\&timezone Australia/Sydney#' compose.yaml > "$tmp/compose.yaml"
 cat > "$tmp/stand-in.yaml" <<EOF
 services:
   tailscale:
@@ -45,6 +46,7 @@ dc up -d --pull never --quiet-pull --wait --wait-timeout 120 || true
 echo "== what is in place"
 dc exec -T workspace claude --version
 [ "$(dc exec -T workspace sh -c 'stat -c %U /data/home /data/workspace/.agents | sort -u')" = node ]
+[ "$(dc exec -T workspace sh -c 'cat notes/list.md && echo yes > notes/new.md')" = "buy milk" ] && [ "$(cat "$tmp/notes/new.md")" = yes ]
 dc cp test/claude.sh workspace:/tmp/claude
 dc exec -T workspace sh -c 'rm /data/home/.local/bin/claude && cp /tmp/claude /data/home/.local/bin/claude && chmod +x /data/home/.local/bin/claude'
 
