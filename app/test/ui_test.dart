@@ -5395,7 +5395,25 @@ void main() {
       expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'model': 'zimage', 'preview': 2});
       expect(client.pictureOptions(bot, PictureKind.edit).toJson(), {'seed': 9});
       client.setPictureOptions(bot, PictureKind.edit, const PictureOptions());
+
+      // Then a prompt without one isn't sent, but what needs none is.
+      await t.tap(find.text('Editing pictures'));
       await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      final sent = client.store.messages(bot).length;
+      await t.enterText(messageOrPerson, 'a red hat');
+      await t.pump();
+      await t.tap(find.byTooltip('Send'));
+      await t.pumpAndSettle();
+      expect(find.text('Add a picture to edit, or reply to one.'), findsOneWidget);
+      expect((client.store.messages(bot).length, find.text('a red hat').evaluate().length), (sent, 1));
+      expect([for (final text in ['again', 'loras', 'a hat']) client.lacksPicture(bot, text)], [false, false, true]);
+      await picture(t, 'options-editing');
+      await t.pumpAndSettle(const Duration(seconds: 5));
+      await t.tap(find.byTooltip('Without Editing pictures'));
+      await t.pumpAndSettle();
+      expect((client.lacksPicture(bot, 'a hat'), client.nextPicture(bot)), (false, PictureKind.fresh));
+      await t.enterText(messageOrPerson, '');
       await t.pumpAndSettle();
 
       // With a picture other models count.

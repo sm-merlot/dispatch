@@ -2080,4 +2080,5 @@ const inPlatt = {
   'Swap marked and unmarked': 'Markìerùng ùmdrèhe',
   'Marked area': 'Markìertes Schdìck',
   'Write what should be in the marked area.': 'Schrieb, was ìns markìerde Schdìck soll.',
+  'Add a picture to edit, or reply to one.': 'Hool e Bìld dezù, fer ’s ze ännere, odder òntwòrt ùff èèns.',
 };

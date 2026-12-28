@@ -1154,14 +1154,30 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// Whether the next prompt changes a picture: one goes with it, or it
-  /// answers a message with one.
-  PictureKind nextPicture(String chat) {
-    if (attached(chat).any((f) => f.isPicture)) return PictureKind.edit;
+  /// answers a message with one, or the user has chosen so.
+  PictureKind nextPicture(String chat) => _withOne(chat) || editsPictures(chat) ? PictureKind.edit : PictureKind.fresh;
+
+  /// The user wants to change pictures, so a prompt without one is a mistake.
+  bool editsPictures(String chat) => _edits.contains(chat);
+  final _edits = <String>{};
+
+  void setEditsPictures(String chat, bool edits) {
+    if (_closed) return;
+    edits ? _edits.add(chat) : _edits.remove(chat);
+    _changed();
+  }
+
+  /// [text] is a prompt that needs a picture, and there is none.
+  bool lacksPicture(String chat, String text) =>
+      takesOptions(chat) && editsPictures(chat) && !_withOne(chat) && !PictureOptions.isAgain(text) && !PictureOptions.isOrder(text);
+
+  bool _withOne(String chat) {
+    if (attached(chat).any((f) => f.isPicture)) return true;
     final quote = answering(chat);
-    if (quote == null) return PictureKind.fresh;
+    if (quote == null) return false;
     final m = store.messages(chat, limit: 500).where((m) => m.mine == quote.mine && m.id == quote.id).firstOrNull;
     // When it is done, its message about that stands for the picture.
-    return m != null && (_pictureOf(m) != null || !m.mine && m.body.startsWith('Done')) ? PictureKind.edit : PictureKind.fresh;
+    return m != null && (_pictureOf(m) != null || !m.mine && m.body.startsWith('Done'));
   }
 
   /// What the bot makes of [text]. "again" is what it repeats: the job of the

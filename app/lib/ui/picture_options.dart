@@ -41,12 +41,16 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
 
   PictureOptions get _now => widget.client.pictureOptions(widget.chat, _kind);
 
-  /// To choose for the others too: "Same seed" below a picture takes these.
-  void _show(PictureKind kind) => setState(() {
-        _kind = kind;
-        _steps.text = '${_now.steps ?? ''}';
-        _seed.text = '${_now.seed ?? ''}';
-      });
+  /// Also without a picture yet: "Same seed" below one takes these.
+  void _pick(PictureKind kind) {
+    setState(() {
+      _kind = kind;
+      _steps.text = '${_now.steps ?? ''}';
+      _seed.text = '${_now.seed ?? ''}';
+    });
+    widget.client.setEditsPictures(widget.chat, kind == PictureKind.edit);
+  }
+
   void _set(PictureOptions options) => widget.client.setPictureOptions(widget.chat, _kind, options);
 
   @override
@@ -113,7 +117,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
                     spacing: 8,
                     children: [
                       for (final (kind, label) in [(PictureKind.fresh, tr('New pictures')), (PictureKind.edit, tr('Editing pictures'))])
-                        ChoiceChip(label: Text(label), selected: kind == _kind, onSelected: (_) => _show(kind)),
+                        ChoiceChip(label: Text(label), selected: kind == _kind, onSelected: (_) => _pick(kind)),
                     ],
                   ),
                 ),
@@ -681,7 +685,8 @@ class ChosenOptions extends StatelessWidget {
     final kind = client.nextPicture(chat);
     final o = client.pictureOptions(chat, kind);
     final marked = client.marked(chat);
-    if (o.isEmpty && marked == null) return const SizedBox.shrink();
+    final edits = client.editsPictures(chat);
+    if (o.isEmpty && marked == null && !edits) return const SizedBox.shrink();
     final menu = client.pictureMenu(chat);
     String model(String name) => name == PictureOptions.all ? tr('All models') : menu?.modelWords(name) ?? name;
     Widget chip(String label, PictureOptions without) => InputChip(
@@ -698,6 +703,14 @@ class ChosenOptions extends StatelessWidget {
         child: Row(
           spacing: 6,
           children: [
+            if (edits)
+              InputChip(
+                label: Text(tr('Editing pictures')),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => pickPictureOptions(context, client, chat),
+                onDeleted: () => client.setEditsPictures(chat, false),
+                deleteButtonTooltipMessage: tr('Without {0}', [tr('Editing pictures')]),
+              ),
             if (marked != null)
               InputChip(
                 avatar: Image.memory(marked, fit: BoxFit.contain, excludeFromSemantics: true),

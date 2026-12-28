@@ -2091,6 +2091,10 @@ class _ComposerState extends ConsumerState<_Composer> {
     }
     if (client.attached(chat).isEmpty && client.marked(chat) == null) {
       if (_text.text.trim().isEmpty) return;
+      if (client.lacksPicture(chat, _written)) {
+        ScaffoldMessenger.of(context).showSnackBar(_notice(Text(tr('Add a picture to edit, or reply to one.'))));
+        return;
+      }
       client.send(chat, client.withPictureOptions(chat, _written));
       _text.clear();
       return;
