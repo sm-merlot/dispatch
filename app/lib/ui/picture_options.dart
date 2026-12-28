@@ -34,12 +34,19 @@ class PictureOptionsSheet extends StatefulWidget {
 }
 
 class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
-  late final PictureKind _kind = widget.client.nextPicture(widget.chat);
+  late PictureKind _kind = widget.client.nextPicture(widget.chat);
   late final _steps = TextEditingController(text: '${_now.steps ?? ''}');
   late final _seed = TextEditingController(text: '${_now.seed ?? ''}');
   bool _asking = false, _silent = false;
 
   PictureOptions get _now => widget.client.pictureOptions(widget.chat, _kind);
+
+  /// To choose for the others too: "Same seed" below a picture takes these.
+  void _show(PictureKind kind) => setState(() {
+        _kind = kind;
+        _steps.text = '${_now.steps ?? ''}';
+        _seed.text = '${_now.seed ?? ''}';
+      });
   void _set(PictureOptions options) => widget.client.setPictureOptions(widget.chat, _kind, options);
 
   @override
@@ -102,7 +109,13 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
             Row(
               children: [
                 Expanded(
-                  child: Text(_kind == PictureKind.fresh ? tr('New pictures') : tr('Editing pictures'), style: theme.textTheme.titleLarge),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (kind, label) in [(PictureKind.fresh, tr('New pictures')), (PictureKind.edit, tr('Editing pictures'))])
+                        ChoiceChip(label: Text(label), selected: kind == _kind, onSelected: (_) => _show(kind)),
+                    ],
+                  ),
                 ),
                 TextButton(
                   onPressed: now.isEmpty

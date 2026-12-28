@@ -5312,6 +5312,7 @@ void main() {
     });
 
     testWidgets('options for the picture bot are chosen, shown and sent', (t) async {
+      if (shots != null) await fonts(t);
       const bot = 'images@chat.merlot.family';
       final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
       await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
@@ -5378,6 +5379,24 @@ void main() {
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(find.widgetWithText(InputChip, 'Preview every 2 steps'), findsOneWidget);
+
+      // Those for a picture that is changed can be chosen before there is one.
+      await t.tap(find.byTooltip('Picture options'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Editing pictures'));
+      await t.pumpAndSettle();
+      expect(find.text('Default (qwen)'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Seed (next picture only)'), '9');
+      await t.pumpAndSettle();
+      await picture(t, 'options-kinds');
+      await t.tap(find.text('New pictures'));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(TextField, '9'), findsNothing);
+      expect(client.pictureOptions(bot, PictureKind.fresh).toJson(), {'model': 'zimage', 'preview': 2});
+      expect(client.pictureOptions(bot, PictureKind.edit).toJson(), {'seed': 9});
+      client.setPictureOptions(bot, PictureKind.edit, const PictureOptions());
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
 
       // With a picture other models count.
       client.attach(bot, Attachment(name: 'a.png', bytes: Uint8List(0), mime: 'image/png'));
