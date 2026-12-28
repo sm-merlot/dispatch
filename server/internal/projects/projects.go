@@ -65,9 +65,11 @@ type Pull struct {
 	// Workflows: it changes those, which a GitHub App may not merge.
 	Workflows bool `json:"workflows,omitempty"`
 	// Releasing: its release was asked for and waits for the tests.
-	Releasing bool   `json:"releasing,omitempty"`
-	Updated   int64  `json:"updated"`
-	URL       string `json:"url"`
+	Releasing bool `json:"releasing,omitempty"`
+	// Versions are those that it releases.
+	Versions []Version `json:"versions,omitempty"`
+	Updated  int64     `json:"updated"`
+	URL      string    `json:"url"`
 }
 
 // Project is a repository in short.
@@ -232,7 +234,7 @@ func (r *Reader) One(ctx context.Context, name string) (Detail, error) {
 			y := pulls[i]
 			d.Open[i] = Pull{
 				Number: y.Number, Title: y.Title, Author: strings.TrimSuffix(y.User.Login, "[bot]"), Draft: y.Draft,
-				Release: strings.HasPrefix(y.Head.Ref, releases), Updated: y.Updated.Unix(), URL: y.URL, SHA: y.Head.SHA, Releasing: y.releasing(),
+				Release: strings.HasPrefix(y.Head.Ref, releases), Updated: y.Updated.Unix(), URL: y.URL, SHA: y.Head.SHA, Releasing: y.releasing(), Versions: y.versions(x.Name),
 			}
 			var err error
 			if d.Open[i].Workflows, err = r.workflows(ctx, x, y.Number); err != nil {
@@ -433,6 +435,7 @@ type pull struct {
 	Title   string    `json:"title"`
 	Draft   bool      `json:"draft"`
 	State   string    `json:"state"`
+	Body    string    `json:"body"`
 	Updated time.Time `json:"updated_at"`
 	URL     string    `json:"html_url"`
 	User    struct {
@@ -445,6 +448,27 @@ type pull struct {
 	Labels []struct {
 		Name string `json:"name"`
 	} `json:"labels"`
+}
+
+// packages are the headings that changesets gives what a pull request releases.
+var packages = regexp.MustCompile(`(?m)^## (?:@[^/\s]+/)?([^@\s]+)@(\d+\.\d+\.\d+\S*)\s*$`)
+
+// versions are those that it releases, if it does. A package that is the whole
+// repository has no name.
+func (p pull) versions(repo string) []Version {
+	if !strings.HasPrefix(p.Head.Ref, releases) {
+		return nil
+	}
+	found := packages.FindAllStringSubmatch(p.Body, -1)
+	var out []Version
+	for _, f := range found {
+		name, part := strings.CutPrefix(strings.ToLower(f[1]), strings.ToLower(repo)+"-")
+		if !part && (len(found) == 1 || name == strings.ToLower(repo)) {
+			name = ""
+		}
+		out = append(out, Version{Name: name, Version: f[2]})
+	}
+	return out
 }
 
 // releasing: the release command waits for its tests.

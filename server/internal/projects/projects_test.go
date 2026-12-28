@@ -314,3 +314,24 @@ func TestMerge(t *testing.T) {
 		t.Errorf("newest %v", got)
 	}
 }
+
+func TestVersionsToCome(t *testing.T) {
+	for _, c := range []struct{ repo, ref, body, want string }{
+		{"dispatch", "changeset-release/main", "# Releases\r\n## dispatch-app@0.125.0\r\n### Minor\r\n## board-server@0.33.0\r\n## To ship\r\n", "app 0.125.0, board-server 0.33.0"},
+		{"Stitches", "changeset-release/main", "# Releases\n## stitches@1.5.2\n\n## To ship\n", " 1.5.2"},
+		{"camkeeper", "changeset-release/main", "## webcamkeeper@1.2.0", " 1.2.0"},
+		{"cloud-drive-sync", "changeset-release/main", "## obsidian-cloud-sync@1.1.3\n## @cloud-drive-sync/tauri-app@1.0.4-beta.1\n", "obsidian-cloud-sync 1.1.3, tauri-app 1.0.4-beta.1"},
+		{"dispatch", "changeset-release/main", "", ""},
+		{"dispatch", "fix", "## dispatch-app@0.125.0", ""},
+	} {
+		var p pull
+		p.Head.Ref, p.Body = c.ref, c.body
+		var got []string
+		for _, v := range p.versions(c.repo) {
+			got = append(got, v.Name+" "+v.Version)
+		}
+		if strings.Join(got, ", ") != c.want {
+			t.Errorf("%s: %q", c.repo, got)
+		}
+	}
+}

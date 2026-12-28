@@ -5799,7 +5799,7 @@ void main() {
           return ProjectPage.fromJson({
             'can_merge': true,
             'open': [
-              {'number': 339, 'title': 'chore: version packages', 'author': 'github-actions', 'release': true, 'state': 'passed', 'sha': 'def', 'updated': 1},
+              {'number': 339, 'title': 'chore: version packages', 'author': 'github-actions', 'release': true, 'state': 'passed', 'sha': 'def', 'updated': 1, 'versions': [{'name': 'app', 'version': '1.6.0'}, {'name': 'server', 'version': '0.4.0'}]},
               if (!merged.contains(13)) {'number': 13, 'title': 'Fix it', 'author': 'me', 'state': 'passed', 'sha': 'abc', 'updated': 1},
               {'number': 14, 'title': 'New runner', 'author': 'renovate', 'state': 'passed', 'sha': 'abc', 'workflows': true, 'updated': 1},
               {'number': 12, 'title': 'Update a package', 'author': 'renovate', 'draft': true, 'state': 'failed', 'updated': 1},
@@ -5859,7 +5859,7 @@ void main() {
       await t.tap(find.byTooltip('Project').first);
       await t.pumpAndSettle();
       expect(asked.last, 'camkeeper');
-      expect(find.text('chore: version packages'), findsOneWidget);
+      expect(find.text('Release app 1.6.0, server 0.4.0'), findsOneWidget);
       expect(find.text('app 1.5.2'), findsOneWidget);
       if (shots != null) await _shoot(t, 'project-$name');
       Offset at(String header) => t.getTopLeft(find.descendant(of: find.byType(ProjectScreen), matching: find.text(header)));
@@ -5892,7 +5892,7 @@ void main() {
       await t.tap(find.text('Publish'));
       await t.pumpAndSettle();
       if (shots != null) await _shoot(t, 'project-publish-$name');
-      expect(find.text('Publish this release?'), findsOneWidget);
+      expect(find.text('Publish app 1.6.0, server 0.4.0?'), findsOneWidget);
       await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Publish')));
       await t.pumpAndSettle();
       expect(merged, [13, 339]);

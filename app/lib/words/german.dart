@@ -2070,4 +2070,5 @@ const inGerman = {
   'The new version goes out by itself. Where a project has a full test run, that comes first.': 'Die neue Version geht von selbst raus. Hat ein Projekt einen vollständigen Testlauf, kommt der zuerst.',
   'The release is on its way.': 'Das Release ist unterwegs.',
   "Can't publish the release: {0}.": 'Das Release kann nicht veröffentlicht werden: {0}.',
+  'Publish {0}?': '{0} veröffentlichen?',
 };
