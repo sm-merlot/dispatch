@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.125.0
+
+### Minor Changes
+
+- b8b263b: A project's page has two or three columns on tablets and computers.
+
 ## 0.124.0
 
 ### Minor Changes
