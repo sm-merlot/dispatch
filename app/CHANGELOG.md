@@ -1,5 +1,16 @@
 # dispatch-app
 
+## 0.126.0
+
+### Minor Changes
+
+- 9ea3f9d: "Manage LoRAs" can show those of one model.
+- 33fe263: A project's page says which versions a release will publish.
+
+### Patch Changes
+
+- 9ea3f9d: A prompt that was sent shows your own names for its LoRAs and models, as above the message box.
+
 ## 0.125.0
 
 ### Minor Changes
