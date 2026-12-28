@@ -79,6 +79,7 @@ import 'package:client/ui/gif_view.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/host_window.dart';
 import 'package:client/ui/people_view.dart';
+import 'package:client/ui/picture_job_view.dart';
 import 'package:client/ui/picture_options.dart';
 import 'package:client/ui/preview_card.dart';
 import 'package:client/ui/status_sheet.dart';
@@ -5167,6 +5168,56 @@ void main() {
       await close(t);
     });
 
+    testWidgets('a picture in work has a bar, the time left and a way to cancel it', (t) async {
+      if (shots != null) await fonts(t);
+      const bot = 'images@chat.merlot.family';
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+      final now = board();
+      await send(t, feed, Board(
+        now: now.now, chatDomain: now.chatDomain, usage: now.usage, sessionsSource: now.sessionsSource, alertsSource: now.alertsSource,
+        sessions: now.sessions,
+        projects: const [Project(repo: 'home', agent: 'home')],
+        projectsSource: Source(at: ago(0)),
+      ));
+      link.online();
+      await t.pumpAndSettle();
+      final client = clientOf(t);
+      Incoming says(String id, String body, {String? replaces}) =>
+          Incoming(chat: bot, mine: false, at: ago(0), id: id, body: body, replaces: replaces, secrecy: Secrecy.encrypted);
+      client.store.addAll([says('s', 'Step 2/8, about 1 min 5 s left'), says('q', 'Queued (1 ahead)')]);
+      expect(client.pictureInWork(bot)?.$1.id, 's');
+      // On the bot's row in the list too, as long as it works.
+      expect(find.byType(PictureJobView), findsNothing);
+      link.receive("<message from='$bot/x' to='me@example.org' type='chat'><composing xmlns='http://jabber.org/protocol/chatstates'/></message>");
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await picture(t, 'picture-row');
+      expect(find.descendant(of: find.byType(PictureJobView), matching: find.textContaining('Step 2/8 · 1 min')), findsOneWidget);
+      await t.tap(find.text('Images'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      final cards = find.byType(PictureJobView);
+      expect(cards, findsNWidgets(2));
+      expect(find.text('Step 2/8'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^about 1 min \d s left$')), findsOneWidget);
+      expect(find.text('Queued, 1 ahead'), findsOneWidget);
+      expect(t.widget<LinearProgressIndicator>(find.descendant(of: cards, matching: find.byType(LinearProgressIndicator))).value, 0.25);
+      await picture(t, 'picture-job');
+      // This server knows no keys of the bot, so it can't be asked.
+      await t.tap(find.descendant(of: cards, matching: find.text('Cancel')).first);
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('The bot didn\'t cancel it.'), findsOneWidget);
+      client.store.addAll([says('t', 'Cancelled', replaces: 's'), says('u', 'Cancelled', replaces: 'q')]);
+      client.answerTo(bot, null);
+      await t.pumpAndSettle();
+      expect(cards, findsNothing);
+      expect(find.text('Cancelled'), findsNWidgets(2));
+      expect(client.pictureInWork(bot), isNull);
+      await close(t);
+    });
+
     testWidgets('options for the picture bot are chosen, shown and sent', (t) async {
       const bot = 'images@chat.merlot.family';
       final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
@@ -5815,7 +5866,11 @@ void main() {
               {'name': 'Tests', 'title': 'A change', 'branch': 'main', 'state': 'running', 'at': ago(4).millisecondsSinceEpoch ~/ 1000},
               {'name': 'Release', 'title': 'Another', 'branch': 'main', 'state': 'failed', 'at': 1, 'end': 2},
             ],
-            'released': [{'name': 'app', 'version': '1.5.2', 'at': 1, 'url': 'https://example.org'}],
+            'released': [
+              {'name': 'server', 'version': '0.3.0', 'at': 2},
+              {'name': 'app', 'version': '1.5.2', 'at': 1, 'url': 'https://example.org'},
+              {'name': 'app', 'version': '1.5.1', 'at': 1},
+            ],
           });
         }),
         mergeProvider.overrideWithValue((repo, pull) async {
@@ -5867,7 +5922,8 @@ void main() {
       await t.pumpAndSettle();
       expect(asked.last, 'camkeeper');
       expect(find.text('Release app 1.6.0, server 0.4.0'), findsOneWidget);
-      expect(find.text('app 1.5.2'), findsOneWidget);
+      expect(t.getTopLeft(find.text('1.5.1')).dy, lessThan(t.getTopLeft(find.text('Server')).dy));
+      expect((find.text('App').evaluate().length, find.text('0.3.0').evaluate().length), (1, 1));
       if (shots != null) await _shoot(t, 'project-$name');
       Offset at(String header) => t.getTopLeft(find.descendant(of: find.byType(ProjectScreen), matching: find.text(header)));
       final (pulls, builds, versions) = (at('Pull requests'), at('Builds'), at('Versions'));
@@ -5908,7 +5964,7 @@ void main() {
       await t.pump(const Duration(seconds: 21));
       await t.pump();
       expect(find.text('Can\'t read the project: no.'), findsOneWidget);
-      expect(find.text('app 1.5.2'), findsOneWidget, reason: 'what was known stays');
+      expect(find.text('1.5.1'), findsOneWidget, reason: 'what was known stays');
       await t.tap(find.text('Open chat'));
       await t.pumpAndSettle();
       expect(find.descendant(of: find.byType(ChatScreen), matching: find.byType(ProjectLine)), findsOneWidget);

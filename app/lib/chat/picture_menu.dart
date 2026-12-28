@@ -304,7 +304,7 @@ class PictureOptions {
   }
 
   // As the bot reads them (imagebot/bot.py).
-  static final _orders = RegExp(r'^((cancel|loras|update)[.! ]*|(add\b(\s+loras?\b)?:?\s*)?(https?://(www\.)?civitai\.(com|red|green)/\S*\s*)+)$', caseSensitive: false);
+  static final _orders = RegExp(r'^((cancel|stop|loras|update)[.! ]*|(add\b(\s+loras?\b)?:?\s*)?(https?://(www\.)?civitai\.(com|red|green)/\S*\s*)+)$', caseSensitive: false);
   static final _again = RegExp(r'^(?:again|(?:again,? (?:with )?)?(?:the )?same (seed|settings)(?: again)?)[.! ]*$', caseSensitive: false);
 
   /// Something to tell the bot, and no picture to make.

@@ -39,6 +39,18 @@ void openProject(BuildContext context, Project project) =>
 
 String _versionWords(Version v) => v.name.isEmpty ? v.version : '${v.name} ${v.version}';
 
+/// The app and its server have versions of their own. The app is first.
+List<(String, List<Version>)> _byPart(List<Version> all) {
+  final parts = <String, List<Version>>{};
+  for (final v in all) {
+    (parts[v.name] ??= []).add(v);
+  }
+  return [
+    for (final first in ['app', '']) if (parts.remove(first) case final found?) (first, found),
+    for (final MapEntry(:key, :value) in parts.entries) (key, value),
+  ];
+}
+
 String _allVersions(List<Version> all) => all.map(_versionWords).join(', ');
 
 /// The last build of a project, its open pull requests and its version, on one
@@ -262,13 +274,23 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     List<Widget> versions(ProjectPage page) => [
           header(tr('Versions')),
           if (page.released.isEmpty) none(),
-          for (final v in page.released)
-            ListTile(
-              dense: true,
-              title: Text(_versionWords(v)),
-              trailing: v.at == null ? null : Text(ago(v.at!)),
-              onTap: v.url.isEmpty ? null : () => openLink(v.url),
-            ),
+          for (final (name, all) in _byPart(page.released)) ...[
+            if (name.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Semantics(
+                  header: true,
+                  child: Text(name[0].toUpperCase() + name.substring(1), style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary)),
+                ),
+              ),
+            for (final v in all)
+              ListTile(
+                dense: true,
+                title: Text(v.version),
+                trailing: v.at == null ? null : Text(ago(v.at!)),
+                onTap: v.url.isEmpty ? null : () => openLink(v.url),
+              ),
+          ],
         ];
     return Scaffold(
       appBar: AppBar(

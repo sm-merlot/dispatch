@@ -13,6 +13,7 @@ import 'chat_screen.dart';
 import 'dressed_row.dart';
 import 'looks.dart';
 import 'people_view.dart' show ContactRequest;
+import 'picture_job_view.dart';
 import 'project_screen.dart';
 import 'search_field.dart';
 import 'session_icon.dart';
@@ -321,11 +322,15 @@ class _Assistants extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       flex: 2,
-                      child: Text(cardWords(a.session, now),
-                          textAlign: TextAlign.end,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                      child: switch (a.session.state == SessionState.busy ? client?.pictureInWork(a.session.name) : null) {
+                        (final message, final job) =>
+                          PictureJobView(message, job, client: client!, chat: a.session.name, color: theme.colorScheme.onSurfaceVariant, small: true),
+                        null => Text(cardWords(a.session, now),
+                            textAlign: TextAlign.end,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                      },
                     ),
                     const SizedBox(width: 6),
                     StateIcon(a.session.state),

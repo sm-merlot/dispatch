@@ -255,7 +255,12 @@ func (r *Reader) One(ctx context.Context, name string) (Detail, error) {
 		return d, err
 	}
 	d.Versions = newest(released)
-	d.Released = append(d.Released, released[:min(len(released), 10)]...)
+	of := map[string]int{}
+	for _, v := range released {
+		if of[v.Name]++; of[v.Name] <= 10 { // of each part
+			d.Released = append(d.Released, v)
+		}
+	}
 	return d, nil
 }
 
@@ -496,7 +501,7 @@ func (r *Reader) released(ctx context.Context, x repo) ([]Version, error) {
 		At    time.Time `json:"published_at"`
 		URL   string    `json:"html_url"`
 	}
-	if err := r.GitHub.get(ctx, "/repos/"+x.FullName+"/releases?per_page=30", &releases); err != nil {
+	if err := r.GitHub.get(ctx, "/repos/"+x.FullName+"/releases?per_page=100", &releases); err != nil {
 		return nil, err
 	}
 	var all []Version
