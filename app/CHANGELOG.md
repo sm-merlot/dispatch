@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.119.0
+
+### Minor Changes
+
+- 80c704a: Picture options: add a LoRA with its link on Civitai, right from the list, and give it a name and a group, pin it or mark it as sensitive in the same step. It counts for every model the LoRA has a version for.
+
 ## 0.118.0
 
 ### Minor Changes
