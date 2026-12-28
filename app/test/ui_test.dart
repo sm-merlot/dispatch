@@ -5784,7 +5784,7 @@ void main() {
     await close(t);
   });
 
-  for (final (name, size) in [('phone', const Size(390, 844)), ('wide', const Size(1200, 800))]) {
+  for (final (name, size) in [('phone', const Size(390, 844)), ('tablet', const Size(834, 1112)), ('wide', const Size(1200, 800))]) {
     testWidgets('projects have their builds, on a $name', (t) async {
       if (shots != null) await fonts(t);
       final asked = <String>[];
@@ -5862,6 +5862,13 @@ void main() {
       expect(find.text('chore: version packages'), findsOneWidget);
       expect(find.text('app 1.5.2'), findsOneWidget);
       if (shots != null) await _shoot(t, 'project-$name');
+      Offset at(String header) => t.getTopLeft(find.descendant(of: find.byType(ProjectScreen), matching: find.text(header)));
+      final (pulls, builds, versions) = (at('Pull requests'), at('Builds'), at('Versions'));
+      expect((builds.dy == pulls.dy, versions.dy == pulls.dy, versions.dx == pulls.dx), switch (name) {
+        'phone' => (false, false, true),
+        'tablet' => (true, false, true),
+        _ => (true, true, false),
+      });
       expect(find.text('Merge'), findsOneWidget);
       expect(find.byTooltip('Merge on GitHub'), findsOneWidget);
       Future<void> merge(String press) async {
