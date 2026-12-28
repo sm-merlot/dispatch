@@ -5548,6 +5548,41 @@ void main() {
       await close(t);
     });
 
+    testWidgets('the LoRAs of all models are managed from the menu of the chat', (t) async {
+      if (shots != null) await fonts(t);
+      const bot = 'images@chat.merlot.family';
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      final client = clientOf(t);
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["arrange","delete","add"],"models":['
+          '{"name":"krea","title":"Krea 2","makes":["new"],"usual":["new"],"loras":[{"name":"film-grain"},{"name":"style-clay"}]},'
+          '{"name":"flux","title":"Flux","makes":["edit"],"usual":["edit"],"loras":[{"name":"film-grain"},{"name":"edit-relight"},{"name":"photo-night","own":{"hidden":true}}]}]}');
+      await t.tap(find.text('Images'));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(PersonMenu));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Manage LoRAs'));
+      await t.pumpAndSettle();
+      Finder row(String text) => find.descendant(of: find.byType(LoraSheet), matching: find.widgetWithText(ListTile, text));
+      expect(find.descendant(of: row('Grain'), matching: find.text('Krea 2, Flux')), findsOneWidget);
+      // Also one that only changes pictures, and nothing to choose.
+      expect(find.descendant(of: row('Relight'), matching: find.text('Flux')), findsOneWidget);
+      expect(find.byType(CheckboxListTile), findsNothing);
+      expect(row('Night'), findsNothing);
+      expect(find.text('The bot isn\'t answering. Showing its last list.'), findsOneWidget);
+      await picture(t, 'loras-manager');
+      await t.longPress(find.descendant(of: find.byType(LoraSheet), matching: find.text('LoRAs')));
+      await t.pumpAndSettle();
+      expect(row('Night'), findsOneWidget);
+      await t.tap(row('Relight'));
+      await t.pumpAndSettle();
+      expect(find.descendant(of: find.byType(LoraDialog), matching: find.text('Delete…')), findsOneWidget);
+      await close(t);
+    });
+
     testWidgets('without agents the picture bot is with the people', (t) async {
       final link = FakeLink()..roster['images@chat.merlot.family'] = {'subscription': 'both', 'name': 'Images'};
       await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);

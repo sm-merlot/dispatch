@@ -29,6 +29,7 @@ import 'dressed_row.dart';
 import 'encryption_screen.dart';
 import 'group_screen.dart';
 import 'hidden_chats.dart';
+import 'picture_options.dart';
 import 'location_view.dart' show LiveNotice;
 import 'look_screen.dart';
 import 'looks.dart';
@@ -540,6 +541,8 @@ class PersonMenu extends ConsumerWidget {
             child: Text(tr('Theme')),
           ),
           for (final o in chatOptions(context, client, person)) PopupMenuItem(value: o.act, child: Text(o.label)),
+          if (client.takesOptions(person.address))
+            PopupMenuItem(value: () => showLoras(context, client, person.address), child: Text(tr('Manage LoRAs'))),
           if (client.isBot(person.address))
             PopupMenuItem(value: () => hideChat(context, ref, client, person), child: Text(tr('Hide on this device'))),
           if (client.isBot(person.address))
