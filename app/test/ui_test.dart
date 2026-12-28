@@ -5244,15 +5244,21 @@ void main() {
       link.online();
       await t.pumpAndSettle();
       final client = clientOf(t);
-      client.store.addAll([Incoming(chat: bot, mine: false, at: ago(3), id: 'p', body: address('one'), urls: [address('one')], secrecy: Secrecy.encrypted)]);
+      client.store.addAll([Incoming(chat: bot, mine: true, at: ago(3), id: 'p', body: address('one'), urls: [address('one')], secrecy: Secrecy.encrypted)]);
       await t.tap(find.text('Images'));
       await t.pumpAndSettle();
-      expect(find.text('Mark an area'), findsNothing); // its models can't
-      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"qwen","makes":["edit"],"usual":["edit"],"mask":true,"loras":[]}]}');
-      client.answerTo(bot, null);
+      // To one's own from before.
+      client.answerTo(bot, client.store.messages(bot).single);
       await t.pumpAndSettle();
+      expect(find.byTooltip('Mark an area'), findsNothing); // its models can't
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"qwen","makes":["edit"],"usual":["edit"],"mask":true,"loras":[]}]}');
+      client.answerTo(bot, client.store.messages(bot).single);
+      await t.pumpAndSettle();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pumpAndSettle();
+      await picture(t, 'mask-answer');
       await t.runAsync(() async {
-        await t.tap(find.text('Mark an area'));
+        await t.tap(find.byTooltip('Mark an area'));
         await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await t.pumpAndSettle();
@@ -5277,10 +5283,13 @@ void main() {
       expect((client.marked(bot), find.byType(InputChip).evaluate().length), (null, 0));
 
       // One that is to be sent: only the first, and not beside an answer.
-      final file = Attachment(name: 'a.png', bytes: photo, mime: 'image/png');
-      client..attach(bot, file)..attach(bot, Attachment(name: 'b.png', bytes: photo, mime: 'image/png'));
+      client
+        ..attach(bot, Attachment(name: 'a.png', bytes: photo, mime: 'image/png'))
+        ..attach(bot, Attachment(name: 'b.png', bytes: photo, mime: 'image/png'))
+        ..answerTo(bot, client.store.messages(bot).single);
       await t.pumpAndSettle();
-      expect(find.byTooltip('Mark an area'), findsNothing);
+      expect(client.toMark(bot), isNull);
+      expect(find.byTooltip('Mark an area'), findsOneWidget);
       client.answerTo(bot, null);
       await t.pumpAndSettle();
       expect(find.byTooltip('Mark an area'), findsOneWidget);
@@ -5299,7 +5308,7 @@ void main() {
       // What was sent shows the part.
       client.answerTo(bot, null);
       client.store.addAll([Incoming(chat: bot, mine: true, at: ago(1), id: 'm', body: 'a red roof --seed 7 --mask ${address('mask')}',
-          quote: Quote(id: 'p', mine: false, text: '📷 Photo'), secrecy: Secrecy.encrypted)]);
+          quote: Quote(id: 'p', mine: true, text: '📷 Photo'), secrecy: Secrecy.encrypted)]);
       client.answerTo(bot, null);
       await t.pumpAndSettle();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
@@ -5308,6 +5317,18 @@ void main() {
       expect(find.text('a red roof'), findsOneWidget);
       expect(find.textContaining('aesgcm'), findsNothing);
       await picture(t, 'mask-sent');
+
+      // Also when the photo went with it, in a message of its own.
+      client.store.addAll([
+        Incoming(chat: bot, mine: true, at: ago(0), id: 'n', body: 'a blue door --mask ${address('mask')}', secrecy: Secrecy.encrypted),
+        Incoming(chat: bot, mine: true, at: ago(0), id: 'o', body: address('two'), urls: [address('two')], secrecy: Secrecy.encrypted),
+      ]);
+      client.answerTo(bot, null);
+      await t.pumpAndSettle();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pumpAndSettle();
+      expect([for (final m in t.widgetList<MarkedPicture>(find.byType(MarkedPicture))) m.picture], unorderedEquals([address('one'), address('two')]));
+      await picture(t, 'mask-with');
       await close(t);
     });
 

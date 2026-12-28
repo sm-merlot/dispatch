@@ -1539,10 +1539,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   Uint8List? marked(String chat) => _marked[chat]?.bytes;
   final _marked = <String, Attachment>{};
 
-  /// Of the picture in [answered], or else of the first one that is attached.
-  void mark(String chat, Uint8List? mask, {ChatMessage? answered}) {
+  /// See [toMark] for the picture that it is of.
+  void mark(String chat, Uint8List? mask) {
     if (_closed || isSending(chat)) return;
-    if (answered != null) answerTo(chat, answered);
     if (mask == null) {
       _marked.remove(chat);
     } else {
@@ -1563,6 +1562,16 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// The picture that [quote] is about.
   String? pictureBehind(String chat, Quote? quote) => _withPicture(chat, quote)?.picture;
+
+  /// The picture that [prompt] is about: the one it answers, or else the one
+  /// that went with it, which is a message of its own.
+  String? pictureToChange(String chat, ChatMessage prompt) {
+    if (prompt.quote case final quote?) return pictureBehind(chat, quote);
+    final messages = store.messages(chat, limit: 2000);
+    final at = messages.indexWhere((m) => m.id == prompt.id && m.mine == prompt.mine);
+    final next = messages.take(at < 0 ? 0 : at).where((m) => m.mine).lastOrNull;
+    return next == null ? null : _pictureOf(next);
+  }
 
   void detach(String chat, Attachment file) {
     if (identical(file, toMark(chat))) _marked.remove(chat);
