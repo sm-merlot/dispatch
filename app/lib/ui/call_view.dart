@@ -355,7 +355,7 @@ class _CallScreenState extends State<_CallScreen> {
                       alignment: AlignmentDirectional.centerStart,
                       child: IconButton(
                         onPressed: onSmaller,
-                        icon: Icon(Icons.keyboard_arrow_down, size: 32, semanticLabel: tr('Back to chats')),
+                        icon: Icon(Icons.keyboard_arrow_down, size: 32, shadows: shadows, semanticLabel: tr('Back to chats')),
                       ),
                     ),
             ),

@@ -2055,4 +2055,8 @@ const inGerman = {
   'running for {0}': 'läuft seit {0}',
   '{0} ago': 'vor {0}',
   'Build passed': 'Build erfolgreich',
+  'Use less data for calls': 'Weniger Daten bei Anrufen',
+  'On mobile data': 'Mit mobilen Daten',
+  'Never': 'Nie',
+  "Video uses about a third of the data and is less sharp. The other person's app needs to be up to date.": 'Video braucht etwa ein Drittel der Daten und ist weniger scharf. Die App der anderen Person muss aktuell sein.',
 };

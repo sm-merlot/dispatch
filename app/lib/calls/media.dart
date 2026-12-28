@@ -141,6 +141,9 @@ abstract class CallMedia {
   /// has only one: null. Throws [NoScreen].
   Future<void> show(Screen? what);
 
+  /// Sends pictures that take less data, or the usual ones again.
+  Future<void> save(bool on);
+
   /// Called when the system stopped showing it.
   void Function()? onShown;
 
@@ -394,6 +397,33 @@ class _WebRtc extends CallMedia {
     if (_closed) return _stopFilming();
     await _mine.setSrcObject(stream: picture);
     await sender.replaceTrack(picture.getVideoTracks().first);
+    if (_saves) await _limit();
+  }
+
+  bool _saves = false;
+
+  @override
+  Future<void> save(bool on) {
+    if (_saves == on) return _turning;
+    _saves = on;
+    return _turning = _turning.then((_) => _limit());
+  }
+
+  /// By itself WebRTC goes up to about 2.5 Mbit/s for a picture of this size. A
+  /// screen stays as sharp as it is, and comes slower instead.
+  Future<void> _limit() async {
+    try {
+      // A limit can be changed, but not taken away.
+      await _sender?.setParameters(RTCRtpParameters(encodings: [
+        RTCRtpEncoding(
+          maxBitrate: _saves ? 800000 : 2500000,
+          scaleResolutionDownBy: _saves && !_shows ? 1.5 : 1.0,
+          numTemporalLayers: null,
+        ),
+      ]));
+    } catch (_) {
+      // Then it stays as it is.
+    }
   }
 
   @override

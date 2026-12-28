@@ -2047,4 +2047,8 @@ const inPlatt = {
   "Can't read the project: {0}.": '’s Projekt kònn mer nìtt lèse: {0}.',
   'running for {0}': 'laaft sitt {0}',
   '{0} ago': 'vòr {0}',
+  'Use less data for calls': 'Wenischer Date bie Ònrufe',
+  'On mobile data': 'Mét mobile Date',
+  'Never': 'Nìe',
+  "Video uses about a third of the data and is less sharp. The other person's app needs to be up to date.": 'Video brucht ùngefähr e Drìddel vòn de Date ùnn ìsch wenischer scharf. D’ ònner Pèrsòòn brucht d’ aktuéll App.',
 };

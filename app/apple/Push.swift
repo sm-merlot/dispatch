@@ -6,6 +6,7 @@
   import Cocoa
   import FlutterMacOS
 #endif
+import Network
 import Security
 import UserNotifications
 
@@ -171,6 +172,7 @@ final class Screen {
   #if os(macOS)
     private var awake: NSObjectProtocol?
   #endif
+  private var network: NWPathMonitor?
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "dispatch/call", binaryMessenger: messenger)
@@ -190,6 +192,17 @@ final class Screen {
           if let awake = self.awake { ProcessInfo.processInfo.endActivity(awake) }
           self.awake = on ? ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "A call") : nil
         #endif
+        result(nil)
+      case "watches":
+        // Tells whether data costs on the network in use, now and when that changes.
+        self.network?.cancel()
+        self.network = nil
+        if on {
+          let network = NWPathMonitor()
+          network.pathUpdateHandler = { channel.invokeMethod("metered", arguments: $0.isExpensive) }
+          network.start(queue: .main)
+          self.network = network
+        }
         result(nil)
       #if os(iOS)
         case "near":
