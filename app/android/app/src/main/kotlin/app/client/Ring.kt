@@ -18,6 +18,9 @@ import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -101,6 +104,10 @@ object Ring {
                         near(activity, call.arguments == true)
                         result.success(null)
                     }
+                    "watches" -> {
+                        watch(activity, call.arguments == true)
+                        result.success(null)
+                    }
                     "floats" -> {
                         floats(activity, call.arguments == true)
                         result.success(null)
@@ -130,11 +137,36 @@ object Ring {
         if (this.activity !== activity) return
         talking(activity, null)
         near(activity, false)
+        watch(activity, false)
         main.removeCallbacks(giveUp)
         this.activity = null
         channel = null
         curtain = null
         waiting = null
+    }
+
+    private var watcher: ConnectivityManager.NetworkCallback? = null
+
+    /** Tells whether data costs on the network in use, now and when that changes. */
+    private fun watch(context: Context, on: Boolean) {
+        val networks = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+        watcher?.let(networks::unregisterNetworkCallback)
+        watcher = null
+        if (!on) return
+        val watcher = object : ConnectivityManager.NetworkCallback() {
+            private var said: Boolean? = null
+
+            override fun onCapabilitiesChanged(network: Network, can: NetworkCapabilities) {
+                val metered = !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                main.post {
+                    if (Ring.watcher !== this || said == metered) return@post
+                    said = metered
+                    channel?.invokeMethod("metered", metered)
+                }
+            }
+        }
+        // Android has a limit for these: a call goes on without.
+        runCatching { networks.registerDefaultNetworkCallback(watcher) }.onSuccess { this.watcher = watcher }
     }
 
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)

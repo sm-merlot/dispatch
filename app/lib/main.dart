@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_name.dart';
 import 'calls/calls.dart';
+import 'calls/less_data.dart';
 import 'calls/other_accounts.dart';
 import 'chat/state.dart';
 import 'games/cup.dart';
@@ -43,6 +44,7 @@ Future<void> main() async {
   await lastSeat.load();
   await cups.load();
   await sounds.load();
+  await lessData.load();
   await secret.load();
   final container = ProviderContainer();
   // First, or the app would open in the wrong colours.

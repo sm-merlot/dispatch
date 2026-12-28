@@ -2045,4 +2045,8 @@ const _french = {
   'Hidden on this device': 'Masqués sur cet appareil',
   'Hide': 'Masquer',
   'Show': 'Afficher',
+  'Use less data for calls': 'Utiliser moins de données en appel',
+  'On mobile data': 'En données mobiles',
+  'Never': 'Jamais',
+  "Video uses about a third of the data and is less sharp. The other person's app needs to be up to date.": 'La vidéo utilise environ un tiers des données et est moins nette. L’appli de l’autre personne doit être à jour.',
 };
