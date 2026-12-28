@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.120.0
+
+### Minor Changes
+
+- 1674fc6: Small improvements to chats with bots.
+
 ## 0.119.0
 
 ### Minor Changes

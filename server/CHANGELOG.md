@@ -1,5 +1,11 @@
 # board-server
 
+## 0.30.0
+
+### Minor Changes
+
+- 1674fc6: Small improvements to chats with bots.
+
 ## 0.29.1
 
 ### Patch Changes
