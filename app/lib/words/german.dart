@@ -2024,4 +2024,12 @@ const inGerman = {
   'Sensitive LoRAs are shown': 'Sensible LoRAs werden angezeigt',
   'This deletes its files on the computer that makes the pictures, for all models. It can\'t be undone.': 'Das löscht seine Dateien auf dem Computer, der die Bilder macht, für alle Modelle. Das lässt sich nicht rückgängig machen.',
   'It may not be deleted: there was no answer.': 'Es ist vielleicht nicht gelöscht: Es kam keine Antwort.',
+  'Add a LoRA': 'LoRA hinzufügen',
+  'Link on Civitai': 'Link auf Civitai',
+  'Paste the link to a LoRA on Civitai.': 'Füge den Link zu einem LoRA auf Civitai ein.',
+  'Added for every model it has a version for.': 'Wird für jedes Modell hinzugefügt, für das es eine Version gibt.',
+  'As on Civitai': 'Wie auf Civitai',
+  'Not added: the bot isn\'t answering.': 'Nicht hinzugefügt: Der Bot antwortet nicht.',
+  'Not added.': 'Nicht hinzugefügt.',
+  'You can close this, it goes on.': 'Du kannst das schließen, es läuft weiter.',
 };

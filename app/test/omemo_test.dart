@@ -296,6 +296,14 @@ void main() {
     expect(a.client.pictureOptions(images, PictureKind.fresh).isEmpty, isTrue);
     expect(hub.log.join(), isNot(contains('Reel')));
 
+    // One is added with how the user wants to see it. The answer comes at once.
+    hub.log.clear();
+    final added = a.client.addLora(images, 'x', 'https://civitai.com/models/12', const LoraPlace(title: 'Secret', hidden: true));
+    await answer('${(await asked()).attributes['id']}', '{"ready":true,"can":["add"],"adding":[{"id":"x","text":"Looking","over":false}],"models":[]}');
+    expect(await added, isTrue);
+    expect(a.client.pictureMenu(images)!.adding.single, (id: 'x', text: 'Looking', over: false, added: false));
+    expect(hub.log.join(), isNot(anyOf(contains('Secret'), contains('civitai'))));
+
     // And one can be deleted there. The answer is what is left.
     hub.log.clear();
     final deleted = a.client.deleteLora(images, 'film');

@@ -31,6 +31,15 @@ class LoraPlace {
       };
 }
 
+/// How it goes with one that is being added: [text] is what the bot says of it.
+typedef LoraAdding = ({String id, String text, bool over, bool added});
+
+/// A page of Civitai, or a file there, as the bot takes it (imagebot/bot.py).
+bool isLoraLink(String text) => RegExp(
+        r'^https?://(www\.)?civitai\.(com|red|green)/(models/\d{1,12}([/?#]\S*)?|api/download/models/\d{1,12}/?([?#]\S*)?)$',
+        caseSensitive: false)
+    .hasMatch(text);
+
 class PictureLora {
   const PictureLora(this.name, {this.title = '', this.strength = 1, this.words = '', this.place = const LoraPlace()});
   final String name;
@@ -124,7 +133,7 @@ enum Repeat {
 
 /// The models and LoRAs there are. The names can be private: not for logs.
 class PictureMenu {
-  const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.arranges = false, this.deletes = false, this.models = const []});
+  const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.arranges = false, this.deletes = false, this.adds = false, this.adding = const [], this.models = const []});
 
   /// The computer that draws.
   final String worker;
@@ -140,6 +149,12 @@ class PictureMenu {
 
   /// The computer can delete one, now.
   final bool deletes;
+
+  /// The computer can add one of Civitai, now.
+  final bool adds;
+
+  /// Those it was asked to add from the app, also some that are done.
+  final List<LoraAdding> adding;
   final List<PictureModel> models;
 
   List<PictureModel> of(PictureKind kind) => [for (final m in models) if (m.makes.contains(kind)) m];
@@ -159,6 +174,12 @@ class PictureMenu {
       previews: switch (json['can']) { final List can => can.contains('previews'), _ => false },
       arranges: switch (json['can']) { final List can => can.contains('arrange'), _ => false },
       deletes: json['ready'] == true && switch (json['can']) { final List can => can.contains('delete'), _ => false },
+      adds: json['ready'] == true && switch (json['can']) { final List can => can.contains('add'), _ => false },
+      adding: [
+        if (json['adding'] case final List all)
+          for (final a in all)
+            if (a is Map && a['id'] is String) (id: a['id'] as String, text: _text(a['text']), over: a['over'] == true, added: a['added'] == true),
+      ],
       models: [
         for (final m in json['models'] as List)
           if (m is Map && _name(m['name']))
