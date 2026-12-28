@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.130.0
+
+### Minor Changes
+
+- c34bb8c: Upscale and Extend also work on a photo that is added, before it is sent, and on a picture that is answered.
+
 ## 0.129.0
 
 ### Minor Changes
