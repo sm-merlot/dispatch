@@ -6,6 +6,7 @@
       "Bash(/data/home/.claude-home/skills/session/scripts/session.sh *)"
     ]
   },
+  "statusLine": {"type": "command", "command": "/usr/local/bin/claude-statusline.sh"},
   "hooks": {
     "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/opt/dispatch/hooks/dispatch-prompts.sh"}]}],
     "PermissionRequest": [{"matcher": "*", "hooks": [{"type": "command", "command": "/opt/dispatch/hooks/dispatch-prompts.sh"}]}],
