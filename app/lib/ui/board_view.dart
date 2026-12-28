@@ -74,7 +74,7 @@ class SessionsView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final client = ref.watch(chatProvider);
+    final client = ref.watch(agentChatProvider);
     return LayoutBuilder(builder: (context, box) {
       final two = box.maxWidth >= twoColumns;
       return client == null

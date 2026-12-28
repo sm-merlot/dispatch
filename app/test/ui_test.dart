@@ -3965,11 +3965,11 @@ void main() {
       if (shots != null) await _shoot(t, 'accounts-settings');
       await t.tap(find.text('work@example.org'));
       await t.pumpAndSettle();
-      // Its chats, without the board of the other one.
+      // Its chats. The agents of the other one stay, on their own tab.
       expect(accounts.account!.address, work.address);
       expect(find.text('Bo'), findsOneWidget);
       expect(find.text('At noon'), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.text('Ana'), findsNothing);
       if (shots != null) await _shoot(t, 'accounts-other');
       await t.tap(find.text('Bo'));
@@ -3987,9 +3987,81 @@ void main() {
       await t.pumpAndSettle();
       expect(accounts.account!.address, signedIn.address);
       await send(t, feed, board());
+      expect(find.text('Ana'), findsOneWidget);
+      await t.tap(find.text('Agents'));
+      await t.pumpAndSettle();
       expect(find.text('Home'), findsOneWidget);
       expect(find.descendant(of: find.byTooltip('Settings'), matching: find.byType(Text)), findsNothing);
       await t.pump(const Duration(seconds: 3));
+      await close(t);
+    });
+
+    for (final (where, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1200, 760))]) {
+      testWidgets('the agents of one are beside the people of the other, on a $where', (t) async {
+        final feed = await two(t, size: size);
+        final here = container(t);
+        await here.read(accountsProvider.notifier).show(work.address);
+        await t.pumpAndSettle();
+        await send(t, feed, board());
+        // Both at work, whoever is in front.
+        expect([mine.away, theirs.away], everyElement(isNot(true)));
+        // The agents' messages are on their tab, not also in the settings' number.
+        writes(mine, 'home@agents.example.org', signedIn.address, 'Merged', 1);
+        writes(theirs, 'bo@example.net', work.address, 'Lunch?', 2);
+        await t.pumpAndSettle();
+        expect(find.descendant(of: find.byTooltip('Settings'), matching: find.byType(Text)), findsNothing);
+        expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsNWidgets(3)); // both tabs, and the agent's card
+
+        await t.tap(find.text('Agents'));
+        await t.pumpAndSettle();
+        if (shots != null) await _shoot(t, 'apart-agents-$where');
+        await t.tap(find.text('Home'));
+        await t.pumpAndSettle();
+        expect(find.text('Merged'), findsWidgets);
+        await t.enterText(find.byType(TextField).last, 'Thanks');
+        await t.pump();
+        await t.tap(find.byTooltip('Send'));
+        await t.pumpAndSettle();
+        expect(mine.sent.map((m) => m.toXml()).join(), contains('Thanks'));
+        expect(theirs.sent.map((m) => m.toXml()).join(), isNot(contains('Thanks')));
+        expect(accounts.account!.address, work.address);
+        if (shots != null) await _shoot(t, 'apart-chat-$where');
+
+        here.read(openChatProvider.notifier).close();
+        await t.pumpAndSettle();
+        await t.tap(find.text('Chats'));
+        await t.pumpAndSettle();
+        expect(find.text('Bo'), findsOneWidget);
+        expect(find.text('Ana'), findsNothing);
+        if (shots != null) await _shoot(t, 'apart-chats-$where');
+        // A tapped notification about an agent leaves the people in front.
+        push.tap.add((kind: 'message', session: 'home', account: signedIn.address));
+        await t.pumpAndSettle();
+        expect(t.widget<ChatScreen>(find.byType(ChatScreen)).peer.key, 'home');
+        expect(accounts.account!.address, work.address);
+        await close(t);
+      });
+    }
+
+    testWidgets('a board server without notifications leaves them to the chat server', (t) async {
+      mine = FakeLink();
+      push = FakePush();
+      final asked = <Map<String, Object>?>[];
+      final feed = await open(t, account: MemoryAccount(signedIn), link: mine, push: push, registrar: (_, _, wants) async {
+        asked.add(wants);
+        return 404;
+      });
+      await send(t, feed, board());
+      mine.online();
+      await t.pumpAndSettle();
+      push.token.add('ab12');
+      await t.pumpAndSettle();
+      expect(asked, hasLength(1));
+      expect(mine.notified.single, containsPair('token', 'ab12'));
+      // Off for the agents: then nothing comes from there.
+      await container(t).read(pushProvider.notifier).want(sessions: false);
+      await t.pumpAndSettle();
+      expect(mine.notified.last.keys, ['id']);
       await close(t);
     });
 
@@ -4152,6 +4224,29 @@ void main() {
       expect(accounts.account!.address, signedIn.address);
       await close(t);
     });
+  });
+
+  testWidgets('a board server without alerts has no tab for them', (t) async {
+    if (shots != null) await fonts(t);
+    final feed = await open(t, account: MemoryAccount(signedIn), link: FakeLink());
+    await send(t, feed, Board.fromJson({
+      'now': ago(0).millisecondsSinceEpoch ~/ 1000,
+      'chat_domain': 'agents.example.org',
+      'no_alerts': true,
+      'sessions_source': {'at': ago(0).millisecondsSinceEpoch ~/ 1000},
+      'sessions': [{'name': 'home', 'title': 'Home', 'state': 'idle'}],
+    }));
+    await t.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Alerts'), findsNothing);
+    if (shots != null) await _shoot(t, 'no-alerts');
+    await t.tap(find.text('Chats'));
+    await t.pumpAndSettle();
+    expect(find.byType(PeopleView), findsOneWidget);
+    await settings(t, 'Notifications');
+    expect(find.text('Alerts'), findsNothing);
+    expect(find.widgetWithText(SwitchListTile, 'Agents'), findsOneWidget);
+    await close(t);
   });
 
   testWidgets('a tapped notification opens the chat with a person', (t) async {

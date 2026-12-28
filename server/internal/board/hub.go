@@ -17,7 +17,7 @@ import (
 // three quarters of a CPU second.
 type Hub struct {
 	Sessions SessionReader
-	Alerts   AlertReader
+	Alerts   AlertReader // optional
 	Log      *slog.Logger
 	// Fast and Slow are the polling intervals with and without apps connected.
 	Fast, Slow time.Duration
@@ -48,7 +48,11 @@ type Hub struct {
 // one does not hold up the other.
 func (h *Hub) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, read := range []func(context.Context){h.readSessions, h.readAlerts} {
+	reads := []func(context.Context){h.readSessions}
+	if h.Alerts != nil {
+		reads = append(reads, h.readAlerts)
+	}
+	for _, read := range reads {
 		wake := make(chan struct{}, 1)
 		h.mu.Lock()
 		h.wakes = append(h.wakes, wake)
@@ -240,6 +244,7 @@ func (h *Hub) Snapshot() Snapshot {
 	s.ServerVersion = h.Version
 	s.CanWrapUp = h.CanWrapUp
 	s.CanWatch = h.CanWatch
+	s.NoAlerts = h.Alerts == nil
 	h.match(&s)
 	if s.Sessions == nil {
 		s.Sessions = []Session{}

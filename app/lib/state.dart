@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api/board_client.dart';
 import 'api/models.dart';
 import 'chat/state.dart';
+import 'xmpp/link.dart' show ChatAccount;
 
 /// The device's keychain.
 const deviceSecrets = FlutterSecureStorage(
@@ -82,12 +83,28 @@ class ConfigNotifier extends AsyncNotifier<ServerConfig?> {
 
 final configOfProvider = AsyncNotifierProvider.family<ConfigNotifier, ServerConfig?, String?>(ConfigNotifier.new);
 
-/// That of the account in front.
-final configProvider = Provider<AsyncValue<ServerConfig?>>((ref) {
+/// The account whose board the app shows, and whose agents: the one in front,
+/// or when that has no board server, another one that has. So the agents can
+/// have an account of their own beside the one for people. The one in front
+/// when none has a board, null without accounts.
+final boardAccountProvider = Provider<AsyncValue<String?>>((ref) {
   final accounts = ref.watch(accountsProvider);
   if (!accounts.hasValue && !accounts.hasError) return const AsyncLoading();
-  return ref.watch(configOfProvider(ref.watch(addressProvider)));
+  final all = [for (final a in accounts.value ?? const <ChatAccount>[]) a.address];
+  final front = all.firstOrNull;
+  for (final account in [front, ...all.skip(1).toList()..sort()]) {
+    final config = ref.watch(configOfProvider(account));
+    if (config.value != null) return AsyncData(account);
+    if (config.isLoading && !config.hasValue) return const AsyncLoading();
+  }
+  return AsyncData(front);
 });
+
+/// The board server of that account.
+final configProvider = Provider<AsyncValue<ServerConfig?>>((ref) => switch (ref.watch(boardAccountProvider)) {
+      AsyncData(:final value) => ref.watch(configOfProvider(value)),
+      _ => const AsyncLoading(),
+    });
 
 /// The app is used without a board server: for chats with people only.
 final aloneProvider = Provider<bool>((ref) {
@@ -145,6 +162,9 @@ final agentWatchProvider = Provider<AgentWatch?>((ref) => switch (ref.watch(conf
 final wrapUpProvider = Provider<Future<String?> Function(ServerConfig, String agent)>((_) => askToWrapUp);
 
 final boardConnectorProvider = Provider<BoardConnector>((_) => boardStream);
+
+/// Whether there can be alerts: not every board server has them.
+final hasAlertsProvider = Provider<bool>((ref) => ref.watch(boardProvider.select((v) => v.board?.hasAlerts ?? true)));
 
 /// Keeps one connection open while the app is in front, and opens it again
 /// when it drops.

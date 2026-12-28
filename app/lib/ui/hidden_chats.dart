@@ -33,7 +33,7 @@ Future<void> hideChat(BuildContext context, WidgetRef ref, ChatClient client, Co
 
 /// Those that are hidden here, to bring them back. Nothing if there are none.
 void showHiddenChats(BuildContext context, WidgetRef ref) {
-  final client = ref.read(chatProvider), push = ref.read(pushProvider.notifier);
+  final client = ref.read(agentChatProvider), push = ref.read(pushProvider.notifier);
   if (client == null || client.hiddenChats.isEmpty) return;
   unawaited(showDialog<void>(
     context: context,

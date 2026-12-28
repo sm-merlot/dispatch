@@ -121,7 +121,7 @@ class ChatScreen extends ConsumerWidget {
         ref.watch(boardProvider.select((v) => v.board?.sessions.where((s) => s.name == session.name).firstOrNull)),
       PersonPeer() => null,
     };
-    final client = ref.watch(chatProvider);
+    final client = ref.watch(chatsWith(peer.key));
     if (client == null) {
       return Scaffold(
           appBar: AppBar(leading: _close(onClose), title: Text(peer.title)),

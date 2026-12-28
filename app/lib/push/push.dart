@@ -182,7 +182,7 @@ class PushNotifier extends Notifier<PushSettings> {
       })
       ..listen(configProvider, (_, config) {
         // Not when only another account came in front.
-        final (account, server) = (ref.read(addressProvider), config.value);
+        final (account, server) = (ref.read(boardAccountProvider).value, config.value);
         final known = _servers[account];
         if (!config.isLoading && (!_servers.containsKey(account) || known?.url != server?.url || known?.token != server?.token)) unawaited(_start());
       })
@@ -196,7 +196,8 @@ class PushNotifier extends Notifier<PushSettings> {
         if (was.length != here.length || !was.toSet().containsAll(here)) unawaited(_start());
       })
       ..listen(chatsProvider, fireImmediately: true, (_, clients) => _follow(clients))
-      ..listen(chatProvider, fireImmediately: true, (_, _) => _open());
+      ..listen(chatProvider, fireImmediately: true, (_, _) => _open())
+      ..listen(agentChatProvider, (_, _) => _open());
     unawaited(_load());
     return const PushSettings();
   }
@@ -204,11 +205,16 @@ class PushNotifier extends Notifier<PushSettings> {
   /// What is on the screen: an open chat, or the alerts, which have no name.
   void _show() {
     final open = ref.read(openChatProvider)?.key ?? (ref.read(tabProvider) == HomeTab.alerts ? '' : null);
+    final account = open == null ? ref.read(addressProvider) : _accountOf(open);
     final device = ref.read(pushDeviceProvider);
     // The app is open, so what is new can be seen.
     if (_clients.values.any((c) => c.notifiesNewOnly)) unawaited(device.showing(ChatClient.pushedNew));
-    unawaited(device.showing(open, account: ref.read(addressProvider) ?? ''));
+    unawaited(device.showing(open, account: account ?? ''));
   }
+
+  /// Whose chat [name] is, or the alerts, which have no name.
+  String? _accountOf(String name) =>
+      chatsWith(name) == agentChatProvider ? ref.read(boardAccountProvider).value : ref.read(addressProvider);
 
   /// The chats that a notification is about.
   ChatClient? _chatsFor(Map<String, String> about) =>
@@ -243,7 +249,7 @@ class PushNotifier extends Notifier<PushSettings> {
   /// from a board server go on while no other account takes its place.
   Future<void> leave() async {
     final account = ref.read(addressProvider);
-    final config = ref.read(configProvider).value;
+    final config = ref.read(configOfProvider(account)).value;
     final last = (ref.read(accountsProvider).value?.length ?? 0) < 2;
     if (config != null && last) return;
     _round++;
@@ -296,7 +302,8 @@ class PushNotifier extends Notifier<PushSettings> {
     if (ref.mounted) await _register();
   }
 
-  /// For each account: with its board server, or without one the chat server.
+  /// For each account: with its board server, or its chat server where there is
+  /// none, or one that sends no notifications.
   Future<void> _register() async {
     final token = _token;
     if (token == null) return;
@@ -339,11 +346,12 @@ class PushNotifier extends Notifier<PushSettings> {
       var ok = false;
       try {
         if (server != null) {
-          ok = await ref.read(pushRegistrarProvider)(server, id, wants) == 204;
-        } else if (_clients[account] case final client? when client.state == LinkState.online) {
-          ok = await client.notify(id, wants);
+          final said = await ref.read(pushRegistrarProvider)(server, id, wants);
+          ok = said == 204;
+          // Without an account there is nobody else to ask.
+          if (said == 404) ok = account == null || await _withChats(account, id, state.sessions ? wants : null);
         } else {
-          _waiting.add(account!);
+          ok = await _withChats(account!, id, wants);
         }
       } catch (_) {
         // Offline: tried again below.
@@ -359,10 +367,20 @@ class PushNotifier extends Notifier<PushSettings> {
     _retry = Timer(Duration(seconds: min(3600, 30 << min(_tries++, 7))), () => unawaited(_register()));
   }
 
+  /// Has the chat server of [account] tell of what is new. It waits until that
+  /// is reached.
+  Future<bool> _withChats(String account, String id, Map<String, Object>? wants) async {
+    if (_clients[account] case final client? when client.state == LinkState.online) return client.notify(id, wants);
+    _waiting.add(account);
+    return false;
+  }
+
   Future<void> _tapped(PushTap tap) async {
+    // The agents are there, whoever is in front.
+    final other = tap.account.isNotEmpty && tap.account != _accountOf(tap.kind == 'alert' ? '' : tap.session);
     // Another account in front would end the call.
-    if (tap.account.isNotEmpty && tap.account != ref.read(addressProvider) && (ref.read(callsProvider)?.busy ?? false)) return;
-    if (tap.account.isNotEmpty && !await ref.read(accountsProvider.notifier).show(tap.account)) return; // signed out meanwhile
+    if (other && (ref.read(callsProvider)?.busy ?? false)) return;
+    if (other && !await ref.read(accountsProvider.notifier).show(tap.account)) return; // signed out meanwhile
     if (!ref.mounted) return;
     if (tap.kind == 'alert') {
       ref.read(openChatProvider.notifier).close();
@@ -380,7 +398,7 @@ class PushNotifier extends Notifier<PushSettings> {
     final name = _toOpen;
     if (name == null) return;
     if (name.contains('@')) {
-      final client = ref.read(chatProvider);
+      final client = ref.read(chatsWith(name));
       if (client == null) return;
       _toOpen = null;
       final person = client.person(name);
@@ -422,6 +440,11 @@ class TabNotifier extends Notifier<HomeTab> {
   @override
   HomeTab build() => HomeTab.agents;
   void show(HomeTab tab) => state = tab;
+
+  /// After [account] was chosen: its chats, when the agents are another one's.
+  void showFor(String account) {
+    if (ref.read(boardAccountProvider).value != account) state = HomeTab.chats;
+  }
 }
 
 final tabProvider = NotifierProvider<TabNotifier, HomeTab>(TabNotifier.new);

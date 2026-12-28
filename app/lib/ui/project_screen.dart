@@ -316,7 +316,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
                           onPressed: () {
                             // The page goes first: a chat may be a page too.
                             final navigator = Navigator.of(context)..pop();
-                            unawaited(openChat(navigator.context, ref, peerOf(agent, ref.read(chatProvider))));
+                            unawaited(openChat(navigator.context, ref, peerOf(agent, ref.read(agentChatProvider))));
                           },
                           icon: const Icon(Icons.chat_bubble_outline),
                           label: Text(tr('Open chat')),

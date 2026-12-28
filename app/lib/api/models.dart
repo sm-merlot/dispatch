@@ -390,6 +390,7 @@ class Board {
     this.usage = '',
     this.alerts = const [],
     this.alertsSource = const Source(),
+    this.hasAlerts = true,
     this.chatDomain = '',
     this.serverVersion = '',
     this.serverLatest = '',
@@ -410,6 +411,7 @@ class Board {
         usage: j['usage'] as String? ?? '',
         alerts: _list(j['alerts'], Alert.fromJson),
         alertsSource: Source.fromJson(j['alerts_source'] as Json?),
+        hasAlerts: j['no_alerts'] != true,
         chatDomain: j['chat_domain'] as String? ?? '',
         serverVersion: j['server_version'] as String? ?? '',
         serverLatest: j['server_latest'] as String? ?? '',
@@ -446,6 +448,9 @@ class Board {
   final String usage;
   final List<Alert> alerts;
   final Source alertsSource;
+
+  /// False when the server has none to read, ever.
+  final bool hasAlerts;
 
   /// Where the sessions' chats are: `name@chatDomain`. Empty: no chats.
   final String chatDomain;

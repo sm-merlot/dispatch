@@ -1,0 +1,48 @@
+name: Own agents
+
+# The images of agents/, for people who run Claude agents on a machine of their
+# own (docs/own-agents.md). Every change is tried from nothing with Docker
+# Compose, together with the two servers of this commit. On main the images are
+# pushed after that, as :latest and :<short sha>.
+#
+# On GitHub's machines: our own runners have no Docker daemon.
+
+on:
+  pull_request:
+    paths: [agents/**, server/**, .github/workflows/own-agents.yml]
+  push:
+    branches: [main]
+    paths: [agents/**, .github/workflows/own-agents.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    if: github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: agents/test/smoke.sh
+      - name: Push
+        if: github.ref == 'refs/heads/main'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          for image in dispatch-chat dispatch-workspace; do
+            docker tag "scottyjoe9/$image:latest" "scottyjoe9/$image:$(git rev-parse --short HEAD)"
+            docker push -q "scottyjoe9/$image:$(git rev-parse --short HEAD)"
+            docker push -q "scottyjoe9/$image:latest"
+          done

@@ -201,7 +201,7 @@ func (t *Timers) Send(ctx context.Context, l Letter) (string, error) {
 	if m.State == held {
 		t.count(m) // now, and not when it goes out
 		t.tellHeld(ctx)
-		return fmt.Sprintf("held: message %d to %s waits for Scott, because you two have sent each other %d messages within an hour without one from Scott. Scott was told. It goes out once Scott writes to one of you in Dispatch; don't send it again", m.ID, to, t.most()), nil
+		return fmt.Sprintf("held: message %d to %s waits for %[4]s, because you two have sent each other %[3]d messages within an hour without one from %[4]s. %[4]s was told. It goes out once %[4]s writes to one of you in Dispatch; don't send it again", m.ID, to, t.most(), Owner), nil
 	}
 	line, err := t.post(ctx, m, "")
 	if errors.Is(err, ErrNotRun) {
@@ -362,7 +362,7 @@ func (t *Timers) letters(ctx context.Context) error {
 			break // they stay held
 		}
 		t.mark(m.ID, sending)
-		_, err := t.post(ctx, m, fmt.Sprintf(" [Sent at %s, held until Scott wrote to one of you.]", clock(m.At, r.Now())))
+		_, err := t.post(ctx, m, fmt.Sprintf(" [Sent at %s, held until %s wrote to one of you.]", clock(m.At, r.Now()), Owner))
 		if err == nil {
 			continue
 		}

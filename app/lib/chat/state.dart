@@ -146,8 +146,8 @@ final databaseProvider = Provider<Future<Database> Function(ChatAccount)>((_) =>
 final _domainProvider = FutureProvider.family<String?, String>((ref, account) async {
   final config = await ref.watch(configOfProvider(account).future);
   if (config == null) return '';
-  // Only the board of the account in front is connected.
-  final live = ref.watch(addressProvider) == account ? ref.watch(boardProvider.select((v) => v.board?.chatDomain)) : null;
+  // Only one board is connected.
+  final live = ref.watch(boardAccountProvider).value == account ? ref.watch(boardProvider.select((v) => v.board?.chatDomain)) : null;
   final domain = live ?? (await KeptBoard.load(config))?.board.chatDomain ?? '';
   return domain.isEmpty ? null : domain;
 });
@@ -190,8 +190,9 @@ class ChatNotifier extends AsyncNotifier<ChatClient?> {
           AppLifecycleState.resumed || AppLifecycleState.inactive => true,
           _ => false,
         };
-    // The user looks at one account at a time.
-    void show([bool? on]) => client?.setActive((on ?? seen()) && ref.read(addressProvider) == address);
+    // The user looks at the one in front, and at the agents' one.
+    void show([bool? on]) =>
+        client?.setActive((on ?? seen()) && (ref.read(addressProvider) == address || ref.read(boardAccountProvider).value == address));
     final life = AppLifecycleListener(
       onResume: () {
         show(true);
@@ -201,6 +202,7 @@ class ChatNotifier extends AsyncNotifier<ChatClient?> {
     );
     ref
       ..listen(addressProvider, (_, _) => show())
+      ..listen(boardAccountProvider, (_, _) => show())
       ..onDispose(() {
         gone = true;
         life.dispose();
@@ -240,3 +242,10 @@ final chatsProvider = Provider<Map<String, ChatClient>>((ref) {
 
 /// The chats of the account in front.
 final chatProvider = Provider<ChatClient?>((ref) => ref.watch(chatsProvider)[ref.watch(addressProvider)]);
+
+/// The chats of the account with the board: those with the agents and the bots.
+/// Mostly the same.
+final agentChatProvider = Provider<ChatClient?>((ref) => ref.watch(chatsProvider)[ref.watch(boardAccountProvider).value]);
+
+/// The chats that the one with [key], see [Peer.key], is among.
+Provider<ChatClient?> chatsWith(String key) => !key.contains('@') || ChatClient.bots.contains(key) ? agentChatProvider : chatProvider;

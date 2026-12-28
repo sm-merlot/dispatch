@@ -111,6 +111,29 @@ func TestTokenRequired(t *testing.T) {
 	}
 }
 
+// Without an Alertmanager the agents are read all the same, and the apps know
+// that there are no alerts to wait for.
+func TestWithoutAlerts(t *testing.T) {
+	hub := newHub(func(context.Context) (Agents, error) {
+		return Agents{Sessions: []Session{{Name: "general"}}}, nil
+	}, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	go hub.Run(ctx)
+	for len(hub.Snapshot().Sessions) == 0 {
+		if ctx.Err() != nil {
+			t.Fatal("the agents were not read")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if s := hub.Snapshot(); !s.NoAlerts || s.Alerts == nil || s.AlertsSource.Error != "" {
+		t.Errorf("without alerts: %+v", s)
+	}
+	if newHub(nil, func(context.Context) ([]Alert, error) { return nil, nil }).Snapshot().NoAlerts {
+		t.Error("with an Alertmanager there can be alerts")
+	}
+}
+
 // The stream sends the board on connecting and after a change; a source that
 // fails keeps its last data, marked, without touching the other source.
 func TestStream(t *testing.T) {

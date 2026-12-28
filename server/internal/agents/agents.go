@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+// Owner is what the agents call whoever they work for. The comments here say
+// Scott.
+var Owner = "Scott"
+
 // The states of an agent.
 const (
 	Working    = "working"

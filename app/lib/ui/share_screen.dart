@@ -27,25 +27,25 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   @override
   Widget build(BuildContext context) {
     final board = ref.watch(boardProvider).board;
-    final client = ref.watch(chatProvider);
+    final client = ref.watch(chatProvider), withAgents = ref.watch(agentChatProvider);
     final now = ref.watch(serverNowProvider);
     final shared = ref.watch(sharedProvider);
     final all = board?.sessions ?? const <Session>[];
     bool matches(String text) => text.toLowerCase().contains(_search.trim().toLowerCase());
-    final people = [for (final p in [...?client?.people, ?client?.me]) if (matches('${p.title} ${p.address}')) p]
+    final people = [for (final p in [...?client?.people, ?client?.me, if (withAgents != client) ...?withAgents?.people.where((p) => withAgents.isBot(p.address))]) if (matches('${p.title} ${p.address}')) p]
       ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     final agents = [
       ...all.where((s) => s.isGeneral),
       for (final state in SessionState.values) ...all.where((s) => !s.isGeneral && s.state == state),
     ].where((s) => matches('${s.title} ${s.name}'));
     Widget agent(Session s) => ListTile(
-          leading: SessionIcon(session: s, client: client),
+          leading: SessionIcon(session: s, client: withAgents),
           title: Text(s.title),
           subtitle: Text(stateWords(s, now)),
           onTap: () => Navigator.of(context).pop<Peer>(AgentPeer(s)),
         );
     Widget person(Contact p) => ListTile(
-          leading: PersonIcon(p, client: client!),
+          leading: PersonIcon(p, client: ref.read(chatsWith(p.address))!),
           title: Text(p.title),
           subtitle: Text(personWords(p)),
           onTap: () => Navigator.of(context).pop<Peer>(PersonPeer(p)),
@@ -75,7 +75,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                   ),
                 ),
                 Expanded(
-                  child: (ref.watch(aloneProvider) ? client == null : board == null || board.chatDomain.isEmpty)
+                  child: (ref.watch(aloneProvider) || client != withAgents ? client == null : board == null || board.chatDomain.isEmpty)
                       ? Center(child: CircularProgressIndicator(semanticsLabel: tr('Connecting')))
                       : ListView(children: [...people.map(person), ...agents.map(agent)]),
                 ),
