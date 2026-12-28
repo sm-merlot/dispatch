@@ -1288,8 +1288,32 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// answers, stays as it is.
   void repeat(String chat, ChatMessage picture, Repeat how) {
     if (_closed) return;
-    final quote = Quote(id: picture.id, mine: picture.mine, text: quotable(picture), sender: picture.sender);
-    final text = _withOptions(chat, how.order, _repeated(chat, quote) ?? PictureKind.fresh);
+    final quote = _quoteOf(picture);
+    _answerPicture(chat, quote, _withOptions(chat, how.order, _repeated(chat, quote) ?? PictureKind.fresh));
+  }
+
+  bool canUpscale(String chat) => takesOptions(chat) && (pictureMenu(chat)?.upscales ?? false);
+
+  /// Asks the bot to make [picture] [times] as large.
+  void upscale(String chat, ChatMessage picture, int times) {
+    if (!_closed) _answerPicture(chat, _quoteOf(picture), 'upscale ${times}x');
+  }
+
+  bool canExtend(String chat) => takesOptions(chat) && (pictureMenu(chat)?.of(PictureKind.edit).any((m) => m.extends_) ?? false);
+
+  /// Asks the bot to make [picture] larger on these [sides], by [percent] of it
+  /// each. [scene] can say what the whole shows.
+  void extend(String chat, ChatMessage picture, Set<PictureSide> sides, int percent, [String scene = '']) {
+    if (_closed || sides.isEmpty) return;
+    final where = [for (final s in PictureSide.values) if (sides.contains(s)) '${s.name}:$percent'].join(',');
+    // The bot knows this word as none.
+    final text = scene.trim().isEmpty ? 'extend' : scene.trim();
+    _answerPicture(chat, _quoteOf(picture), '${_withOptions(chat, text, PictureKind.edit)} --extend $where');
+  }
+
+  Quote _quoteOf(ChatMessage m) => Quote(id: m.id, mine: m.mine, text: quotable(m), sender: m.sender);
+
+  void _answerPicture(String chat, Quote quote, String text) {
     _used();
     store.addWaiting(chat, _newId(), text, _after(chat), quote: quote, encrypted: encryptsTo(chat));
     _changed();
@@ -1515,10 +1539,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   Uint8List? marked(String chat) => _marked[chat]?.bytes;
   final _marked = <String, Attachment>{};
 
-  /// Of the picture in [answered], or else of the first one that is attached.
-  void mark(String chat, Uint8List? mask, {ChatMessage? answered}) {
+  /// See [toMark] for the picture that it is of.
+  void mark(String chat, Uint8List? mask) {
     if (_closed || isSending(chat)) return;
-    if (answered != null) answerTo(chat, answered);
     if (mask == null) {
       _marked.remove(chat);
     } else {
@@ -1539,6 +1562,16 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// The picture that [quote] is about.
   String? pictureBehind(String chat, Quote? quote) => _withPicture(chat, quote)?.picture;
+
+  /// The picture that [prompt] is about: the one it answers, or else the one
+  /// that went with it, which is a message of its own.
+  String? pictureToChange(String chat, ChatMessage prompt) {
+    if (prompt.quote case final quote?) return pictureBehind(chat, quote);
+    final messages = store.messages(chat, limit: 2000);
+    final at = messages.indexWhere((m) => m.id == prompt.id && m.mine == prompt.mine);
+    final next = messages.take(at < 0 ? 0 : at).where((m) => m.mine).lastOrNull;
+    return next == null ? null : _pictureOf(next);
+  }
 
   void detach(String chat, Attachment file) {
     if (identical(file, toMark(chat))) _marked.remove(chat);

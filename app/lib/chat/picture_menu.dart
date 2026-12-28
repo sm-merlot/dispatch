@@ -107,7 +107,7 @@ List<(String, List<PictureLora>)> inGroups(Iterable<PictureLora> loras) {
 }
 
 class PictureModel {
-  const PictureModel(this.name, {this.title = '', this.makes = const {}, this.usual = const {}, this.steps, this.size, this.masks = false, this.loras = const []});
+  const PictureModel(this.name, {this.title = '', this.makes = const {}, this.usual = const {}, this.steps, this.size, this.masks = false, this.extends_ = false, this.loras = const []});
   final String name;
   final String title;
   final Set<PictureKind> makes;
@@ -119,8 +119,23 @@ class PictureModel {
 
   /// It can change a marked area only.
   final bool masks;
+
+  /// It can make a picture larger on some sides, with what could be there.
+  final bool extends_;
   final List<PictureLora> loras;
   String get label => title.isEmpty ? name : title;
+}
+
+/// Where a picture can become larger, by the bot's names.
+enum PictureSide {
+  left('Left side'),
+  top('Top'),
+  right('Right side'),
+  bottom('Bottom');
+
+  const PictureSide(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// The ways to have a picture made once more, and what the bot calls them.
@@ -136,7 +151,7 @@ enum Repeat {
 
 /// The models and LoRAs there are. The names can be private: not for logs.
 class PictureMenu {
-  const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.arranges = false, this.deletes = false, this.adds = false, this.adding = const [], this.models = const []});
+  const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.arranges = false, this.deletes = false, this.adds = false, this.upscales = false, this.adding = const [], this.models = const []});
 
   /// The computer that draws.
   final String worker;
@@ -155,6 +170,9 @@ class PictureMenu {
 
   /// The computer can add one of Civitai, now.
   final bool adds;
+
+  /// It can make a picture larger.
+  final bool upscales;
 
   /// Those it was asked to add from the app, also some that are done.
   final List<LoraAdding> adding;
@@ -201,6 +219,7 @@ class PictureMenu {
       arranges: switch (json['can']) { final List can => can.contains('arrange'), _ => false },
       deletes: json['ready'] == true && switch (json['can']) { final List can => can.contains('delete'), _ => false },
       adds: json['ready'] == true && switch (json['can']) { final List can => can.contains('add'), _ => false },
+      upscales: switch (json['can']) { final List can => can.contains('upscale'), _ => false },
       adding: [
         if (json['adding'] case final List all)
           for (final a in all)
@@ -217,6 +236,7 @@ class PictureMenu {
               steps: m['steps'] is int ? m['steps'] as int : null,
               size: switch (m['size']) { [final int w, final int h] => (w, h), _ => null },
               masks: m['mask'] == true,
+              extends_: m['extend'] == true,
               loras: [
                 if (m['loras'] case final List loras)
                   for (final l in loras)
@@ -308,7 +328,7 @@ class PictureOptions {
   }
 
   // As the bot reads them (imagebot/bot.py).
-  static final _orders = RegExp(r'^((cancel|stop|loras|update)[.! ]*|(add\b(\s+loras?\b)?:?\s*)?(https?://(www\.)?civitai\.(com|red|green)/\S*\s*)+)$', caseSensitive: false);
+  static final _orders = RegExp(r'^((cancel|stop|loras|update|(upscale|enlarge)( [1-9]x?)?)[.! ]*|(add\b(\s+loras?\b)?:?\s*)?(https?://(www\.)?civitai\.(com|red|green)/\S*\s*)+)$', caseSensitive: false);
   static final _again = RegExp(r'^(?:again|(?:again,? (?:with )?)?(?:the )?same (seed|settings)(?: again)?)[.! ]*$', caseSensitive: false);
 
   /// Something to tell the bot, and no picture to make.
@@ -369,6 +389,7 @@ class PicturePrompt {
           ...switch (name) {
             'lora' => [for (final l in value.split(RegExp(r'\s*[,;]\s*'))) if (l.isNotEmpty) _lora(l, menu)],
             'mask' => [], // is shown as a picture
+            'extend' => [for (final s in value.split(RegExp(r'\s*[,;]\s*'))) if (s.isNotEmpty) _side(s)],
             'steps' => [tr('{0} steps', [value])],
             'seed' => [tr('seed {0}', [value])],
             'preview' => [previewWords(int.tryParse(value))],
@@ -377,6 +398,11 @@ class PicturePrompt {
             _ => [value],
           },
       ];
+
+  static String _side(String written) {
+    final [name, ...percent] = written.split(':');
+    return [PictureSide.values.asNameMap()[name]?.label ?? name, for (final p in percent) '+$p %'].join(' ');
+  }
 
   /// The address of the picture that says what is to change.
   String? get mask => options.where((o) => o.$1 == 'mask').firstOrNull?.$2;
@@ -391,7 +417,7 @@ class PicturePrompt {
 
   // As the bot reads them (imagebot/options.py). Phones turn "--" into a dash.
   static final _last =
-      RegExp(r'(?:^|\s)(?:--|[—–])\s?(model|lora|steps|size|seed|preview|mask)[ =]+([^\s,;]+(?:\s*[,;]\s*(?![-—–])[^\s,;]+)*)[,;]?\s*$', caseSensitive: false);
+      RegExp(r'(?:^|\s)(?:--|[—–])\s?(model|lora|steps|size|seed|preview|mask|extend)[ =]+([^\s,;]+(?:\s*[,;]\s*(?![-—–])[^\s,;]+)*)[,;]?\s*$', caseSensitive: false);
 
   static PicturePrompt parse(String text) {
     final options = <(String, String)>[];

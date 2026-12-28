@@ -5244,15 +5244,21 @@ void main() {
       link.online();
       await t.pumpAndSettle();
       final client = clientOf(t);
-      client.store.addAll([Incoming(chat: bot, mine: false, at: ago(3), id: 'p', body: address('one'), urls: [address('one')], secrecy: Secrecy.encrypted)]);
+      client.store.addAll([Incoming(chat: bot, mine: true, at: ago(3), id: 'p', body: address('one'), urls: [address('one')], secrecy: Secrecy.encrypted)]);
       await t.tap(find.text('Images'));
       await t.pumpAndSettle();
-      expect(find.text('Mark an area'), findsNothing); // its models can't
-      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"qwen","makes":["edit"],"usual":["edit"],"mask":true,"loras":[]}]}');
-      client.answerTo(bot, null);
+      // To one's own from before.
+      client.answerTo(bot, client.store.messages(bot).single);
       await t.pumpAndSettle();
+      expect(find.byTooltip('Mark an area'), findsNothing); // its models can't
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"qwen","makes":["edit"],"usual":["edit"],"mask":true,"loras":[]}]}');
+      client.answerTo(bot, client.store.messages(bot).single);
+      await t.pumpAndSettle();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pumpAndSettle();
+      await picture(t, 'mask-answer');
       await t.runAsync(() async {
-        await t.tap(find.text('Mark an area'));
+        await t.tap(find.byTooltip('Mark an area'));
         await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await t.pumpAndSettle();
@@ -5277,10 +5283,13 @@ void main() {
       expect((client.marked(bot), find.byType(InputChip).evaluate().length), (null, 0));
 
       // One that is to be sent: only the first, and not beside an answer.
-      final file = Attachment(name: 'a.png', bytes: photo, mime: 'image/png');
-      client..attach(bot, file)..attach(bot, Attachment(name: 'b.png', bytes: photo, mime: 'image/png'));
+      client
+        ..attach(bot, Attachment(name: 'a.png', bytes: photo, mime: 'image/png'))
+        ..attach(bot, Attachment(name: 'b.png', bytes: photo, mime: 'image/png'))
+        ..answerTo(bot, client.store.messages(bot).single);
       await t.pumpAndSettle();
-      expect(find.byTooltip('Mark an area'), findsNothing);
+      expect(client.toMark(bot), isNull);
+      expect(find.byTooltip('Mark an area'), findsOneWidget);
       client.answerTo(bot, null);
       await t.pumpAndSettle();
       expect(find.byTooltip('Mark an area'), findsOneWidget);
@@ -5299,7 +5308,7 @@ void main() {
       // What was sent shows the part.
       client.answerTo(bot, null);
       client.store.addAll([Incoming(chat: bot, mine: true, at: ago(1), id: 'm', body: 'a red roof --seed 7 --mask ${address('mask')}',
-          quote: Quote(id: 'p', mine: false, text: '📷 Photo'), secrecy: Secrecy.encrypted)]);
+          quote: Quote(id: 'p', mine: true, text: '📷 Photo'), secrecy: Secrecy.encrypted)]);
       client.answerTo(bot, null);
       await t.pumpAndSettle();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
@@ -5308,6 +5317,18 @@ void main() {
       expect(find.text('a red roof'), findsOneWidget);
       expect(find.textContaining('aesgcm'), findsNothing);
       await picture(t, 'mask-sent');
+
+      // Also when the photo went with it, in a message of its own.
+      client.store.addAll([
+        Incoming(chat: bot, mine: true, at: ago(0), id: 'n', body: 'a blue door --mask ${address('mask')}', secrecy: Secrecy.encrypted),
+        Incoming(chat: bot, mine: true, at: ago(0), id: 'o', body: address('two'), urls: [address('two')], secrecy: Secrecy.encrypted),
+      ]);
+      client.answerTo(bot, null);
+      await t.pumpAndSettle();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pumpAndSettle();
+      expect([for (final m in t.widgetList<MarkedPicture>(find.byType(MarkedPicture))) m.picture], unorderedEquals([address('one'), address('two')]));
+      await picture(t, 'mask-with');
       await close(t);
     });
 
@@ -5505,8 +5526,8 @@ void main() {
       link.online();
       await t.pumpAndSettle();
       final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
-      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[]},'
-          '{"name":"qwen","makes":["edit"],"usual":["edit"],"loras":[]}]}');
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["upscale"],"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[]},'
+          '{"name":"qwen","makes":["edit"],"usual":["edit"],"extend":true,"loras":[]}]}');
       String address(String n) => 'aesgcm://files.example.org/$n.png#${'ab' * 44}';
       Incoming one(String id, String body, int at, {bool mine = false, bool picture = false}) => Incoming(
           chat: bot, mine: mine, at: ago(at), id: id, body: body, urls: [if (picture) body.split('\n').last], secrecy: Secrecy.encrypted);
@@ -5531,6 +5552,32 @@ void main() {
           await File('$shots/repeat.png').writeAsBytes(png!.buffer.asUint8List());
         });
       }
+      // Larger, when the bot can, and with none of what is chosen for prompts.
+      await t.ensureVisible(find.text('Upscale'));
+      await t.tap(find.text('Upscale'));
+      await t.pumpAndSettle();
+      await picture(t, 'upscale');
+      await t.tap(find.text('3×'));
+      await t.pumpAndSettle();
+      final larger = client.store.messages(bot).firstWhere((m) => m.body.startsWith('upscale'));
+      expect((larger.body, larger.quote?.id), ('upscale 3x', 'i1'));
+
+      // Larger on some sides, with what could be there.
+      await t.ensureVisible(find.text('Extend'));
+      await t.tap(find.text('Extend'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Left side'));
+      await t.tap(find.text('Bottom'));
+      await t.tap(find.text('+50 %'));
+      await t.pumpAndSettle();
+      await picture(t, 'extend');
+      await t.tap(find.widgetWithText(FilledButton, 'Extend'));
+      await t.pumpAndSettle();
+      final wider = client.store.messages(bot).firstWhere((m) => m.body.startsWith('extend'));
+      expect((wider.body, wider.quote?.id), ('extend --model qwen --extend right:50,bottom:50', 'i1'));
+      expect(PicturePrompt.parse(wider.body).words(), ['qwen', 'Right side +50 %', 'Bottom +50 %']);
+      client.extend(bot, client.store.messages(bot).firstWhere((m) => m.id == 'i1'), {PictureSide.top}, 10, ' a tall tree ');
+      expect(client.store.messages(bot).first.body, 'a tall tree --model qwen --extend top:10');
       client.answerTo(bot, client.store.messages(bot).firstWhere((m) => m.id == 's1'));
       await t.enterText(messageOrPerson, 'half a thought');
       await t.pumpAndSettle();
@@ -5539,7 +5586,7 @@ void main() {
         await t.tap(find.text(how));
         await t.pumpAndSettle();
       }
-      final sent = client.store.messages(bot).where((m) => m.mine && m.quote != null).toList().reversed;
+      final sent = client.store.messages(bot).where((m) => m.mine && m.body.startsWith('again')).toList().reversed;
       expect([for (final m in sent) (m.body, m.quote!.id)],
           [('again same settings', 'i1'), ('again same seed --model krea', 'i1'), ('again --model krea --seed 7', 'i1')]);
       expect(client.pictureOptions(bot, PictureKind.fresh).seed, isNull);

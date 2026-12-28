@@ -903,7 +903,9 @@ void main() {
     final mask = Uint8List.fromList(utf8.encode('white here, black there'));
     a.client.send(bob, 'A photo');
     await until(() => a.said(bob).isNotEmpty, 'one');
-    a.client.mark(bob, mask, answered: a.said(bob).single);
+    a.client
+      ..answerTo(bob, a.said(bob).single)
+      ..mark(bob, mask);
     await a.client.sendWithFiles(bob, 'a red hat --seed 4');
     await until(() => b.said(alice).length == 2, 'both');
     final m = b.said(alice).last;

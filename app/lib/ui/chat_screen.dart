@@ -68,6 +68,7 @@ import 'look_screen.dart';
 import 'media_screen.dart';
 import 'marks.dart';
 import 'patience.dart';
+import 'extend_sheet.dart';
 import 'mask_page.dart';
 import 'picture_job_view.dart';
 import 'picture_options.dart';
@@ -332,19 +333,6 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
   /// Shows what the agent does, or hides it: beside the chat where there is
   /// room, or can be.
   /// To have only a part of the bot's picture in [m] changed.
-  Future<void> _mark(ChatClient client, String chat, ChatMessage m) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final url = client.pictureIn(m);
-    if (url == null) return;
-    try {
-      final bytes = await pictureBytes(ref, url);
-      final mask = mounted ? await markArea(context, bytes) : null;
-      if (mask != null) client.mark(chat, mask, answered: m);
-    } on Exception {
-      if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Couldn\'t load the picture.'))));
-    }
-  }
-
   Future<void> _watch(BuildContext context, Session agent) async {
     final navigator = Navigator.of(context);
     final watched = ref.read(watchedProvider.notifier);
@@ -586,7 +574,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   agent: agent,
                                   asks: asks,
                                   options: client.takesOptions(chat),
-                                  marked: (m) => client.pictureBehind(chat, m.quote),
+                                  marked: (m) => client.pictureToChange(chat, m),
                                   menu: client.pictureMenu(chat),
                                   nameOf: (address) => nameOf(client, address),
                                   onQuote: _goTo,
@@ -635,7 +623,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
                                 if (rows[i].length == 1 && client.canRepeat(chat, m)) _Repeats((how) => client.repeat(chat, m, how),
-                                    onMark: client.canMark(chat) ? () => _mark(client, chat, m) : null),
+                                    onUpscale: client.canUpscale(chat) ? (times) => client.upscale(chat, m, times) : null,
+                                    onExtend: client.canExtend(chat) ? () => extendPicture(context, client, chat, m) : null),
                                 if (peer case AgentPeer(session: Session(:final wrapped?)))
                                   if (!wrapped.at.isBefore(m.at) && (after == null || wrapped.at.isBefore(after.at))) _WrappedLine(wrapped),
                                 if (i == 0)
@@ -1791,8 +1780,9 @@ class FileView extends StatelessWidget {
 
 /// Below a picture that the bot made: to have it made once more.
 class _Repeats extends StatelessWidget {
-  const _Repeats(this.onRepeat, {this.onMark});
-  final VoidCallback? onMark;
+  const _Repeats(this.onRepeat, {this.onUpscale, this.onExtend});
+  final VoidCallback? onExtend;
+  final void Function(int times)? onUpscale;
   final void Function(Repeat) onRepeat;
 
   @override
@@ -1814,8 +1804,18 @@ class _Repeats extends StatelessWidget {
               icon: Icon(switch (how) { Repeat.again => Icons.refresh, Repeat.seed => Icons.grass, Repeat.settings => Icons.tune }, size: 16),
               label: Text(how.label),
             ),
-          if (onMark != null)
-            OutlinedButton.icon(onPressed: onMark, style: style, icon: const Icon(Icons.brush_outlined, size: 16), label: Text(tr('Mark an area'))),
+          if (onExtend != null)
+            OutlinedButton.icon(onPressed: onExtend, style: style, icon: const Icon(Icons.open_with, size: 16), label: Text(tr('Extend'))),
+          if (onUpscale case final upscale?)
+            MenuAnchor(
+              menuChildren: [for (final n in [2, 3]) MenuItemButton(onPressed: () => upscale(n), child: Text('$n×'))],
+              builder: (_, menu, _) => OutlinedButton.icon(
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                style: style,
+                icon: const Icon(Icons.zoom_out_map, size: 16),
+                label: Text(tr('Upscale')),
+              ),
+            ),
         ],
       ),
     );
@@ -1885,6 +1885,9 @@ class _ComposerState extends ConsumerState<_Composer> {
   late final _text = TextEditingController(text: widget.client.drafts[widget.chat]);
   final _focus = FocusNode();
   late Quote? _quote = widget.client.answering(widget.chat);
+
+  /// The picture that is answered.
+  late String? _answered = widget.client.pictureBehind(widget.chat, _quote);
   late String? _editing = widget.client.editing(widget.chat)?.id;
 
   @override
@@ -1899,6 +1902,7 @@ class _ComposerState extends ConsumerState<_Composer> {
     // Chosen just now: what comes next is typing.
     final editing = widget.client.editing(widget.chat)?.id;
     if (quote != null && quote != _quote || editing != null && editing != _editing) _focus.requestFocus();
+    if (quote != _quote) _answered = widget.client.pictureBehind(widget.chat, quote);
     _quote = quote;
     _editing = editing;
   }
@@ -2042,6 +2046,18 @@ class _ComposerState extends ConsumerState<_Composer> {
       if (mask != null && identical(f, client.toMark(chat))) client.mark(chat, mask);
     } on Exception {
       if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Can\'t open {0}.', [f.name]))));
+    }
+  }
+
+  Future<void> _markAnswered(Quote quote, String url) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final (:client, :chat) = (client: widget.client, chat: widget.chat);
+    try {
+      final bytes = await pictureBytes(ref, url);
+      final mask = mounted ? await markArea(context, bytes) : null;
+      if (mask != null && client.answering(chat) == quote) client.mark(chat, mask);
+    } on Exception {
+      if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Couldn\'t load the picture.'))));
     }
   }
 
@@ -2257,6 +2273,8 @@ class _ComposerState extends ConsumerState<_Composer> {
                         color: Theme.of(context).colorScheme.onSurface,
                         agent: widget.agent),
                   ),
+                  if (_answered case final url? when !sending && widget.client.canMark(widget.chat))
+                    IconButton(onPressed: () => _markAnswered(quote, url), tooltip: tr('Mark an area'), icon: const Icon(Icons.brush_outlined, size: 20)),
                   IconButton(
                     onPressed: sending ? null : () => widget.client.answerTo(widget.chat, null),
                     tooltip: tr('Cancel reply'),

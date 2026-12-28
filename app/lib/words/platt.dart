@@ -2081,4 +2081,11 @@ const inPlatt = {
   'Marked area': 'Markìertes Schdìck',
   'Write what should be in the marked area.': 'Schrieb, was ìns markìerde Schdìck soll.',
   'Add a picture to edit, or reply to one.': 'Hool e Bìld dezù, fer ’s ze ännere, odder òntwòrt ùff èèns.',
+  'Upscale': 'Grééser mache',
+  'Extend': 'Erwittere',
+  'Left side': 'Lìngks',
+  'Top': 'Owwe',
+  'Right side': 'Rèschts',
+  'Bottom': 'Ùnne',
+  'What the whole picture shows (optional)': 'Was ùffem gònse Bìld ze siehn ìsch (mùss nìtt sìnn)',
 };
