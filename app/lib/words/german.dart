@@ -2081,4 +2081,11 @@ const inGerman = {
   'Making a picture': 'Bild wird erstellt',
   "The bot didn't cancel it.": 'Der Bot hat es nicht abgebrochen.',
   'Cancelling…': 'Wird abgebrochen …',
+  'Mark an area': 'Bereich markieren',
+  'Paint over what is to change. The rest stays as it is.': 'Übermale, was sich ändern soll. Der Rest bleibt, wie er ist.',
+  'Eraser': 'Radierer',
+  'Brush size': 'Pinselgröße',
+  'Swap marked and unmarked': 'Markierung umkehren',
+  'Marked area': 'Markierter Bereich',
+  'Write what should be in the marked area.': 'Schreib, was im markierten Bereich sein soll.',
 };

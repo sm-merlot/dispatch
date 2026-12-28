@@ -68,6 +68,7 @@ import 'look_screen.dart';
 import 'media_screen.dart';
 import 'marks.dart';
 import 'patience.dart';
+import 'mask_page.dart';
 import 'picture_job_view.dart';
 import 'picture_options.dart';
 import 'preview_card.dart';
@@ -330,6 +331,20 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
 
   /// Shows what the agent does, or hides it: beside the chat where there is
   /// room, or can be.
+  /// To have only a part of the bot's picture in [m] changed.
+  Future<void> _mark(ChatClient client, String chat, ChatMessage m) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final url = client.pictureIn(m);
+    if (url == null) return;
+    try {
+      final bytes = await pictureBytes(ref, url);
+      final mask = mounted ? await markArea(context, bytes) : null;
+      if (mask != null) client.mark(chat, mask, answered: m);
+    } on Exception {
+      if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Couldn\'t load the picture.'))));
+    }
+  }
+
   Future<void> _watch(BuildContext context, Session agent) async {
     final navigator = Navigator.of(context);
     final watched = ref.read(watchedProvider.notifier);
@@ -571,6 +586,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   agent: agent,
                                   asks: asks,
                                   options: client.takesOptions(chat),
+                                  marked: (m) => client.pictureBehind(chat, m.quote),
                                   menu: client.pictureMenu(chat),
                                   nameOf: (address) => nameOf(client, address),
                                   onQuote: _goTo,
@@ -618,7 +634,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onReactions: () => _whoReacted(context, client, chat, peer.title, [for (final m in rows[i]) m.id], canReact ? () => react(null) : null),
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
-                                if (rows[i].length == 1 && client.canRepeat(chat, m)) _Repeats((how) => client.repeat(chat, m, how)),
+                                if (rows[i].length == 1 && client.canRepeat(chat, m)) _Repeats((how) => client.repeat(chat, m, how),
+                                    onMark: client.canMark(chat) ? () => _mark(client, chat, m) : null),
                                 if (peer case AgentPeer(session: Session(:final wrapped?)))
                                   if (!wrapped.at.isBefore(m.at) && (after == null || wrapped.at.isBefore(after.at))) _WrappedLine(wrapped),
                                 if (i == 0)
@@ -1043,6 +1060,7 @@ class _Bubble extends StatefulWidget {
     this.preview,
     this.game,
     this.picture,
+    this.marked,
     this.onBare,
     this.starred = false,
     this.options = false,
@@ -1063,6 +1081,9 @@ class _Bubble extends StatefulWidget {
 
   /// The game the message is about, in the colour of its text.
   final Widget Function(Color ink)? game;
+
+  /// The picture that a prompt answers, to show the part of it that is to change.
+  final String? Function(ChatMessage)? marked;
 
   /// Of a picture that the bot is making.
   final Widget Function(Color ink)? picture;
@@ -1313,7 +1334,12 @@ class _BubbleState extends State<_Bubble> {
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
                             : _Linked(piece.text, look.text(ink), agent: widget.agent, find: find),
                     if (widget.preview case final preview?) PreviewCard(preview, color: ink, onRemove: widget.onBare!),
-                    if (prompt != null && prompt.options.isNotEmpty) SentOptions(prompt.words(widget.menu), color: ink),
+                    if (prompt?.mask case final mask? when isSealedFile(mask))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: MarkedPicture(mask: mask, picture: widget.marked?.call(m) ?? m.urls.where(isPicture).firstOrNull),
+                      ),
+                    if (prompt != null && prompt.words(widget.menu).isNotEmpty) SentOptions(prompt.words(widget.menu), color: ink),
                   ],
                   const SizedBox(height: 2),
                   Wrap(
@@ -1765,7 +1791,8 @@ class FileView extends StatelessWidget {
 
 /// Below a picture that the bot made: to have it made once more.
 class _Repeats extends StatelessWidget {
-  const _Repeats(this.onRepeat);
+  const _Repeats(this.onRepeat, {this.onMark});
+  final VoidCallback? onMark;
   final void Function(Repeat) onRepeat;
 
   @override
@@ -1787,6 +1814,8 @@ class _Repeats extends StatelessWidget {
               icon: Icon(switch (how) { Repeat.again => Icons.refresh, Repeat.seed => Icons.grass, Repeat.settings => Icons.tune }, size: 16),
               label: Text(how.label),
             ),
+          if (onMark != null)
+            OutlinedButton.icon(onPressed: onMark, style: style, icon: const Icon(Icons.brush_outlined, size: 16), label: Text(tr('Mark an area'))),
         ],
       ),
     );
@@ -2005,6 +2034,17 @@ class _ComposerState extends ConsumerState<_Composer> {
     _text.value = TextEditingValue(text: text.replaceRange(from, at.end, ''), selection: TextSelection.collapsed(offset: from));
   }
 
+  Future<void> _mark(Attachment f) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final (:client, :chat) = (client: widget.client, chat: widget.chat);
+    try {
+      final mask = await markArea(context, f.bytes);
+      if (mask != null && identical(f, client.toMark(chat))) client.mark(chat, mask);
+    } on Exception {
+      if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Can\'t open {0}.', [f.name]))));
+    }
+  }
+
   Future<void> _edit(Attachment f) async {
     final messenger = ScaffoldMessenger.of(context);
     final (:client, :chat) = (client: widget.client, chat: widget.chat);
@@ -2045,7 +2085,11 @@ class _ComposerState extends ConsumerState<_Composer> {
       if (_text.text.trim().isNotEmpty) client.endEdit(chat, _written);
       return;
     }
-    if (client.attached(chat).isEmpty) {
+    if (client.marked(chat) != null && _text.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(_notice(Text(tr('Write what should be in the marked area.'))));
+      return;
+    }
+    if (client.attached(chat).isEmpty && client.marked(chat) == null) {
       if (_text.text.trim().isEmpty) return;
       client.send(chat, client.withPictureOptions(chat, _written));
       _text.clear();
@@ -2238,6 +2282,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                         onRemove: sending ? null : () => widget.client.detach(widget.chat, f),
                         // A GIF would stand still.
                         onEdit: sending || !(f.isPicture && f.mime != 'image/gif' || f.isVideo) ? null : () => _edit(f),
+                        onMark: sending || !widget.client.canMark(widget.chat) || !identical(f, widget.client.toMark(widget.chat)) ? null : () => _mark(f),
                       ),
                   ],
                 ),
@@ -2403,7 +2448,10 @@ class _ComposerState extends ConsumerState<_Composer> {
 
 /// A file waiting to go with the message.
 class _Attached extends StatelessWidget {
-  const _Attached(this.file, {required this.onRemove, required this.onEdit});
+  const _Attached(this.file, {required this.onRemove, required this.onEdit, this.onMark});
+
+  /// To say which part of it is to change.
+  final VoidCallback? onMark;
   final Attachment file;
 
   /// For a picture or a video.
@@ -2449,6 +2497,7 @@ class _Attached extends StatelessWidget {
             name,
             if (onEdit != null) IconButton(onPressed: onEdit, tooltip: tr('Cut {0}', [file.name]), icon: const Icon(Icons.content_cut, size: 18)),
           ],
+          if (onMark != null) IconButton(onPressed: onMark, tooltip: tr('Mark an area'), icon: const Icon(Icons.brush_outlined, size: 18)),
           IconButton(onPressed: onRemove, tooltip: tr('Remove {0}', [file.name]), icon: const Icon(Icons.close, size: 18)),
         ],
       ),

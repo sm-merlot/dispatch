@@ -107,7 +107,7 @@ List<(String, List<PictureLora>)> inGroups(Iterable<PictureLora> loras) {
 }
 
 class PictureModel {
-  const PictureModel(this.name, {this.title = '', this.makes = const {}, this.usual = const {}, this.steps, this.size, this.loras = const []});
+  const PictureModel(this.name, {this.title = '', this.makes = const {}, this.usual = const {}, this.steps, this.size, this.masks = false, this.loras = const []});
   final String name;
   final String title;
   final Set<PictureKind> makes;
@@ -116,6 +116,9 @@ class PictureModel {
   final Set<PictureKind> usual;
   final int? steps;
   final (int, int)? size;
+
+  /// It can change a marked area only.
+  final bool masks;
   final List<PictureLora> loras;
   String get label => title.isEmpty ? name : title;
 }
@@ -213,6 +216,7 @@ class PictureMenu {
               usual: _kinds(m['usual']),
               steps: m['steps'] is int ? m['steps'] as int : null,
               size: switch (m['size']) { [final int w, final int h] => (w, h), _ => null },
+              masks: m['mask'] == true,
               loras: [
                 if (m['loras'] case final List loras)
                   for (final l in loras)
@@ -364,6 +368,7 @@ class PicturePrompt {
         for (final (name, value) in options)
           ...switch (name) {
             'lora' => [for (final l in value.split(RegExp(r'\s*[,;]\s*'))) if (l.isNotEmpty) _lora(l, menu)],
+            'mask' => [], // is shown as a picture
             'steps' => [tr('{0} steps', [value])],
             'seed' => [tr('seed {0}', [value])],
             'preview' => [previewWords(int.tryParse(value))],
@@ -373,6 +378,12 @@ class PicturePrompt {
           },
       ];
 
+  /// The address of the picture that says what is to change.
+  String? get mask => options.where((o) => o.$1 == 'mask').firstOrNull?.$2;
+
+  /// [text] without that address, which says nothing and is long.
+  static String withoutMask(String text) => text.replaceAll(RegExp(r'\s*--mask aesgcm://\S+'), '');
+
   static String _lora(String written, PictureMenu? menu) {
     final [name, ...strength] = written.split(':');
     return [menu?.loraWords(name) ?? name, ...strength].join(' ');
@@ -380,7 +391,7 @@ class PicturePrompt {
 
   // As the bot reads them (imagebot/options.py). Phones turn "--" into a dash.
   static final _last =
-      RegExp(r'(?:^|\s)(?:--|[—–])\s?(model|lora|steps|size|seed|preview)[ =]+([^\s,;]+(?:\s*[,;]\s*(?![-—–])[^\s,;]+)*)[,;]?\s*$', caseSensitive: false);
+      RegExp(r'(?:^|\s)(?:--|[—–])\s?(model|lora|steps|size|seed|preview|mask)[ =]+([^\s,;]+(?:\s*[,;]\s*(?![-—–])[^\s,;]+)*)[,;]?\s*$', caseSensitive: false);
 
   static PicturePrompt parse(String text) {
     final options = <(String, String)>[];

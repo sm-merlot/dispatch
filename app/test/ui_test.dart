@@ -79,6 +79,7 @@ import 'package:client/ui/gif_view.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/host_window.dart';
 import 'package:client/ui/people_view.dart';
+import 'package:client/ui/mask_page.dart';
 import 'package:client/ui/picture_job_view.dart';
 import 'package:client/ui/picture_options.dart';
 import 'package:client/ui/preview_card.dart';
@@ -5215,6 +5216,98 @@ void main() {
       expect(cards, findsNothing);
       expect(find.text('Cancelled'), findsNWidgets(2));
       expect(client.pictureInWork(bot), isNull);
+      await close(t);
+    });
+
+    testWidgets('an area of a picture is marked for the picture bot', (t) async {
+      if (shots != null) await fonts(t);
+      const bot = 'images@chat.merlot.family';
+      String address(String n) => 'aesgcm://files.example.org/$n.png#${'ab' * 44}';
+      Future<Uint8List> drawn(void Function(Canvas) draw) async => (await t.runAsync(() async {
+            final recorder = ui.PictureRecorder();
+            draw(Canvas(recorder));
+            final image = await recorder.endRecording().toImage(400, 500);
+            return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+          }))!;
+      final photo = await drawn((c) => c
+        ..drawColor(const Color(0xffa8d5f0), BlendMode.src)
+        ..drawRect(const Rect.fromLTWH(0, 330, 400, 170), Paint()..color = const Color(0xff7cb36a))
+        ..drawCircle(const Offset(320, 80), 40, Paint()..color = const Color(0xffffd54f))
+        ..drawRect(const Rect.fromLTWH(110, 220, 170, 170), Paint()..color = const Color(0xffc96f4a))
+        ..drawPath(Path()..addPolygon([const Offset(90, 220), const Offset(195, 130), const Offset(300, 220)], true), Paint()..color = const Color(0xff5d4037)));
+      final mask = await drawn((c) => c
+        ..drawColor(Colors.black, BlendMode.src)
+        ..drawCircle(const Offset(195, 180), 80, Paint()..color = Colors.white));
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, files: (url) async => url.contains('/mask') ? mask : photo);
+      await t.pumpAndSettle();
+      link.online();
+      await t.pumpAndSettle();
+      final client = clientOf(t);
+      client.store.addAll([Incoming(chat: bot, mine: false, at: ago(3), id: 'p', body: address('one'), urls: [address('one')], secrecy: Secrecy.encrypted)]);
+      await t.tap(find.text('Images'));
+      await t.pumpAndSettle();
+      expect(find.text('Mark an area'), findsNothing); // its models can't
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"qwen","makes":["edit"],"usual":["edit"],"mask":true,"loras":[]}]}');
+      client.answerTo(bot, null);
+      await t.pumpAndSettle();
+      await t.runAsync(() async {
+        await t.tap(find.text('Mark an area'));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await t.pumpAndSettle();
+      final area = t.getRect(find.byType(RawImage).last);
+      await t.dragFrom(area.topLeft + Offset(area.width * 0.35, area.height * 0.4), Offset(area.width * 0.3, 0));
+      await t.pumpAndSettle();
+      await picture(t, 'mask-page');
+      await t.runAsync(() async {
+        await t.tap(find.text('Done'));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await t.pumpAndSettle();
+      expect(find.byType(MaskPage), findsNothing);
+      expect((client.marked(bot) != null, client.answering(bot)?.id, client.nextPicture(bot)), (true, 'p', PictureKind.edit));
+      expect(find.widgetWithText(InputChip, 'Marked area'), findsOneWidget);
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pumpAndSettle();
+      await picture(t, 'mask-chosen');
+      await t.pump(const Duration(seconds: 2));
+      await t.tap(find.byTooltip('Without Marked area'));
+      await t.pumpAndSettle();
+      expect((client.marked(bot), find.byType(InputChip).evaluate().length), (null, 0));
+
+      // One that is to be sent: only the first, and not beside an answer.
+      final file = Attachment(name: 'a.png', bytes: photo, mime: 'image/png');
+      client..attach(bot, file)..attach(bot, Attachment(name: 'b.png', bytes: photo, mime: 'image/png'));
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Mark an area'), findsNothing);
+      client.answerTo(bot, null);
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Mark an area'), findsOneWidget);
+      client.mark(bot, mask);
+      await t.pumpAndSettle();
+      // There has to be a text with it.
+      await t.tap(find.byTooltip('Send'));
+      await t.pumpAndSettle();
+      expect(find.text('Write what should be in the marked area.'), findsOneWidget);
+      expect(client.store.messages(bot), hasLength(1));
+      for (final f in [...client.attached(bot)]) {
+        client.detach(bot, f);
+      }
+      await t.pumpAndSettle(const Duration(seconds: 5));
+
+      // What was sent shows the part.
+      client.answerTo(bot, null);
+      client.store.addAll([Incoming(chat: bot, mine: true, at: ago(1), id: 'm', body: 'a red roof --seed 7 --mask ${address('mask')}',
+          quote: Quote(id: 'p', mine: false, text: '📷 Photo'), secrecy: Secrecy.encrypted)]);
+      client.answerTo(bot, null);
+      await t.pumpAndSettle();
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pumpAndSettle();
+      expect(t.widget<MarkedPicture>(find.byType(MarkedPicture)).picture, address('one'));
+      expect(find.text('a red roof'), findsOneWidget);
+      expect(find.textContaining('aesgcm'), findsNothing);
+      await picture(t, 'mask-sent');
       await close(t);
     });
 

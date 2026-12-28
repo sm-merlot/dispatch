@@ -12,6 +12,7 @@ import '../games/result.dart' show Result;
 import '../games/score.dart' show Score;
 import '../games/play.dart';
 import '../chat/shared_theme.dart';
+import '../chat/picture_menu.dart' show PicturePrompt;
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../gifs/gifs.dart';
@@ -348,7 +349,7 @@ String preview(ChatMessage m) {
   if (Result.parse(m.body) case final result?) return '🕹 ${result.kind.title}: ${tr('the game is over')}';
   if (GameMessage.parse(m.body) case final game?) return gameLine(game, m);
   if (GameMessage.ofUnknown(m.body) case final line?) return line;
-  final body = textWithoutFiles(m);
+  final body = PicturePrompt.withoutMask(textWithoutFiles(m));
   final text = shownText(m.mine ? body : promptText(body) ?? body, agent: false).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (Place.parse(text) case final place?) return place.until == null ? tr('📍 Location') : tr('📍 Live location');
   if (Gif.parse(m.body) != null) return 'GIF';

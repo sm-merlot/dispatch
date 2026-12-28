@@ -2088,4 +2088,11 @@ const _french = {
   'Making a picture': 'Création d’une image',
   "The bot didn't cancel it.": 'Le bot ne l’a pas annulé.',
   'Cancelling…': 'Annulation…',
+  'Mark an area': 'Marquer une zone',
+  'Paint over what is to change. The rest stays as it is.': 'Peins sur ce qui doit changer. Le reste ne bouge pas.',
+  'Eraser': 'Gomme',
+  'Brush size': 'Taille du pinceau',
+  'Swap marked and unmarked': 'Inverser la zone marquée',
+  'Marked area': 'Zone marquée',
+  'Write what should be in the marked area.': 'Écris ce qui doit être dans la zone marquée.',
 };
