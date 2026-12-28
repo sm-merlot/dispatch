@@ -1,5 +1,11 @@
 # board-server
 
+## 0.33.0
+
+### Minor Changes
+
+- 33fe263: Tells the app which versions a version pull request will release.
+
 ## 0.32.0
 
 ### Minor Changes
