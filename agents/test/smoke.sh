@@ -65,7 +65,7 @@ client() {
 }
 dc exec -T workspace sh -c "mise --version && gcc --version | head -1 && python3 -m venv /tmp/v"
 [ "$(echo '{"rate_limits":{"five_hour":{"used_percentage":12.4,"resets_at":4102444800},"seven_day":{"used_percentage":3,"resets_at":4102444800}},"model":{"display_name":"Opus"}}' \
-  | dc exec -T workspace /opt/dispatch/statusline.sh)" = "5h: 12% | 7d: 3% | Opus" ]
+  | dc exec -T workspace /usr/local/bin/claude-statusline.sh)" = "5h: 12% | 7d: 3% | Opus" ]
 client first
 echo "== after an update: other containers, the same data"
 dc up -d --pull never --force-recreate --wait --wait-timeout 120 || true

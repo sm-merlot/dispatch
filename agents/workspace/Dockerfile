@@ -1,7 +1,7 @@
 # Where one's own agents live: Claude Code, tmux and VS Code in the browser, and
 # what they build with. Nobody is root in here once it runs, so other tools go in
 # the home folder, with mise.
-FROM scottyjoe9/code-server:v1.1.31
+FROM scottyjoe9/code-server:v1.2.0
 USER root
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends build-essential pkg-config unzip xz-utils bzip2 file less vim-tiny python3-venv \
@@ -15,7 +15,7 @@ COPY managed-settings.json /etc/claude-code/managed-settings.json
 COPY nas-run /usr/local/bin/nas-run
 COPY skills /opt/dispatch/skills
 COPY hooks /opt/dispatch/hooks
-COPY general-role.md start.sh statusline.sh /opt/dispatch/
+COPY general-role.md start.sh /opt/dispatch/
 USER node
 # The agent server uses the same paths, and tmux's socket.
 ENV HOME=/data/home \
