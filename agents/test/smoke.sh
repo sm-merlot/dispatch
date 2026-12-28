@@ -12,6 +12,7 @@ docker build -q -t scottyjoe9/dispatch-chat:latest chat
 docker build -q -t scottyjoe9/dispatch-workspace:latest workspace
 printf 'FROM scottyjoe9/agent-server:0.16.0\nCOPY agent-server /usr/local/bin/agent-server\n' | docker build -q -t scottyjoe9/agent-server:latest -f - "$tmp"
 printf 'FROM scottyjoe9/board-server:latest\nCOPY board-server /board-server\n' | docker build -q -t scottyjoe9/board-server:latest -f - "$tmp"
+docker pull -q alpine:3
 
 mkdir "$tmp/certs"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$host" -addext "subjectAltName=DNS:$host" \
