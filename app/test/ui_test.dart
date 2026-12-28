@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:client/api/board_client.dart';
 import 'package:client/api/models.dart';
 import 'package:client/calls/calls.dart';
+import 'package:client/calls/less_data.dart';
 import 'package:client/calls/media.dart';
 import 'package:client/calls/note.dart';
 import 'package:client/calls/other_accounts.dart';
@@ -5798,6 +5799,16 @@ void main() {
       expect(t.takeException(), isNull);
       expect(find.text('Privacy policy'), page == 'Privacy' ? findsOneWidget : findsNothing);
       if (shots != null) await _shoot(t, 'settings-$page');
+      if (page == 'Chats and calls') {
+        addTearDown(() => lessData.value = LessData.mobile);
+        await t.tap(find.text('On mobile data'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Always'));
+        await t.pumpAndSettle();
+        expect((lessData.value, find.text('Always').evaluate().length), (LessData.always, 1));
+        await lessData.load();
+        expect(lessData.value, LessData.always);
+      }
       await t.pageBack();
       await t.pumpAndSettle();
     }

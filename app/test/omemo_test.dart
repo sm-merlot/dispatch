@@ -336,6 +336,7 @@ void main() {
     a.client.send(bob, 'hi');
     await until(() => b.texts(alice).isNotEmpty && b2.texts(alice).isNotEmpty && a2.texts(bob).isNotEmpty, 'all know each other');
     final sounds = <User, List<FakeSound>>{};
+    final systems = <User, FakeSystem>{};
     final ringing = <User>{};
     Calls callsOf(User u) {
       final calls = Calls(
@@ -346,7 +347,7 @@ void main() {
           return sound;
         },
         ringer: FakeRinger((on) => on ? ringing.add(u) : ringing.remove(u)),
-        system: FakeSystem(),
+        system: systems[u] = FakeSystem(),
       );
       addTearDown(calls.dispose);
       return calls;
@@ -367,6 +368,18 @@ void main() {
     sounds[b]!.single.onState(MediaState.connected);
     expect((ca.call!.phase, cb.call!.phase), (CallPhase.talking, CallPhase.talking));
 
+    // On mobile data both sides send less, until one is on Wi-Fi again.
+    List<bool> save() => [sounds[a]!.single.saves, sounds[b]!.single.saves];
+    expect([...save(), systems[a]!.watching], [false, false, true]);
+    systems[a]!.metered.value = true;
+    await until(() => save().every((s) => s), 'both save');
+    systems[b]!.metered.value = true;
+    systems[a]!.metered.value = false;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(save(), [true, true], reason: 'the other still is');
+    systems[b]!.metered.value = false;
+    await until(() => save().every((s) => !s), 'as usual');
+
     // Someone who is in a call is busy.
     unawaited(ca2.start(bob));
     await until(() => ca2.call?.why == 'They\'re on another call' && !cb2.busy, 'busy');
@@ -376,6 +389,7 @@ void main() {
     await until(() => cb.call!.isOver, 'hung up');
     expect((ca.call, cb.call!.why), (null, 'Call ended'));
     expect([sounds[a]!.first.closed, sounds[b]!.first.closed], [true, true]);
+    expect(systems[a]!.watching, isFalse);
 
     // Declined on one device, for all.
     unawaited(ca.start(bob));

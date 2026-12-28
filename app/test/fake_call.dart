@@ -45,6 +45,11 @@ class FakeSound extends CallMedia {
     shows = false;
   }
 
+  /// Sends less.
+  bool saves = false;
+  @override
+  Future<void> save(bool on) async => saves = on;
+
   /// The user lets it show the screen.
   bool allows = true;
   bool shows = false;
@@ -103,6 +108,11 @@ class FakeSystem implements CallSystem {
   Future<void> muted(bool on) async => did.add('muted $on');
   @override
   final floating = ValueNotifier(false);
+  @override
+  final metered = ValueNotifier(false);
+  bool watching = false;
+  @override
+  Future<void> watches(bool on) async => watching = on;
   bool floatsNow = false;
   @override
   Future<void> floats(bool on) async => floatsNow = on;

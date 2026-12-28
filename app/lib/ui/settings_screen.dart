@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_name.dart';
+import '../calls/less_data.dart';
 import '../calls/system.dart';
 import '../chat/state.dart';
 import '../push/push.dart';
@@ -326,6 +327,15 @@ class _Part extends ConsumerWidget {
         valueListenable: sounds,
         builder: (_, on, _) => SwitchListTile(title: Text(tr('Game sounds')), value: on, onChanged: sounds.turn),
       ),
+      if (account != null)
+        ValueListenableBuilder(
+          valueListenable: lessData,
+          builder: (context, when, _) => ListTile(
+            title: InfoTitle(tr('Use less data for calls'), tr('Video uses about a third of the data and is less sharp. The other person\'s app needs to be up to date.')),
+            subtitle: Text(_whenLess(when)),
+            onTap: () => _chooseLessData(context),
+          ),
+        ),
       if (account != null && defaultTargetPlatform == TargetPlatform.macOS)
         ListTile(
           title: Text(tr('Calls')),
@@ -389,6 +399,31 @@ class _BoardServer extends ConsumerWidget {
       onTap: () => _go(context, SetupScreen(current: server)),
     );
   }
+}
+
+String _whenLess(LessData when) => switch (when) {
+      LessData.never => tr('Never'),
+      LessData.mobile => tr('On mobile data'),
+      LessData.always => tr('Always'),
+    };
+
+Future<void> _chooseLessData(BuildContext context) async {
+  final chosen = await showDialog<LessData>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: Text(tr('Use less data for calls')),
+      children: [
+        for (final when in LessData.values)
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+            title: Text(_whenLess(when)),
+            trailing: when == lessData.value ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.of(context).pop(when),
+          ),
+      ],
+    ),
+  );
+  if (chosen != null) await lessData.choose(chosen);
 }
 
 Future<void> _chooseLanguage(BuildContext context, WidgetRef ref) async {

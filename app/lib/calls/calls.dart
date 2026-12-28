@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../chat/client.dart';
 import '../chat/state.dart';
+import 'less_data.dart';
 import 'media.dart';
 import 'note.dart';
 import 'system.dart';
@@ -69,6 +70,9 @@ class Call {
   /// Called with the camera on.
   bool video = false;
 
+  /// One of the two wants less data to be used. Ours was told to them.
+  bool _less = false, _theirLess = false;
+
   /// Our camera is on, and theirs.
   bool camera = false, theirCamera = false;
 
@@ -110,6 +114,7 @@ typedef CallAccounts = ({
 /// - `ring`: this device rings
 /// - `answer`, by the device that picks up. The others stop ringing.
 /// - `camera`: it was turned `on` or off, or shows the `screen`
+/// - `data`: whether `less` of it is to be sent to this device
 /// - `end` with the reason. With `for` it is meant for that device only.
 ///
 /// `by` is the device that writes. `sees` in a call or answer: it can show
@@ -123,6 +128,8 @@ class Calls extends ChangeNotifier {
       ..onMute = ((on) {
         if (on != _call?.muted) toggleMute();
       });
+    lessData.addListener(_weigh);
+    _system.metered.addListener(_weigh);
     unawaited(_opened());
   }
 
@@ -189,6 +196,7 @@ class Calls extends ChangeNotifier {
 
   CallMedia _openSound(Call call) {
     final sound = _sound = _media()..relays = _client.relays();
+    unawaited(_system.watches(true));
     sound.onDevices = () => unawaited(_look(call));
     sound.onShown = stopShowing;
     sound.onState = (state) {
@@ -205,6 +213,7 @@ class Calls extends ChangeNotifier {
             ..interrupted = false
             ..since ??= DateTime.now();
           _adapt(call);
+          _weigh();
           unawaited(_look(call));
         case MediaState.interrupted:
           call.interrupted = true;
@@ -232,6 +241,23 @@ class Calls extends ChangeNotifier {
     unawaited(_system.near(!call.speaker && !call._pictures));
     // Not from the lock screen.
     unawaited(_system.floats((call.theirCamera || call.camera && !call.shows) && !call.locked));
+  }
+
+  /// Whether to save data, here and on the other side: half of what a call uses
+  /// is what they send.
+  void _weigh() {
+    final call = _call;
+    if (call == null || !_is(call) || call.since == null) return;
+    final less = switch (lessData.value) {
+      LessData.never => false,
+      LessData.mobile => _system.metered.value,
+      LessData.always => true,
+    };
+    if (less != call._less) {
+      call._less = less;
+      unawaited(_tell(call, 'data', {'less': '$less', 'for': ?_peer}));
+    }
+    unawaited(_sound?.save(less || call._theirLess));
   }
 
   Future<void> _look(Call call) async {
@@ -591,6 +617,7 @@ class Calls extends ChangeNotifier {
     unawaited(_ringer.stop());
     unawaited(_sound?.close());
     _sound = null;
+    unawaited(_system.watches(false));
     unawaited(_system.awake(false));
     unawaited(_system.floats(false));
   }
@@ -657,6 +684,9 @@ class Calls extends ChangeNotifier {
             ..theirScreen = said['screen'] == 'true';
           _adapt(call);
           notifyListeners();
+        case ('data', CallPhase.connecting || CallPhase.talking) when by == _peer && (said['for'] ?? _me) == _me:
+          call._theirLess = said['less'] == 'true';
+          _weigh();
         case ('answer', CallPhase.ringing):
           _finish(call, tr('Answered on another device'));
         case ('end', final phase):
@@ -730,6 +760,8 @@ class Calls extends ChangeNotifier {
     _patience?.cancel();
     _again?.cancel();
     _goodbye?.cancel();
+    lessData.removeListener(_weigh);
+    _system.metered.removeListener(_weigh);
     // Unless somebody else listens there by now: other_accounts.dart.
     if (_client.onCall == _heard) _client.onCall = null;
     if (_system.onOpened == _onOpened) {

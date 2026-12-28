@@ -23,6 +23,8 @@ class CallSystem {
           onHangUp?.call();
         case 'mute':
           onMute?.call(call.arguments == true);
+        case 'metered':
+          metered.value = call.arguments == true;
       }
     });
   }
@@ -34,6 +36,11 @@ class CallSystem {
 
   /// The app is a small window over other apps, just large enough for a picture.
   final floating = ValueNotifier(false);
+
+  /// Data costs on the network in use, as far as the system knows. Kept up to
+  /// date while the app [watches].
+  final metered = ValueNotifier(false);
+  Future<void> watches(bool on) => _tell('watches', on);
 
   /// Said in that window, or on the system's screen.
   void Function()? onHangUp;

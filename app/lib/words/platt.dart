@@ -2033,4 +2033,8 @@ const inPlatt = {
   'Hidden on this device': 'Ùff dèm Apparaad verschdéckelt',
   'Hide': 'Verschdéckle',
   'Show': 'Zeije',
+  'Use less data for calls': 'Wenischer Date bie Ònrufe',
+  'On mobile data': 'Mét mobile Date',
+  'Never': 'Nìe',
+  "Video uses about a third of the data and is less sharp. The other person's app needs to be up to date.": 'Video brucht ùngefähr e Drìddel vòn de Date ùnn ìsch wenischer scharf. D’ ònner Pèrsòòn brucht d’ aktuéll App.',
 };

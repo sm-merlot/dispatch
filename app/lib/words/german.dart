@@ -2038,4 +2038,8 @@ const inGerman = {
   'Hidden on this device': 'Auf diesem Gerät ausgeblendet',
   'Hide': 'Ausblenden',
   'Show': 'Anzeigen',
+  'Use less data for calls': 'Weniger Daten bei Anrufen',
+  'On mobile data': 'Mit mobilen Daten',
+  'Never': 'Nie',
+  "Video uses about a third of the data and is less sharp. The other person's app needs to be up to date.": 'Video braucht etwa ein Drittel der Daten und ist weniger scharf. Die App der anderen Person muss aktuell sein.',
 };
