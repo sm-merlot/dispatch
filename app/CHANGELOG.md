@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.124.0
+
+### Minor Changes
+
+- 29e9fb7: Pull requests can be merged from a project's page, once their builds have passed, and releases published. Those that change workflows are merged on GitHub.
+
 ## 0.123.0
 
 ### Minor Changes
