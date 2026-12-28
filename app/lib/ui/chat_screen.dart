@@ -635,7 +635,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
                                 if (rows[i].length == 1 && client.canRepeat(chat, m)) _Repeats((how) => client.repeat(chat, m, how),
-                                    onMark: client.canMark(chat) ? () => _mark(client, chat, m) : null),
+                                    onMark: client.canMark(chat) ? () => _mark(client, chat, m) : null,
+                                    onUpscale: client.canUpscale(chat) ? (times) => client.upscale(chat, m, times) : null),
                                 if (peer case AgentPeer(session: Session(:final wrapped?)))
                                   if (!wrapped.at.isBefore(m.at) && (after == null || wrapped.at.isBefore(after.at))) _WrappedLine(wrapped),
                                 if (i == 0)
@@ -1791,7 +1792,8 @@ class FileView extends StatelessWidget {
 
 /// Below a picture that the bot made: to have it made once more.
 class _Repeats extends StatelessWidget {
-  const _Repeats(this.onRepeat, {this.onMark});
+  const _Repeats(this.onRepeat, {this.onMark, this.onUpscale});
+  final void Function(int times)? onUpscale;
   final VoidCallback? onMark;
   final void Function(Repeat) onRepeat;
 
@@ -1816,6 +1818,16 @@ class _Repeats extends StatelessWidget {
             ),
           if (onMark != null)
             OutlinedButton.icon(onPressed: onMark, style: style, icon: const Icon(Icons.brush_outlined, size: 16), label: Text(tr('Mark an area'))),
+          if (onUpscale case final upscale?)
+            MenuAnchor(
+              menuChildren: [for (final n in [2, 3]) MenuItemButton(onPressed: () => upscale(n), child: Text('$n×'))],
+              builder: (_, menu, _) => OutlinedButton.icon(
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                style: style,
+                icon: const Icon(Icons.zoom_out_map, size: 16),
+                label: Text(tr('Upscale')),
+              ),
+            ),
         ],
       ),
     );

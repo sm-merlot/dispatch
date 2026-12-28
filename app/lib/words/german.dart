@@ -2089,4 +2089,5 @@ const inGerman = {
   'Marked area': 'Markierter Bereich',
   'Write what should be in the marked area.': 'Schreib, was im markierten Bereich sein soll.',
   'Add a picture to edit, or reply to one.': 'Füge ein Bild zum Bearbeiten hinzu oder antworte auf eins.',
+  'Upscale': 'Vergrößern',
 };

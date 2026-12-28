@@ -5505,7 +5505,7 @@ void main() {
       link.online();
       await t.pumpAndSettle();
       final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
-      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[]},'
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["upscale"],"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[]},'
           '{"name":"qwen","makes":["edit"],"usual":["edit"],"loras":[]}]}');
       String address(String n) => 'aesgcm://files.example.org/$n.png#${'ab' * 44}';
       Incoming one(String id, String body, int at, {bool mine = false, bool picture = false}) => Incoming(
@@ -5531,6 +5531,15 @@ void main() {
           await File('$shots/repeat.png').writeAsBytes(png!.buffer.asUint8List());
         });
       }
+      // Larger, when the bot can, and with none of what is chosen for prompts.
+      await t.ensureVisible(find.text('Upscale'));
+      await t.tap(find.text('Upscale'));
+      await t.pumpAndSettle();
+      await picture(t, 'upscale');
+      await t.tap(find.text('3×'));
+      await t.pumpAndSettle();
+      final larger = client.store.messages(bot).firstWhere((m) => m.body.startsWith('upscale'));
+      expect((larger.body, larger.quote?.id), ('upscale 3x', 'i1'));
       client.answerTo(bot, client.store.messages(bot).firstWhere((m) => m.id == 's1'));
       await t.enterText(messageOrPerson, 'half a thought');
       await t.pumpAndSettle();
@@ -5539,7 +5548,7 @@ void main() {
         await t.tap(find.text(how));
         await t.pumpAndSettle();
       }
-      final sent = client.store.messages(bot).where((m) => m.mine && m.quote != null).toList().reversed;
+      final sent = client.store.messages(bot).where((m) => m.mine && m.body.startsWith('again')).toList().reversed;
       expect([for (final m in sent) (m.body, m.quote!.id)],
           [('again same settings', 'i1'), ('again same seed --model krea', 'i1'), ('again --model krea --seed 7', 'i1')]);
       expect(client.pictureOptions(bot, PictureKind.fresh).seed, isNull);

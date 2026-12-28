@@ -99,6 +99,7 @@ void main() {
     // Only while the computer is on.
     PictureMenu can(bool ready) => PictureMenu.parse('{"ready":$ready,"can":["add"],"adding":[{"id":"x","text":" Done ","over":true,"added":true},{"text":"y"}],"models":[]}')!;
     expect((can(true).adds, can(false).adds, menu.adds), (true, false, false));
+    expect([for (final t in ['upscale', 'Upscale 3x', 'upscale the tower']) PictureOptions.isOrder(t)], [true, true, false]);
     expect(can(true).adding, [(id: 'x', text: 'Done', over: true, added: true)]);
     for (final (link, right) in [
       ('https://civitai.com/models/12', true),

@@ -136,7 +136,7 @@ enum Repeat {
 
 /// The models and LoRAs there are. The names can be private: not for logs.
 class PictureMenu {
-  const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.arranges = false, this.deletes = false, this.adds = false, this.adding = const [], this.models = const []});
+  const PictureMenu({this.worker = '', this.ready = false, this.previews = false, this.arranges = false, this.deletes = false, this.adds = false, this.upscales = false, this.adding = const [], this.models = const []});
 
   /// The computer that draws.
   final String worker;
@@ -155,6 +155,9 @@ class PictureMenu {
 
   /// The computer can add one of Civitai, now.
   final bool adds;
+
+  /// It can make a picture larger.
+  final bool upscales;
 
   /// Those it was asked to add from the app, also some that are done.
   final List<LoraAdding> adding;
@@ -201,6 +204,7 @@ class PictureMenu {
       arranges: switch (json['can']) { final List can => can.contains('arrange'), _ => false },
       deletes: json['ready'] == true && switch (json['can']) { final List can => can.contains('delete'), _ => false },
       adds: json['ready'] == true && switch (json['can']) { final List can => can.contains('add'), _ => false },
+      upscales: switch (json['can']) { final List can => can.contains('upscale'), _ => false },
       adding: [
         if (json['adding'] case final List all)
           for (final a in all)
@@ -308,7 +312,7 @@ class PictureOptions {
   }
 
   // As the bot reads them (imagebot/bot.py).
-  static final _orders = RegExp(r'^((cancel|stop|loras|update)[.! ]*|(add\b(\s+loras?\b)?:?\s*)?(https?://(www\.)?civitai\.(com|red|green)/\S*\s*)+)$', caseSensitive: false);
+  static final _orders = RegExp(r'^((cancel|stop|loras|update|(upscale|enlarge)( [1-9]x?)?)[.! ]*|(add\b(\s+loras?\b)?:?\s*)?(https?://(www\.)?civitai\.(com|red|green)/\S*\s*)+)$', caseSensitive: false);
   static final _again = RegExp(r'^(?:again|(?:again,? (?:with )?)?(?:the )?same (seed|settings)(?: again)?)[.! ]*$', caseSensitive: false);
 
   /// Something to tell the bot, and no picture to make.

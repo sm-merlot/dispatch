@@ -2096,4 +2096,5 @@ const _french = {
   'Marked area': 'Zone marquée',
   'Write what should be in the marked area.': 'Écris ce qui doit être dans la zone marquée.',
   'Add a picture to edit, or reply to one.': 'Ajoute une image à modifier, ou réponds à une image.',
+  'Upscale': 'Agrandir',
 };

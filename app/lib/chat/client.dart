@@ -1288,8 +1288,20 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// answers, stays as it is.
   void repeat(String chat, ChatMessage picture, Repeat how) {
     if (_closed) return;
-    final quote = Quote(id: picture.id, mine: picture.mine, text: quotable(picture), sender: picture.sender);
-    final text = _withOptions(chat, how.order, _repeated(chat, quote) ?? PictureKind.fresh);
+    final quote = _quoteOf(picture);
+    _answerPicture(chat, quote, _withOptions(chat, how.order, _repeated(chat, quote) ?? PictureKind.fresh));
+  }
+
+  bool canUpscale(String chat) => takesOptions(chat) && (pictureMenu(chat)?.upscales ?? false);
+
+  /// Asks the bot to make [picture] [times] as large.
+  void upscale(String chat, ChatMessage picture, int times) {
+    if (!_closed) _answerPicture(chat, _quoteOf(picture), 'upscale ${times}x');
+  }
+
+  Quote _quoteOf(ChatMessage m) => Quote(id: m.id, mine: m.mine, text: quotable(m), sender: m.sender);
+
+  void _answerPicture(String chat, Quote quote, String text) {
     _used();
     store.addWaiting(chat, _newId(), text, _after(chat), quote: quote, encrypted: encryptsTo(chat));
     _changed();
