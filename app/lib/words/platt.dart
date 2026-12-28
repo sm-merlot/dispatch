@@ -2062,4 +2062,5 @@ const inPlatt = {
   'The new version goes out by itself. Where a project has a full test run, that comes first.': 'D’ nèij Version géht vòn sèlwer russ. Wènn e Projekt e gònser Tèscht hatt, kùmmt dèr zùerscht.',
   'The release is on its way.': '’s Release ìsch ùnnerwägs.',
   "Can't publish the release: {0}.": '’s Release kònn mer nìtt veréffentlische: {0}.',
+  'Publish {0}?': '{0} veréffentlische?',
 };

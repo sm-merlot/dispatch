@@ -39,6 +39,8 @@ void openProject(BuildContext context, Project project) =>
 
 String _versionWords(Version v) => v.name.isEmpty ? v.version : '${v.name} ${v.version}';
 
+String _allVersions(List<Version> all) => all.map(_versionWords).join(', ');
+
 /// The last build of a project, its open pull requests and its version, on one
 /// line that opens its page.
 class ProjectLine extends StatelessWidget {
@@ -171,7 +173,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     final merge = ref.read(mergeProvider);
     if (merge == null) return;
     final (question, about, yes) = pull.release
-        ? (tr('Publish this release?'), tr('The new version goes out by itself. Where a project has a full test run, that comes first.'), tr('Publish'))
+        ? (pull.versions.isEmpty ? tr('Publish this release?') : tr('Publish {0}?', [_allVersions(pull.versions)]), tr('The new version goes out by itself. Where a project has a full test run, that comes first.'), tr('Publish'))
         : (tr('Merge #{0}?', [pull.number]), pull.state == null ? '${pull.title}\n\n${tr('No builds ran for it.')}' : pull.title, tr('Merge'));
     final sure = await showDialog<bool>(
       context: context,
@@ -232,7 +234,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
           for (final p in page.open)
             ListTile(
               leading: p.release ? Icon(Icons.new_releases_outlined, color: theme.colorScheme.primary, semanticLabel: tr('Release')) : BuildIcon(p.state, size: 24),
-              title: Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              title: Text(p.versions.isEmpty ? p.title : '${tr('Release')} ${_allVersions(p.versions)}', maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(['#${p.number}', p.author, if (p.draft) tr('Draft'), ago(p.updated)].join(' · ')),
               trailing: _action(p, page.canMerge),
               onTap: () => openLink(p.url),

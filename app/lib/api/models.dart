@@ -308,7 +308,7 @@ class Project {
 }
 
 class PullRequest {
-  const PullRequest({required this.number, required this.title, required this.updated, this.author = '', this.draft = false, this.release = false, this.workflows = false, this.releasing = false, this.state, this.sha = '', this.url = ''});
+  const PullRequest({required this.number, required this.title, required this.updated, this.author = '', this.draft = false, this.release = false, this.workflows = false, this.releasing = false, this.versions = const [], this.state, this.sha = '', this.url = ''});
 
   factory PullRequest.fromJson(Json j) => PullRequest(
         number: j['number'] as int,
@@ -318,6 +318,7 @@ class PullRequest {
         release: j['release'] == true,
         workflows: j['workflows'] == true,
         releasing: j['releasing'] == true,
+        versions: _list(j['versions'], Version.fromJson),
         sha: j['sha'] as String? ?? '',
         state: _buildState(j['state']),
         updated: _time(j['updated']) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
@@ -339,6 +340,9 @@ class PullRequest {
 
   /// Its release was asked for and waits for the tests.
   final bool releasing;
+
+  /// Those that it releases, as far as the server knows.
+  final List<Version> versions;
 
   /// Of its builds; null when it has none.
   final BuildState? state;
