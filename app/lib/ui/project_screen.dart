@@ -100,6 +100,9 @@ final mergeProvider = Provider<Future<String?> Function(String repo, PullRequest
       final config => (repo, pull) => mergePull(config, repo, pull),
     });
 
+/// How wide the page has to be for two and for three columns.
+const _two = 740.0, _three = 1080.0;
+
 /// What there is to know about a project: its open pull requests, its builds
 /// and its versions. Stays current while it is open.
 class ProjectScreen extends ConsumerStatefulWidget {
@@ -223,6 +226,48 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
         );
     Widget none() => Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Text(tr('None')));
     String ago(DateTime at) => tr('{0} ago', [span(now.difference(at))]);
+    List<Widget> pulls(ProjectPage page) => [
+          header(tr('Pull requests')),
+          if (page.open.isEmpty) none(),
+          for (final p in page.open)
+            ListTile(
+              leading: p.release ? Icon(Icons.new_releases_outlined, color: theme.colorScheme.primary, semanticLabel: tr('Release')) : BuildIcon(p.state, size: 24),
+              title: Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text(['#${p.number}', p.author, if (p.draft) tr('Draft'), ago(p.updated)].join(' · ')),
+              trailing: _action(p, page.canMerge),
+              onTap: () => openLink(p.url),
+            ),
+        ];
+    List<Widget> builds(ProjectPage page) => [
+          header(tr('Builds')),
+          if (page.builds.isEmpty) none(),
+          for (final b in page.builds)
+            ListTile(
+              leading: BuildIcon(b.state, size: 24),
+              title: Text(b.title.isEmpty ? b.name : b.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(
+                [
+                  b.name,
+                  if (b.branch.isNotEmpty) b.branch,
+                  b.end == null ? tr('running for {0}', [span(now.difference(b.at))]) : ago(b.end!),
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onTap: () => openLink(b.url),
+            ),
+        ];
+    List<Widget> versions(ProjectPage page) => [
+          header(tr('Versions')),
+          if (page.released.isEmpty) none(),
+          for (final v in page.released)
+            ListTile(
+              dense: true,
+              title: Text(_versionWords(v)),
+              trailing: v.at == null ? null : Text(ago(v.at!)),
+              onTap: v.url.isEmpty ? null : () => openLink(v.url),
+            ),
+        ];
     return Scaffold(
       appBar: AppBar(
         title: Text(agent?.title ?? widget.project.repo),
@@ -231,75 +276,50 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
         ],
       ),
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.only(bottom: 24),
-              children: [
-                if (agent != null && board!.chatDomain.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: FilledButton.tonalIcon(
-                        onPressed: () {
-                          // The page goes first: a chat may be a page too.
-                          final navigator = Navigator.of(context)..pop();
-                          unawaited(openChat(navigator.context, ref, peerOf(agent, ref.read(chatProvider))));
-                        },
-                        icon: const Icon(Icons.chat_bubble_outline),
-                        label: Text(tr('Open chat')),
+        child: LayoutBuilder(
+          builder: (context, box) => Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth < _two ? 720 : 1400),
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 24),
+                children: [
+                  if (agent != null && board!.chatDomain.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FilledButton.tonalIcon(
+                          onPressed: () {
+                            // The page goes first: a chat may be a page too.
+                            final navigator = Navigator.of(context)..pop();
+                            unawaited(openChat(navigator.context, ref, peerOf(agent, ref.read(chatProvider))));
+                          },
+                          icon: const Icon(Icons.chat_bubble_outline),
+                          label: Text(tr('Open chat')),
+                        ),
                       ),
                     ),
-                  ),
-                if (_wrong case final why?)
-                  Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Notice(tr('Can\'t read the project: {0}.', [why]))),
-                if (page == null && _wrong == null)
-                  Padding(padding: const EdgeInsets.all(48), child: Center(child: CircularProgressIndicator(semanticsLabel: tr('Loading')))),
-                if (page != null) ...[
-                  header(tr('Pull requests')),
-                  if (page.open.isEmpty) none(),
-                  for (final p in page.open)
-                    ListTile(
-                      leading: p.release ? Icon(Icons.new_releases_outlined, color: theme.colorScheme.primary, semanticLabel: tr('Release')) : BuildIcon(p.state, size: 24),
-                      title: Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(['#${p.number}', p.author, if (p.draft) tr('Draft'), ago(p.updated)].join(' · ')),
-                      trailing: _action(p, page.canMerge),
-                      onTap: () => openLink(p.url),
-                    ),
-                  header(tr('Builds')),
-                  if (page.builds.isEmpty) none(),
-                  for (final b in page.builds)
-                    ListTile(
-                      leading: BuildIcon(b.state, size: 24),
-                      title: Text(b.title.isEmpty ? b.name : b.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(
-                        [
-                          b.name,
-                          if (b.branch.isNotEmpty) b.branch,
-                          b.end == null ? tr('running for {0}', [span(now.difference(b.at))]) : ago(b.end!),
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: () => openLink(b.url),
-                    ),
-                  header(tr('Versions')),
-                  if (page.released.isEmpty) none(),
-                  for (final v in page.released)
-                    ListTile(
-                      dense: true,
-                      title: Text(_versionWords(v)),
-                      trailing: v.at == null ? null : Text(ago(v.at!)),
-                      onTap: v.url.isEmpty ? null : () => openLink(v.url),
-                    ),
+                  if (_wrong case final why?)
+                    Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Notice(tr('Can\'t read the project: {0}.', [why]))),
+                  if (page == null && _wrong == null)
+                    Padding(padding: const EdgeInsets.all(48), child: Center(child: CircularProgressIndicator(semanticsLabel: tr('Loading')))),
+                  if (page != null) _columns(box.maxWidth, pulls(page), builds(page), versions(page)),
                 ],
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// The three parts below one another, or side by side where there is room.
+  Widget _columns(double width, List<Widget> pulls, List<Widget> builds, List<Widget> versions) {
+    Widget column(int flex, List<Widget> parts) => Expanded(flex: flex, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: parts));
+    return switch (width) {
+      >= _three => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [column(4, pulls), column(4, builds), column(3, versions)]),
+      >= _two => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [column(1, [...pulls, ...versions]), column(1, builds)]),
+      _ => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...pulls, ...builds, ...versions]),
+    };
   }
 }
