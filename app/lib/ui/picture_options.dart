@@ -246,6 +246,9 @@ class _LoraSheetState extends State<LoraSheet> {
   /// Null for all groups.
   String? _group;
 
+  /// Only those of this model, when there is nothing to choose. Null for all.
+  String? _model;
+
   /// The picture options have asked already.
   late bool _asking = widget.kind == null;
   bool _silent = false;
@@ -288,11 +291,17 @@ class _LoraSheetState extends State<LoraSheet> {
           final now = kind == null ? const PictureOptions() : widget.client.pictureOptions(widget.chat, kind);
           final on = {if (kind == null && menu != null) for (final (l, models) in menu.loras) l.name: models};
           final hidden = widget.client.showsHiddenLoras(widget.chat);
+          final models = [
+            if (kind == null && menu != null)
+              for (final m in menu.models)
+                if (m.loras.any((l) => hidden || !l.place.hidden)) m,
+          ];
+          final model = models.where((m) => m.name == _model).firstOrNull;
           final all = inGroups(menu == null
               ? const []
               : kind != null
                   ? now.lorasIn(menu, kind, hidden: hidden)
-                  : [for (final (l, _) in menu.loras) if (hidden || !l.place.hidden) l]);
+                  : [for (final l in model?.loras ?? menu.loras.map((l) => l.$1)) if (hidden || !l.place.hidden) l]);
           final group = all.any((g) => g.$1 == _group) ? _group : null;
           final found = [
             for (final (name, loras) in all)
@@ -353,19 +362,18 @@ class _LoraSheetState extends State<LoraSheet> {
                     ),
                   ),
                 ),
+                if (models.length > 1)
+                  _chips([
+                    ChoiceChip(label: Text(tr('All models')), selected: model == null, onSelected: (_) => setState(() => _model = null)),
+                    for (final m in models)
+                      ChoiceChip(label: Text(m.label), selected: model == m, onSelected: (_) => setState(() => _model = m.name)),
+                  ]),
                 if (all.length > 1)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        ChoiceChip(label: Text(tr('All')), selected: group == null, onSelected: (_) => setState(() => _group = null)),
-                        for (final (name, _) in all)
-                          ChoiceChip(label: Text(loraGroupWords(name)), selected: group == name, onSelected: (_) => setState(() => _group = name)),
-                      ],
-                    ),
-                  ),
+                  _chips([
+                    ChoiceChip(label: Text(tr('All')), selected: group == null, onSelected: (_) => setState(() => _group = null)),
+                    for (final (name, _) in all)
+                      ChoiceChip(label: Text(loraGroupWords(name)), selected: group == name, onSelected: (_) => setState(() => _group = name)),
+                  ]),
                 Expanded(
                   child: found.isEmpty
                       ? Center(child: Text(tr('Nothing found.')))
@@ -392,6 +400,12 @@ class _LoraSheetState extends State<LoraSheet> {
             ),
           );
         },
+      );
+
+  Widget _chips(List<Widget> chips) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Row(spacing: 8, children: chips),
       );
 
   void _open(PictureLora? l, PictureMenu menu) => showDialog<void>(
@@ -655,14 +669,7 @@ class ChosenOptions extends StatelessWidget {
     final o = client.pictureOptions(chat, kind);
     if (o.isEmpty) return const SizedBox.shrink();
     final menu = client.pictureMenu(chat);
-    // Its name on this list, if the user gave it one.
-    final own = {
-      for (final m in menu?.models ?? const <PictureModel>[])
-        for (final l in m.loras)
-          if (l.place.title.isNotEmpty) l.name: l.place.title,
-    };
-    String model(String name) =>
-        name == PictureOptions.all ? tr('All models') : menu?.models.where((m) => m.name == name).firstOrNull?.label ?? name;
+    String model(String name) => name == PictureOptions.all ? tr('All models') : menu?.modelWords(name) ?? name;
     Widget chip(String label, PictureOptions without) => InputChip(
           label: Text(label),
           visualDensity: VisualDensity.compact,
@@ -680,7 +687,7 @@ class ChosenOptions extends StatelessWidget {
             if (o.model case final name?)
               // Its LoRAs may not be the usual model's.
               chip(model(name), menu == null ? o.withModel(null) : o.withModel(null).fitting(menu, kind, hidden: client.showsHiddenLoras(chat))),
-            for (final l in o.loras.entries) chip('${own[l.key] ?? l.key} ${strengthWords(l.value)}', o.withLora(l.key, null)),
+            for (final l in o.loras.entries) chip('${menu?.loraWords(l.key) ?? l.key} ${strengthWords(l.value)}', o.withLora(l.key, null)),
             if (o.size case (final w, final h) && final size)
               chip(_sizes.where((s) => s.$2 == size).firstOrNull?.$1 ?? '$w×$h', o.withSize(null)),
             if (o.steps case final steps?) chip(tr('{0} steps', [steps]), o.withSteps(null)),
