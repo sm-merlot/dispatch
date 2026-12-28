@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.121.0
+
+### Minor Changes
+
+- 422bf71: "Manage LoRAs" in the menu of the picture bot's chat: the LoRAs of all models in one list, also of those that change pictures, with the models that have each.
+
 ## 0.120.0
 
 ### Minor Changes
