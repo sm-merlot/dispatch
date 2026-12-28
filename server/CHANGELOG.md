@@ -1,5 +1,11 @@
 # board-server
 
+## 0.35.0
+
+### Minor Changes
+
+- bb3c7a5: Runs without Alertmanager, and tells the app that there are no alerts. `CHAT_HOST` can name the chat server.
+
 ## 0.34.0
 
 ### Minor Changes

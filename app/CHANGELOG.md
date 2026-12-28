@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.131.0
+
+### Minor Changes
+
+- bb3c7a5: Agents can have an account of their own: they stay on their tab while you chat with people from another account. No Alerts tab when your server has no alerts.
+
 ## 0.130.0
 
 ### Minor Changes

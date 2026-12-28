@@ -1,5 +1,11 @@
 # agent-server
 
+## 0.17.0
+
+### Minor Changes
+
+- bb3c7a5: `AGENT_OWNER` is the name that the agents know their owner by.
+
 ## 0.16.0
 
 ### Minor Changes
