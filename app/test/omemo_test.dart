@@ -924,6 +924,23 @@ void main() {
     expect(a.client.marked(bob), isNull);
   });
 
+  test('an attached picture goes by itself, with an order that answers it', () async {
+    final a = await user(alice), b = await user(bob);
+    await a.client.omemo.look(bob);
+    final bytes = Uint8List.fromList(utf8.encode('a picture'));
+    final one = Attachment(name: 'a.png', bytes: bytes, mime: 'image/png'), two = Attachment(name: 'b.png', bytes: bytes, mime: 'image/png');
+    a.client..attach(bob, one)..attach(bob, two)..mark(bob, bytes);
+    a.client.drafts[bob] = 'half a thought';
+    final sending = a.client.sendPicture(bob, one);
+    expect(await a.client.sendPicture(bob, two), isNull);
+    a.client.upscale(bob, (await sending)!, 2);
+    await until(() => b.said(alice).length == 2, 'both');
+    final [picture, order] = b.said(alice);
+    expect(await unsealFile(Uint8List.fromList(a.link.files.values.single), Uri.parse(picture.urls.single).fragment), bytes);
+    expect((order.body, order.quote?.id, order.quote?.mine), ('upscale 2x', picture.id, false));
+    expect((a.client.attached(bob).single, a.client.marked(bob), a.client.drafts[bob]), (two, null, 'half a thought'));
+  });
+
   test('a quote is inside the encrypted text', () async {
     final a = await user(alice), b = await user(bob);
     a.client.send(bob, 'Lunch at noon?');
