@@ -15,7 +15,7 @@ COPY managed-settings.json /etc/claude-code/managed-settings.json
 COPY nas-run /usr/local/bin/nas-run
 COPY skills /opt/dispatch/skills
 COPY hooks /opt/dispatch/hooks
-COPY general-role.md start.sh /opt/dispatch/
+COPY general-role.md start.sh statusline.sh /opt/dispatch/
 USER node
 # The agent server uses the same paths, and tmux's socket.
 ENV HOME=/data/home \

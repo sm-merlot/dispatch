@@ -47,6 +47,7 @@ def board():
 b = until("the board has the general agent", board)
 assert b["chat_domain"] == "claude." + HOST and b["no_alerts"], b
 assert get(f"https://{HOST}/v1/board")[0] == 401
+until("the board has the usage", lambda: "12%" in json.dumps(board()))
 until("VS Code asks for the password", lambda: b"password" in get(f"https://{HOST}:8443/login")[1].lower())
 code, _ = get(f"https://{HOST}:8443/")
 assert code == 200, code  # its sign-in page
