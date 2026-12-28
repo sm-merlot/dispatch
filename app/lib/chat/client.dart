@@ -1288,30 +1288,31 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// answers, stays as it is.
   void repeat(String chat, ChatMessage picture, Repeat how) {
     if (_closed) return;
-    final quote = _quoteOf(picture);
+    final quote = quoteOf(picture);
     _answerPicture(chat, quote, _withOptions(chat, how.order, _repeated(chat, quote) ?? PictureKind.fresh));
   }
 
   bool canUpscale(String chat) => takesOptions(chat) && (pictureMenu(chat)?.upscales ?? false);
 
   /// Asks the bot to make [picture] [times] as large.
-  void upscale(String chat, ChatMessage picture, int times) {
-    if (!_closed) _answerPicture(chat, _quoteOf(picture), 'upscale ${times}x');
+  void upscale(String chat, Quote picture, int times) {
+    if (!_closed) _answerPicture(chat, picture, 'upscale ${times}x');
   }
 
   bool canExtend(String chat) => takesOptions(chat) && (pictureMenu(chat)?.of(PictureKind.edit).any((m) => m.extends_) ?? false);
 
   /// Asks the bot to make [picture] larger on these [sides], by [percent] of it
   /// each. [scene] can say what the whole shows.
-  void extend(String chat, ChatMessage picture, Set<PictureSide> sides, int percent, [String scene = '']) {
+  void extend(String chat, Quote picture, Set<PictureSide> sides, int percent, [String scene = '']) {
     if (_closed || sides.isEmpty) return;
     final where = [for (final s in PictureSide.values) if (sides.contains(s)) '${s.name}:$percent'].join(',');
     // The bot knows this word as none.
     final text = scene.trim().isEmpty ? 'extend' : scene.trim();
-    _answerPicture(chat, _quoteOf(picture), '${_withOptions(chat, text, PictureKind.edit)} --extend $where');
+    _answerPicture(chat, picture, '${_withOptions(chat, text, PictureKind.edit)} --extend $where');
   }
 
-  Quote _quoteOf(ChatMessage m) => Quote(id: m.id, mine: m.mine, text: quotable(m), sender: m.sender);
+  /// For an answer to [m].
+  static Quote quoteOf(ChatMessage m) => Quote(id: m.id, mine: m.mine, text: quotable(m), sender: m.sender);
 
   void _answerPicture(String chat, Quote quote, String text) {
     _used();
@@ -1470,7 +1471,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (message == null) {
       _answering.remove(chat);
     } else {
-      _answering[chat] = Quote(id: message.id, mine: message.mine, text: quotable(message), sender: message.sender);
+      _answering[chat] = quoteOf(message);
     }
     _changed();
   }
@@ -1625,6 +1626,30 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _changed();
     }
     _flush();
+  }
+
+  /// Sends an attached picture by itself, encrypted, for an order that answers
+  /// it. What is being written stays. Throws [LinkError], and then it is still
+  /// attached. Null when something is being sent already.
+  Future<Quote?> sendPicture(String chat, Attachment picture) async {
+    if (!_sending.add(chat)) return null;
+    _changed();
+    try {
+      await omemo.look(chat);
+      if (_closed) return null;
+      if (!encryptsTo(chat)) throw LinkError(tr('Not encrypted'));
+      if (picture._url == null || !isSealedFile(picture._url!)) picture._url = await _uploadSealed(picture);
+      if (_closed) return null;
+      used(Feature.file);
+      final (id, url) = (_newId(), picture._url!);
+      store.addWaiting(chat, id, url, _after(chat), urls: [url], encrypted: true);
+      detach(chat, picture);
+      return quoteOf(store.messages(chat).firstWhere((m) => m.id == id));
+    } finally {
+      _sending.remove(chat);
+      _changed();
+      _flush();
+    }
   }
 
   /// Sends a voice message by itself, encrypted. False when it couldn't: then

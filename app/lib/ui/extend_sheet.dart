@@ -1,27 +1,26 @@
 import 'package:flutter/material.dart';
 
-import '../chat/client.dart';
 import '../chat/picture_menu.dart' show PictureSide;
-import '../chat/store.dart';
 import '../words/tr.dart';
-import 'pictures.dart' show PictureView;
 
-/// Asks on which sides the picture in [message] is to become larger, and has
-/// the bot do it.
-Future<void> extendPicture(BuildContext context, ChatClient client, String chat, ChatMessage message) => showModalBottomSheet<void>(
+typedef OnExtend = void Function(Set<PictureSide> sides, int percent, String scene);
+
+/// Asks on which sides [picture] is to become larger.
+Future<void> extendPicture(BuildContext context, Widget picture, OnExtend onExtend) => showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 640),
-      builder: (_) => ExtendSheet(client: client, chat: chat, message: message),
+      builder: (_) => ExtendSheet(picture: picture, onExtend: onExtend),
     );
 
 class ExtendSheet extends StatefulWidget {
-  const ExtendSheet({super.key, required this.client, required this.chat, required this.message});
-  final ChatClient client;
-  final String chat;
-  final ChatMessage message;
+  const ExtendSheet({super.key, required this.picture, required this.onExtend});
+
+  /// Fills a square.
+  final Widget picture;
+  final OnExtend onExtend;
 
   @override
   State<ExtendSheet> createState() => _ExtendSheetState();
@@ -39,14 +38,13 @@ class _ExtendSheetState extends State<ExtendSheet> {
   }
 
   void _send() {
-    widget.client.extend(widget.chat, widget.message, _sides, _percent, _scene.text);
     Navigator.of(context).pop();
+    widget.onExtend(_sides, _percent, _scene.text);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final url = widget.client.pictureIn(widget.message);
     double more(PictureSide side) => _sides.contains(side) ? _percent / 100 : 0;
     return Padding(
       // Above the keyboard.
@@ -58,22 +56,21 @@ class _ExtendSheetState extends State<ExtendSheet> {
           spacing: 12,
           children: [
             Semantics(header: true, child: Text(tr('Extend'), style: theme.textTheme.titleLarge)),
-            if (url != null)
-              Center(
-                child: SizedBox(
-                  height: 200,
-                  child: FittedBox(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      color: theme.colorScheme.surfaceContainerHighest,
-                      // The shape is only known to the picture: this is about how it grows.
-                      padding: EdgeInsets.fromLTRB(
-                          160 * more(PictureSide.left), 160 * more(PictureSide.top), 160 * more(PictureSide.right), 160 * more(PictureSide.bottom)),
-                      child: SizedBox.square(dimension: 160, child: PictureView(url, fit: BoxFit.cover, width: 480)),
-                    ),
+            Center(
+              child: SizedBox(
+                height: 200,
+                child: FittedBox(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    color: theme.colorScheme.surfaceContainerHighest,
+                    // The shape is only known to the picture: this is about how it grows.
+                    padding: EdgeInsets.fromLTRB(
+                        160 * more(PictureSide.left), 160 * more(PictureSide.top), 160 * more(PictureSide.right), 160 * more(PictureSide.bottom)),
+                    child: SizedBox.square(dimension: 160, child: widget.picture),
                   ),
                 ),
               ),
+            ),
             Wrap(
               spacing: 8,
               children: [

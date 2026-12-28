@@ -623,8 +623,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                 ),
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
                                 if (rows[i].length == 1 && client.canRepeat(chat, m)) _Repeats((how) => client.repeat(chat, m, how),
-                                    onUpscale: client.canUpscale(chat) ? (times) => client.upscale(chat, m, times) : null,
-                                    onExtend: client.canExtend(chat) ? () => extendPicture(context, client, chat, m) : null),
+                                    onUpscale: client.canUpscale(chat) ? (times) => client.upscale(chat, ChatClient.quoteOf(m), times) : null,
+                                    onExtend: client.canExtend(chat) ? () => _extend(context, client.pictureIn(m)!, (sides, percent, scene) => client.extend(chat, ChatClient.quoteOf(m), sides, percent, scene)) : null),
                                 if (peer case AgentPeer(session: Session(:final wrapped?)))
                                   if (!wrapped.at.isBefore(m.at) && (after == null || wrapped.at.isBefore(after.at))) _WrappedLine(wrapped),
                                 if (i == 0)
@@ -1807,19 +1807,51 @@ class _Repeats extends StatelessWidget {
           if (onExtend != null)
             OutlinedButton.icon(onPressed: onExtend, style: style, icon: const Icon(Icons.open_with, size: 16), label: Text(tr('Extend'))),
           if (onUpscale case final upscale?)
-            MenuAnchor(
-              menuChildren: [for (final n in [2, 3]) MenuItemButton(onPressed: () => upscale(n), child: Text('$n×'))],
-              builder: (_, menu, _) => OutlinedButton.icon(
-                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-                style: style,
-                icon: const Icon(Icons.zoom_out_map, size: 16),
-                label: Text(tr('Upscale')),
-              ),
+            _Times(
+              upscale,
+              (toggle) => OutlinedButton.icon(onPressed: toggle, style: style, icon: const Icon(Icons.zoom_out_map, size: 16), label: Text(tr('Upscale'))),
             ),
         ],
       ),
     );
   }
+}
+
+Future<void> _extend(BuildContext context, String url, OnExtend onExtend) =>
+    extendPicture(context, PictureView(url, fit: BoxFit.cover, width: 480), onExtend);
+
+/// Asks how many times as large.
+class _Times extends StatelessWidget {
+  const _Times(this.onChosen, this.button);
+  final void Function(int times) onChosen;
+  final Widget Function(VoidCallback toggle) button;
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+        menuChildren: [for (final n in [2, 3]) MenuItemButton(onPressed: () => onChosen(n), child: Text('$n×'))],
+        builder: (_, menu, _) => button(() => menu.isOpen ? menu.close() : menu.open()),
+      );
+}
+
+/// What the picture bot can do with one picture, as small buttons.
+class _PictureTools extends StatelessWidget {
+  const _PictureTools({this.onMark, this.onExtend, this.onUpscale});
+
+  /// To say which part of it is to change.
+  final VoidCallback? onMark;
+  final VoidCallback? onExtend;
+  final void Function(int times)? onUpscale;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onMark != null) IconButton(onPressed: onMark, tooltip: tr('Mark an area'), icon: const Icon(Icons.brush_outlined, size: 18)),
+          if (onExtend != null) IconButton(onPressed: onExtend, tooltip: tr('Extend'), icon: const Icon(Icons.open_with, size: 18)),
+          if (onUpscale case final upscale?)
+            _Times(upscale, (toggle) => IconButton(onPressed: toggle, tooltip: tr('Upscale'), icon: const Icon(Icons.zoom_out_map, size: 18))),
+        ],
+      );
 }
 
 /// The answers to a permission prompt.
@@ -2049,6 +2081,21 @@ class _ComposerState extends ConsumerState<_Composer> {
     }
   }
 
+  /// Sends the picture, and the bot's [order] as an answer to it.
+  Future<void> _order(Attachment f, void Function(Quote) order) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final (:client, :chat) = (client: widget.client, chat: widget.chat);
+    if (client.state != LinkState.online) {
+      messenger.showSnackBar(_notice(Text(tr('Not connected. Send the files once you\'re back online.'))));
+      return;
+    }
+    try {
+      if (await client.sendPicture(chat, f) case final sent?) order(sent);
+    } on LinkError catch (e) {
+      if (messenger.mounted) messenger.showSnackBar(_notice(Text(e.message)));
+    }
+  }
+
   Future<void> _markAnswered(Quote quote, String url) async {
     final messenger = ScaffoldMessenger.of(context);
     final (:client, :chat) = (client: widget.client, chat: widget.chat);
@@ -2273,8 +2320,22 @@ class _ComposerState extends ConsumerState<_Composer> {
                         color: Theme.of(context).colorScheme.onSurface,
                         agent: widget.agent),
                   ),
-                  if (_answered case final url? when !sending && widget.client.canMark(widget.chat))
-                    IconButton(onPressed: () => _markAnswered(quote, url), tooltip: tr('Mark an area'), icon: const Icon(Icons.brush_outlined, size: 20)),
+                  if (_answered case final url? when !sending)
+                    _PictureTools(
+                      onMark: widget.client.canMark(widget.chat) ? () => _markAnswered(quote, url) : null,
+                      onExtend: widget.client.canExtend(widget.chat)
+                          ? () => _extend(context, url, (sides, percent, scene) {
+                                widget.client.extend(widget.chat, quote, sides, percent, scene);
+                                widget.client.answerTo(widget.chat, null);
+                              })
+                          : null,
+                      onUpscale: widget.client.canUpscale(widget.chat)
+                          ? (times) {
+                              widget.client.upscale(widget.chat, quote, times);
+                              widget.client.answerTo(widget.chat, null);
+                            }
+                          : null,
+                    ),
                   IconButton(
                     onPressed: sending ? null : () => widget.client.answerTo(widget.chat, null),
                     tooltip: tr('Cancel reply'),
@@ -2304,7 +2365,18 @@ class _ComposerState extends ConsumerState<_Composer> {
                         onRemove: sending ? null : () => widget.client.detach(widget.chat, f),
                         // A GIF would stand still.
                         onEdit: sending || !(f.isPicture && f.mime != 'image/gif' || f.isVideo) ? null : () => _edit(f),
-                        onMark: sending || !widget.client.canMark(widget.chat) || !identical(f, widget.client.toMark(widget.chat)) ? null : () => _mark(f),
+                        tools: sending || !f.isPicture
+                            ? null
+                            : _PictureTools(
+                                onMark: widget.client.canMark(widget.chat) && identical(f, widget.client.toMark(widget.chat)) ? () => _mark(f) : null,
+                                onExtend: widget.client.canExtend(widget.chat)
+                                    ? () => extendPicture(context, Image.memory(f.bytes, fit: BoxFit.cover, cacheHeight: 480),
+                                        (sides, percent, scene) => _order(f, (sent) => widget.client.extend(widget.chat, sent, sides, percent, scene)))
+                                    : null,
+                                onUpscale: widget.client.canUpscale(widget.chat)
+                                    ? (times) => _order(f, (sent) => widget.client.upscale(widget.chat, sent, times))
+                                    : null,
+                              ),
                       ),
                   ],
                 ),
@@ -2470,10 +2542,10 @@ class _ComposerState extends ConsumerState<_Composer> {
 
 /// A file waiting to go with the message.
 class _Attached extends StatelessWidget {
-  const _Attached(this.file, {required this.onRemove, required this.onEdit, this.onMark});
+  const _Attached(this.file, {required this.onRemove, required this.onEdit, this.tools});
 
-  /// To say which part of it is to change.
-  final VoidCallback? onMark;
+  /// For the picture bot.
+  final Widget? tools;
   final Attachment file;
 
   /// For a picture or a video.
@@ -2519,7 +2591,7 @@ class _Attached extends StatelessWidget {
             name,
             if (onEdit != null) IconButton(onPressed: onEdit, tooltip: tr('Cut {0}', [file.name]), icon: const Icon(Icons.content_cut, size: 18)),
           ],
-          if (onMark != null) IconButton(onPressed: onMark, tooltip: tr('Mark an area'), icon: const Icon(Icons.brush_outlined, size: 18)),
+          ?tools,
           IconButton(onPressed: onRemove, tooltip: tr('Remove {0}', [file.name]), icon: const Icon(Icons.close, size: 18)),
         ],
       ),

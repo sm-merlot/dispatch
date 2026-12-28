@@ -79,6 +79,7 @@ import 'package:client/ui/gif_view.dart';
 import 'package:client/ui/home_screen.dart';
 import 'package:client/ui/host_window.dart';
 import 'package:client/ui/people_view.dart';
+import 'package:client/ui/extend_sheet.dart';
 import 'package:client/ui/mask_page.dart';
 import 'package:client/ui/picture_job_view.dart';
 import 'package:client/ui/picture_options.dart';
@@ -5251,7 +5252,7 @@ void main() {
       client.answerTo(bot, client.store.messages(bot).single);
       await t.pumpAndSettle();
       expect(find.byTooltip('Mark an area'), findsNothing); // its models can't
-      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"models":[{"name":"qwen","makes":["edit"],"usual":["edit"],"mask":true,"loras":[]}]}');
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["upscale"],"models":[{"name":"qwen","makes":["edit"],"usual":["edit"],"mask":true,"extend":true,"loras":[]}]}');
       client.answerTo(bot, client.store.messages(bot).single);
       await t.pumpAndSettle();
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
@@ -5293,6 +5294,19 @@ void main() {
       client.answerTo(bot, null);
       await t.pumpAndSettle();
       expect(find.byTooltip('Mark an area'), findsOneWidget);
+      // Of the others too it can make a larger one.
+      expect((find.byTooltip('Extend').evaluate().length, find.byTooltip('Upscale').evaluate().length), (2, 2));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pumpAndSettle();
+      await picture(t, 'tools');
+      await t.tap(find.byTooltip('Extend').first);
+      await t.pumpAndSettle();
+      expect(find.byType(ExtendSheet), findsOneWidget);
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pumpAndSettle();
+      await picture(t, 'extend');
+      await t.tapAt(const Offset(10, 60));
+      await t.pumpAndSettle();
       client.mark(bot, mask);
       await t.pumpAndSettle();
       // There has to be a text with it.
@@ -5304,6 +5318,16 @@ void main() {
         client.detach(bot, f);
       }
       await t.pumpAndSettle(const Duration(seconds: 5));
+
+      // From the answer, which is over then.
+      client.answerTo(bot, client.store.messages(bot).single);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Upscale'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('2×'));
+      await t.pumpAndSettle();
+      final order = client.store.messages(bot).first;
+      expect((order.body, order.quote?.id, client.answering(bot)), ('upscale 2x', 'p', null));
 
       // What was sent shows the part.
       client.answerTo(bot, null);
@@ -5576,7 +5600,7 @@ void main() {
       final wider = client.store.messages(bot).firstWhere((m) => m.body.startsWith('extend'));
       expect((wider.body, wider.quote?.id), ('extend --model qwen --extend right:50,bottom:50', 'i1'));
       expect(PicturePrompt.parse(wider.body).words(), ['qwen', 'Right side +50 %', 'Bottom +50 %']);
-      client.extend(bot, client.store.messages(bot).firstWhere((m) => m.id == 'i1'), {PictureSide.top}, 10, ' a tall tree ');
+      client.extend(bot, ChatClient.quoteOf(client.store.messages(bot).firstWhere((m) => m.id == 'i1')), {PictureSide.top}, 10, ' a tall tree ');
       expect(client.store.messages(bot).first.body, 'a tall tree --model qwen --extend top:10');
       client.answerTo(bot, client.store.messages(bot).firstWhere((m) => m.id == 's1'));
       await t.enterText(messageOrPerson, 'half a thought');
