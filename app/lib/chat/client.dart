@@ -1007,6 +1007,12 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     return true;
   }
 
+  /// Has the computer add the one behind [link], for all models that it has a
+  /// version for. False when the bot did not say that it will. How it goes is
+  /// in the menu, under [id].
+  Future<bool> addLora(String chat, String id, String link, LoraPlace place) =>
+      askPictureMenu(chat, order: 'add ${jsonEncode({'id': id, 'link': link, ...place.toJson()})}');
+
   /// Has the computer delete it, for all models. False when it is not known to
   /// be gone. What is chosen goes with the new menu.
   Future<bool> deleteLora(String chat, String name) => askPictureMenu(chat, order: 'delete $name');

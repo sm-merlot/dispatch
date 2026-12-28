@@ -2019,4 +2019,12 @@ const inPlatt = {
   'Not saved: the bot isn\'t answering.': 'Nìtt geschbeischert: De Bot òntwòrt nìtt.',
   'This deletes its files on the computer that makes the pictures, for all models. It can\'t be undone.': 'Sinne Fichiers wèrre ùffem Computer, wù d’ Bìller macht, geléscht, fer all Moddèlle. Das kònn mer nìmméh zerìckhoole.',
   'It may not be deleted: there was no answer.': 'Vìelleischt ìsch ’s nìtt geléscht: Kènni Òntwòrt.',
+  'Add a LoRA': 'LoRA dezùhoole',
+  'Link on Civitai': 'Link ùff Civitai',
+  'Paste the link to a LoRA on Civitai.': 'Gìbb de Link vòn eme LoRA ùff Civitai ìn.',
+  'Added for every model it has a version for.': 'Kùmmt dezù fer jéédes Moddèll, wù ’s e Version defòòr gìbbt.',
+  'As on Civitai': 'Wìe ùff Civitai',
+  'Not added: the bot isn\'t answering.': 'Nìtt dezùgehoolt: De Bot òntwòrt nìtt.',
+  'Not added.': 'Nìtt dezùgehoolt.',
+  'You can close this, it goes on.': 'Du kònnsch das zùmache, ’s géht widderscht.',
 };

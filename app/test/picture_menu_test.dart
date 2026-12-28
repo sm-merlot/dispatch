@@ -89,6 +89,20 @@ void main() {
         [for (final (group, loras) in inGroups(const PictureOptions().lorasIn(own, fresh, hidden: hidden))) for (final l in loras) (group, l.short)];
     expect(own.arranges, isTrue);
     expect(menu.arranges, isFalse);
+    // Only while the computer is on.
+    PictureMenu can(bool ready) => PictureMenu.parse('{"ready":$ready,"can":["add"],"adding":[{"id":"x","text":" Done ","over":true,"added":true},{"text":"y"}],"models":[]}')!;
+    expect((can(true).adds, can(false).adds, menu.adds), (true, false, false));
+    expect(can(true).adding, [(id: 'x', text: 'Done', over: true, added: true)]);
+    for (final (link, right) in [
+      ('https://civitai.com/models/12', true),
+      ('https://www.civitai.red/models/12/a-name?modelVersionId=3', true),
+      ('https://civitai.com/api/download/models/3?type=Model', true),
+      ('https://civitai.com/user/x', false),
+      ('https://civitai.com.example.org/models/12', false),
+      ('https://civitai.com/models/12 and more', false),
+    ]) {
+      expect(isLoraLink(link), right, reason: link);
+    }
     expect(list(), [(pinnedLoras, 'A'), ('Style', 'Old ink'), ('cats', 'art-x'), ('Mine', 'Clay'), ('', 'zeta')]);
     expect(list(hidden: true), [(pinnedLoras, 'A'), ('Film', 'Reel'), ('Style', 'Old ink'), ('cats', 'art-x'), ('Mine', 'Clay'), ('', 'zeta')]);
     expect(own.models.single.loras.first.matches('old'), isTrue);

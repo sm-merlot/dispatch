@@ -5393,7 +5393,7 @@ void main() {
       link.online();
       await t.pumpAndSettle();
       final client = clientOf(t);
-      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["arrange","delete"],"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":['
+      client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["arrange","delete","add"],"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":['
           '{"name":"film-grain","own":{"title":"Old film","pinned":true}},{"name":"style-clay","own":{"group":"Favourites"}},{"name":"style-ink"},'
           '{"name":"photo-phone","own":{"hidden":true}},{"name":"photo-night","own":{"hidden":true,"title":"Night","group":"After dark"}}]}]}');
       await t.tap(find.text('Images'));
@@ -5463,6 +5463,31 @@ void main() {
       await t.tap(find.text('Delete'));
       await t.pumpAndSettle();
       expect(find.text('It may not be deleted: there was no answer.'), findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      // A new one gets all of it at once.
+      final add = find.descendant(of: find.byType(LoraSheet), matching: find.text('Add'));
+      Future<void> press() async {
+        await t.tap(find.descendant(of: find.byType(LoraDialog), matching: find.text('Add')));
+        await t.pumpAndSettle();
+      }
+
+      await t.tap(add);
+      await t.pumpAndSettle();
+      expect((find.text('Sensitive').evaluate().length, find.text('Delete…').evaluate().length), (1, 0));
+      await press();
+      expect(find.text('Paste the link to a LoRA on Civitai.'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Link on Civitai'), ' https://civitai.com/models/12/film?modelVersionId=3 ');
+      await t.enterText(find.widgetWithText(TextField, 'Name'), 'Dusk');
+      await picture(t, 'loras-add');
+      await press();
+      expect(find.text('Not added: the bot isn\'t answering.'), findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      await hold();
+      await t.tap(add);
+      await t.pumpAndSettle();
+      expect(find.text('Sensitive'), findsNothing);
       await close(t);
     });
 

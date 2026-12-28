@@ -82,7 +82,7 @@ class _PictureOptionsSheetState extends State<PictureOptionsSheet> {
     final model = now.model == null ? usual : models.where((m) => m.name == now.model).firstOrNull;
     final loras = menu == null ? const <PictureLora>[] : now.lorasIn(menu, _kind, hidden: _hidden);
     final few = loras.length <= 8; // all of them fit here
-    final arranges = (menu?.arranges ?? false) && now.lorasIn(menu!, _kind, hidden: true).isNotEmpty;
+    final arranges = menu != null && (menu.adds || menu.arranges && now.lorasIn(menu, _kind, hidden: true).isNotEmpty);
     Widget title(String text) => Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 4),
           child: Semantics(header: true, child: Text(text, style: theme.textTheme.titleSmall)),
@@ -291,6 +291,8 @@ class _LoraSheetState extends State<LoraSheet> {
                           ]),
                         ),
                       ),
+                      if (menu != null && menu.adds)
+                        TextButton.icon(onPressed: () => _open(null, menu), icon: const Icon(Icons.add), label: Text(tr('Add'))),
                       TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done'))),
                     ],
                   ),
@@ -353,6 +355,16 @@ class _LoraSheetState extends State<LoraSheet> {
         },
       );
 
+  void _open(PictureLora? l, PictureMenu menu) => showDialog<void>(
+        context: context,
+        builder: (_) => LoraDialog(l, client: widget.client, chat: widget.chat, groups: {
+          ...PictureLora.groups,
+          for (final m in menu.models)
+            for (final other in m.loras)
+              if (other.group.isNotEmpty && (!other.place.hidden || widget.client.showsHiddenLoras(widget.chat))) other.group,
+        }),
+      );
+
   Widget _row(PictureLora l, PictureOptions now, PictureMenu menu) => CheckboxListTile(
         controlAffinity: ListTileControlAffinity.leading,
         dense: true,
@@ -367,15 +379,7 @@ class _LoraSheetState extends State<LoraSheet> {
         secondary: !menu.arranges
             ? null
             : IconButton(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => LoraDialog(l, client: widget.client, chat: widget.chat, groups: {
-                    ...PictureLora.groups,
-                    for (final m in menu.models)
-                      for (final other in m.loras)
-                        if (other.group.isNotEmpty && (!other.place.hidden || widget.client.showsHiddenLoras(widget.chat))) other.group,
-                  }),
-                ),
+                onPressed: () => _open(l, menu),
                 tooltip: tr('Options for {0}', [l.label]),
                 icon: const Icon(Icons.more_vert),
               ),
@@ -385,10 +389,13 @@ class _LoraSheetState extends State<LoraSheet> {
 
 String loraGroupWords(String group) => switch (group) { '' => tr('Other'), pinnedLoras => tr('Pinned'), 'Light' => tr('Lighting'), _ when PictureLora.groups.contains(group) => tr(group), _ => group };
 
-/// Its name, its group, and whether it is on the list.
+/// Its name, its group, and whether it is on the list. For a new one also
+/// where it is.
 class LoraDialog extends StatefulWidget {
   const LoraDialog(this.lora, {super.key, required this.client, required this.chat, required this.groups});
-  final PictureLora lora;
+
+  /// Null to add one.
+  final PictureLora? lora;
   final ChatClient client;
   final String chat;
 
@@ -400,27 +407,52 @@ class LoraDialog extends StatefulWidget {
 }
 
 class _LoraDialogState extends State<LoraDialog> {
-  late final _title = TextEditingController(text: widget.lora.place.title);
-  late final _group = TextEditingController(text: switch (widget.lora.place.group) { '' => '', final own => loraGroupWords(own) });
-  late bool _pinned = widget.lora.place.pinned, _hidden = widget.lora.place.hidden;
+  late final _title = TextEditingController(text: _place.title);
+  late final _group = TextEditingController(text: switch (_place.group) { '' => '', final own => loraGroupWords(own) });
+  late final _place = widget.lora?.place ?? const LoraPlace();
+  late bool _pinned = _place.pinned, _hidden = _place.hidden;
   bool _busy = false;
+
+  final _link = TextEditingController();
+
+  /// What the bot was asked to add. Asked again without an answer, it is the
+  /// same: the bot may have it already.
+  (String id, String link)? _asked;
+  Timer? _next;
+
+  /// What the bot says while it adds it.
+  String _going = '';
   String _error = '';
 
   @override
   void dispose() {
+    _next?.cancel();
+    _link.dispose();
     _title.dispose();
     _group.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
+    final link = _link.text.trim(), l = widget.lora;
+    if (l == null && !isLoraLink(link)) return setState(() => _error = tr('Paste the link to a LoRA on Civitai.'));
     setState(() {
       _busy = true;
       _error = '';
     });
-    final said = _group.text.trim(), l = widget.lora;
+    final said = _group.text.trim();
     final group = widget.groups.where((g) => loraGroupWords(g).toLowerCase() == said.toLowerCase()).firstOrNull ?? said;
     final title = _title.text.trim();
+    if (l == null) {
+      if (_asked?.$2 != link) _asked = ('${DateTime.now().microsecondsSinceEpoch}', link);
+      final taken = await widget.client.addLora(widget.chat, _asked!.$1, link, LoraPlace(title: title, group: group, pinned: _pinned, hidden: _hidden));
+      if (!mounted) return;
+      if (taken) return _follow();
+      return setState(() {
+        _busy = false;
+        _error = tr('Not added: the bot isn\'t answering.');
+      });
+    }
     final kept = await widget.client.placeLora(widget.chat, l.name,
         LoraPlace(title: title == l.ownLabel ? '' : title, group: group == l.ownGroup ? '' : group, pinned: _pinned, hidden: _hidden));
     if (!mounted) return;
@@ -431,8 +463,27 @@ class _LoraDialogState extends State<LoraDialog> {
     });
   }
 
-  Future<void> _delete() async {
-    final name = widget.lora.label;
+  /// Until it is over. Without this dialog it goes on too.
+  void _follow() {
+    final now = widget.client.pictureMenu(widget.chat)?.adding.where((a) => a.id == _asked!.$1).firstOrNull;
+    if (now != null && now.added && now.over) return Navigator.pop(context);
+    setState(() {
+      _going = now == null || now.over ? '' : now.text;
+      if (now == null || now.over) {
+        _busy = false;
+        _asked = null;
+        _error = now == null || now.text.isEmpty ? tr('Not added.') : now.text;
+        return;
+      }
+      _next = Timer(const Duration(seconds: 3), () async {
+        await widget.client.askPictureMenu(widget.chat);
+        if (mounted) _follow();
+      });
+    });
+  }
+
+  Future<void> _delete(PictureLora l) async {
+    final name = l.label;
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -449,7 +500,7 @@ class _LoraDialogState extends State<LoraDialog> {
       _busy = true;
       _error = '';
     });
-    final gone = await widget.client.deleteLora(widget.chat, widget.lora.name);
+    final gone = await widget.client.deleteLora(widget.chat, l.name);
     if (!mounted) return;
     if (gone) return Navigator.pop(context);
     setState(() {
@@ -460,25 +511,39 @@ class _LoraDialogState extends State<LoraDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.lora.ownLabel),
+        title: Text(widget.lora?.ownLabel ?? tr('Add a LoRA')),
         scrollable: true,
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           spacing: 12,
           children: [
+            if (widget.lora == null)
+              TextField(
+                controller: _link,
+                enabled: !_busy,
+                autocorrect: false,
+                keyboardType: TextInputType.url,
+                decoration: InputDecoration(
+                    labelText: tr('Link on Civitai'),
+                    hintText: 'https://civitai.com/models/…',
+                    helperText: tr('Added for every model it has a version for.'),
+                    helperMaxLines: 3,
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                    border: const OutlineInputBorder()),
+              ),
             TextField(
               controller: _title,
               maxLength: 60,
               decoration: InputDecoration(
-                  labelText: tr('Name'), hintText: widget.lora.ownLabel, floatingLabelBehavior: FloatingLabelBehavior.always, counterText: '', border: const OutlineInputBorder()),
+                  labelText: tr('Name'), hintText: widget.lora?.ownLabel ?? tr('As on Civitai'), floatingLabelBehavior: FloatingLabelBehavior.always, counterText: '', border: const OutlineInputBorder()),
             ),
             TextField(
               controller: _group,
               maxLength: 60,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                  labelText: tr('Group'), hintText: loraGroupWords(widget.lora.ownGroup), floatingLabelBehavior: FloatingLabelBehavior.always, counterText: '', border: const OutlineInputBorder()),
+                  labelText: tr('Group'), hintText: loraGroupWords(widget.lora?.ownGroup ?? ''), floatingLabelBehavior: FloatingLabelBehavior.always, counterText: '', border: const OutlineInputBorder()),
             ),
             Wrap(
               spacing: 8,
@@ -497,16 +562,20 @@ class _LoraDialogState extends State<LoraDialog> {
                 subtitle: Text(tr('Only on the list while you show sensitive LoRAs.')),
                 onChanged: (on) => setState(() => _hidden = on),
               ),
-            if (widget.client.pictureMenu(widget.chat)?.deletes ?? false)
+            if (widget.lora case final l? when widget.client.pictureMenu(widget.chat)?.deletes ?? false)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(
-                  onPressed: _busy ? null : _delete,
+                  onPressed: _busy ? null : () => _delete(l),
                   style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
                   icon: const Icon(Icons.delete_outline),
                   label: Text(tr('Delete…')),
                 ),
               ),
+            if (_busy && widget.lora == null) ...[
+              LinearProgressIndicator(semanticsLabel: tr('Loading')),
+              if (_going.isNotEmpty) Text('$_going\n${tr('You can close this, it goes on.')}'),
+            ],
             if (_error.isNotEmpty)
               Semantics(
                 liveRegion: true,
@@ -515,8 +584,8 @@ class _LoraDialogState extends State<LoraDialog> {
           ],
         ),
         actions: [
-          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: _busy ? null : _save, child: Text(tr('Save'))),
+          TextButton(onPressed: _busy && _going.isEmpty ? null : () => Navigator.pop(context), child: Text(_going.isEmpty ? tr('Cancel') : tr('Close'))),
+          FilledButton(onPressed: _busy ? null : _save, child: Text(widget.lora == null ? tr('Add') : tr('Save'))),
         ],
       );
 }
