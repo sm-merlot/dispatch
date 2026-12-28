@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.128.0
+
+### Minor Changes
+
+- 16ed7b5: Mark an area of a picture for the image bot: paint over what is to change, and the rest stays exactly as it is.
+- 22de60d: The picture options switch between new and edited pictures, so both can be chosen at any time. With editing chosen, a prompt without a picture is not sent.
+
 ## 0.127.0
 
 ### Minor Changes
