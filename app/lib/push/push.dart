@@ -18,6 +18,7 @@ import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../state.dart';
 import '../xmpp/link.dart' show LinkState;
+import 'muted.dart';
 import 'reader.dart';
 /// A notification that was tapped. [session] is an agent's name or a person's
 /// address; an alert has none. [account]: whose it is, empty when the server
@@ -289,6 +290,12 @@ class PushNotifier extends Notifier<PushSettings> {
     if (ref.mounted) await _register();
   }
 
+  /// After a chat was hidden, or is shown again.
+  Future<void> hiddenChanged(ChatClient client) async {
+    await noteMuted(client.account, client.store);
+    if (ref.mounted) await _register();
+  }
+
   /// For each account: with its board server, or without one the chat server.
   Future<void> _register() async {
     final token = _token;
@@ -321,6 +328,7 @@ class PushNotifier extends Notifier<PushSettings> {
               'sessions': state.sessions,
               'alerts': state.alerts,
               'people': state.people,
+              if (hiddenChats(prefs, account) case final hidden when server != null && hidden.isNotEmpty) 'hidden': hidden,
               // To tell with a notification whose it is.
               if (server != null) 'address': ?account,
               // To see which versions are in use.

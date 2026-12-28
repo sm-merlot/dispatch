@@ -479,6 +479,15 @@ class Omemo {
     }
   }
 
+  /// Starts anew with all devices of [address], whose messages were not read
+  /// for a while: after too many, the next could not be read either.
+  Future<void> renew(String address, bool Function(String address) known) {
+    final devices = {for (final d in keys.devices(address)) if (d.listed && !d.blocked) (address, d.id)};
+    _healed.removeAll(devices);
+    _lost.addAll(devices);
+    return settle(known);
+  }
+
   /// After reading: replaces the keys that were used, and answers those who
   /// wait for a sign that theirs arrived. Only [known] people hear from us.
   Future<void> settle(bool Function(String address) known) => _quietly(() async {

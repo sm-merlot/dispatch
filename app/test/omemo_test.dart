@@ -476,6 +476,36 @@ void main() {
     await until(() => b2.texts(alice).last == 'thanks', 'the copy');
   });
 
+  test('a device that hides a chat takes nothing of it, until it shows it again', () async {
+    final a = await user(alice), b = await user(bob), b2 = await user(bob);
+    a.client.send(bob, 'one');
+    await until(() => b.said(alice).length == 1 && b2.said(alice).length == 1, 'one');
+    b2.client.hide(alice);
+    expect((b2.said(alice).length, b2.client.person(alice), b2.client.people.length), (0, null, 0));
+    expect(b2.client.hiddenChats.keys, [alice]);
+    a.client.send(bob, 'live');
+    b.client.send(alice, 'from the other device');
+    await until(() => b.said(alice).length == 3 && a.said(bob).length == 3, 'live');
+    b2.link.offline();
+    a.client.send(bob, 'missed');
+    await until(() => b.said(alice).length == 4, 'missed');
+    b2.link.online();
+    await until(() => b2.client.state == LinkState.online);
+    await b2.client.loadOlder(alice);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect((b2.said(alice).length, b2.client.unread().length), (0, 0));
+    // Also after a start.
+    expect(ChatStore(b2.db).hidden, {alice});
+    b2.client.unhide(alice);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    a.client.send(bob, 'again');
+    await until(() => b2.said(alice).isNotEmpty, 'again');
+    await b2.client.loadOlder(alice);
+    expect(b2.texts(alice), ['again']);
+    b2.client.send(alice, 'hello');
+    await until(() => a.texts(bob).last == 'hello' && b.texts(alice).last == 'hello', 'hello');
+  });
+
   test('two devices that start with the same key are both read', () async {
     final a = await user(alice), a2 = await user(alice), b = await user(bob);
     final bundle = hub.items[(bob, 'eu.siacs.conversations.axolotl.bundles:${b.client.store.keys.id}')]!;

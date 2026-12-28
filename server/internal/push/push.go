@@ -75,6 +75,8 @@ type Device struct {
 	Alerts   bool `json:"alerts"`
 	// People is missing from an app that has no chats with people.
 	People bool `json:"people,omitempty"`
+	// Hidden are the people whose chat this device leaves out.
+	Hidden []string `json:"hidden,omitempty"`
 	// Version and System ("ios", "macos", "android") are missing from an app
 	// before 0.43.
 	Version string `json:"version,omitempty"`
@@ -102,7 +104,7 @@ func (d Device) wants(n Note) bool {
 	case n.Kind == Alert:
 		return d.Alerts
 	case strings.Contains(n.Session, "@"): // no agent's name has one
-		return d.People
+		return d.People && !slices.Contains(d.Hidden, n.Session)
 	}
 	return d.Sessions
 }
@@ -278,7 +280,7 @@ func (d Device) check() error {
 	if d.Platform != Apple && d.Platform != Android {
 		return errors.New("unknown platform")
 	}
-	if len(d.Address) > 1024 {
+	if len(d.Address) > 1024 || len(d.Hidden) > 100 || slices.ContainsFunc(d.Hidden, func(a string) bool { return len(a) > 1024 }) {
 		return errors.New("that is no address")
 	}
 	if len(d.Version) > 40 || len(d.System) > 20 {

@@ -4,15 +4,15 @@
 
 ### Minor Changes
 
-- 80c704a: Picture options: add a LoRA with its link on Civitai, right from the list, and give it a name and a group, pin it or mark it as sensitive in the same step. It counts for every model the LoRA has a version for.
+- 80c704a: Picture options: add a LoRA with its link on Civitai, right from the list, and give it a name and a group, or pin it in the same step. It counts for every model the LoRA has a version for.
 
 ## 0.118.0
 
 ### Minor Changes
 
-- 8b2c7a0: Picture options: LoRAs can have your own names and groups, be pinned to the top, and be marked as sensitive: those are only listed while you show them. You can also delete one for good, on the computer that makes the pictures. The bot keeps it, so it is the same on all your devices.
+- 8b2c7a0: Picture options: LoRAs can have your own names and groups, and be pinned to the top. You can also delete one for good, on the computer that makes the pictures. The bot keeps it, so it is the same on all your devices.
   
-  Clearing the chat with the picture bot also sets its picture options back to the defaults, and takes the sensitive LoRAs off the list again.
+  Clearing the chat with the picture bot also sets its picture options back to the defaults.
 
 ## 0.117.2
 

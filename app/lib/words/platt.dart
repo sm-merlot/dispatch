@@ -2027,4 +2027,10 @@ const inPlatt = {
   'Not added: the bot isn\'t answering.': 'Nìtt dezùgehoolt: De Bot òntwòrt nìtt.',
   'Not added.': 'Nìtt dezùgehoolt.',
   'You can close this, it goes on.': 'Du kònnsch das zùmache, ’s géht widderscht.',
+  'Hide on this device': 'Ùff dèm Apparaad verschdéckle',
+  'Hide {0} on this device?': '{0} ùff dèm Apparaad verschdéckle?',
+  'Its messages are deleted here and new ones are not loaded. Nothing changes on your other devices.\n\nTo bring it back, hold the title “Settings” in the settings. It then starts empty.': 'D’ Nòhrìschde wèrre dò geléscht, ùnn nèije wèrre nìtt gehoolt. Ùff dinne ònnere Apparaade ännert sisch nìx.\n\nFer de Chat zerìckzehoole, hall ìn de Ìnschdéllùnge owwe ’s Wòrt „Ìnschdéllùnge“ gedrìggt. Èr fòngt dònn leer òn.',
+  'Hidden on this device': 'Ùff dèm Apparaad verschdéckelt',
+  'Hide': 'Verschdéckle',
+  'Show': 'Zeije',
 };

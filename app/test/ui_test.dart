@@ -4989,6 +4989,63 @@ void main() {
       await close(t);
     });
 
+    testWidgets('a bot is hidden on this device, and brought back', (t) async {
+      if (shots != null) await fonts(t);
+      const bot = 'images@chat.merlot.family';
+      final push = FakePush();
+      final asked = <Map<String, Object>?>[];
+      final link = FakeLink()..roster[bot] = {'subscription': 'both', 'name': 'Images'};
+      final feed = await open(t, account: MemoryAccount(signedIn), link: link, push: push, registrar: (_, _, wants) async {
+        asked.add(wants);
+        return 204;
+      });
+      await send(t, feed, board());
+      push.token.add('T1');
+      link.online();
+      await t.pumpAndSettle();
+      void hear(String id) => link.receive("<message from='$bot/x' to='me@example.org' type='chat' id='$id'><body>Your picture $id</body></message>");
+      hear('1');
+      await t.pumpAndSettle();
+      Future<void> settings() async {
+        await t.tap(find.byTooltip('Settings').first);
+        await t.pumpAndSettle();
+        await t.longPress(find.descendant(of: find.byType(AppBar), matching: find.text('Settings')));
+        await t.pumpAndSettle();
+      }
+
+      await settings();
+      expect(find.text('Hidden on this device'), findsNothing);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.text('Images'), 200, scrollable: find.byType(Scrollable).first);
+      await t.tap(find.text('Images'));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(PersonMenu));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Hide on this device'));
+      await t.pumpAndSettle();
+      await picture(t, 'hide');
+      await t.tap(find.text('Hide'));
+      await t.pumpAndSettle();
+      final client = clientOf(t);
+      expect(client.store.count(bot), 0);
+      expect(asked.last!['hidden'], [bot]);
+      hear('2');
+      await t.pumpAndSettle();
+      expect((client.store.count(bot), client.unread().length), (0, 0));
+      expect(find.text('Images', skipOffstage: false), findsNothing);
+      await settings();
+      expect(find.text('Hidden on this device'), findsOneWidget);
+      await picture(t, 'hidden');
+      await t.tap(find.text('Show'));
+      await t.pumpAndSettle();
+      expect(asked.last!.containsKey('hidden'), isFalse);
+      hear('3');
+      await t.pumpAndSettle();
+      expect([for (final m in client.store.messages(bot)) m.body], ['Your picture 3']);
+      await close(t);
+    });
+
     for (final (where, size) in [('phone', const Size(390, 844)), ('tablet', const Size(1200, 760))]) {
       testWidgets('the picture bot is with the agents, on a $where', (t) async {
         const bot = 'images@chat.merlot.family';

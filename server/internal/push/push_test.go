@@ -201,7 +201,7 @@ func TestPeople(t *testing.T) {
 	for _, d := range []Device{
 		{ID: "all", Platform: Apple, Token: "aa", Sessions: true, People: true},
 		{ID: "old", Platform: Apple, Token: "bb", Sessions: true, Alerts: true},
-		{ID: "people", Platform: Apple, Token: "cc", People: true},
+		{ID: "people", Platform: Apple, Token: "cc", People: true, Hidden: []string{"bot@example.net"}},
 	} {
 		if err := s.Register(d); err != nil {
 			t.Fatal(err)
@@ -213,6 +213,7 @@ func TestPeople(t *testing.T) {
 	}{
 		{Note{Kind: Person, Session: "ana@example.net"}, 2},
 		{Note{Kind: Clear, Session: "ana@example.net"}, 2},
+		{Note{Kind: Person, Session: "bot@example.net"}, 1},
 		{Note{Kind: Clear, Session: "home"}, 2},
 		{Note{Kind: Message, Session: "home"}, 2},
 	} {

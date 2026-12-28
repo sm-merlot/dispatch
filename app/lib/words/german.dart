@@ -2032,4 +2032,10 @@ const inGerman = {
   'Not added: the bot isn\'t answering.': 'Nicht hinzugefügt: Der Bot antwortet nicht.',
   'Not added.': 'Nicht hinzugefügt.',
   'You can close this, it goes on.': 'Du kannst das schließen, es läuft weiter.',
+  'Hide on this device': 'Auf diesem Gerät ausblenden',
+  'Hide {0} on this device?': '{0} auf diesem Gerät ausblenden?',
+  'Its messages are deleted here and new ones are not loaded. Nothing changes on your other devices.\n\nTo bring it back, hold the title “Settings” in the settings. It then starts empty.': 'Die Nachrichten werden hier gelöscht und neue nicht geladen. Auf deinen anderen Geräten ändert sich nichts.\n\nZum Zurückholen halte in den Einstellungen den Titel „Einstellungen“ gedrückt. Der Chat ist dann leer.',
+  'Hidden on this device': 'Auf diesem Gerät ausgeblendet',
+  'Hide': 'Ausblenden',
+  'Show': 'Anzeigen',
 };
