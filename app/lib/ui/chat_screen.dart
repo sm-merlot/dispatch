@@ -68,6 +68,7 @@ import 'look_screen.dart';
 import 'media_screen.dart';
 import 'marks.dart';
 import 'patience.dart';
+import 'extend_sheet.dart';
 import 'mask_page.dart';
 import 'picture_job_view.dart';
 import 'picture_options.dart';
@@ -636,7 +637,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                 if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
                                 if (rows[i].length == 1 && client.canRepeat(chat, m)) _Repeats((how) => client.repeat(chat, m, how),
                                     onMark: client.canMark(chat) ? () => _mark(client, chat, m) : null,
-                                    onUpscale: client.canUpscale(chat) ? (times) => client.upscale(chat, m, times) : null),
+                                    onUpscale: client.canUpscale(chat) ? (times) => client.upscale(chat, m, times) : null,
+                                    onExtend: client.canExtend(chat) ? () => extendPicture(context, client, chat, m) : null),
                                 if (peer case AgentPeer(session: Session(:final wrapped?)))
                                   if (!wrapped.at.isBefore(m.at) && (after == null || wrapped.at.isBefore(after.at))) _WrappedLine(wrapped),
                                 if (i == 0)
@@ -1792,7 +1794,8 @@ class FileView extends StatelessWidget {
 
 /// Below a picture that the bot made: to have it made once more.
 class _Repeats extends StatelessWidget {
-  const _Repeats(this.onRepeat, {this.onMark, this.onUpscale});
+  const _Repeats(this.onRepeat, {this.onMark, this.onUpscale, this.onExtend});
+  final VoidCallback? onExtend;
   final void Function(int times)? onUpscale;
   final VoidCallback? onMark;
   final void Function(Repeat) onRepeat;
@@ -1818,6 +1821,8 @@ class _Repeats extends StatelessWidget {
             ),
           if (onMark != null)
             OutlinedButton.icon(onPressed: onMark, style: style, icon: const Icon(Icons.brush_outlined, size: 16), label: Text(tr('Mark an area'))),
+          if (onExtend != null)
+            OutlinedButton.icon(onPressed: onExtend, style: style, icon: const Icon(Icons.open_with, size: 16), label: Text(tr('Extend'))),
           if (onUpscale case final upscale?)
             MenuAnchor(
               menuChildren: [for (final n in [2, 3]) MenuItemButton(onPressed: () => upscale(n), child: Text('$n×'))],

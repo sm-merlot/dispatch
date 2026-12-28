@@ -1299,6 +1299,18 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!_closed) _answerPicture(chat, _quoteOf(picture), 'upscale ${times}x');
   }
 
+  bool canExtend(String chat) => takesOptions(chat) && (pictureMenu(chat)?.of(PictureKind.edit).any((m) => m.extends_) ?? false);
+
+  /// Asks the bot to make [picture] larger on these [sides], by [percent] of it
+  /// each. [scene] can say what the whole shows.
+  void extend(String chat, ChatMessage picture, Set<PictureSide> sides, int percent, [String scene = '']) {
+    if (_closed || sides.isEmpty) return;
+    final where = [for (final s in PictureSide.values) if (sides.contains(s)) '${s.name}:$percent'].join(',');
+    // The bot knows this word as none.
+    final text = scene.trim().isEmpty ? 'extend' : scene.trim();
+    _answerPicture(chat, _quoteOf(picture), '${_withOptions(chat, text, PictureKind.edit)} --extend $where');
+  }
+
   Quote _quoteOf(ChatMessage m) => Quote(id: m.id, mine: m.mine, text: quotable(m), sender: m.sender);
 
   void _answerPicture(String chat, Quote quote, String text) {

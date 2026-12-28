@@ -5506,7 +5506,7 @@ void main() {
       await t.pumpAndSettle();
       final client = ProviderScope.containerOf(t.element(find.byType(PeopleView))).read(chatProvider)!;
       client.store.setPictureMenu(bot, '{"worker":"M4","ready":true,"can":["upscale"],"models":[{"name":"krea","makes":["new"],"usual":["new"],"loras":[]},'
-          '{"name":"qwen","makes":["edit"],"usual":["edit"],"loras":[]}]}');
+          '{"name":"qwen","makes":["edit"],"usual":["edit"],"extend":true,"loras":[]}]}');
       String address(String n) => 'aesgcm://files.example.org/$n.png#${'ab' * 44}';
       Incoming one(String id, String body, int at, {bool mine = false, bool picture = false}) => Incoming(
           chat: bot, mine: mine, at: ago(at), id: id, body: body, urls: [if (picture) body.split('\n').last], secrecy: Secrecy.encrypted);
@@ -5540,6 +5540,23 @@ void main() {
       await t.pumpAndSettle();
       final larger = client.store.messages(bot).firstWhere((m) => m.body.startsWith('upscale'));
       expect((larger.body, larger.quote?.id), ('upscale 3x', 'i1'));
+
+      // Larger on some sides, with what could be there.
+      await t.ensureVisible(find.text('Extend'));
+      await t.tap(find.text('Extend'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Left side'));
+      await t.tap(find.text('Bottom'));
+      await t.tap(find.text('+50 %'));
+      await t.pumpAndSettle();
+      await picture(t, 'extend');
+      await t.tap(find.widgetWithText(FilledButton, 'Extend'));
+      await t.pumpAndSettle();
+      final wider = client.store.messages(bot).firstWhere((m) => m.body.startsWith('extend'));
+      expect((wider.body, wider.quote?.id), ('extend --model qwen --extend right:50,bottom:50', 'i1'));
+      expect(PicturePrompt.parse(wider.body).words(), ['qwen', 'Right side +50 %', 'Bottom +50 %']);
+      client.extend(bot, client.store.messages(bot).firstWhere((m) => m.id == 'i1'), {PictureSide.top}, 10, ' a tall tree ');
+      expect(client.store.messages(bot).first.body, 'a tall tree --model qwen --extend top:10');
       client.answerTo(bot, client.store.messages(bot).firstWhere((m) => m.id == 's1'));
       await t.enterText(messageOrPerson, 'half a thought');
       await t.pumpAndSettle();

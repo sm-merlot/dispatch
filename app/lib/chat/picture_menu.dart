@@ -107,7 +107,7 @@ List<(String, List<PictureLora>)> inGroups(Iterable<PictureLora> loras) {
 }
 
 class PictureModel {
-  const PictureModel(this.name, {this.title = '', this.makes = const {}, this.usual = const {}, this.steps, this.size, this.masks = false, this.loras = const []});
+  const PictureModel(this.name, {this.title = '', this.makes = const {}, this.usual = const {}, this.steps, this.size, this.masks = false, this.extends_ = false, this.loras = const []});
   final String name;
   final String title;
   final Set<PictureKind> makes;
@@ -119,8 +119,23 @@ class PictureModel {
 
   /// It can change a marked area only.
   final bool masks;
+
+  /// It can make a picture larger on some sides, with what could be there.
+  final bool extends_;
   final List<PictureLora> loras;
   String get label => title.isEmpty ? name : title;
+}
+
+/// Where a picture can become larger, by the bot's names.
+enum PictureSide {
+  left('Left side'),
+  top('Top'),
+  right('Right side'),
+  bottom('Bottom');
+
+  const PictureSide(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// The ways to have a picture made once more, and what the bot calls them.
@@ -221,6 +236,7 @@ class PictureMenu {
               steps: m['steps'] is int ? m['steps'] as int : null,
               size: switch (m['size']) { [final int w, final int h] => (w, h), _ => null },
               masks: m['mask'] == true,
+              extends_: m['extend'] == true,
               loras: [
                 if (m['loras'] case final List loras)
                   for (final l in loras)
@@ -373,6 +389,7 @@ class PicturePrompt {
           ...switch (name) {
             'lora' => [for (final l in value.split(RegExp(r'\s*[,;]\s*'))) if (l.isNotEmpty) _lora(l, menu)],
             'mask' => [], // is shown as a picture
+            'extend' => [for (final s in value.split(RegExp(r'\s*[,;]\s*'))) if (s.isNotEmpty) _side(s)],
             'steps' => [tr('{0} steps', [value])],
             'seed' => [tr('seed {0}', [value])],
             'preview' => [previewWords(int.tryParse(value))],
@@ -381,6 +398,11 @@ class PicturePrompt {
             _ => [value],
           },
       ];
+
+  static String _side(String written) {
+    final [name, ...percent] = written.split(':');
+    return [PictureSide.values.asNameMap()[name]?.label ?? name, for (final p in percent) '+$p %'].join(' ');
+  }
 
   /// The address of the picture that says what is to change.
   String? get mask => options.where((o) => o.$1 == 'mask').firstOrNull?.$2;
@@ -395,7 +417,7 @@ class PicturePrompt {
 
   // As the bot reads them (imagebot/options.py). Phones turn "--" into a dash.
   static final _last =
-      RegExp(r'(?:^|\s)(?:--|[—–])\s?(model|lora|steps|size|seed|preview|mask)[ =]+([^\s,;]+(?:\s*[,;]\s*(?![-—–])[^\s,;]+)*)[,;]?\s*$', caseSensitive: false);
+      RegExp(r'(?:^|\s)(?:--|[—–])\s?(model|lora|steps|size|seed|preview|mask|extend)[ =]+([^\s,;]+(?:\s*[,;]\s*(?![-—–])[^\s,;]+)*)[,;]?\s*$', caseSensitive: false);
 
   static PicturePrompt parse(String text) {
     final options = <(String, String)>[];
