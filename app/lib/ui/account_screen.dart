@@ -60,7 +60,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     String? error;
     try {
       error = await ref.read(accountCheckProvider)(account);
-      if (error == null) await ref.read(accountsProvider.notifier).add(account);
+      final tab = ref.read(tabProvider.notifier);
+      if (error == null) {
+        await ref.read(accountsProvider.notifier).add(account);
+        tab.showFor(address);
+      }
     } on Exception catch (e) {
       error = tr('Couldn\'t sign in: {0}', [e]);
     }

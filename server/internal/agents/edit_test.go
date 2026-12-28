@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -24,12 +25,12 @@ func TestEdit(t *testing.T) {
 		want              error
 		note, keys        string
 	}{
-		"works on it":            {"busy", said(now, "[R] [#6] Hi") + ends + said(now, old), c, nil, stoppedFor, "Escape"},
-		"twice":                  {"busy", said(now, old) + said(now, mark+" "+stoppedFor+" Paint it green."), c, nil, follows, ""},
-		"works on another":       {"busy", said(now, "[R] [#6] Hi") + queuedIn(old), c, nil, follows, ""},
-		"others came since":      {"busy", said(now, old) + queuedIn("[R] [#8] And?"), c, nil, follows, ""},
-		"in Claude's queue":      {"busy", said(now, "[R] [#6] Hi"), unread, nil, follows, ""},
-		"was stopped":            {"demo", said(now, old), c, nil, follows, ""},
+		"works on it":            {"busy", said(now, "[R] [#6] Hi") + ends + said(now, old), c, nil, fmt.Sprintf(stoppedFor, Owner), "Escape"},
+		"twice":                  {"busy", said(now, old) + said(now, mark+" "+fmt.Sprintf(stoppedFor, Owner)+" Paint it green."), c, nil, fmt.Sprintf(follows, Owner), ""},
+		"works on another":       {"busy", said(now, "[R] [#6] Hi") + queuedIn(old), c, nil, fmt.Sprintf(follows, Owner), ""},
+		"others came since":      {"busy", said(now, old) + queuedIn("[R] [#8] And?"), c, nil, fmt.Sprintf(follows, Owner), ""},
+		"in Claude's queue":      {"busy", said(now, "[R] [#6] Hi"), unread, nil, fmt.Sprintf(follows, Owner), ""},
+		"was stopped":            {"demo", said(now, old), c, nil, fmt.Sprintf(follows, Owner), ""},
 		"done":                   {"demo", said(now, old) + ends, c, ErrDone, "", ""},
 		"done, works on another": {"busy", said(now, old) + ends + said(now, "[R] [#8] And?"), c, ErrDone, "", ""},
 		"cleared since":          {"busy", cleared, c, ErrDone, "", ""},
@@ -96,7 +97,7 @@ func TestEditBeforeTheFirstWord(t *testing.T) {
 	tm, _ := timers(r, pod)
 	tm.Pod = &restorePod{fakePod: pod}
 	line, err := tm.Edit(context.Background(), "busy", Correction{Mark: "[#7]", Text: "[#7] Blue."})
-	if err != nil || line != "→ busy (open)" || pod.written["%1"] != "[#7] "+stoppedFor+" Blue." {
+	if err != nil || line != "→ busy (open)" || pod.written["%1"] != "[#7] "+fmt.Sprintf(stoppedFor, Owner)+" Blue." {
 		t.Errorf("%q, %v, typed %q", line, err, pod.written["%1"])
 	}
 }

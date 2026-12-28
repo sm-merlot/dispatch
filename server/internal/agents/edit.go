@@ -29,8 +29,8 @@ type Correction struct {
 var ErrDone = errors.New("it has already dealt with that message")
 
 const (
-	stoppedFor = "[Scott edited this message while you worked on it, so you were stopped. This text replaces the earlier one. What you did for that one is not undone.]"
-	follows    = "[Scott edited this message. This text replaces the earlier one: don't act on that any more.]"
+	stoppedFor = "[%s edited this message while you worked on it, so you were stopped. This text replaces the earlier one. What you did for that one is not undone.]"
+	follows    = "[%s edited this message. This text replaces the earlier one: don't act on that any more.]"
 )
 
 // Edit gives an agent the new text of a message. One that still waits in the
@@ -75,10 +75,10 @@ func (t *Timers) Edit(ctx context.Context, name string, c Correction) (string, e
 	if !c.Unread && !slices.ContainsFunc(turn, has) {
 		return "", ErrDone
 	}
-	note := follows
+	note := fmt.Sprintf(follows, Owner)
 	// A message that came while it worked on something else must not end that.
 	if len(turn) == 1 && has(turn[0]) && cl.busy() && t.interrupt(ctx, name, cl.pane) {
-		note = stoppedFor
+		note = fmt.Sprintf(stoppedFor, Owner)
 	}
 	return t.give(ctx, name, c.Mark+" "+note+rest)
 }

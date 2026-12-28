@@ -8,6 +8,7 @@ import '../calls/calls.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
 import '../chat/store.dart' show Contact;
+import '../push/push.dart' show tabProvider;
 import '../state.dart';
 import '../xmpp/link.dart' show ChatAccount;
 import 'account_screen.dart';
@@ -24,15 +25,17 @@ final _agentsProvider = FutureProvider.family<Set<String>, String>((ref, account
 });
 
 /// [client] is null while its chats are being opened.
-typedef OtherAccount = ({String address, ChatClient? client, Set<String> agents});
+/// [apart]: its agents are on the board that is shown.
+typedef OtherAccount = ({String address, ChatClient? client, Set<String> agents, bool apart});
 
 /// The accounts that are not in front, the next one first.
 List<OtherAccount> otherAccounts(WidgetRef ref) {
   final front = ref.watch(addressProvider);
   final chats = ref.watch(chatsProvider);
+  final board = ref.watch(boardAccountProvider).value;
   final all = [for (final a in ref.watch(accountsProvider).value ?? const <ChatAccount>[]) a.address]..sort();
   final at = all.indexOf(front ?? '');
-  return [for (final a in [...all.skip(at + 1), ...all.take(at < 0 ? 0 : at)]) (address: a, client: chats[a], agents: ref.watch(_agentsProvider(a)).value ?? const {})];
+  return [for (final a in [...all.skip(at + 1), ...all.take(at < 0 ? 0 : at)]) (address: a, client: chats[a], apart: a == board, agents: ref.watch(_agentsProvider(a)).value ?? const {})];
 }
 
 /// How many messages are new, and people who ask to be added. Of the agents
@@ -41,8 +44,11 @@ int newIn(OtherAccount account) {
   final client = account.client;
   if (client == null) return 0;
   final cards = {for (final name in account.agents) client.address(name)};
-  var count = client.asking.length;
+  // The agents of the board that is shown have their own tab.
+  bool elsewhere(String chat) => account.apart && (client.isAgent(chat) || client.isBot(chat));
+  var count = client.asking.where((a) => !elsewhere(a)).length;
   client.unread().forEach((chat, n) {
+    if (elsewhere(chat)) return;
     if (!client.isAgent(chat) || client.isBot(chat) || cards.contains(chat)) count += n;
   });
   return count;
@@ -55,7 +61,9 @@ Future<void> switchAccount(BuildContext context, WidgetRef ref, String address) 
     ..clearSnackBars()
     ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2)));
   if (ref.read(callsProvider)?.busy ?? false) return say(tr('You can switch after the call.'));
+  final tab = ref.read(tabProvider.notifier);
   await ref.read(accountsProvider.notifier).show(address);
+  tab.showFor(address);
   say(address);
 }
 

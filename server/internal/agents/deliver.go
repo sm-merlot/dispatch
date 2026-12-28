@@ -49,7 +49,7 @@ func find(reg map[string]entry, name string) (string, bool) {
 	return "", false
 }
 
-const loginFix = "run /login in any Claude session in code-server, then resend"
+const loginFix = "run /login in any Claude in the terminal, then resend"
 
 // Deliver gives an agent a message from Scott, and starts it when it is
 // closed. The answer is one line for him: "→ …" when

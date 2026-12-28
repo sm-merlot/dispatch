@@ -189,7 +189,7 @@ func (t *Timers) startNow(ctx context.Context, name, dir, text string) (string, 
 	case up:
 		return fmt.Sprintf("%s (%s)", name, how), nil
 	case stuck:
-		return fmt.Sprintf("%s (%s, but waiting on a startup screen; Scott was told)", name, how), nil
+		return fmt.Sprintf("%s (%s, but waiting on a startup screen; %s was told)", name, how, Owner), nil
 	}
 	return "", errExited
 }
@@ -453,7 +453,7 @@ func (t *Timers) Remove(ctx context.Context, l Removal) (string, error) {
 		return "", err
 	}
 	if c := running["general"]; l.Pane == "" || c.pane != l.Pane {
-		return "", Refusal("only general removes an agent, when Scott asks for it")
+		return "", Refusal("only general removes an agent, when " + Owner + " asks for it")
 	}
 	if isGeneral(name, reg[name]) {
 		return "", Refusal("general can't be removed")

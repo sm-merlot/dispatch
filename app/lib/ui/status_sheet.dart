@@ -106,7 +106,7 @@ class StatusSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final client = ref.watch(chatProvider);
+    final client = ref.watch(agentChatProvider);
     return client == null
         ? _sheet(context, ref, null)
         : ListenableBuilder(listenable: client, builder: (context, _) => _sheet(context, ref, client));

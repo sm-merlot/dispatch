@@ -3,7 +3,8 @@ name: Agent server image
 # Builds and pushes <dockerhub user>/agent-server:<short sha> (amd64), for
 # sm-merlot/home, on every push to main that touches the server, or by hand.
 # A release (release.yml) also gets :<version>, which never changes after.
-# There is no :latest: the deployment names a version.
+# :latest is the newest release, for agents/compose.yaml. The deployment at home
+# names a version.
 #
 # No Docker daemon on the homelab runners: crane appends one layer, with the
 # binary and tmux, onto Debian. Debian bookworm because its tmux is the one in
@@ -79,5 +80,6 @@ jobs:
           crane mutate "$image" --entrypoint /usr/local/bin/agent-server --user 1000:1000 --env LC_ALL=C.UTF-8 --exposed-ports 8080/tcp -t "$image"
           if [ "$RELEASE" = true ]; then
             crane tag "$image" "$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' server/cmd/agent-server/package.json)"
+            crane tag "$image" latest
           fi
           echo "pushed $image"

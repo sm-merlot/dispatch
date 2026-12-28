@@ -368,18 +368,18 @@ func (t *Timers) wrapupPrompt(name string, wanted bool) string {
 	why := "this session is idle, so it is being wrapped up to free its context."
 	outcome := fmt.Sprintf("the window closes; the next message for %s starts a fresh Claude from state.md", name)
 	// He reads it when he needs the agent again: no message, no notification.
-	tell := "Do not send Scott a message about the wrap-up: the note in step 4 is in your chat when he needs you again. " +
-		"Message him only if something is wrong, or for an answer you need and have not asked for yet."
-	note, about := " \"<note>\"", "The note is one or two short lines of plain text for Scott, without backticks: what you got to (result of the last task, PRs merged or open), "+
+	tell := "Do not send " + Owner + " a message about the wrap-up: the note in step 4 is in your chat when you are needed again. " +
+		"Send one only if something is wrong, or for an answer you need and have not asked for yet."
+	note, about := " \"<note>\"", "The note is one or two short lines of plain text for "+Owner+", without backticks: what you got to (result of the last task, PRs merged or open), "+
 		"then what you wait for and on whom, or what still runs. "
 	if wanted {
-		why = "Scott asked for it in the app, so do it now."
+		why = Owner + " asked for it in the app, so do it now."
 	}
 	if name == "general" {
 		// It is cleared after every dispatch: a note each time is noise.
 		outcome = "the window stays, your context is cleared (/clear), and the notes come back with the next message"
 		if !wanted {
-			tell, note, about = "Do not message Scott about it.", "", ""
+			tell, note, about = "Do not message "+Owner+" about it.", "", ""
 		}
 	}
 	return fmt.Sprintf(wrapupMark+": %[6]s %[1]s]\n"+
@@ -391,8 +391,8 @@ func (t *Timers) wrapupPrompt(name string, wanted bool) string {
 		"`%[3]s wrapped %[4]s done%[7]s` (nothing left: state.md is deleted too), or `%[3]s wrapped %[4]s busy%[7]s` "+
 		"(background work you started is still running: you stay as you are and get asked again later). %[8]s"+
 		"Check first: any sub-agent, workflow, Monitor or background shell of yours still running means `busy`, since closing the window kills them. "+
-		"If Scott sends you a message at any point during this wrap-up, answer it and run `%[3]s wrapped %[4]s busy`: he is here, so you stay.",
-		tell, filepath.Join(t.Reader.Dir, "sessions", name), t.script(), name, outcome, why, note, about)
+		"If %[9]s sends you a message at any point during this wrap-up, answer it and run `%[3]s wrapped %[4]s busy`: you are needed, so you stay.",
+		tell, filepath.Join(t.Reader.Dir, "sessions", name), t.script(), name, outcome, why, note, about, Owner)
 }
 
 // ---- usage limits

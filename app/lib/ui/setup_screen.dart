@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/board_client.dart';
+import '../api/models.dart';
 import '../chat/state.dart';
 import '../state.dart';
 import '../words/tr.dart';
@@ -28,6 +29,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
+  /// Whose board it is: the account on the chat server that the agents are on
+  /// too (claude.example.org for example.org), whichever is in front.
+  String? _accountFor(Board board) {
+    final all = ref.read(accountsProvider).value ?? const [];
+    bool near(String address) => '.${board.chatDomain}'.endsWith('.${address.split('@').last}');
+    return all.where((a) => near(a.address)).firstOrNull?.address ?? ref.read(boardAccountProvider).value;
+  }
+
   Future<void> _connect() async {
     final url = ServerConfig.parseUrl(_url.text);
     final token = _token.text.trim();
@@ -40,8 +49,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final config = ServerConfig(url: url, token: token);
     String? error;
     try {
-      await ref.read(boardConnectorProvider)(config).first;
-      await ref.read(configOfProvider(ref.read(addressProvider)).notifier).save(config);
+      final board = await ref.read(boardConnectorProvider)(config).first;
+      await ref.read(configOfProvider(_accountFor(board)).notifier).save(config);
     } on WrongToken {
       error = tr('Wrong token.');
     } on ServerFailure catch (e) {

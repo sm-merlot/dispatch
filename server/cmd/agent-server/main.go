@@ -24,6 +24,7 @@
 //	AGENT_CONFIG   Claude's config dir for agents that name none (default /data/home/.claude-home)
 //	AGENT_SOCKET   where the agents reach it (default agents.sock beside tmux's)
 //	AGENT_SCRATCH  the agents' folders for temporary files, by name (default /data/workspace/.scratch): one goes when its agent closes
+//	AGENT_OWNER    what the agents call whoever they work for (default Scott)
 //	AGENT_BRAKE    how many messages two agents may send each other within an hour without one from Scott (default 10)
 //	LISTEN         address to listen on (default :8080)
 package main
@@ -88,6 +89,7 @@ func run(log *slog.Logger) error {
 		watch.check(ctx, tmux)
 		watch.checkLogins(ctx, func(ctx context.Context) (map[string]int64, error) { return reader.Logins(ctx, tmux) })
 	})
+	agents.Owner = cmp.Or(os.Getenv("AGENT_OWNER"), agents.Owner)
 	brake, err := strconv.Atoi(cmp.Or(os.Getenv("AGENT_BRAKE"), "10"))
 	if err != nil || brake < 1 {
 		return errors.New("AGENT_BRAKE must be a number from 1")

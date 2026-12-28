@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../chat/sign_up.dart';
 import '../chat/accounts.dart';
 import '../chat/state.dart';
+import '../push/push.dart' show tabProvider;
 import '../xmpp/link.dart' show ChatAccount, LinkError, LinkState;
 import '../words/tr.dart';
 
@@ -131,7 +132,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     if (problem != null) throw SignUpError(problem);
     // The system may keep the password.
     TextInput.finishAutofillContext();
+    final tab = ref.read(tabProvider.notifier);
     await ref.read(accountsProvider.notifier).add(account);
+    tab.showFor(account.address);
   }
 
   void _leave() {

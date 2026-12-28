@@ -1,0 +1,135 @@
+# Claude agents on a machine of your own, in the Dispatch app: see
+# docs/own-agents.md. Fill in the settings, and leave the rest as it is.
+
+x-settings:
+  # This machine's name in your tailnet: dispatch. and the tailnet's name.
+  host: &host dispatch.CHANGE-ME.ts.net
+  # From the Tailscale admin page: Settings, Keys. Used once.
+  tailscale-key: &tailscale-key CHANGE-ME
+  # You sign in to Dispatch as <user>@<host>. Small letters and digits.
+  user: &user CHANGE-ME
+  # For Dispatch, and for VS Code. At least 10 characters.
+  password: &password CHANGE-ME
+  # For the board server in Dispatch. At least 32 characters, letters and digits.
+  token: &token CHANGE-ME
+  # What the agents call you.
+  name: &name CHANGE-ME
+  # As in Europe/Paris: tz database names.
+  timezone: &timezone CHANGE-ME
+
+services:
+  # Gives this its own name in the tailnet, and a certificate for that name.
+  tailscale:
+    image: tailscale/tailscale:stable
+    restart: unless-stopped
+    hostname: dispatch
+    environment:
+      TS_AUTHKEY: *tailscale-key
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: dispatch
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SOCKET: /tmp/tailscaled.sock
+      DISPATCH_HOST: *host
+    volumes:
+      - tailscale:/var/lib/tailscale
+      - certs:/certs
+    # The certificate lasts 90 days. Tailscale only gives a new one when it is
+    # time for that.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        while :; do
+          sleep 10
+          until tailscale --socket=/tmp/tailscaled.sock cert --cert-file "/certs/$$DISPATCH_HOST.crt" --key-file "/certs/$$DISPATCH_HOST.key" "$$DISPATCH_HOST"; do sleep 60; done
+          sleep 43200
+        done &
+        exec /usr/local/bin/containerboot
+
+  # All that comes in goes through here. Nothing is open on this machine itself.
+  door:
+    image: scottyjoe9/dispatch-chat:latest
+    command: [door]
+    restart: unless-stopped
+    network_mode: service:tailscale
+    depends_on: [tailscale, chat, board, workspace]
+    environment:
+      DISPATCH_HOST: *host
+    volumes:
+      - certs:/certs:ro
+
+  # The chat server, and the bot that makes a contact of each agent.
+  chat:
+    image: scottyjoe9/dispatch-chat:latest
+    restart: unless-stopped
+    environment:
+      DISPATCH_HOST: *host
+      DISPATCH_USER: *user
+      DISPATCH_PASSWORD: *password
+      OWNER_NAME: *name
+      AGENT_URL: http://agents:8080
+      AGENT_TOKEN: *token
+      TZ: *timezone
+    volumes:
+      - certs:/certs:ro
+      - chat:/var/lib/prosody
+
+  # The list of agents in the app.
+  board:
+    image: scottyjoe9/board-server:latest
+    restart: unless-stopped
+    user: "65534:65534"
+    environment:
+      BOARD_TOKEN: *token
+      AGENT_URL: http://agents:8080
+      AGENT_TOKEN: *token
+      # Where the agents are: claude. and the host.
+      CHAT_HOST: *host
+
+  # Starts and closes the agents, and types your messages into them.
+  agents:
+    image: scottyjoe9/agent-server:latest
+    restart: unless-stopped
+    stop_grace_period: 6m
+    depends_on:
+      workspace: {condition: service_healthy}
+    environment:
+      AGENT_TOKEN: *token
+      AGENT_OWNER: *name
+      TMUX_SOCKET: /data/home/.tmux-socket/tmux-1000/default
+      TZ: *timezone
+    volumes:
+      - home:/data/home
+      - workspace:/data/workspace
+
+  # Where the agents live, with Claude Code and VS Code.
+  workspace:
+    image: scottyjoe9/dispatch-workspace:latest
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 4096
+    # For all agents and what they build. Less if this machine has little.
+    mem_limit: 8g
+    environment:
+      PASSWORD: *password
+      TZ: *timezone
+    volumes:
+      - home:/data/home
+      - workspace:/data/workspace
+      - vscode:/data/code-server
+      # A folder of this machine for the agents, such as shared notes:
+      # - /mnt/tank/notes:/data/workspace/notes
+    healthcheck:
+      test: [CMD, tmux, has-session, -t, main]
+      interval: 10s
+      start_period: 60s
+
+volumes:
+  tailscale:
+  certs:
+  chat:
+  home:
+  workspace:
+  vscode:

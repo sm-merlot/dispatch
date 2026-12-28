@@ -103,7 +103,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ref.watch(languageProvider)?.name ?? Language.ofDevice.name,
             ].join(', '),
           SettingsPart.notifications when push.allowed == false => tr('Blocked by this device'),
-          SettingsPart.notifications => switch ([if (push.people) tr('People'), if (!alone && push.sessions) tr('Agents'), if (!alone && push.alerts) tr('Alerts')]) {
+          SettingsPart.notifications => switch ([if (push.people) tr('People'), if (!alone && push.sessions) tr('Agents'), if (!alone && push.alerts && ref.watch(hasAlertsProvider)) tr('Alerts')]) {
               [] => tr('Off'),
               final on => on.join(', '),
             },
@@ -247,7 +247,7 @@ class _Part extends ConsumerWidget {
         ),
       if (!alone) ...[
         SwitchListTile(title: Text(tr('Agents')), value: push.sessions, onChanged: (on) => want(sessions: on)),
-        SwitchListTile(title: Text(tr('Alerts')), value: push.alerts, onChanged: (on) => want(alerts: on)),
+        if (ref.watch(hasAlertsProvider)) SwitchListTile(title: Text(tr('Alerts')), value: push.alerts, onChanged: (on) => want(alerts: on)),
       ],
     ];
   }

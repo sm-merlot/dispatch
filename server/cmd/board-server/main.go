@@ -3,8 +3,9 @@
 //
 //	BOARD_TOKEN       the token the apps send (at least 32 characters)
 //	AGENT_URL, AGENT_TOKEN   the agent server: the agents, and having one wrap up
-//	ALERTMANAGER_URL  Alertmanager's base URL
+//	ALERTMANAGER_URL  Alertmanager's base URL (optional: no alerts without it)
 //	CHAT_DOMAIN       XMPP domain of the sessions' contacts (optional: no chats without it)
+//	CHAT_HOST         instead of CHAT_DOMAIN: the chat server's name, whose agents are at claude.<name>
 //	PUSH_STATE        file that keeps the devices (optional: no notifications without it)
 //	PUSH_LISTEN       address for the cluster's own use, without a token (default :8081)
 //	APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC   Apple's push key (.p8 text) and what it belongs to
@@ -68,24 +69,26 @@ func run(log *slog.Logger) error {
 	if agentURL == "" || agentToken == "" {
 		return errors.New("AGENT_URL and AGENT_TOKEN are not set")
 	}
-	am := os.Getenv("ALERTMANAGER_URL")
-	if am == "" {
-		return errors.New("ALERTMANAGER_URL is not set")
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	chatDomain := os.Getenv("CHAT_DOMAIN")
+	if host := os.Getenv("CHAT_HOST"); chatDomain == "" && host != "" {
+		chatDomain = "claude." + host
+	}
 	hub := &board.Hub{
 		Sessions:      board.AgentSessions(agentURL, agentToken, http.DefaultClient),
-		Alerts:        board.Alertmanager(am, http.DefaultClient),
 		Log:           log,
 		Fast:          5 * time.Second,
 		Slow:          time.Minute,
 		Timeout:       20 * time.Second,
-		ChatDomain:    os.Getenv("CHAT_DOMAIN"),
+		ChatDomain:    chatDomain,
 		Version:       version,
 		Releases:      board.ImageTags(cmp.Or(os.Getenv("IMAGE_TAGS_URL"), imageTags), http.DefaultClient),
 		AgentReleases: board.ImageTags(cmp.Or(os.Getenv("AGENT_TAGS_URL"), agentImageTags), http.DefaultClient),
+	}
+	if am := os.Getenv("ALERTMANAGER_URL"); am != "" {
+		hub.Alerts = board.Alertmanager(am, http.DefaultClient)
 	}
 	mux := board.Handler(hub, token, 20*time.Second)
 	mux.Handle("GET /v1/changelog", board.RequireToken(token, server.Changes(server.BoardChanges)))

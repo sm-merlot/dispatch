@@ -70,6 +70,8 @@ type Snapshot struct {
 	Usage          string    `json:"usage,omitempty"`
 	Alerts         []Alert   `json:"alerts"`
 	AlertsSource   Source    `json:"alerts_source"`
+	// NoAlerts: there is no Alertmanager to read them from.
+	NoAlerts bool `json:"no_alerts,omitempty"`
 	// Projects is absent when the server has no access to GitHub.
 	Projects       []projects.Project `json:"projects,omitempty"`
 	ProjectsSource *Source            `json:"projects_source,omitempty"`

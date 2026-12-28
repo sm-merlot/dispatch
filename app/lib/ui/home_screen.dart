@@ -98,7 +98,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       Navigator.of(context).popUntil((route) => route.isFirst);
       await openChat(context, ref, peer);
       if (!mounted || ref.read(openChatProvider)?.key != peer.key) return;
-      final client = await _client();
+      final client = await _client(peer);
       if (client == null || !mounted) return;
       final chat = peer.address(client);
       if (shared.text.isNotEmpty) client.write(chat, shared.text);
@@ -109,9 +109,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   /// The chats, which may still be opening: sharing may have started the app.
-  Future<ChatClient?> _client() async {
+  Future<ChatClient?> _client(Peer peer) async {
     final ready = Completer<ChatClient?>();
-    final wait = ref.listenManual(chatProvider, fireImmediately: true, (_, client) {
+    final wait = ref.listenManual(chatsWith(peer.key), fireImmediately: true, (_, client) {
       if (client != null && !ready.isCompleted) ready.complete(client);
     });
     try {
@@ -246,7 +246,7 @@ class _ListPage extends ConsumerWidget {
     final watched = ref.watch(watchedProvider);
     final watching = switch (open) { AgentPeer(:final session) when session.name == watched?.agent => watched, _ => null };
     // Follows the chat, which has something to do with every move.
-    final client = ref.watch(chatProvider);
+    final client = ref.watch(open == null ? chatProvider : chatsWith(open.key));
     final playing = ref.watch(openGameProvider);
     final game = client != null && open != null && playing?.chat == open.address(client) ? playing : null;
     final steps = game == null ? watching : null;
@@ -355,21 +355,30 @@ class _ListPage extends ConsumerWidget {
   }
 }
 
-/// The three lists to choose from, with how much is new in each.
-List<({HomeTab tab, IconData icon, String label, int count})> _tabs(WidgetRef ref, ChatClient? client) {
+/// The lists to choose from, with how much is new in each.
+List<({HomeTab tab, IconData icon, String label, int count})> _tabs(WidgetRef ref) {
+  final front = ref.watch(chatProvider), client = ref.watch(agentChatProvider);
   var agents = 0, people = 0;
-  for (final address in client?.asking ?? const <String>[]) {
-    client!.isBot(address) ? agents++ : people++;
+  for (final c in {?front, ?client}) {
+    for (final address in c.asking) {
+      if (c.isBot(address)) {
+        if (c == client) agents++;
+      } else if (c == front) {
+        people++;
+      }
+    }
   }
   final board = ref.watch(boardProvider.select((v) => v.board?.sessions));
   // Only agents with a card, and bots: the number must lead to something to open.
   final cards = {if (client != null) for (final s in board ?? const <Session>[]) client.address(s.name)};
-  for (final MapEntry(:key, :value) in client?.unread().entries ?? const <MapEntry<String, int>>[]) {
-    if (client!.isBot(key) || cards.contains(key)) {
-      agents += value;
-    } else if (!client.isAgent(key)) {
-      people += value;
-    }
+  for (final c in {?front, ?client}) {
+    c.unread().forEach((key, value) {
+      if (c.isBot(key) || cards.contains(key)) {
+        if (c == client) agents += value;
+      } else if (c == front && !c.isAgent(key)) {
+        people += value;
+      }
+    });
   }
   final alerts = ref.watch(boardProvider.select((v) => v.board?.alerts.length ?? 0));
   return [
@@ -377,7 +386,7 @@ List<({HomeTab tab, IconData icon, String label, int count})> _tabs(WidgetRef re
         ? (tab: HomeTab.agents, icon: Icons.folder_outlined, label: tr('Projects'), count: agents)
         : (tab: HomeTab.agents, icon: Icons.smart_toy_outlined, label: tr('Agents'), count: agents),
     (tab: HomeTab.chats, icon: Icons.chat_bubble_outline, label: tr('Chats'), count: people),
-    (tab: HomeTab.alerts, icon: Icons.notifications_outlined, label: tr('Alerts'), count: alerts),
+    if (ref.watch(hasAlertsProvider)) (tab: HomeTab.alerts, icon: Icons.notifications_outlined, label: tr('Alerts'), count: alerts),
   ];
 }
 
@@ -385,26 +394,27 @@ Widget _tabIcon(IconData icon, int count) =>
     Badge.count(count: count, isLabelVisible: count > 0, child: Icon(icon));
 
 /// Follows the chats, once there are any.
-Widget _withClient(WidgetRef ref, Widget Function(ChatClient?) build) {
-  final client = ref.watch(chatProvider);
-  return client == null ? build(null) : ListenableBuilder(listenable: client, builder: (_, _) => build(client));
-}
+Widget _withClients(WidgetRef ref, Widget Function() build) => ListenableBuilder(
+    listenable: Listenable.merge({?ref.watch(chatProvider), ?ref.watch(agentChatProvider)}), builder: (_, _) => build());
+
+/// The place of the chosen tab, the first when it is not there.
+int _place(List<({HomeTab tab, IconData icon, String label, int count})> tabs, HomeTab tab) => math.max(0, tabs.indexWhere((t) => t.tab == tab));
 
 /// The tabs down the left side, and the settings below them.
 class _Bar extends ConsumerWidget {
   const _Bar();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _withClient(ref, (client) {
-        final tabs = _tabs(ref, client);
+  Widget build(BuildContext context, WidgetRef ref) => _withClients(ref, () {
+        final tabs = _tabs(ref);
         return NavigationRail(
           minWidth: _barWidth,
           labelType: NavigationRailLabelType.all,
           // Large text has to fit the bar.
           scrollable: true,
-          selectedIndex: ref.watch(tabProvider).index,
+          selectedIndex: _place(tabs, ref.watch(tabProvider)),
           onDestinationSelected: (i) {
-            ref.read(tabProvider.notifier).show(HomeTab.values[i]);
+            ref.read(tabProvider.notifier).show(tabs[i].tab);
             // The details may be where the list goes.
             final width = MediaQuery.sizeOf(context).width - _barWidth - 1 - MediaQuery.paddingOf(context).left;
             if (stepsColumns(width, 300).list == 0) ref.read(watchedProvider.notifier).close();
@@ -475,7 +485,8 @@ class _Lists extends ConsumerWidget {
     final view = ref.watch(boardProvider);
     // Without a board there is one list, and nothing to choose from.
     final alone = ref.watch(aloneProvider);
-    final tab = alone ? HomeTab.chats : ref.watch(tabProvider);
+    final chosen = ref.watch(tabProvider);
+    final tab = alone ? HomeTab.chats : chosen == HomeTab.alerts && !ref.watch(hasAlertsProvider) ? HomeTab.agents : chosen;
     final board = view.board;
     final side = _roomy(context) && !alone;
     final settings = side ? null : const _SettingsButton();
@@ -525,17 +536,16 @@ class _Lists extends ConsumerWidget {
       ),
       bottomNavigationBar: side || alone
           ? null
-          : _withClient(
-              ref,
-              (client) => NavigationBar(
-                selectedIndex: tab.index,
-                onDestinationSelected: (i) => ref.read(tabProvider.notifier).show(HomeTab.values[i]),
+          : _withClients(ref, () {
+              final tabs = _tabs(ref);
+              return NavigationBar(
+                selectedIndex: _place(tabs, tab),
+                onDestinationSelected: (i) => ref.read(tabProvider.notifier).show(tabs[i].tab),
                 destinations: [
-                  for (final t in _tabs(ref, client))
-                    NavigationDestination(icon: _tabIcon(t.icon, t.count), label: t.label),
+                  for (final t in tabs) NavigationDestination(icon: _tabIcon(t.icon, t.count), label: t.label),
                 ],
-              ),
-            ),
+              );
+            }),
     );
   }
 }

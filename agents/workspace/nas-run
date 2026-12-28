@@ -1,0 +1,39 @@
+#!/bin/bash
+# Runs a build or test in a container of its own on the machine that this one
+# runs on, and removes it afterwards. It sees /data/workspace, and nothing else
+# of this container.
+#   nas-run --image node:24 [--dir /data/workspace/project] [--memory 4g] "npm ci && npm test"
+#
+# It goes over SSH, to a machine that may start containers. ~/.config/nas-run
+# says which, and how Docker is called there:
+#   host=nas
+#   docker="sudo -n docker"
+set -euo pipefail
+
+conf=$HOME/.config/nas-run
+usage() { sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+image='' dir=$PWD memory=4g host='' docker=docker
+while [ $# -gt 1 ]; do
+  case "$1" in
+    --image) image=$2 ;;
+    --dir) dir=$2 ;;
+    --memory) memory=$2 ;;
+    *) usage ;;
+  esac
+  shift 2
+done
+[ $# = 1 ] && [ -n "$image" ] || usage
+[ -r "$conf" ] || { echo "nas-run is not set up: there is no $conf. Build in here, or see docs/own-agents.md, \"Access to the NAS\"." >&2; exit 2; }
+# shellcheck disable=SC1090
+. "$conf"
+[ -n "$host" ] || { echo "$conf has no host" >&2; exit 2; }
+case "$dir/" in /data/workspace/*) ;; *) echo "only folders in /data/workspace" >&2; exit 2 ;; esac
+
+me=${NAS_RUN_CONTAINER:-$(cat /etc/hostname)}
+on_nas() { ssh -o BatchMode=yes "$host" "$@"; }
+volume=$(on_nas "$docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/data/workspace\"}}{{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}}{{end}}{{end}}' $me")
+[ -n "$volume" ] || { echo "$host does not know this container ($me)" >&2; exit 1; }
+name=nas-run-$(date +%s)-$$
+trap 'on_nas "$docker rm -f $name" >/dev/null 2>&1 || true' INT TERM HUP
+on_nas "$docker run --rm --init --name $name --user 1000:1000 --memory $(printf %q "$memory") --security-opt no-new-privileges -e HOME=/tmp -v $(printf %q "$volume"):/data/workspace -w $(printf %q "$dir") --entrypoint sh $(printf %q "$image") -c $(printf %q "$1")" &
+wait $!
