@@ -51,6 +51,7 @@ client() {
   docker run --rm --network smoke_default -v "$tmp/certs/$host.crt:/ca.crt:ro" -v "$PWD/test/client.py:/client.py:ro" \
     -e "HOST=$host" --entrypoint python3 scottyjoe9/dispatch-chat:latest -u /client.py "$@"
 }
+dc exec -T workspace sh -c "mise --version && gcc --version | head -1 && python3 -m venv /tmp/v"
 client first
 echo "== after an update: other containers, the same data"
 dc up -d --pull never --force-recreate --wait --wait-timeout 120 || true

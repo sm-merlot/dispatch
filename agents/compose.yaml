@@ -107,6 +107,11 @@ services:
     image: scottyjoe9/dispatch-workspace:latest
     restart: unless-stopped
     init: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 4096
+    # For all agents and what they build. Less if this machine has little.
+    mem_limit: 8g
     environment:
       PASSWORD: *password
       TZ: *timezone

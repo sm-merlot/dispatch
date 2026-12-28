@@ -9,6 +9,9 @@ sockets=$TMUX_TMPDIR/tmux-$(id -u)
 mkdir -p "$agents/sessions/general" "$sockets" "$CLAUDE_CONFIG_DIR"/{skills,sessions,projects} /data/home/.local
 chmod 700 "$TMUX_TMPDIR" "$sockets"
 
+# Or zsh asks its questions for a new user in every window.
+[ -e /data/home/.zshrc ] || touch /data/home/.zshrc
+
 # Claude Code keeps itself up to date from here on.
 [ -e /data/home/.local/bin/claude ] || cp -a /opt/claude-bootstrap/.local/. /data/home/.local/
 
