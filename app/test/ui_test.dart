@@ -4070,7 +4070,7 @@ void main() {
       push.unreads.clear();
       all.read(chatsProvider)[signedIn.address]!.markRead('ana@example.net');
       await t.pumpAndSettle();
-      expect((push.unreads.single.$1, push.unreads.single.$2), (signedIn.address, isEmpty));
+      expect((push.unreads.single.$1, push.unreads.single.$2.length), (signedIn.address, 0));
 
       // What was missed while there was no connection comes once.
       mine.listener.onState(LinkState.lost);
