@@ -103,6 +103,8 @@ const inPlatt = {
   'Not encrypted': 'Nìtt verschlìsselt',
   'From a device you switched off': 'Vòn eme Apparaad, wù du abgeschdéllt hàsch',
   '{0}. Send again': '{0}. Nommòl schìcke',
+  'Not sent yet': 'Noch nìtt geschìckt',
+  'Open Dispatch to send your message.': 'Mach Dispatch ùff, fer dinni Nòhrìscht ze schìcke.',
   'Not sent': 'Nìtt geschìckt',
   'Delete this message?': 'Dìe Nòhrìscht lésche?',
   'Delete {0} messages?': '{0} Nòhrìschde lésche?',

@@ -162,6 +162,10 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   void wake() => _link.wake();
 
+  /// The chat of something written here that has not reached the server. Null
+  /// when all has.
+  String? get unsent => _closed ? null : store.waiting().firstOrNull?.chat ?? store.changes().firstOrNull?.chat ?? _sending.firstOrNull;
+
   @override
   void onState(LinkState state) {
     if (_closed) return;

@@ -936,6 +936,8 @@ const inGerman = {
   'Not encrypted': 'Nicht verschlüsselt',
   'From a device you switched off': 'Von einem Gerät, das du ausgeschaltet hast',
   '{0}. Send again': '{0}. Noch einmal senden',
+  'Not sent yet': 'Noch nicht gesendet',
+  'Open Dispatch to send your message.': 'Öffne Dispatch, um deine Nachricht zu senden.',
   'Not sent': 'Nicht gesendet',
   'Delete this message?': 'Diese Nachricht löschen?',
   'Delete {0} messages?': '{0} Nachrichten löschen?',

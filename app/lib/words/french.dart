@@ -944,6 +944,8 @@ const _french = {
   'Not encrypted': 'Non chiffré',
   'From a device you switched off': 'D’un appareil que tu as désactivé',
   '{0}. Send again': '{0}. Renvoyer',
+  'Not sent yet': 'Pas encore envoyé',
+  'Open Dispatch to send your message.': 'Ouvre Dispatch pour envoyer ton message.',
   'Not sent': 'Non envoyé',
   'Delete this message?': 'Supprimer ce message ?',
   'Delete {0} messages?': 'Supprimer {0} messages ?',
