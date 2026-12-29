@@ -1831,6 +1831,7 @@ const inPlatt = {
   'Made on your device': 'Ùff dinnem Apparaad gemacht',
   'No names, no messages': 'Kènne Nòòme, kènne Nòhrìschde',
   'Privacy policy': 'Dateschùtz',
+  'When you close it, or don\'t use it for a while': 'Wènn du se zùmachsch oder e Wiil nìtt bruchsch',
   'Over Wi-Fi, when not in use': 'Iwwer Wi-Fi, wènn du se nìtt bruchsch',
   'Signed in as {0}. Signing out removes your messages from this device. Back up first to keep the encrypted ones.': 'Òngemeldt als {0}. Wènn du disch abmeldsch, sìnn dinne Nòhrìschde vòn dèm Apparaad ewèck. Mach érscht e Sauvegarde, fer dìe verschlìsselde ze behalle.',
   'Needs other players': 'Brucht Métschbieler',

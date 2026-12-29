@@ -15,6 +15,7 @@ import '../push/reader.dart';
 import '../sound/sounds.dart';
 import '../state.dart';
 import '../update/update.dart';
+import '../update/version.dart';
 import '../chat/accounts.dart';
 import '../gifs/gifs.dart';
 import 'account_screen.dart';
@@ -448,22 +449,7 @@ Future<void> _chooseLanguage(BuildContext context, WidgetRef ref) async {
 /// Whether [latest] is newer than [version], in words. Null when either isn't
 /// known.
 String? newsOf(String version, String latest) =>
-    _parts(version) == null || _parts(latest) == null ? null : isNewer(latest, version) ? tr('{0} available', [latest]) : tr('up to date');
-
-/// Whether version [a] is newer than [b]. Not when either can't be read.
-bool isNewer(String a, String b) {
-  final (x, y) = (_parts(a), _parts(b));
-  if (x == null || y == null) return false;
-  for (var i = 0; i < 3; i++) {
-    if (x[i] != y[i]) return x[i] > y[i];
-  }
-  return false;
-}
-
-List<int>? _parts(String version) {
-  final m = RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(version);
-  return m == null ? null : [for (var i = 1; i <= 3; i++) int.parse(m[i]!)];
-}
+    versionParts(version) == null || versionParts(latest) == null ? null : isNewer(latest, version) ? tr('{0} available', [latest]) : tr('up to date');
 
 class _SelfUpdate extends ConsumerStatefulWidget {
   const _SelfUpdate();
@@ -490,7 +476,7 @@ class _SelfUpdateState extends ConsumerState<_SelfUpdate> {
       children: [
         SwitchListTile(
           title: Text(tr('Automatic updates')),
-          subtitle: Text(tr('Over Wi-Fi, when not in use')),
+          subtitle: Text(defaultTargetPlatform == TargetPlatform.windows ? tr('When you close it, or don\'t use it for a while') : tr('Over Wi-Fi, when not in use')),
           value: on,
           onChanged: (on) async {
             final messenger = ScaffoldMessenger.of(context);

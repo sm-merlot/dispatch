@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/board_client.dart';
 import '../state.dart';
-import 'settings_screen.dart' show isNewer;
+
+import '../update/version.dart';
 import '../words/tr.dart';
 
 /// What changed in one version.

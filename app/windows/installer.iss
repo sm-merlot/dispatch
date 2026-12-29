@@ -47,3 +47,28 @@ Name: "{autodesktop}\Dispatch"; Filename: "{app}\Dispatch.exe"; Tasks: desktopic
 
 [Run]
 Filename: "{app}\Dispatch.exe"; Description: "{cm:LaunchProgram,Dispatch}"; Flags: nowait postinstall skipifsilent
+; After the app updated itself (lib/update/windows.dart).
+Filename: "{app}\Dispatch.exe"; Parameters: "--{param:again}"; Flags: nowait; Check: StartsAgain
+
+[Code]
+function StartsAgain: Boolean;
+var
+  Again: String;
+begin
+  Again := ExpandConstant('{param:again|no}');
+  Result := (Again = 'minimized') or (Again = 'normal');
+end;
+
+{ The app that runs an update ends right after: waits for that, up to half a
+  minute. Whoever starts it by hand is asked to close the app instead. }
+function InitializeSetup: Boolean;
+var
+  I: Integer;
+begin
+  if ExpandConstant('{param:update|0}') = '1' then
+    for I := 1 to 150 do begin
+      if not CheckForMutexes('DispatchApp') then break;
+      Sleep(200);
+    end;
+  Result := True;
+end;

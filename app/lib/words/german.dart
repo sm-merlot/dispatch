@@ -1825,6 +1825,7 @@ const inGerman = {
   'From GIPHY': 'Von GIPHY',
   'Invite and manage people': 'Leute einladen und verwalten',
   'For Claude agents and alerts': 'Für Claude-Agenten und Alarme',
+  'When you close it, or don\'t use it for a while': 'Wenn du sie schließt oder eine Weile nicht benutzt',
   'Over Wi-Fi, when not in use': 'Über WLAN, wenn sie nicht benutzt wird',
   'Signed in as {0}. Signing out removes your messages from this device. Back up first to keep the encrypted ones.': 'Angemeldet als {0}. Abmelden löscht deine Nachrichten von diesem Gerät. Mach vorher ein Backup, um die verschlüsselten zu behalten.',
   'Appearance': 'Aussehen',

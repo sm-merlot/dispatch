@@ -1832,6 +1832,7 @@ const _french = {
   'From GIPHY': 'De GIPHY',
   'Invite and manage people': 'Inviter et gérer les gens',
   'For Claude agents and alerts': 'Pour les agents Claude et les alertes',
+  'When you close it, or don\'t use it for a while': 'Quand tu la fermes, ou ne t’en sers pas pendant un moment',
   'Over Wi-Fi, when not in use': 'En Wi-Fi, quand elle ne sert pas',
   'Signed in as {0}. Signing out removes your messages from this device. Back up first to keep the encrypted ones.': 'Connecté\u00A0: {0}. Se déconnecter efface tes messages de cet appareil. Fais d’abord une sauvegarde pour garder les messages chiffrés.',
   'Appearance': 'Apparence',

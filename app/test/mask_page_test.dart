@@ -19,7 +19,11 @@ void main() {
           home: Builder(builder: (context) => TextButton(onPressed: () async => made = await markArea(context, png), child: const Text('open'))),
         ));
         await t.tap(find.text('open'));
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        // A busy machine needs a while for the picture.
+        for (var i = 0; i < 200 && find.byType(RawImage).evaluate().isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await t.pump();
+        }
       });
       await t.pumpAndSettle();
       return made;
@@ -39,7 +43,9 @@ void main() {
     (ModalRoute.of(t.element(find.byType(MaskPage)))! as Route<Uint8List>).popped.then((v) => made = v);
     await t.runAsync(() async {
       button.onPressed!();
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      for (var i = 0; i < 200 && made == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
     });
     await t.pumpAndSettle();
     expect(page.canPop(), isFalse);
