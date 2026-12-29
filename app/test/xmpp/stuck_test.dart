@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:client/report/log.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -61,6 +62,8 @@ void main() {
     asked.current.write(proceed); // and then nothing
     expect(await asked.moveNext().timeout(const Duration(seconds: 12)), true);
     expect(server.connections, 2);
+    final log = await appLog.text();
+    expect(log, allOf(contains('the connection went during the handshake'), contains('connects, try 2'), isNot(contains('example.org'))));
   });
 
   test('nor does nonsense from the server', () async {
