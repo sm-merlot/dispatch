@@ -158,6 +158,9 @@ class FakePush implements PushDevice {
   @override
   Future<void> note({required String title, required String body, String kind = '', String session = '', String account = ''}) async =>
       notes.add((title: title, body: body, kind: kind, session: session, account: account));
+  final unreads = <(String, List<String>)>[];
+  @override
+  Future<void> unread(List<String> sessions, {required String account}) async => unreads.add((account, sessions));
   final unsents = <(List<String>, String, String)>[];
   @override
   Future<void> unsent(List<String> accounts, {String account = '', String session = ''}) async => unsents.add((accounts, account, session));
@@ -4012,6 +4015,25 @@ void main() {
         '<message xmlns="jabber:client" from="$from/x" to="$account" type="chat" id="n$n"><body>$text</body>'
         '<stanza-id xmlns="urn:xmpp:sid:0" id="n$n" by="$account"/></message>');
 
+    testWidgets('a notification of Windows comes back as its link', (t) async {
+      const channel = MethodChannel('dispatch/push');
+      final asked = <MethodCall>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        asked.add(call);
+        return null;
+      });
+      addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+      final device = ChannelPush(), taps = <PushTap>[];
+      device.taps.listen(taps.add);
+      const about = (kind: 'person', session: 'a&b+c d@example.net', account: 'me@example.org');
+      await device.note(title: 'A', body: 'B', kind: about.kind, session: about.session, account: about.account);
+      final link = (asked.single.arguments as Map)['link'] as String;
+      expect(link, startsWith('com.scme0.dispatch:note?'));
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(MethodCall('tapped', link)), (_) {});
+      await t.pump();
+      expect(taps, [about]);
+    });
+
     testWidgets('on Windows the app shows the notifications itself', (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       void now(AppLifecycleState state) => t.binding.handleAppLifecycleStateChanged(state);
@@ -4043,6 +4065,12 @@ void main() {
       await t.pumpAndSettle();
       expect(push.notes.single.body, 'Not seen');
       push.notes.clear();
+
+      // Read on another device: its notification goes.
+      push.unreads.clear();
+      all.read(chatsProvider)[signedIn.address]!.markRead('ana@example.net');
+      await t.pumpAndSettle();
+      expect((push.unreads.single.$1, push.unreads.single.$2.length), (signedIn.address, 0));
 
       // What was missed while there was no connection comes once.
       mine.listener.onState(LinkState.lost);

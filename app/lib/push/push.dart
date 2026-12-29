@@ -50,6 +50,10 @@ abstract interface class PushDevice {
   /// Shows a notification, on a system where the app does that itself.
   Future<void> note({required String title, required String body, String kind, String session, String account});
 
+  /// Only these chats of [account] still have something new, on such a system:
+  /// the notifications of its others go away.
+  Future<void> unread(List<String> sessions, {required String account});
+
   /// The user leaves the app while [accounts] have something that is not sent
   /// yet, the first of it in the chat [session] of [account]. None: all is sent,
   /// or the user is back.
@@ -65,7 +69,11 @@ class ChannelPush implements PushDevice {
         case 'ringToken':
           _ringTokens.add(call.arguments as String);
         case 'tapped':
-          final about = (call.arguments as Map).cast<String, String>();
+          final about = switch (call.arguments) {
+            // Windows gives back the link of it.
+            final String link => Uri.parse(link).queryParameters,
+            final given => (given as Map).cast<String, String>(),
+          };
           _taps.add((kind: about['kind'] ?? '', session: about['session'] ?? '', account: about['account'] ?? ''));
         case final what:
           return _read?.call(what, (call.arguments as Map).cast<String, String>());
@@ -111,9 +119,21 @@ class ChannelPush implements PushDevice {
   @override
   Future<void> note({required String title, required String body, String kind = '', String session = '', String account = ''}) async {
     try {
-      await _channel.invokeMethod<void>('note', {'title': title, 'body': body, 'kind': kind, 'session': session, 'account': account});
+      await _channel.invokeMethod<void>('note', {
+        'title': title, 'body': body, 'kind': kind, 'session': session, 'account': account, //
+        'link': '${Uri(scheme: 'com.scme0.dispatch', path: 'note', queryParameters: {'kind': kind, 'session': session, 'account': account})}',
+      });
     } on MissingPluginException {
       // The server has it shown.
+    }
+  }
+
+  @override
+  Future<void> unread(List<String> sessions, {required String account}) async {
+    try {
+      await _channel.invokeMethod<void>('unread', {'sessions': sessions, 'account': account});
+    } on MissingPluginException {
+      // The server does it.
     }
   }
 

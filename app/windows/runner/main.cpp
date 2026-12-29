@@ -15,7 +15,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     if (argument == "--minimized") minimized = true;
     // With Windows, or when it was closed before an update.
     if (argument == "--hidden") hidden = true;
-    // An invitation: windows/installer.iss has Windows open these with the app.
+    // An invitation, or a notification that was clicked: windows/installer.iss
+    // has Windows open these with the app.
     if (argument.rfind("com.scme0.dispatch:", 0) == 0) link = argument;
   }
 

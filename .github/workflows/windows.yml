@@ -83,21 +83,30 @@ jobs:
           [void][Win.Api]::PostMessage((Window), 0x10, [IntPtr]0, [IntPtr]0)
           Start-Sleep 3
           Picture 'closed'
-          # This machine shows no banners, but Windows writes down what it got.
-          $got = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Notifications\wpndatabase.db*" | Where-Object {
-            $file = [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite,Delete')
-            $all = New-Object IO.MemoryStream
-            $file.CopyTo($all)
-            $file.Close()
-            [Text.Encoding]::UTF8.GetString($all.ToArray()).Contains('Dispatch is still running')
-          }
-          if (-not $got) { throw 'Windows got no notification' }
+          # This machine shows no banners, but its list has what the app said.
+          Add-Type -Namespace Win -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);'
+          Start-Process 'ms-actioncenter:'
+          Start-Sleep 4
+          Picture 'notified'
+          [Win.Keys]::keybd_event(27, 0, 0, [IntPtr]0)
+          [Win.Keys]::keybd_event(27, 0, 2, [IntPtr]0)
+          # Windows itself has it from this app, too.
+          $kept = powershell -NoProfile -Command '[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory("scme0.Dispatch") | ForEach-Object { $_.Content.GetXml() }'
+          if (-not ("$kept".Contains('Dispatch is still running'))) { throw "Windows keeps no notification: $kept" }
+          echo "$kept"
           if ($app.HasExited) { throw 'Closing the window ended it' }
           if (Visible) { throw 'The window is still there' }
           # A second one makes way for the first, and shows it.
           $second = Start-Process $exe -PassThru
           if (-not $second.WaitForExit(10000)) { throw 'A second one stays open' }
           if (-not (Visible)) { throw 'The window did not come back' }
+          # So does a click on a notification, which opens its link.
+          [void][Win.Api]::PostMessage((Window), 0x10, [IntPtr]0, [IntPtr]0)
+          Start-Sleep 2
+          if (Visible) { throw 'It did not close again' }
+          Start-Process 'com.scme0.dispatch:note?kind=person&session=ana%40example.org&account=me%40example.org'
+          Start-Sleep 4
+          if (-not (Visible)) { throw 'The notification did not open the window' }
           # So does the link of an invitation.
           Start-Process 'com.scme0.dispatch://invite?link=https%3A%2F%2Fchat.example.org%2Finvite%2Fabcdefghijkl'
           Start-Sleep 5

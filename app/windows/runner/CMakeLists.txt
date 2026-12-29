@@ -37,13 +37,13 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "xaudio2.lib")
 
-# Windows Hello, see lock.h.
-add_library(lock STATIC "lock.cpp")
-target_compile_features(lock PRIVATE cxx_std_20)
-target_compile_options(lock PRIVATE /W4 /WX /EHsc)
-target_compile_definitions(lock PRIVATE "NOMINMAX" "UNICODE" "_UNICODE")
-target_link_libraries(lock PRIVATE "windowsapp.lib")
-target_link_libraries(${BINARY_NAME} PRIVATE lock)
+# What needs exceptions, see lock.h and toasts.h.
+add_library(modern STATIC "lock.cpp" "toasts.cpp")
+target_compile_features(modern PRIVATE cxx_std_20)
+target_compile_options(modern PRIVATE /W4 /WX /EHsc)
+target_compile_definitions(modern PRIVATE "NOMINMAX" "UNICODE" "_UNICODE")
+target_link_libraries(modern PRIVATE "windowsapp.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE modern)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
