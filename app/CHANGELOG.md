@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.132.0
+
+### Minor Changes
+
+- 1c1ecff: The Board server page shows which of your accounts your agents chat with. The right one is picked by itself.
+- 6faeeb8: Files in encrypted chats keep their real names. The name is sent encrypted, so the server can't read it. Both sides need this version; other apps still show a random name.
+
 ## 0.131.0
 
 ### Minor Changes
