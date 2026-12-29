@@ -529,7 +529,7 @@ class SessionCard extends StatelessWidget {
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
               if (project case final p?)
-                ProjectLine(p, now: now, padding: const EdgeInsets.only(top: 10), onTap: picked == null ? () => openProject(context, p) : null),
+                Padding(padding: const EdgeInsets.only(top: 10), child: ProjectLine(p, now: now)),
             ],
           ),
         ),
@@ -576,9 +576,6 @@ class _OfflineRow extends StatelessWidget {
               ),
             ),
             if (unread > 0) Padding(padding: const EdgeInsets.only(right: 12), child: Unread(unread)),
-            if (session.since != null)
-              Text(span(now.difference(session.since!)),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted)),
             // As high in a row without one: two are side by side.
             if (tall && project == null) const SizedBox(height: 36),
             if (project case final p?)
@@ -590,6 +587,13 @@ class _OfflineRow extends StatelessWidget {
                   icon: BuildIcon(p.build?.state, size: 20),
                 ),
               ),
+            // Last and as wide, so that all of them line up.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48),
+              child: Text(session.since == null ? '' : span(now.difference(session.since!)),
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted)),
+            ),
           ],
         ),
       ),

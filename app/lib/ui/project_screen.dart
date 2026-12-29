@@ -55,48 +55,95 @@ List<(String, List<Version>)> _byPart(List<Version> all) {
 String _allVersions(List<Version> all) => all.map(_versionWords).join(', ');
 
 /// The last build of a project, its open pull requests and its version, on one
-/// line that opens its page.
+/// line.
 class ProjectLine extends StatelessWidget {
-  const ProjectLine(this.project, {super.key, required this.now, this.onTap, this.padding = EdgeInsets.zero});
+  const ProjectLine(this.project, {super.key, required this.now});
   final Project project;
   final DateTime now;
-  final VoidCallback? onTap;
-  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
     final build = project.build;
-    final small = theme.textTheme.bodySmall?.copyWith(color: muted);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: padding,
-        child: Row(
-          children: [
-            BuildIcon(build?.state),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                build == null ? tr('No builds') : '${build.name} · ${shortSpan(now.difference(build.at))}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: build?.state == BuildState.failed ? small?.copyWith(color: theme.colorScheme.error) : small,
+    final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    return Row(
+      children: [
+        BuildIcon(build?.state),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            build == null ? tr('No builds') : '${build.name} · ${shortSpan(now.difference(build.at))}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: build?.state == BuildState.failed ? small?.copyWith(color: theme.colorScheme.error) : small,
+          ),
+        ),
+        if (project.pulls > 0) ...[const SizedBox(width: 8), _Pulls(project.pulls)],
+        if (project.versions.firstOrNull case final v?) ...[
+          const SizedBox(width: 10),
+          Text(v.version, style: small),
+        ],
+      ],
+    );
+  }
+}
+
+/// How many pull requests are open.
+class _Pulls extends StatelessWidget {
+  const _Pulls(this.count);
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), muted = theme.colorScheme.onSurfaceVariant;
+    return Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: [
+      Icon(Icons.merge, size: 14, color: muted, semanticLabel: tr('Pull requests')),
+      Text('$count', style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+    ]);
+  }
+}
+
+/// How a project is doing, small enough for the bar above its agent's chat.
+/// Opens its page.
+class ProjectPill extends StatelessWidget {
+  const ProjectPill(this.project, {super.key, this.wide = false});
+  final Project project;
+
+  /// There is room for the version.
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), scheme = theme.colorScheme;
+    final failed = project.build?.state == BuildState.failed;
+    return Tooltip(
+      message: tr('Project'),
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: () => openProject(context, project),
+          customBorder: const StadiumBorder(),
+          // Easy to hit, however small it looks.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: ShapeDecoration(
+                  color: failed ? scheme.errorContainer : scheme.surfaceContainerHighest,
+                  shape: const StadiumBorder(),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+                  BuildIcon(project.build?.state, size: 18),
+                  if (project.pulls > 0) _Pulls(project.pulls),
+                  if (project.versions.firstOrNull case final v? when wide)
+                    Text(v.version, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                ]),
               ),
             ),
-            if (project.pulls > 0) ...[
-              const SizedBox(width: 8),
-              Icon(Icons.merge, size: 14, color: muted, semanticLabel: tr('Pull requests')),
-              const SizedBox(width: 2),
-              Text('${project.pulls}', style: small),
-            ],
-            if (project.versions.firstOrNull case final v?) ...[
-              const SizedBox(width: 10),
-              Text(v.version, style: small),
-            ],
-            if (onTap != null) Icon(Icons.chevron_right, size: 16, color: muted),
-          ],
+          ),
         ),
       ),
     );
