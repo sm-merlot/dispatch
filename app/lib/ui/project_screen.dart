@@ -11,7 +11,7 @@ import '../state.dart';
 import '../words/tr.dart';
 import 'board_view.dart' show Notice;
 import 'bots.dart';
-import 'chat_screen.dart' show openChat, openLink;
+import 'chat_screen.dart' show openChat, openLink, siteName;
 import 'words.dart';
 
 /// How a build is doing: a shape as well as a colour.
@@ -386,6 +386,8 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     final now = ref.watch(serverNowProvider);
     final board = ref.watch(boardProvider).board;
     final agent = board?.sessions.where((s) => s.name == widget.project.agent).firstOrNull;
+    final chats = agent != null && board!.chatDomain.isNotEmpty;
+    final sites = widget.project.sites;
     final page = _page;
     return Scaffold(
       appBar: AppBar(
@@ -402,27 +404,33 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
               child: ListView(
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
-                  if (agent != null && board!.chatDomain.isNotEmpty)
-                    Padding(
+                  if (chats || sites.isNotEmpty)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: FilledButton.tonalIcon(
-                          onPressed: () {
-                            // The page goes first: a chat may be a page too.
-                            final navigator = Navigator.of(context)..pop();
-                            unawaited(openChat(navigator.context, ref, peerOf(agent, ref.read(agentChatProvider))));
-                          },
-                          icon: const Icon(Icons.chat_bubble_outline),
-                          label: Text(tr('Open chat')),
-                        ),
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          if (chats)
+                            FilledButton.tonalIcon(
+                              onPressed: () {
+                                // The page goes first: a chat may be a page too.
+                                final navigator = Navigator.of(context)..pop();
+                                unawaited(openChat(navigator.context, ref, peerOf(agent, ref.read(agentChatProvider))));
+                              },
+                              icon: const Icon(Icons.chat_bubble_outline),
+                              label: Text(tr('Open chat')),
+                            ),
+                          for (final site in sites)
+                            OutlinedButton.icon(onPressed: () => openLink('$site'), icon: const Icon(Icons.language), label: Text(siteName(site))),
+                        ],
                       ),
                     ),
                   if (_wrong case final why?)
                     _notice(why),
                   if (page == null && _wrong == null)
                     Padding(padding: const EdgeInsets.all(48), child: Center(child: CircularProgressIndicator(semanticsLabel: tr('Loading')))),
-                  if (page != null) _columns(context, page, now, box.maxWidth, box.maxHeight - 24 - (agent != null && board!.chatDomain.isNotEmpty ? 56 : 0)),
+                  if (page != null) _columns(context, page, now, box.maxWidth, box.maxHeight - 24 - (chats || sites.isNotEmpty ? 56 : 0)),
                 ],
               ),
             ),

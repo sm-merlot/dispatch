@@ -32,6 +32,9 @@ type Hub struct {
 	Projects func(context.Context) ([]projects.Project, error)
 	// Helps has the project of an agent whose name is not that of one.
 	Helps map[string]string
+	// Sites has the websites of an agent or a project, by its name in small
+	// letters. A project without any here has the one that GitHub knows.
+	Sites map[string][]string
 	// ChatDomain and Version are passed on to the apps.
 	ChatDomain string
 	Version    string
@@ -256,13 +259,17 @@ func (h *Hub) Snapshot() Snapshot {
 }
 
 // match brings the agents and the projects together: they have the same name,
-// or Helps says so.
+// or Helps says so. An agent has the websites of its project, unless it has its
+// own.
 func (h *Hub) match(s *Snapshot) {
-	if len(s.Projects) == 0 {
-		return
-	}
 	s.Projects, s.Sessions = slices.Clone(s.Projects), slices.Clone(s.Sessions)
+	for j, p := range s.Projects {
+		if sites := h.Sites[strings.ToLower(p.Repo)]; len(sites) > 0 {
+			s.Projects[j].Sites = sites
+		}
+	}
 	for i, a := range s.Sessions {
+		s.Sessions[i].Sites = h.Sites[strings.ToLower(a.Name)]
 		repo, helps := h.Helps[a.Name]
 		for j, p := range s.Projects {
 			switch {
@@ -270,6 +277,7 @@ func (h *Hub) match(s *Snapshot) {
 				s.Sessions[i].Repo = p.Repo
 			case !helps && strings.EqualFold(p.Repo, a.Name):
 				s.Projects[j].Agent = a.Name
+				s.Sessions[i].Sites = p.Sites
 			}
 		}
 	}

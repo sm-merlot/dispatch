@@ -6443,7 +6443,7 @@ void main() {
         projects: [
           Project(repo: 'home', agent: 'home', pulls: 3, build: Build(name: 'Checks', state: BuildState.passed, at: ago(30))),
           Project(repo: 'Stitches', agent: 'stitches', build: Build(name: 'Tests', state: BuildState.running, at: ago(4)), versions: const [Version('1.5.2')]),
-          Project(repo: 'camkeeper', agent: 'camkeeper', build: Build(name: 'Release', state: BuildState.failed, at: ago(60)), versions: const [Version('1.2.0')]),
+          Project(repo: 'camkeeper', agent: 'camkeeper', build: Build(name: 'Release', state: BuildState.failed, at: ago(60)), versions: const [Version('1.2.0')], sites: [Uri.https('cam.example.org'), Uri.https('www.example.com', '/cam')]),
           const Project(repo: 'ci-images', versions: [Version('3.50.4', name: 'flutter')]),
         ],
         projectsSource: Source(at: ago(0)),
@@ -6478,6 +6478,7 @@ void main() {
       expect(asked.last, 'camkeeper');
       expect(find.text('Release app 1.6.0, server 0.4.0'), findsOneWidget);
       // The first page has what fits, and what matters most is on it.
+      expect((find.text('cam.example.org').evaluate().length, find.text('example.com/cam').evaluate().length), (1, 1));
       expect((find.text('App 1.5.2').evaluate().length, find.text('Server 0.3.0').evaluate().length, find.text('1.5.1').evaluate().length), (1, 1, 0));
       expect((find.text('A change').evaluate().length, find.text('Another').evaluate().length), (1, 1));
       expect(t.getTopLeft(find.text('Another')).dy, lessThan(t.getTopLeft(find.text('Older 0')).dy));
