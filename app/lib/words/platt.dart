@@ -2129,7 +2129,6 @@ const inPlatt = {
   'Use {0}?': '{0} holle?',
   'Needs your answer': 'Brùcht dinni Òntwòrt',
   'Allow': 'Erlauwe',
-  'Always allow': 'Ìmmer erlauwe',
   'Deny': 'Nìt erlauwe',
   'Allowed': 'Erlaubt',
   'Always allowed': 'Ìmmer erlaubt',

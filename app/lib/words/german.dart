@@ -2138,7 +2138,6 @@ const inGerman = {
   'Use {0}?': '{0} verwenden?',
   'Needs your answer': 'Braucht deine Antwort',
   'Allow': 'Erlauben',
-  'Always allow': 'Immer erlauben',
   'Deny': 'Ablehnen',
   'Allowed': 'Erlaubt',
   'Always allowed': 'Immer erlaubt',
