@@ -82,6 +82,7 @@ import 'video_view.dart';
 import 'voice_view.dart';
 import 'poll_view.dart';
 import 'project_screen.dart';
+import 'request_card.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
 import 'stickers.dart';
@@ -365,6 +366,11 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     messenger.showSnackBar(_notice(Text(wrapUpWords([(agent, why)]))));
   }
 
+  void _answer(ChatMessage prompt, Answer a) {
+    if (client.answer(chat, prompt, a)) return;
+    ScaffoldMessenger.of(context).showSnackBar(_notice(Text(tr('Not connected. Answer not sent.'))));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -571,6 +577,25 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                     newest: i == 0,
                                     onDelete: () => _delete(context, client, chat, peer.title, rows[i], gone),
                                   )
+                                // A word that was found is shown in its message.
+                                else if (asks && words.isEmpty && !m.mine && !m.retracted && promptText(m.body) != null && (agent || m.secrecy == Secrecy.encrypted))
+                                  RequestCard(
+                                    m,
+                                    key: goal ? _target : null,
+                                    lit: goal,
+                                    time: _timeOf(context, m.at),
+                                    open: identical(m, prompt),
+                                    given: _answerTo(m, messages),
+                                    taken: m.reactions.isNotEmpty || !agent && _answerTo(m, messages) != null,
+                                    onAnswer: (a) => _answer(m, a),
+                                    more: agent
+                                        ? null
+                                        : _MoreButton(
+                                            onReport: null, onEdit: null, onForward: null, onStar: null, starred: false,
+                                            onDelete: () => _delete(context, client, chat, peer.title, rows[i], gone),
+                                            color: theme.colorScheme.outline,
+                                          ),
+                                  )
                                 else _Bubble(
                                   key: goal ? _target : null,
                                   // A word that was found stands out itself.
@@ -633,7 +658,11 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onReact: canReact ? react : null,
                                   onReactions: () => _whoReacted(context, client, chat, peer.title, [for (final m in rows[i]) m.id], canReact ? () => react(null) : null),
                                 ),
-                                if (identical(m, prompt)) _Answers(client: client, chat: chat, prompt: m),
+                                if (identical(m, prompt) && (words.isNotEmpty || !agent && m.secrecy != Secrecy.encrypted))
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: AnswerButtons(m, given: _answerTo(m, messages), onAnswer: (a) => _answer(m, a)),
+                                  ),
                                 if (rows[i].length == 1 && client.canRepeat(chat, m)) _Repeats((how) => client.repeat(chat, m, how),
                                     onUpscale: client.canUpscale(chat) ? (times) => client.upscale(chat, ChatClient.quoteOf(m), times) : null,
                                     onExtend: client.canExtend(chat) ? () => _extend(context, client.pictureIn(m)!, (sides, percent, scene) => client.extend(chat, ChatClient.quoteOf(m), sides, percent, scene)) : null),
@@ -674,6 +703,19 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     );
   }
 }
+
+String _timeOf(BuildContext context, DateTime at) => MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(at.toLocal()),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+
+/// How [prompt] was answered from here: an agent gets a reaction, a bot a reply.
+Answer? _answerTo(ChatMessage prompt, List<ChatMessage> messages) =>
+    Answer.values.where((a) => a.emoji == prompt.myReaction).firstOrNull ??
+    [
+      for (final m in messages)
+        if (m.mine && !m.retracted && m.quote?.id == prompt.id) ...Answer.values.where((a) => a.text.toLowerCase() == m.body.trim().toLowerCase()),
+    ].firstOrNull;
 
 /// What a message shows as text.
 String _textOf(ChatMessage m, bool asks) => (asks ? promptText(m.body) : null) ?? textWithoutFiles(m);
@@ -1215,10 +1257,7 @@ class _BubbleState extends State<_Bubble> {
     // It has no bubble.
     final ink = big != null ? scheme.onSurface : look.ink(mine: m.mine);
     final small = theme.textTheme.labelSmall?.copyWith(color: ink.withValues(alpha: 0.75));
-    final time = MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay.fromDateTime(m.at.toLocal()),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
+    final time = _timeOf(context, m.at);
     // It changes all the time, which is not worth a word.
     final live = Place.parse(m.body)?.until != null;
     final written = _textOf(m, widget.asks && !m.mine);
@@ -1871,51 +1910,6 @@ class _PictureTools extends StatelessWidget {
             _Times(upscale, (toggle) => IconButton(onPressed: toggle, tooltip: tr('Upscale'), icon: const Icon(Icons.zoom_out_map, size: 18))),
         ],
       );
-}
-
-/// The answers to a permission prompt.
-class _Answers extends StatelessWidget {
-  const _Answers({required this.client, required this.chat, required this.prompt});
-  final ChatClient client;
-  final String chat;
-  final ChatMessage prompt;
-
-  void _answer(BuildContext context, Answer a) {
-    if (client.answer(chat, prompt, a)) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(_notice(Text(tr('Not connected. Answer not sent.'))));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final given = Answer.values.where((a) => a.emoji == prompt.myReaction).firstOrNull;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final a in answersTo(prompt.body))
-                FilledButton(
-                  style: answerStyle(context, a),
-                  onPressed: () => _answer(context, a),
-                  child: Text(a.label),
-                ),
-            ],
-          ),
-          if (given != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(tr('Sent “{0}”. Waiting for the agent.', [given.label]),
-                  style: Theme.of(context).textTheme.bodySmall),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 class _Composer extends ConsumerStatefulWidget {

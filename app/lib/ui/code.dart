@@ -87,7 +87,7 @@ final _languages = {
 };
 final _highlight = Highlight()..registerLanguages(_languages);
 
-TextSpan _coloured(String code, String language, TextStyle style, Brightness brightness) {
+TextSpan colouredCode(String code, String language, TextStyle style, Brightness brightness) {
   if (_languages.containsKey(language)) {
     try {
       final renderer = TextSpanRenderer(style, brightness == Brightness.dark ? githubDarkTheme : githubTheme);
@@ -147,7 +147,7 @@ class _CodeBlockState extends State<CodeBlock> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final muted = scheme.onSurfaceVariant;
-    final span = _span ??= _coloured(widget.code, widget.language,
+    final span = _span ??= colouredCode(widget.code, widget.language,
         codeStyle.copyWith(color: scheme.onSurface, fontSize: 13, height: 1.45), theme.brightness);
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
