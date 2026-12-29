@@ -238,12 +238,12 @@ void main() {
     await t.tap(find.text('Delete account'));
     await t.pumpAndSettle();
     await picture(t, 'delete-account');
-    await t.enterText(find.byType(TextField), 'bad');
+    await t.enterText(find.byType(TextField).last, 'bad');
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(FilledButton, 'Delete account'));
     await t.pumpAndSettle();
     expect((find.text('Wrong password.').evaluate().length, kept.all.length), (1, 1));
-    await t.enterText(find.byType(TextField), 'pw');
+    await t.enterText(find.byType(TextField).last, 'pw');
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(FilledButton, 'Delete account'));
     await t.pumpAndSettle();

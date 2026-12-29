@@ -14,17 +14,16 @@ import '../xmpp/link.dart' show LinkState;
 import '../xmpp/message.dart' show Secrecy;
 import '../words/language.dart';
 
-/// What a person's message says, for its notification: the server only knows
-/// that there is one. Null when it can't be fetched or read in time.
-Future<String?> messageText(ChatClient? Function() chats, String chat, String id,
-    {Duration most = const Duration(seconds: 8)}) async {
+/// A message once it is here, for its notification: the server only knows that
+/// there is one. Null when it can't be fetched in time.
+Future<(ChatClient, ChatMessage)?> _arrived(ChatClient? Function() chats, String chat, String id, Duration most) async {
   final time = Stopwatch()..start();
   ChatClient? woken;
   while (time.elapsed < most) {
     final client = chats();
     if (client != null) {
       final m = client.store.messages(chat, limit: 50).where((m) => !m.mine && m.id == id).firstOrNull;
-      if (m != null) return m.secrecy == Secrecy.unreadable ? null : previewIn(client, chat, m);
+      if (m != null) return (client, m);
       if (client != woken) (woken = client).wake();
     }
     await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -32,22 +31,20 @@ Future<String?> messageText(ChatClient? Function() chats, String chat, String id
   return null;
 }
 
-/// 'yes' when a message names this account, as a muted group stays quiet
-/// otherwise.
-Future<String?> namesMe(ChatClient? Function() chats, String chat, String id, {Duration most = const Duration(seconds: 8)}) async {
-  final time = Stopwatch()..start();
-  ChatClient? woken;
-  while (time.elapsed < most) {
-    final client = chats();
-    if (client != null) {
-      final m = client.store.messages(chat, limit: 50).where((m) => !m.mine && m.id == id).firstOrNull;
-      if (m != null) return client.namesMe(chat, m) ? 'yes' : null;
-      if (client != woken) (woken = client).wake();
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-  }
-  return null;
-}
+/// What a person's message says. Null when that can't be read in time.
+Future<String?> messageText(ChatClient? Function() chats, String chat, String id, {Duration most = const Duration(seconds: 8)}) async =>
+    switch (await _arrived(chats, chat, id, most)) {
+      (final client, final m) when m.secrecy != Secrecy.unreadable => previewIn(client, chat, m),
+      _ => null,
+    };
+
+/// 'yes' when a message names this account: only then is it heard in a muted
+/// group.
+Future<String?> namesMe(ChatClient? Function() chats, String chat, String id, {Duration most = const Duration(seconds: 8)}) async =>
+    switch (await _arrived(chats, chat, id, most)) {
+      (final client, final m) when client.namesMe(chat, m) => 'yes',
+      _ => null,
+    };
 
 /// Sends what was typed on a notification. 'sent', 'waiting' when it goes out
 /// once the app is opened, 'failed' when it won't, or null when it was not
