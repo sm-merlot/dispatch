@@ -27,6 +27,8 @@
         android:label="Dispatch"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Password managers suggest what is saved for the address in it. -->
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
