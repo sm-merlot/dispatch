@@ -67,6 +67,7 @@ import 'package:client/ui/session_icon.dart' show PersonIcon;
 import 'package:client/ui/steps_view.dart';
 import 'package:client/xmpp/map_server.dart';
 import 'package:client/ui/own_name.dart';
+import 'package:client/ui/emoji_picture.dart';
 import 'package:client/ui/own_picture.dart';
 import 'package:client/ui/pictures.dart';
 import 'package:client/ui/video_view.dart';
@@ -3747,6 +3748,50 @@ void main() {
     await t.pumpAndSettle();
     expect((link.names[''], client.ownName, client.me.title), ('Scott M', 'Scott M', 'Scott M (You)'));
     expect(find.byTooltip('Save'), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('a group gets an emoji as its picture', (t) async {
+    const room = 'r1@groups.example.org';
+    final link = FakeLink()
+      ..rooms = {room: (name: 'Notes', members: {signedIn.address: 'owner', 'ana@example.net': 'member'})}
+      ..roomPictures = {};
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Notes'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('More'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Group info'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Use an emoji'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Search emojis'), 'memo');
+    await t.pumpAndSettle();
+    await t.tap(find.text('📝').last);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Color 6'));
+    await t.pump();
+    await t.runAsync(() async {
+      await t.tap(find.text('Use'));
+      await t.pump(const Duration(seconds: 1));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await t.pumpAndSettle();
+    final png = base64Decode(link.roomPictures![room]!.$2);
+    final picture = await t.runAsync(() async => (await (await ui.instantiateImageCodec(png)).getNextFrame()).image);
+    expect((picture!.width, picture.height), (192, 192));
+    final corner = (await t.runAsync(picture.toByteData))!;
+    expect(Color.fromARGB(255, corner.getUint8(0), corner.getUint8(1), corner.getUint8(2)), emojiColors[5]);
+    // In the middle, whatever the font does.
+    bool plain(int x, int y) => corner.getUint32((y * 192 + x) * 4) == corner.getUint32(0);
+    int gap(bool Function(int) empty) => Iterable<int>.generate(192).takeWhile(empty).length;
+    bool row(int y) => Iterable<int>.generate(192).every((x) => plain(x, y));
+    bool column(int x) => Iterable<int>.generate(192).every((y) => plain(x, y));
+    expect(gap(row), closeTo(gap((y) => row(191 - y)), 2));
+    expect(gap(column), closeTo(gap((x) => column(191 - x)), 2));
+    expect(clientOf(t).picture(room), png);
     await close(t);
   });
 
