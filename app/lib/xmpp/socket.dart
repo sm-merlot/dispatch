@@ -27,6 +27,13 @@ class XmppSocket extends BaseSocketWrapper {
   StreamSubscription<String>? _sub;
   bool _secure = false;
 
+  /// Completed when the socket goes while it is being secured.
+  Completer<SecureSocket?>? _dropped;
+
+  void _tellDropped() {
+    if (!(_dropped?.isCompleted ?? true)) _dropped!.complete(null);
+  }
+
   @override
   Stream<String> getDataStream() => _data.stream;
 
@@ -57,10 +64,20 @@ class XmppSocket extends BaseSocketWrapper {
   Future<bool> secure(String domain) async {
     final plain = _socket;
     if (plain == null) return false;
+    final dropped = _dropped = Completer<SecureSocket?>();
+    final handshake = SecureSocket.secure(plain, host: domain, context: context);
     try {
-      _listen(await SecureSocket.secure(plain, host: domain, context: context));
+      // On its own the handshake never ends when the server falls silent, not
+      // even once the socket is closed.
+      final secured = await Future.any([handshake, dropped.future]);
+      if (secured == null) {
+        unawaited(handshake.then<void>((late) => late.destroy(), onError: (_) {}));
+        return false;
+      }
+      _listen(secured);
       return _secure = true;
     } on Exception {
+      if (dropped.isCompleted) return false;
       _drop();
       return false;
     }
@@ -88,6 +105,7 @@ class XmppSocket extends BaseSocketWrapper {
   }
 
   void _drop() {
+    _tellDropped();
     unawaited(_sub?.cancel());
     _sub = null;
     _socket?.destroy();
@@ -99,6 +117,7 @@ class XmppSocket extends BaseSocketWrapper {
   void close() {
     final socket = _socket;
     if (socket == null) return;
+    _tellDropped();
     unawaited(_sub?.cancel());
     _sub = null;
     _socket = null;

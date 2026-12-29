@@ -32,6 +32,18 @@ class IncomingStanzaQueue {
 
   final StanzaAwaiter _stanzaAwaiter;
 
+  /// Counts the connections, see [reset].
+  int _connection = 0;
+
+  /// Forgets what the last connection left. Its callback may never end, such as
+  /// a TLS handshake with a server that fell silent, and must not hold up the
+  /// next connection.
+  void reset() {
+    _connection++;
+    _queue.clear();
+    _isRunning = false;
+  }
+
   Future<void> _processStreamObject(
     Future<void>? future,
     XMPPStreamObject object,
@@ -46,13 +58,20 @@ class IncomingStanzaQueue {
     }
 
     // Wait for our turn.
+    final connection = _connection;
     await future;
+    if (connection != _connection) return;
 
-    // Run the callback.
-    await _callback(object);
+    // Run the callback. The others get their turn also when it fails.
+    try {
+      await _callback(object);
+    } catch (e, trace) {
+      _log.severe('Failed to process a stream object', e, trace);
+    }
 
     // Run the next entry.
     await _lock.synchronized(() {
+      if (connection != _connection) return;
       if (_queue.isNotEmpty) {
         _queue.removeFirst().complete();
       } else {
