@@ -179,6 +179,29 @@ void main() {
       await expectLater(watch.steps('x'), throwsA(isA<ServerFailure>().having((e) => e.message, 'message', 'it is closed')));
     });
 
+    test('asks whether the agents chat with an account', () async {
+      final asked = <String>[];
+      var (status, body) = (200, '{"agents":true}');
+      answer = (r) {
+        asked.add('${r.method} ${r.uri} ${r.headers.value('authorization')}');
+        r.response
+          ..statusCode = status
+          ..write(body)
+          ..close();
+      };
+      expect(await askAboutAccount(config(), 'sam@example.org'), isTrue);
+      expect(asked, ['GET /v1/chat/accounts/sam%40example.org Bearer good']);
+      body = '{"agents":false}';
+      expect(await askAboutAccount(config(), 'x@example.org'), isFalse);
+      // An older server.
+      (status, body) = (404, '404 page not found');
+      expect(await askAboutAccount(config(), 'x@example.org'), isNull);
+      for (final other in [(502, ''), (200, '<html>')]) {
+        (status, body) = other;
+        await expectLater(askAboutAccount(config(), 'x@example.org'), throwsA(isA<ServerFailure>()));
+      }
+    });
+
     test('silence ends the connection', () {
       answer = (r) {
         events(r);

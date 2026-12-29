@@ -120,6 +120,8 @@ class MemoryStore implements ConfigStore {
   Future<ServerConfig?> load(String? account) async => _mine(account) ? config : others[account];
   @override
   Future<void> save(String? account, ServerConfig c) async => _mine(account) ? config = c : others[account!] = c;
+  @override
+  Future<void> remove(String? account) async => _mine(account) ? config = null : others.remove(account);
 }
 
 class MemoryAccount implements AccountStore {
@@ -267,6 +269,9 @@ Future<void> settings(WidgetTester t, String page) async {
   await t.pumpAndSettle();
 }
 
+/// Whom the agents chat with, when the board server knows.
+Set<String>? agentsWith;
+
 Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390, 844), MemoryStore? store, MemoryAccount? account, FakeLink? link, Map<String, FakeLink> links = const {}, List<Override> more = const [], FakePush? push, PushRegistrar? registrar, Map<String, Object> kept = const {}, Future<Uint8List> Function(String url)? files, Locator? locator, Stream<Place> Function()? places, VoiceRecorder? recorder, VoicePlayer? player, SoundFetcher? sounds, Future<File> Function(Uint8List, String)? plain, Future<bool> Function()? locationSettings, TileProvider Function(MapServer)? tiles, AgentWatch? watch, HostWindow? window, Future<String?> Function(ServerConfig, String)? wrapUp, http.Client? gifs, Directory? stickers}) async {
   SharedPreferences.setMockInitialValues(kept);
   PackageInfo.setMockInitialValues(
@@ -282,6 +287,7 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       boardConnectorProvider.overrideWithValue((_) => feed.stream),
       accountStoreProvider.overrideWithValue(account ?? MemoryAccount()),
       accountCheckProvider.overrideWithValue((a) async => a.password == 'pw' ? null : 'Refused.'),
+      accountAskProvider.overrideWithValue((_, account) async => agentsWith?.contains(account)),
       pushDeviceProvider.overrideWithValue(push ?? FakePush()),
       pushRegistrarProvider.overrideWithValue(registrar ?? (_, _, _) async => 204),
       linkProvider.overrideWithValue((a) => links[a.address] ?? link ?? FakeLink()),
@@ -3948,6 +3954,54 @@ void main() {
     void writes(FakeLink to, String from, String account, String text, int n) => to.receive(
         '<message xmlns="jabber:client" from="$from/x" to="$account" type="chat" id="n$n"><body>$text</body>'
         '<stanza-id xmlns="urn:xmpp:sid:0" id="n$n" by="$account"/></message>');
+
+    testWidgets('the board server goes to the account that the agents chat with', (t) async {
+      final feed = await two(t);
+      final here = container(t);
+      String? whose() => here.read(boardAccountProvider).value;
+      Future<ServerConfig?> of(ChatAccount a) => here.read(configOfProvider(a.address).future);
+      expect(whose(), signedIn.address);
+      // A server that doesn't say: both are on its chat server.
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => SetupScreen(current: config))));
+      await t.pumpAndSettle();
+      expect(find.byIcon(Icons.close), findsNothing);
+      Future<void> choose(String address) async {
+        await t.tap(find.byType(DropdownButton<String>));
+        await t.pumpAndSettle();
+        await t.tap(find.text(address).last);
+        await t.pumpAndSettle();
+      }
+
+      await choose(work.address);
+      expect((whose(), await of(signedIn), (await of(work))?.url), (work.address, null, config.url));
+
+      // One that knows: it goes back by itself, and the other can't be chosen.
+      agentsWith = {signedIn.address};
+      addTearDown(() => agentsWith = null);
+      here.invalidate(boardProvider);
+      await t.pump();
+      await send(t, feed, board());
+      await t.pumpAndSettle();
+      expect((whose(), await of(work), (await of(signedIn))?.url), (signedIn.address, null, config.url));
+      await send(t, feed, board());
+      await t.pumpAndSettle();
+      expect(find.textContaining('The board server isn\'t set up for'), findsNothing);
+      await choose(work.address);
+      expect(whose(), signedIn.address);
+      expect(find.text('The board server isn\'t set up for ${work.address}.'), findsOneWidget);
+      if (shots != null) await _shoot(t, 'agents-account');
+      await t.tap(find.byType(DropdownButton<String>));
+      await t.pumpAndSettle();
+      expect(find.byIcon(Icons.close), findsWidgets);
+      if (shots != null) await _shoot(t, 'agents-account-open');
+      await t.tap(find.text(signedIn.address).last);
+      await t.pumpAndSettle();
+      expect(find.textContaining('The board server isn\'t set up for'), findsNothing);
+      await close(t);
+    });
 
     testWidgets('one is shown at a time, and the button says what is new in the other', (t) async {
       final feed = await two(t);

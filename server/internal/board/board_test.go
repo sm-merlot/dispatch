@@ -272,3 +272,29 @@ func TestProjectsHaveTheirAgents(t *testing.T) {
 		t.Error("changed what it keeps")
 	}
 }
+
+func TestAccounts(t *testing.T) {
+	ask := func(accounts []string, account string) (int, string) {
+		mux := http.NewServeMux()
+		mux.Handle("GET /v1/chat/accounts/{account}", Accounts(accounts))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/chat/accounts/"+account, nil))
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	known := []string{"sam@example.org"}
+	for _, c := range []struct {
+		accounts []string
+		account  string
+		code     int
+		body     string
+	}{
+		{known, "sam@example.org", 200, `{"agents":true}`},
+		{known, "Sam%40example.org", 200, `{"agents":true}`},
+		{known, "test@example.org", 200, `{"agents":false}`},
+		{nil, "sam@example.org", 404, "404 page not found"},
+	} {
+		if code, body := ask(c.accounts, c.account); code != c.code || body != c.body {
+			t.Errorf("%s of %v: %d %s", c.account, c.accounts, code, body)
+		}
+	}
+}

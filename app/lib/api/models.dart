@@ -455,6 +455,10 @@ class Board {
   /// Where the sessions' chats are: `name@chatDomain`. Empty: no chats.
   final String chatDomain;
 
+  /// Whether [account] is on the chat server that the sessions are on too:
+  /// claude.example.org for example.org.
+  bool isNear(String account) => '.$chatDomain'.endsWith('.${account.split('@').last}');
+
   /// Empty from a server older than 0.5.0.
   final String serverVersion;
 
