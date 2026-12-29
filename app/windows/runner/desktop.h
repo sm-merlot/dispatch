@@ -7,14 +7,16 @@
 #include <windows.h>
 #include <shellapi.h>
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 
 // What the app has of the Windows desktop beside its window: the icon by the
 // clock, notifications, starting with Windows, links to invitations, and a
-// screen that stays on during a call. Talks to lib/windows.dart,
-// lib/push/push.dart, lib/chat/sign_up.dart and lib/calls/system.dart.
+// screen that stays on during a call, and Windows Hello. Talks to
+// lib/windows.dart, lib/push/push.dart, lib/chat/sign_up.dart,
+// lib/calls/system.dart and lib/ui/app_lock.dart.
 class Desktop {
  public:
   // What a second start hands to the one that runs, with a link or empty.
@@ -38,7 +40,11 @@ class Desktop {
   void Quit();
 
   HWND window_;
-  std::unique_ptr<Channel> app_, push_, links_, call_;
+  std::unique_ptr<Channel> app_, push_, links_, call_, lock_;
+
+  // Questions to Windows Hello that are not answered yet, by their number.
+  std::map<WPARAM, std::unique_ptr<flutter::MethodResult<Value>>> asked_;
+  WPARAM last_asked_ = 0;
   std::string link_;
 
   bool icon_ = false;
