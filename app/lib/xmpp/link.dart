@@ -102,20 +102,22 @@ abstract interface class ChatLink {
 }
 
 class XmppLink implements ChatLink {
-  XmppLink(this.account, {SecurityContext? trust, TcpConnect? connect})
+  XmppLink(this.account, {SecurityContext? trust, TcpConnect? connect, Duration patience = const Duration(seconds: 20)})
       : _connection = XmppConnection(
           _NoReconnection(),
           AlwaysConnectedConnectivityManager(),
           ClientToServerNegotiator(),
           XmppSocket(context: trust, connect: connect),
-          connectingTimeout: const Duration(seconds: 20),
-        ) {
+          connectingTimeout: patience,
+        ),
+        _patience = patience {
     _connection.connectionSettings =
         ConnectionSettings(jid: JID.fromString(account.address), password: account.password);
   }
 
   final ChatAccount account;
   final XmppConnection _connection;
+  final Duration _patience;
   final _archive = ArchiveManager();
   final _stream = _StreamManagement();
   final _uploads = HttpFileUploadManager();
@@ -205,10 +207,13 @@ class XmppLink implements ChatLink {
     XmppError? error;
     try {
       await (_ready ??= _register());
-      final result = await _connection.connect(
-          waitUntilLogin: true, shouldReconnect: false, enableReconnectOnSuccess: false);
+      // The library gives up by itself. Should it ever not, the next try still
+      // has to come: without it the app is cut off until it is restarted.
+      final result = await _connection
+          .connect(waitUntilLogin: true, shouldReconnect: false, enableReconnectOnSuccess: false)
+          .timeout(_patience * 4);
       if (result.isType<XmppError>()) error = result.get<XmppError>();
-    } on Exception {
+    } catch (_) {
       error = TimeoutError();
     }
     _busy = false;

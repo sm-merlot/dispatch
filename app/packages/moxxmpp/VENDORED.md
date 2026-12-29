@@ -11,6 +11,7 @@ Changed:
 - Upload slots: the headers to send with the file are read from `put`, where the server puts them.
 - `HttpFileUploadManager.maxUploadSize`: so the app can turn a file away before reading it.
 - `PresenceManager.show`: the app says when it is in the background.
+- `IncomingStanzaQueue.reset`: what never ended or failed on one connection blocked all later ones until the app was restarted.
 - `StreamManagementManager.resendOnNewStream`: the app sends again itself, after it has checked the archive.
 
 The socket and the archive (XEP-0313), which moxxmpp lacks or does badly, are in the app: `lib/xmpp/`.

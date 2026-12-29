@@ -951,6 +951,7 @@ class XmppConnection {
 
     // Reset the stream parser
     _streamParser.reset();
+    _incomingStanzaQueue.reset();
 
     final smManager = getStreamManagementManager();
     var host = connectionSettings.host;
