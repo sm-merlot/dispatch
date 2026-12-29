@@ -12,11 +12,12 @@
 #include "resource.h"
 #include "text.h"
 #include "toasts.h"
+#include "video.h"
 
 namespace {
 
 constexpr UINT kIconMessage = WM_APP + 1;
-constexpr UINT kHelloMessage = WM_APP + 2;
+constexpr UINT kAnswerMessage = WM_APP + 2;
 constexpr UINT kIconId = 1;
 constexpr UINT_PTR kQuitTimer = 0x51;
 constexpr wchar_t kRun[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -27,6 +28,13 @@ bool Flag(const flutter::EncodableMap& map, const char* key) {
   if (found == map.end()) return false;
   const auto* flag = std::get_if<bool>(&found->second);
   return flag && *flag;
+}
+
+int64_t Number(const flutter::EncodableMap& map, const char* key) {
+  const auto found = map.find(flutter::EncodableValue(key));
+  return found == map.end() || found->second.IsNull()
+             ? 0
+             : found->second.LongValue();
 }
 
 // As much as fits, and not half of an emoji at the end.
@@ -92,6 +100,7 @@ Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
   links_ = channel("dispatch/links");
   call_ = channel("dispatch/call");
   lock_ = channel("dispatch/lock");
+  video_ = channel("dispatch/video");
 
   app_->SetMethodCallHandler([this](const auto& call, auto result) {
     const auto* about = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -180,10 +189,22 @@ Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
     if (!ask && call.method_name() != "able") return result->NotImplemented();
     asked_[++last_asked_] = std::move(result);
     if (ask) {
-      AskHello(window_, kHelloMessage, last_asked_, kName);
+      AskHello(window_, kAnswerMessage, last_asked_, kName);
     } else {
-      HelloIsThere(window_, kHelloMessage, last_asked_);
+      HelloIsThere(window_, kAnswerMessage, last_asked_);
     }
+  });
+  video_->SetMethodCallHandler([this](const auto& call, auto result) {
+    const auto* how = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (call.method_name() != "shrink" || !how) return result->NotImplemented();
+    VideoOrder order;
+    order.from = Wide(Text(*how, "from"));
+    order.to = Wide(Text(*how, "to"));
+    order.start = Number(*how, "start");
+    order.end = Number(*how, "end");
+    order.mute = Flag(*how, "mute");
+    asked_[++last_asked_] = std::move(result);
+    ShrinkVideo(window_, kAnswerMessage, last_asked_, order);
   });
   if (!link.empty()) Open(std::move(link));
 }
@@ -214,7 +235,7 @@ std::optional<LRESULT> Desktop::Handle(UINT message, WPARAM wparam,
           break;
       }
       return 0;
-    case kHelloMessage: {
+    case kAnswerMessage: {
       const auto asked = asked_.find(wparam);
       if (asked == asked_.end()) return 0;
       const auto result = std::move(asked->second);
