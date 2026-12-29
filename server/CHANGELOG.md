@@ -1,5 +1,11 @@
 # board-server
 
+## 0.37.1
+
+### Patch Changes
+
+- 53315f0: The page of a project opens at once with what was last known, and is read faster. Builds are green when they passed, red when they failed and blue while they run, in every theme.
+
 ## 0.37.0
 
 ### Minor Changes

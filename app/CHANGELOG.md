@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.134.1
+
+### Patch Changes
+
+- 53315f0: The page of a project opens at once with what was last known, and is read faster. Builds are green when they passed, red when they failed and blue while they run, in every theme.
+- 8a2e4e3: How a project is doing is now a small button at the top of its agent's chat. The page it opens has no "Open chat" there: back leads to the chat. On the overview it is only shown, and the times of offline agents line up.
+
 ## 0.134.0
 
 ### Minor Changes
