@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:client/games/invite.dart';
 import 'package:client/games/result.dart';
 import 'package:client/chat/client.dart';
+import 'package:client/chat/request.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/files/kept.dart';
 import 'package:client/xmpp/archive.dart';
@@ -507,6 +508,16 @@ void main() {
         expect([for (final c in client.store.contacts()) (c.address, c.accepted)], [(friend, true)]);
       });
     });
+  });
+
+  test('what a permission prompt asks for', () {
+    (String, String, String) of(String text) => switch (Request.parse(text)) { final r => (r.toolName, r.detail, r.about) };
+    expect(of('home needs permission for Bash:\ncd a; (b)\nc\n(Do it (now))'), ('Bash', 'cd a; (b)\nc', 'Do it (now)'));
+    expect(of('home needs permission for Bash:\nls'), ('Bash', 'ls', ''));
+    expect(of('home needs permission for Edit:\n/a/b\n(c)'), ('Edit', '/a/b\n(c)', ''), reason: 'only commands have words');
+    expect(of('home needs permission for mcp__linear__save_issue:\n{"a":1}'), ('linear: save issue', '{"a":1}', ''));
+    expect(of("I'd like to run this:\n```bash\nls | wc -l\n```"), ('Bash', 'ls | wc -l', ''));
+    expect(of('Resume this conversation?\n1. Yes'), ('', '', 'Resume this conversation?\n1. Yes'));
   });
 
   test('permission prompts', () {

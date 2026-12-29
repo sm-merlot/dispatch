@@ -950,7 +950,7 @@ void main() {
     link.receive("<message from='getchops@agents.example.org' to='me@example.org' type='chat' id='r'>"
         "<reactions xmlns='urn:xmpp:reactions:0' id='p1'><reaction>👌</reaction></reactions></message>");
     await t.pumpAndSettle();
-    expect(find.text('Always'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Always'), findsNothing);
 
     // Offline an answer is refused, a message waits.
     link.receive(from('getchops', 'p2', prompt));
@@ -1116,22 +1116,86 @@ void main() {
     expect(find.byTooltip('Picture options'), findsNothing);
     expect(find.text('Always'), findsNothing);
     expect(find.textContaining('Answer yes', findRichText: true), findsNothing);
-    await t.tap(find.widgetWithText(FilledButton, 'Yes'));
+    expect(find.text('Run a command?'), findsOneWidget);
+    await t.tap(find.text('Allow'));
     await t.pumpAndSettle();
     final answer = client.store.messages(bot).first;
     expect((answer.mine, answer.body, answer.quote!.id, answer.myReaction), (true, 'Yes', 'p1', null));
     // Once is enough.
-    expect(find.widgetWithText(FilledButton, 'Yes'), findsNothing);
+    expect(find.text('Allow'), findsNothing);
+    expect(find.text('Allowed'), findsOneWidget);
     says('p2', 'And this?\nAnswer yes / no.', after: 20);
     await t.pumpAndSettle();
-    expect(find.widgetWithText(FilledButton, 'No'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'No'), findsOneWidget);
     link.listener.onState(LinkState.lost);
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(FilledButton, 'No'));
+    await t.tap(find.widgetWithText(OutlinedButton, 'No'));
     await t.pumpAndSettle();
     expect(find.textContaining('Not connected'), findsOneWidget);
     expect(client.store.messages(bot).first.id, 'p2');
     await t.pumpAndSettle(const Duration(seconds: 5));
+    await close(t);
+  });
+
+  testWidgets('a permission prompt is a card, and a line once it is answered', (t) async {
+    if (shots != null) await fonts(t);
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    final command = [for (var i = 1; i <= 12; i++) 'git fetch origin branch-$i'].join('\n');
+    String asks(String text, [String how = 'yes / always / no, or react 👍 / ❤️ / 👎.']) => '$text\n\nAnswer $how';
+    link.receive(from('home', 'p1', asks('home needs permission for Bash:\ngit push origin main\n(Push the fix to GitHub)')));
+    await t.pumpAndSettle();
+    expect((find.text('Run a command?').evaluate().length, find.text('Push the fix to GitHub').evaluate().length), (1, 1));
+    expect(find.text('git push origin main', findRichText: true), findsOneWidget);
+    expect(find.text('Show all'), findsNothing);
+    if (shots != null) await _shoot(t, 'request');
+    await t.tap(find.text('Allow'));
+    await t.pumpAndSettle();
+    expect(link.sent.last.firstTag('reactions')!.children.single.innerText(), '👍');
+    expect(find.text('Allowed'), findsNothing, reason: 'the agent has not taken it yet');
+    void taken(String id) => link.receive("<message from='home@agents.example.org' to='me@example.org' type='chat' id='r$id'>"
+        "<reactions xmlns='urn:xmpp:reactions:0' id='$id'><reaction>👌</reaction></reactions></message>");
+    taken('p1');
+    await t.pumpAndSettle();
+    expect((find.text('Allowed').evaluate().length, find.text('Allow').evaluate().length, find.text('👌').evaluate().length), (1, 0, 0));
+    expect(find.text('git push origin main', findRichText: true), findsNothing);
+    await t.tap(find.text('Allowed'));
+    await t.pumpAndSettle();
+    expect(find.text('git push origin main', findRichText: true), findsOneWidget);
+    await t.tap(find.text('Allowed'));
+    await t.pumpAndSettle();
+
+    // A long one says that there is more, and one without "always" has no such button.
+    link.receive(from('home', 'p2', asks('home needs permission for Bash:\n$command\n(Fetch the branches)', 'yes / no, or react 👍 / 👎.')));
+    await t.pumpAndSettle();
+    expect((find.text('Show all').evaluate().length, find.text('Always allow').evaluate().length), (1, 0));
+    if (shots != null) await _shoot(t, 'request-long');
+    await t.ensureVisible(find.text('Show all'));
+    await t.tap(find.text('Show all'));
+    await t.pumpAndSettle();
+    expect(find.text('Show less'), findsOneWidget);
+    await t.ensureVisible(find.text('Deny'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Deny'));
+    taken('p2');
+    await t.pumpAndSettle();
+    expect(find.text('Denied'), findsOneWidget);
+
+    // Answered in the terminal: nothing says how.
+    link.receive(from('home', 'p3', asks('home needs permission for WebFetch:\nhttps://example.org')));
+    link.receive(from('home', 'n', 'Done.'));
+    await t.pumpAndSettle();
+    expect(find.text('No longer open'), findsOneWidget);
+    link.receive(from('home', 'p4', asks('home needs permission for Edit:\n/data/a.dart')));
+    await t.pumpAndSettle();
+    expect((find.text('Change a file?').evaluate().length, find.text('Always allow').evaluate().length), (1, 1));
+    if (shots != null) await _shoot(t, 'request-after');
     await close(t);
   });
 
