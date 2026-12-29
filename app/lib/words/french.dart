@@ -939,7 +939,6 @@ const _french = {
   'Not connected. Messages will be sent later.': 'Pas de connexion. Les messages partiront plus tard.',
   'Try now': 'Essayer maintenant',
   'Couldn\'t sign in to the chat server.': 'Impossible de se connecter au serveur de discussion.',
-  'Account': 'Compte',
   'Reply': 'Répondre',
   'Message deleted': 'Message supprimé',
   'Starred': 'Favori',
@@ -1312,6 +1311,7 @@ const _french = {
   // ui/own_picture.dart
   "Can't read that picture.": 'Impossible de lire cette photo.',
   'What this needs could not be downloaded. Try again in a moment.': 'Ce qu’il faut pour cela n’a pas pu être téléchargé. Réessaie dans un instant.',
+  'The server no longer accepts the password saved here. If you changed it on another device, enter the new one. Your messages stay.': 'Le serveur n’accepte plus le mot de passe enregistré ici. Si tu l’as changé sur un autre appareil, saisis le nouveau. Tes messages restent.',
   'Choose a picture': 'Choisir une photo',
   'Use an emoji': 'Prendre un emoji',
   'Color {0}': 'Couleur {0}',

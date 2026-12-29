@@ -95,7 +95,6 @@ const inPlatt = {
   'Today': 'Hèit',
   'Yesterday': 'Gìschder',
   'Try now': 'Jétz prowwìere',
-  'Account': 'Kònto',
   'Reply': 'Òntwòrde',
   'Message deleted': 'Nòhrìscht geléscht',
   'Starred': 'Mét Schdèrn',
@@ -434,6 +433,7 @@ const inPlatt = {
   'No links on this device.': 'Kènne Links ùff dèm Apparaad.',
   // ui/own_picture.dart
   "Can't read that picture.": 'Das Bìld kònn mer nìtt lèse.',
+  'The server no longer accepts the password saved here. If you changed it on another device, enter the new one. Your messages stay.': 'De Server hollt das Passwort vun do nìmmi òn. Wenn de’s uff me ònnere Geräät geännert hasch, gébb s’ neije ìn. Dinne Nòhrìschte bliwwe.',
   'Choose a picture': 'E Bìld ussuche',
   'Use an emoji': 'E Emoji hòlle',
   'Color {0}': 'Farb {0}',

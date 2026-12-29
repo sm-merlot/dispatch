@@ -1026,7 +1026,7 @@ class LinkNotice extends StatelessWidget {
       LinkState.online || LinkState.connecting || LinkState.lost => null,
       LinkState.refused => (
           tr('Couldn\'t sign in to the chat server.'),
-          tr('Account'),
+          tr('Sign in'),
           () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => const AccountScreen())),
         ),
     };
