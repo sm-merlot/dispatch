@@ -18,6 +18,8 @@ ffmpeg @film -c:v libx264 -c:a aac wide.mp4
 # Held upright: filmed lying, with a note how to turn it.
 ffmpeg -hide_banner -loglevel error -y -display_rotation 90 -i wide.mp4 -c copy upright.mp4
 ffmpeg -hide_banner -loglevel error -y -i wide.mp4 -an -c copy silent.mov
+# As iPhones write it.
+ffmpeg -hide_banner -loglevel error -y -i wide.mp4 -c copy -movflags use_metadata_tags -metadata com.apple.quicktime.location.ISO6709=+48.8584+002.2945/ apple.mov
 ffmpeg -hide_banner -loglevel error -y -i wide.mp4 -vf scale=640:360 -c:a copy small.mp4
 Set-Content broken.mp4 'not a video'
 
@@ -27,10 +29,10 @@ function Look($file) {
   $turn = ($video.side_data_list | Where-Object rotation | Select-Object -First 1).rotation
   $size = if ($turn -and [Math]::Abs($turn) % 180 -eq 90) { "$($video.height)x$($video.width)" } else { "$($video.width)x$($video.height)" }
   $sound = if ($about.streams | Where-Object codec_type -eq 'audio') { 'sound' } else { 'silent' }
-  $place = if ("$($about.format.tags)" -match '48\.8') { ', and where it was taken' }
+  $place = if ([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$out\$file")) -match '48\.8') { ', and where it was taken' }
   "$($video.codec_name) $size $sound $([Math]::Round([double]$about.format.duration)) s$place"
 }
-if ((Look wide.mp4) -notmatch 'where it was taken') { throw 'The test video has no place' }
+foreach ($f in 'wide.mp4', 'silent.mov', 'apple.mov') { if ((Look $f) -notmatch 'where it was taken') { throw "$f has no place" } }
 $bad = 0
 function Try-It($expected, $from, $to, $more = @()) {
   $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -45,6 +47,7 @@ Try-It 'h264 1280x720 silent 6 s' silent.mov c.mp4
 Try-It 'h264 640x360 sound 6 s' small.mp4 d.mp4
 Try-It 'h264 1280x720 sound 3 s' wide.mp4 e.mp4 @('1000', '4000')
 Try-It 'h264 1280x720 silent 3 s' wide.mp4 f.mp4 @('1000', '4000', 'mute')
+Try-It 'h264 1280x720 sound 6 s' apple.mov h.mp4
 Try-It 'ended with 1' broken.mp4 g.mp4
 # The right way up: the top of the picture is light blue.
 ffmpeg -hide_banner -loglevel error -y -i b.mp4 -frames:v 1 -vf 'crop=8:8:16:16,scale=1:1' -pix_fmt rgb24 -f rawvideo top.rgb
