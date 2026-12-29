@@ -29,7 +29,7 @@ function Look($file) {
   $turn = ($video.side_data_list | Where-Object rotation | Select-Object -First 1).rotation
   $size = if ($turn -and [Math]::Abs($turn) % 180 -eq 90) { "$($video.height)x$($video.width)" } else { "$($video.width)x$($video.height)" }
   $sound = if ($about.streams | Where-Object codec_type -eq 'audio') { 'sound' } else { 'silent' }
-  $place = if ([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$out\$file")) -match '48\.8') { ', and where it was taken' }
+  $place = if ("$($about.format.tags) $($video.tags)" -match '48\.8' -or [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes("$out\$file")) -match '48\.8') { ', and where it was taken' }
   "$($video.codec_name) $size $sound $([Math]::Round([double]$about.format.duration)) s$place"
 }
 foreach ($f in 'wide.mp4', 'silent.mov', 'apple.mov') { if ((Look $f) -notmatch 'where it was taken') { throw "$f has no place" } }
