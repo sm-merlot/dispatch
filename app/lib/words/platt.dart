@@ -358,6 +358,8 @@ const inPlatt = {
   'Next': 'Widderscht',
   // ui/forward_screen.dart
   'Forward to': 'Widderschtschìcke òn',
+  'Forwarded from {0}:': 'Widderschtgeschìckt vun {0}:',
+  'Agent': 'Agent',
   'Forwarded to {0}': 'Widderschtgeschìckt òn {0}',
   // ui/found.dart
   'Search in this chat': 'Ìn dèm Chat suche',
@@ -1717,7 +1719,8 @@ const inPlatt = {
   'Code not available': 'Code nìtt ze krìeje',
   'Select all that apply': 'Méh wìe èèns géht.',
   'Anything else': 'Noch èbbes?',
-  'Not forwarded: the message is encrypted, but the chat with {0} isn\'t.': 'Nìtt widderschtgeschìckt: Dìe Nòhrìscht ìsch verschlìsselt, awwer de Chat mét {0} nìtt.',
+  'Forward without encryption?': 'Ohne Verschlìsselung widderschtschìcke?',
+  'This was encrypted, but the chat with {0} isn\'t. Your server will be able to read it.': 'Das wòr verschlìsselt, awwer de Chat mét {0} ìsch\'s nìtt. Dinne Server kònn\'s dònn lääse.',
   'Game options': 'Ìnschdéllùnge vòm Schbiel',
   'Minimise': 'Klèèn mache',
   'Accept draw': 'Ùnentschied ònnèmme',

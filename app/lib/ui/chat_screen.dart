@@ -599,9 +599,13 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                       : () => unawaited(reportPerson(context, client, m.sender ?? chat, m.sender == null ? peer.title : nameOf(client, m.sender!),
                                           said: [for (final m in rows[i].reversed) m.body].join('\n'))),
                                   // A shared place that moves on belongs to its chat.
-                                  onForward: agent || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null 
+                                  onForward: asks && promptText(m.body) != null || m.retracted || m.secrecy == Secrecy.unreadable || Place.parse(m.body)?.until != null
                                       ? null
-                                      : () => forward(context, client, [...rows[i].reversed]),
+                                      : () => forward(context, client, [...rows[i].reversed], from: peer.title, among: asks, agents: [
+                                          if (identical(client, ref.read(agentChatProvider)))
+                                            for (final s in ref.read(boardProvider).board?.sessions ?? const <Session>[])
+                                              if (client.address(s.name) != chat) s,
+                                        ]),
                                   picture: !client.takesOptions(chat) || m.mine || m.retracted
                                       ? null
                                       : switch (PictureJob.parse(m.body)) {

@@ -68,6 +68,7 @@ import 'package:client/ui/steps_view.dart';
 import 'package:client/xmpp/map_server.dart';
 import 'package:client/ui/own_name.dart';
 import 'package:client/ui/emoji_picture.dart';
+import 'package:client/ui/forward_screen.dart' show forward;
 import 'package:client/ui/own_picture.dart';
 import 'package:client/ui/pictures.dart';
 import 'package:client/ui/video_view.dart';
@@ -3954,6 +3955,91 @@ void main() {
     final secret = client.store.messages('bo@example.net').last;
     expect(await client.forward('ana@example.net', [secret]), isFalse);
     expect(client.store.count('ana@example.net'), 1);
+
+    // Unless one wants it to: the files are then uploaded again, as they are.
+    final file = 'aesgcm://files.example.org/1/cat.png#${'ab' * 44}';
+    final opened = <String>[];
+    Future<Uint8List> openFile(String url) async {
+      opened.add(url);
+      return Uint8List(3);
+    }
+
+    client.store.addAll([Incoming(chat: 'bo@example.net', mine: false, at: DateTime.utc(2024), id: 'x', body: file, urls: [file], secrecy: Secrecy.encrypted)]);
+    final picture = client.store.messages('bo@example.net').last;
+    expect(await client.forward('ana@example.net', [picture]), isFalse);
+    expect(link.uploaded, isEmpty);
+    expect(await client.forward('ana@example.net', [secret, picture], open: openFile), isTrue);
+    expect((opened.single, link.uploaded.single), (file, 'cat.png'));
+    final [last, before, ...] = client.store.messages('ana@example.net');
+    expect(before.body, 'A secret');
+    expect(last.body, 'https://files.example.org/1/cat.png');
+    expect(last.urls, ['https://files.example.org/1/cat.png']);
+    expect(last.secrecy, Secrecy.plain);
+    await t.pumpAndSettle();
+    await close(t);
+  });
+
+  testWidgets('pictures of an agent are forwarded to another, as one message', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    final client = clientOf(t);
+    const one = 'https://files.example.org/up/1/a.png', two = 'https://files.example.org/up/2/b.png';
+    client.store.addAll([
+      for (final (i, url) in [one, two].indexed)
+        Incoming(chat: client.address('home'), mine: false, at: DateTime.utc(2026, 1, 1, 0, 0, i), id: 'f$i', body: url, urls: [url]),
+    ]);
+    client.write(client.address('home'), '');
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Message options').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Forward'));
+    await t.pumpAndSettle();
+    // Not to itself.
+    expect(find.widgetWithText(ListTile, 'Home'), findsNothing);
+    await t.tap(find.widgetWithText(ListTile, 'Get Chops'));
+    await t.pumpAndSettle();
+    expect(find.text('Forwarded to Get Chops'), findsOneWidget);
+    final got = client.store.messages(client.address('getchops'));
+    expect(got.single.body, 'Forwarded from Home:\n$one\n$two');
+    expect(got.single.urls, [one, two]);
+    await close(t);
+  });
+
+  testWidgets('something encrypted goes to an agent when one says so', (t) async {
+    final link = FakeLink();
+    final file = 'aesgcm://files.example.org/1/cat.png#${'ab' * 44}';
+    final feed = await open(t, size: const Size(1200, 800), account: MemoryAccount(signedIn), link: link, files: (_) async => Uint8List(3));
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    final client = clientOf(t);
+    final secret = Incoming(chat: 'bo@example.net', mine: false, at: DateTime.utc(2025), id: 's', body: file, urls: [file], secrecy: Secrecy.encrypted);
+    client.store.addAll([secret]);
+    final messages = client.store.messages('bo@example.net'), context = t.element(find.byType(Scaffold).first);
+    Future<void> choose(String answer) async {
+      unawaited(forward(context, client, messages, from: 'Bo', agents: board().sessions));
+      await t.pumpAndSettle();
+      await t.enterText(find.widgetWithText(TextField, 'Search').last, 'chops');
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(ListTile, 'Get Chops').last);
+      await t.pumpAndSettle();
+      expect(find.textContaining('the chat with Get Chops isn\'t'), findsOneWidget);
+      await t.tap(find.widgetWithText(answer == 'Cancel' ? TextButton : FilledButton, answer));
+      await t.pumpAndSettle();
+    }
+
+    await choose('Cancel');
+    expect(client.store.messages(client.address('getchops')), isEmpty);
+    await choose('Forward');
+    expect(client.store.messages(client.address('getchops')).single.body, 'Forwarded from Bo:\nhttps://files.example.org/1/cat.png');
+    expect(find.text('Forwarded to Get Chops'), findsOneWidget);
     await close(t);
   });
 

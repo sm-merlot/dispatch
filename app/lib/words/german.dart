@@ -1052,8 +1052,11 @@ const inGerman = {
   'Next': 'Weiter',
   // ui/forward_screen.dart
   'Forward to': 'Weiterleiten an',
+  'Forwarded from {0}:': 'Weitergeleitet von {0}:',
+  'Agent': 'Agent',
   'Forwarded to {0}': 'An {0} weitergeleitet',
-  'Not forwarded: the message is encrypted, but the chat with {0} isn\'t.': 'Nicht weitergeleitet: Die Nachricht ist verschlüsselt, der Chat mit {0} aber nicht.',
+  'Forward without encryption?': 'Unverschlüsselt weiterleiten?',
+  'This was encrypted, but the chat with {0} isn\'t. Your server will be able to read it.': 'Das war verschlüsselt, der Chat mit {0} ist es aber nicht. Dein Server kann es dann lesen.',
   // ui/found.dart
   'Search in this chat': 'In diesem Chat suchen',
   '{0} of {1}': '{0} von {1}',
