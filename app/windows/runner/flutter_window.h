@@ -8,6 +8,7 @@
 #include <string>
 
 #include "desktop.h"
+#include "sounds.h"
 
 #include "win32_window.h"
 
@@ -38,6 +39,7 @@ class FlutterWindow : public Win32Window {
   std::string link_;
 
   std::unique_ptr<Desktop> desktop_;
+  std::unique_ptr<Sounds> sounds_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

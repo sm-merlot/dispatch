@@ -6,11 +6,13 @@
 
 #include <utility>
 
+#include "lock.h"
 #include "resource.h"
 
 namespace {
 
 constexpr UINT kIconMessage = WM_APP + 1;
+constexpr UINT kHelloMessage = WM_APP + 2;
 constexpr UINT kIconId = 1;
 constexpr UINT_PTR kQuitTimer = 0x51;
 constexpr wchar_t kRun[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -91,6 +93,7 @@ Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
   push_ = channel("dispatch/push");
   links_ = channel("dispatch/links");
   call_ = channel("dispatch/call");
+  lock_ = channel("dispatch/lock");
 
   app_->SetMethodCallHandler([this](const auto& call, auto result) {
     const auto* about = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -144,6 +147,17 @@ Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
         (on && *on ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0));
     result->Success();
   });
+  lock_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "hide") return result->Success();
+    const bool ask = call.method_name() == "ask";
+    if (!ask && call.method_name() != "able") return result->NotImplemented();
+    asked_[++last_asked_] = std::move(result);
+    if (ask) {
+      AskHello(window_, kHelloMessage, last_asked_, kName);
+    } else {
+      HelloIsThere(window_, kHelloMessage, last_asked_);
+    }
+  });
 }
 
 Desktop::~Desktop() {
@@ -176,6 +190,14 @@ std::optional<LRESULT> Desktop::Handle(UINT message, WPARAM wparam,
           break;
       }
       return 0;
+    case kHelloMessage: {
+      const auto asked = asked_.find(wparam);
+      if (asked == asked_.end()) return 0;
+      const auto result = std::move(asked->second);
+      asked_.erase(asked);
+      result->Success(Value(lparam == 1));
+      return 0;
+    }
     case WM_CLOSE:
       if (keeps_ && !quitting_) {
         ::ShowWindow(window_, SW_HIDE);
