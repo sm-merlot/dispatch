@@ -424,12 +424,13 @@ class PasswordScreen extends ConsumerStatefulWidget {
 
 class _PasswordScreenState extends ConsumerState<PasswordScreen> {
   final _old = TextEditingController(), _new = TextEditingController(), _again = TextEditingController();
+  late final _address = TextEditingController(text: ref.read(accountProvider).value?.address);
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    for (final c in [_old, _new, _again]) {
+    for (final c in [_address, _old, _new, _again]) {
       c.dispose();
     }
     super.dispose();
@@ -461,6 +462,8 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
         };
       });
     }
+    // The system may keep the new one.
+    TextInput.finishAutofillContext();
     if (!mounted) return;
     final messages = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
@@ -483,10 +486,19 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: AutofillGroup(
+            onDisposeAction: AutofillContextAction.cancel,
             child: ListView(
               shrinkWrap: true,
               padding: const EdgeInsets.all(24),
               children: [
+                // Tells a password manager whose password this is.
+                TextField(
+                  controller: _address,
+                  readOnly: true,
+                  autofillHints: const [AutofillHints.username],
+                  decoration: InputDecoration(labelText: tr('Address'), border: const OutlineInputBorder()),
+                ),
+                const SizedBox(height: 16),
                 field(_old, tr('Old password'), const [AutofillHints.password]),
                 const SizedBox(height: 16),
                 field(_new, tr('New password'), const [AutofillHints.newPassword]),
