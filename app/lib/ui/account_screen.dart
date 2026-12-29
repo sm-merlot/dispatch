@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_name.dart';
@@ -63,6 +64,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       error = await ref.read(accountCheckProvider)(account);
       final tab = ref.read(tabProvider.notifier);
       if (error == null) {
+        // The system may keep the password.
+        TextInput.finishAutofillContext();
         await ref.read(accountsProvider.notifier).add(account);
         tab.showFor(address);
       }
@@ -121,82 +124,88 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(24),
-            children: account != null && !_checking
-                ? [
-                    if (ref.watch(chatProvider) case final client?) ...[
-                      ChangePicture(
-                        Contact(address: client.account),
-                        client: client,
-                        words: tr('Visible to the people you chat with'),
-                        onSet: client.setOwnPicture,
-                      ),
-                      const SizedBox(height: 16),
-                      OwnName(client),
+          // Only a password that worked is worth keeping.
+          child: AutofillGroup(
+            onDisposeAction: AutofillContextAction.cancel,
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.all(24),
+              children: account != null && !_checking
+                  ? [
+                      if (ref.watch(chatProvider) case final client?) ...[
+                        ChangePicture(
+                          Contact(address: client.account),
+                          client: client,
+                          words: tr('Visible to the people you chat with'),
+                          onSet: client.setOwnPicture,
+                        ),
+                        const SizedBox(height: 16),
+                        OwnName(client),
+                        const SizedBox(height: 24),
+                      ],
+                      Text(tr('Signed in as {0}. Signing out removes your messages from this device. Back up first to keep the encrypted ones.', [account.address])),
                       const SizedBox(height: 24),
-                    ],
-                    Text(tr('Signed in as {0}. Signing out removes your messages from this device. Back up first to keep the encrypted ones.', [account.address])),
-                    const SizedBox(height: 24),
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PasswordScreen())),
-                      child: Text(tr('Change password')),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(onPressed: _signOut, child: Text(tr('Sign out'))),
-                    const SizedBox(height: 12),
-                    TextButton(
-                      onPressed: _delete,
-                      child: Text(tr('Delete account'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                    ),
-                  ]
-                : [
-                    if (widget.first || widget.another) ...[
-                      Text(tr('Got an invitation? Tap its link, or paste it here.')),
+                      OutlinedButton(
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PasswordScreen())),
+                        child: Text(tr('Change password')),
+                      ),
                       const SizedBox(height: 12),
-                      FilledButton.tonal(onPressed: _checking ? null : _useInvitation, child: Text(tr('Paste invitation link'))),
-                      const SizedBox(height: 28),
-                    ],
-                    Text(widget.first || widget.another
-                        ? tr('Or sign in with any XMPP account.')
-                        : tr('Sign in with your XMPP account.')),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _address,
-                      keyboardType: TextInputType.emailAddress,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.next,
-                      decoration: InputDecoration(
-                        labelText: tr('Address'),
-                        // Also before one taps it: many write only their name.
-                        floatingLabelBehavior: FloatingLabelBehavior.always,
-                        hintText: 'name@example.org',
-                        helperText: tr('Your whole address, with the @ and the server after it. Not sure? Ask whoever invited you.'),
-                        helperMaxLines: 3,
-                        border: const OutlineInputBorder(),
+                      OutlinedButton(onPressed: _signOut, child: Text(tr('Sign out'))),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: _delete,
+                        child: Text(tr('Delete account'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _password,
-                      obscureText: true,
-                      onSubmitted: (_) => _checking ? null : _signIn(),
-                      decoration: InputDecoration(labelText: tr('Password'), border: OutlineInputBorder()),
-                    ),
-                    if (_error != null) ...[
+                    ]
+                  : [
+                      if (widget.first || widget.another) ...[
+                        Text(tr('Got an invitation? Tap its link, or paste it here.')),
+                        const SizedBox(height: 12),
+                        FilledButton.tonal(onPressed: _checking ? null : _useInvitation, child: Text(tr('Paste invitation link'))),
+                        const SizedBox(height: 28),
+                      ],
+                      Text(widget.first || widget.another
+                          ? tr('Or sign in with any XMPP account.')
+                          : tr('Sign in with your XMPP account.')),
                       const SizedBox(height: 16),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                      TextField(
+                        controller: _address,
+                        keyboardType: TextInputType.emailAddress,
+                        autocorrect: false,
+                        autofillHints: const [AutofillHints.username],
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(
+                          labelText: tr('Address'),
+                          // Also before one taps it: many write only their name.
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                          hintText: 'name@example.org',
+                          helperText: tr('Your whole address, with the @ and the server after it. Not sure? Ask whoever invited you.'),
+                          helperMaxLines: 3,
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _password,
+                        obscureText: true,
+                        autofillHints: const [AutofillHints.password],
+                        onSubmitted: (_) => _checking ? null : _signIn(),
+                        decoration: InputDecoration(labelText: tr('Password'), border: OutlineInputBorder()),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 16),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                      FilledButton(
+                        onPressed: _checking ? null : _signIn,
+                        child: Text(_checking ? tr('Signing in…') : tr('Sign in')),
                       ),
                     ],
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      onPressed: _checking ? null : _signIn,
-                      child: Text(_checking ? tr('Signing in…') : tr('Sign in')),
-                    ),
-                  ],
+            ),
           ),
         ),
       ),

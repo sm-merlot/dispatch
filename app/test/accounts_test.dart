@@ -187,7 +187,8 @@ void main() {
     await show(t, const PasswordScreen());
     Future<void> fill(String old, String now, String again) async {
       for (final (i, text) in [old, now, again].indexed) {
-        await t.enterText(find.byType(TextField).at(i), text);
+        // The first one only shows the address.
+        await t.enterText(find.byType(TextField).at(i + 1), text);
       }
       await t.tap(find.byType(FilledButton));
       await t.pumpAndSettle();
@@ -200,7 +201,12 @@ void main() {
     await fill('wrong', 'long enough 1', 'long enough 1');
     expect((find.textContaining('is wrong').evaluate().length, kept.all.single.password), (1, 'old'));
     await picture(t, 'password');
+    Iterable<Object?> saved() => t.testTextInput.log.where((c) => c.method == 'TextInput.finishAutofillContext').map((c) => c.arguments);
+    expect(saved(), isEmpty);
+    expect(find.text(kept.all.single.address), findsOneWidget);
     await fill('old', 'long enough 1', 'long enough 1');
+    // Password managers get to save it.
+    expect(saved(), contains(true));
     expect((find.byType(PasswordScreen).evaluate().length, kept.all.single.password), (0, 'long enough 1'));
   });
 }
