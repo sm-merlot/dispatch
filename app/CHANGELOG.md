@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.135.0
+
+### Minor Changes
+
+- 6ff8482: Permission prompts of agents are cards now: what it is for, the command or file, and buttons to deny it, or to allow it once or always. Once answered, only a line is left. Tap it to see the rest.
+
 ## 0.134.1
 
 ### Patch Changes
