@@ -3778,6 +3778,7 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       for (var i = 0; i < 200 && link.roomPictures!.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
+        await t.pump();
       }
     });
     await t.pumpAndSettle();
