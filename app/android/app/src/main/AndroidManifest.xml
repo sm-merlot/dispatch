@@ -77,6 +77,7 @@
         <receiver android:name=".HangUpReceiver" android:exported="false"/>
         <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection"/>
         <service android:name=".UpdateService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <service android:name=".UnsentService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <receiver android:name=".UpdateReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>

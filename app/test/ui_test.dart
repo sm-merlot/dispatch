@@ -152,6 +152,9 @@ class FakePush implements PushDevice {
   Future<bool?> start() async => allowed;
   @override
   Future<void> showing(String? session, {String account = ''}) async => shown.add(session);
+  final unsents = <(List<String>, String, String)>[];
+  @override
+  Future<void> unsent(List<String> accounts, {String account = '', String session = ''}) async => unsents.add((accounts, account, session));
 }
 
 /// A Mac's window, on a screen with room.
@@ -3227,6 +3230,54 @@ void main() {
     await close(t);
   });
 
+  testWidgets('what is not sent when the app is left goes out behind it', (t) async {
+    final (link, push) = (FakeLink(), FakePush());
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, push: push);
+    const ana = 'ana@example.net';
+    void now(AppLifecycleState state) => t.binding.handleAppLifecycleStateChanged(state);
+    now(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(push.unsents.last.$1, isEmpty);
+    push.unsents.clear();
+
+    // Nothing to send: nothing to tell.
+    now(AppLifecycleState.inactive);
+    now(AppLifecycleState.resumed);
+    expect([for (final u in push.unsents) u.$1], everyElement(isEmpty));
+    // Written before there is a connection.
+    clientOf(t).send(ana, 'On my way');
+    await t.pump();
+    push.unsents.clear();
+    now(AppLifecycleState.inactive);
+    now(AppLifecycleState.hidden);
+    now(AppLifecycleState.paused);
+    final (accounts, account, session) = push.unsents.single;
+    expect((accounts.single, account, session), (signedIn.address, signedIn.address, ana));
+
+    // Android's job asks for it, too, and waits until the server has it.
+    String? said = 'nothing yet';
+    unawaited(push.reader('send', {'accounts': signedIn.address}).then((v) => said = v));
+    link.online();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect((said, push.unsents.length), ('nothing yet', 1));
+    link.listener.onConfirmed(link.sent.singleWhere((s) => s.firstTag('body')?.innerText() == 'On my way').id!);
+    await t.pump(const Duration(milliseconds: 300));
+    expect((said, push.unsents.last.$1.length), ('sent', 0));
+
+    // Nothing left, whoever asks.
+    unawaited(push.reader('send', {'accounts': ''}).then((v) => said = '$v again'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(said, 'sent again');
+    now(AppLifecycleState.hidden);
+    now(AppLifecycleState.inactive);
+    now(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    await close(t);
+  });
+
   testWidgets('a notification can be answered and marked as read', (t) async {
     final (link, push) = (FakeLink(), FakePush());
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, push: push);
@@ -3954,6 +4005,59 @@ void main() {
     void writes(FakeLink to, String from, String account, String text, int n) => to.receive(
         '<message xmlns="jabber:client" from="$from/x" to="$account" type="chat" id="n$n"><body>$text</body>'
         '<stanza-id xmlns="urn:xmpp:sid:0" id="n$n" by="$account"/></message>');
+
+    testWidgets('a server that is out of reach does not hold up the other account', (t) async {
+      const nas = ChatAccount(address: 'me@dispatch.tail1234.ts.net', password: 'pw');
+      mine = FakeLink()..roster['ana@example.net'] = {'subscription': 'both', 'name': 'Ana'};
+      theirs = FakeLink();
+      push = FakePush();
+      final feed = await open(t, account: MemoryAccount(nas, signedIn), links: {signedIn.address: mine, nas.address: theirs}, push: push);
+      await send(t, feed, board());
+      await t.pump();
+      const words = 'Not connected. Is Tailscale on? Messages will be sent later.';
+      mine.online();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Chats').last);
+      theirs.listener.onState(LinkState.lost);
+      await t.pumpAndSettle();
+      expect(find.text(words), findsNothing); // it may be back at once
+      await t.pump(const Duration(seconds: 11));
+      expect(find.text(words), findsOneWidget);
+      // It stays while it is tried again, and again.
+      theirs.listener.onState(LinkState.connecting);
+      await t.pump();
+      expect(find.text(words), findsOneWidget);
+      theirs.listener.onState(LinkState.lost);
+      await t.pump();
+      expect(find.text(words), findsOneWidget);
+
+      // The other one has nothing of it.
+      await container(t).read(accountsProvider.notifier).show(signedIn.address);
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 11));
+      expect(find.textContaining('Not connected'), findsNothing);
+      writes(mine, 'ana@example.net', signedIn.address, 'Hi there', 1);
+      await t.pumpAndSettle();
+      expect(find.text('Hi there'), findsOneWidget);
+      await t.tap(find.text('Ana'));
+      await t.pumpAndSettle();
+      await t.enterText(messageField, 'Hello');
+      await t.pump();
+      await t.tap(find.byTooltip('Send'));
+      await t.pumpAndSettle();
+      expect(mine.sent.last.to, 'ana@example.net');
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      expect(find.text('${nas.address}\nNot connected'), findsOneWidget);
+      expect(find.text(signedIn.address), findsWidgets);
+
+      theirs.online();
+      await t.pumpAndSettle();
+      expect(find.textContaining('Not connected'), findsNothing);
+      await close(t);
+    });
 
     testWidgets('the board server goes to the account that the agents chat with', (t) async {
       final feed = await two(t);

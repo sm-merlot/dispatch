@@ -33,6 +33,7 @@ object Push {
     private const val SESSIONS = "sessions"
     private const val PEOPLE = "people"
     private const val ALERTS = "alerts"
+    private const val UNSENT = "unsent"
 
     /** What a notification and its buttons keep of the push. */
     val ABOUT = listOf("kind", "session", "id", "title", "account", "shared")
@@ -70,6 +71,12 @@ object Push {
                         val account = call.argument<String>("account") ?: ""
                         showing = call.argument<String>("session")?.let { account to it }
                         if (inFront) showing?.let { clear(activity, it.first, it.second) }
+                        result.success(null)
+                    }
+                    "unsent" -> {
+                        val accounts = call.argument<List<String>>("accounts") ?: emptyList()
+                        if (accounts.isEmpty()) Unsent.over(activity)
+                        else Unsent.later(activity, accounts, call.argument<String>("account") ?: "", call.argument<String>("session") ?: "")
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -165,10 +172,32 @@ object Push {
         val tag = chat(account, session) + if (chat) "" else id
         val builder = builder(context, manager, about, tag, body)
         if (chat) {
-            stack(context, manager, tag, title, body, builder)
+            stack(context, manager, tag, title, body, id, builder)
             actions(context, about, tag, builder)
         }
         manager.notify(tag, 1, builder.build())
+    }
+
+    /**
+     * Now with what the message says, without a sound. Not when its notification
+     * is gone: the chat was read, or the user swiped it away. Not on the main
+     * thread: Android needs a moment to list one that is new.
+     */
+    fun reword(context: Context, about: Map<String, String>, body: String) {
+        val id = about["id"] ?: ""
+        if (id.isEmpty()) return
+        val tag = chat(about["account"] ?: "", about["session"] ?: "")
+        val manager = manager(context)
+        for (wait in listOf(0L, 100L, 300L, 600L)) {
+            Thread.sleep(wait)
+            val there = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras?.getStringArrayList("ids") ?: continue
+            if (id !in there) continue
+            val builder = builder(context, manager, about, tag, body).setOnlyAlertOnce(true)
+            stack(context, manager, tag, about["title"] ?: "", body, id, builder)
+            actions(context, about, tag, builder)
+            manager.notify(tag, 1, builder.build())
+            return
+        }
     }
 
     private fun builder(context: Context, manager: NotificationManager, about: Map<String, String>, tag: String, body: String): Notification.Builder {
@@ -230,19 +259,47 @@ object Push {
         builder.addAction(reply.build()).addAction(read.build())
     }
 
-    /** In place of a chat's notification: what became of the answer typed there. */
-    fun note(context: Context, about: Map<String, String>, words: String) {
+    /** In place of a chat's notification: what became of the answer typed there. With [unsent] it goes away once that is sent. */
+    fun note(context: Context, about: Map<String, String>, words: String, unsent: Boolean = false) {
         val manager = manager(context)
         val tag = chat(about["account"] ?: "", about["session"] ?: "")
-        manager.notify(tag, 1, builder(context, manager, about, tag, words).setOnlyAlertOnce(true).build())
+        val builder = builder(context, manager, about, tag, words).setOnlyAlertOnce(true)
+        if (unsent) builder.addExtras(Bundle().apply { putBoolean(UNSENT, true) })
+        manager.notify(tag, 1, builder.build())
     }
 
-    /** Adds a message to those the session's notification already shows. */
-    private fun stack(context: Context, manager: NotificationManager, tag: String, title: String, body: String, builder: Notification.Builder) {
+    /** Something was written in the app, and could not be sent after it was closed: Unsent.kt. */
+    fun unsent(context: Context, about: Map<String, String>, failed: Boolean) {
+        val manager = manager(context)
+        // As in lib/tailnet.dart.
+        val words = if ((about["account"] ?: "").endsWith(".ts.net")) "Connect Tailscale and open Dispatch to send your message." else "Open Dispatch to send your message."
+        val told = about + mapOf("kind" to UNSENT, "title" to Words.tr(context, if (failed) "Not sent" else "Not sent yet"))
+        val builder = builder(context, manager, told, UNSENT, Words.tr(context, words))
+        manager.notify(UNSENT, 1, builder.setOnlyAlertOnce(true).addExtras(Bundle().apply { putBoolean(UNSENT, true) }).build())
+    }
+
+    /** Takes those two away. */
+    fun sent(context: Context) {
+        val manager = manager(context)
+        for (n in manager.activeNotifications) if (n.notification.extras.getBoolean(UNSENT)) manager.cancel(n.tag, n.id)
+    }
+
+    /** Adds a message to those the session's notification already shows, or changes the one with that [id]. */
+    private fun stack(context: Context, manager: NotificationManager, tag: String, title: String, body: String, id: String, builder: Notification.Builder) {
         val old = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification?.extras
-        val texts = (old?.getStringArrayList("texts") ?: arrayListOf()).apply { add(body) }
-        val times = (old?.getLongArray("times") ?: longArrayOf()) + System.currentTimeMillis()
-        val count = (old?.getInt("count") ?: 0) + 1
+        val texts = ArrayList(old?.getStringArrayList("texts") ?: arrayListOf())
+        val ids = ArrayList(old?.getStringArrayList("ids") ?: texts.map { "" })
+        var times = old?.getLongArray("times") ?: longArrayOf()
+        var count = old?.getInt("count") ?: 0
+        val known = if (id.isEmpty()) -1 else ids.indexOf(id)
+        if (known >= 0) {
+            texts[known] = body
+        } else {
+            texts.add(body)
+            ids.add(id)
+            times += System.currentTimeMillis()
+            count++
+        }
         val from = maxOf(0, texts.size - 8) // more would not be shown
         val shown = ArrayList(texts.subList(from, texts.size))
         val at = times.copyOfRange(from, times.size)
@@ -260,6 +317,7 @@ object Push {
         builder.setStyle(style).setNumber(count).setShowWhen(true).setWhen(at.last())
             .addExtras(Bundle().apply {
                 putStringArrayList("texts", shown)
+                putStringArrayList("ids", ArrayList(ids.subList(from, ids.size)))
                 putLongArray("times", at)
                 putInt("count", count)
             })
@@ -284,7 +342,10 @@ class AnswerReceiver : BroadcastReceiver() {
                 when {
                     what == "read" || result == "sent" -> Push.clear(context, account, session)
                     result == "failed" -> Push.note(context, about, Words.tr(context, "Could not be sent: %s", text))
-                    result == "waiting" -> Push.note(context, about, Words.tr(context, "Not sent yet: it goes out when you open Dispatch."))
+                    result == "waiting" -> {
+                        Push.note(context, about, Words.tr(context, "Not sent yet. Dispatch keeps trying."), unsent = true)
+                        Unsent.later(context, listOf(account), account, session)
+                    }
                     else -> Push.note(context, about, Words.tr(context, "Open Dispatch to check that this was sent: %s", text))
                 }
                 pending.finish()
@@ -320,8 +381,9 @@ class PushService : FirebaseMessagingService() {
                 if (kind == "person" && Ring.starts(id)) return Ring.start(this, d, id)
                 val body = d["body"] ?: ""
                 // All the server can say of an encrypted one.
-                val text = if (kind == "person" && body == "New message" && wanted()) read(account, session, id) else null
-                Push.show(this, d, text ?: if (kind == "person" && Ring.missed(id)) Words.tr(this, "📞 Missed call") else if (body in Words.fromServer) Words.tr(this, body) else body)
+                Push.show(this, d, if (kind == "person" && Ring.missed(id)) Words.tr(this, "📞 Missed call") else if (body in Words.fromServer) Words.tr(this, body) else body)
+                // Only then what it says: Android may end the app before that is here.
+                if (kind == "person" && body == "New message" && wanted()) read(account, session, id)?.let { Push.reword(this, d, it) }
             }
         }
     }

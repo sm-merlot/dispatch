@@ -73,6 +73,35 @@ Future<String?> readFrom(ChatClient? Function() chats, String chat, String id, {
   return null;
 }
 
+/// Whose chats [about] is about, of [all] on this device. When Android doesn't
+/// know: everyone's.
+List<String> accountsOf(Map<String, String> about, List<String> all) {
+  final wanted = (about['accounts'] ?? '').split('\n');
+  return wanted.contains('') ? all : [for (final a in all) if (wanted.contains(a)) a];
+}
+
+/// Sends what was written before the app was closed. 'sent', 'failed' when some
+/// of it won't go out, or 'waiting' when it didn't in time. One of [chats] is
+/// null until it is open.
+Future<String?> sendRest(List<ChatClient?> Function() chats, {Duration most = const Duration(seconds: 50)}) async {
+  final time = Stopwatch()..start();
+  final woken = <ChatClient>{};
+  final rest = <(ChatClient, String, String)>{};
+  while (time.elapsed < most) {
+    final all = chats();
+    for (final client in all.nonNulls) {
+      if (client.unsent == null) continue;
+      rest.addAll([for (final m in client.store.waiting()) (client, m.chat, m.id)]);
+      if (woken.add(client)) client.wake();
+    }
+    if (all.every((c) => c != null && !c.closed && c.unsent == null)) {
+      return rest.any((m) => m.$1.store.mine(m.$2, m.$3)?.delivery == Delivery.failed) ? 'failed' : 'sent';
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+  return 'waiting';
+}
+
 /// Declines a call.
 Future<String?> declineFrom(ChatClient? Function() chats, String chat, String id, {Duration most = const Duration(seconds: 8)}) async {
   final time = Stopwatch()..start();
@@ -143,6 +172,13 @@ void readInBackground() {
       case final what when !closed:
         final about = (call.arguments as Map).cast<String, String>();
         final accounts = [for (final a in await container.read(accountsProvider.future)) a.address];
+        if (what == 'send') {
+          final wanted = accountsOf(about, accounts);
+          for (final a in wanted) {
+            if (!closed) chats[a] ??= container.listen(chatOfProvider(a), (_, _) {});
+          }
+          return sendRest(() => closed ? const [null] : [for (final a in wanted) chats[a]!.read()]);
+        }
         final account = switch (about['account'] ?? '') { '' => accounts.firstOrNull, final a => a };
         if (closed || !accounts.contains(account)) return null;
         final of = chats[account!] ??= container.listen(chatOfProvider(account), (_, _) {});

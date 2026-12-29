@@ -100,6 +100,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   LinkState _state = LinkState.connecting;
   LinkState get state => _state;
 
+  /// The server could not be reached, and that hasn't changed since. Also while
+  /// it is being tried again.
+  bool get cutOff => _cutOff;
+  bool _cutOff = false;
+
   /// What was typed in a chat and not sent, until the app closes.
   final drafts = <String, String>{};
 
@@ -162,10 +167,15 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   void wake() => _link.wake();
 
+  /// The chat of something written here that has not reached the server. Null
+  /// when all has.
+  String? get unsent => _closed ? null : store.waiting().firstOrNull?.chat ?? store.changes().firstOrNull?.chat ?? _sending.firstOrNull;
+
   @override
   void onState(LinkState state) {
     if (_closed) return;
     _state = state;
+    if (state != LinkState.connecting) _cutOff = state == LinkState.lost;
     if (state != LinkState.online) {
       _caughtUp = false;
       _run++;

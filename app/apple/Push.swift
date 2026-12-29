@@ -57,6 +57,11 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
         #endif
         if front { self.clearShown() }
         result(nil)
+      #if os(iOS)
+        case "unsent":
+          self.unsent(call.arguments as? [String: Any] ?? [:])
+          result(nil)
+      #endif
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -84,6 +89,38 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
       }
     }
   }
+
+  #if os(iOS)
+    private var sending = UIBackgroundTaskIdentifier.invalid
+
+    /// Something was written and has not reached the server when the user leaves
+    /// the app: asks for time to send it. And has iOS say so in a minute, which
+    /// it does even when the app is gone by then. Without accounts all is sent,
+    /// or the user is back.
+    private func unsent(_ about: [String: Any]) {
+      let id = "unsent"
+      guard let accounts = about["accounts"] as? [String], !accounts.isEmpty else {
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        center.removeDeliveredNotifications(withIdentifiers: [id])
+        return rest()
+      }
+      if sending == .invalid {
+        sending = UIApplication.shared.beginBackgroundTask(withName: "Sending") { [weak self] in self?.rest() }
+      }
+      let note = UNMutableNotificationContent()
+      note.title = about["title"] as? String ?? ""
+      note.body = about["body"] as? String ?? ""
+      note.sound = .default
+      note.userInfo = ["kind": id, "session": about["session"] as? String ?? "", "account": about["account"] as? String ?? ""]
+      center.add(UNNotificationRequest(identifier: id, content: note, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 60, repeats: false)))
+    }
+
+    private func rest() {
+      guard sending != .invalid else { return }
+      UIApplication.shared.endBackgroundTask(sending)
+      sending = .invalid
+    }
+  #endif
 
   func registered(_ data: Data) {
     let token = data.map { String(format: "%02x", $0) }.joined()

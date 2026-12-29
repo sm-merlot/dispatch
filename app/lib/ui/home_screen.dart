@@ -33,6 +33,7 @@ import 'steps_view.dart';
 import 'share_screen.dart';
 import 'theme.dart';
 import 'words.dart';
+import '../tailnet.dart';
 import '../words/tr.dart';
 
 bool _roomy(BuildContext context) => roomy(MediaQuery.sizeOf(context));
@@ -569,9 +570,10 @@ class _LinkNote extends ConsumerWidget {
       Link.live || Link.connecting => null,
       Link.wrongToken => (tr('The server no longer accepts this token.'), tr('Change'), onSetup),
       Link.lost => (
-          view.receivedAt == null
+          (view.receivedAt == null
               ? tr('Can\'t reach the server.')
-              : tr('Not connected. Last updated {0} ago.', [span(ref.watch(serverNowProvider).difference(view.receivedAt!.add(view.skew)))]),
+              : tr('Not connected. Last updated {0} ago.', [span(ref.watch(serverNowProvider).difference(view.receivedAt!.add(view.skew)))])) +
+              (inTailnet(ref.watch(configProvider).value?.url.host ?? '') ? ' ${tr('Is Tailscale on?')}' : ''),
           tr('Try now'),
           () => ref.read(boardProvider.notifier).reconnect(),
         ),

@@ -17,7 +17,9 @@ import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../state.dart';
-import '../xmpp/link.dart' show LinkState;
+import '../tailnet.dart';
+import '../words/tr.dart';
+import '../xmpp/link.dart' show ChatAccount, LinkState;
 import 'muted.dart';
 import 'reader.dart';
 /// A notification that was tapped. [session] is an agent's name or a person's
@@ -44,6 +46,11 @@ abstract interface class PushDevice {
   /// The chat on screen needs no notifications, and those it has go away.
   /// Empty: the alerts.
   Future<void> showing(String? session, {String account});
+
+  /// The user leaves the app while [accounts] have something that is not sent
+  /// yet, the first of it in the chat [session] of [account]. None: all is sent,
+  /// or the user is back.
+  Future<void> unsent(List<String> accounts, {String account, String session});
 }
 
 class ChannelPush implements PushDevice {
@@ -95,6 +102,20 @@ class ChannelPush implements PushDevice {
       await _channel.invokeMethod<void>('showing', {'session': session, 'account': account});
     } on MissingPluginException {
       // No notifications here.
+    }
+  }
+
+  @override
+  Future<void> unsent(List<String> accounts, {String account = '', String session = ''}) async {
+    try {
+      await _channel.invokeMethod<void>('unsent', {
+        'accounts': accounts, 'account': account, 'session': session, //
+        'title': tr('Not sent yet'), 'body': inTailnet(account.split('@').last)
+            ? tr('Connect Tailscale and open Dispatch to send your message.')
+            : tr('Open Dispatch to send your message.'),
+      });
+    } on MissingPluginException {
+      // A computer doesn't stop an app that is out of sight.
     }
   }
 }
@@ -154,7 +175,9 @@ class PushNotifier extends Notifier<PushSettings> {
   @override
   PushSettings build() {
     final device = ref.watch(pushDeviceProvider);
-    device.reader = (what, about) => askChats(() => ref.mounted ? _chatsFor(about) : null, what, about);
+    device.reader = (what, about) => what == 'send'
+        ? sendRest(() => ref.mounted ? _chatsOf(accountsOf(about, [for (final a in ref.read(accountsProvider).value ?? const <ChatAccount>[]) a.address])) : const [null])
+        : askChats(() => ref.mounted ? _chatsFor(about) : null, what, about);
     final tokens = device.tokens.listen((t) {
       _token = t;
       unawaited(_register());
@@ -169,7 +192,9 @@ class PushNotifier extends Notifier<PushSettings> {
       if (state.allowed == false) unawaited(_start());
       if (_retry != null) unawaited(_register());
       _show();
-    });
+      _back();
+    }, onInactive: _leave, onHide: _leave);
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _back();
     ref
       ..onDispose(() {
         _round++;
@@ -220,7 +245,33 @@ class PushNotifier extends Notifier<PushSettings> {
   ChatClient? _chatsFor(Map<String, String> about) =>
       switch (about['account'] ?? '') { '' => ref.read(chatProvider), final account => ref.read(chatsProvider)[account] };
 
+  List<ChatClient?> _chatsOf(Iterable<String> accounts) => [for (final a in accounts) ref.read(chatsProvider)[a]];
+
   Map<String, ChatClient> _clients = const {};
+
+  /// What the system knows of what is not sent. Null while the app is in front.
+  Map<String, String>? _unsent;
+
+  void _leave() {
+    _unsent ??= const {};
+    _tellUnsent();
+  }
+
+  void _back() {
+    _unsent = null;
+    unawaited(ref.read(pushDeviceProvider).unsent(const []));
+  }
+
+  void _tellUnsent() {
+    final now = {for (final MapEntry(key: account, value: client) in _clients.entries) account: ?client.unsent};
+    if (mapEquals(now, _unsent)) return;
+    _unsent = now;
+    final first = now.entries.firstOrNull;
+    // An agent goes by its name.
+    final chat = first?.value ?? '';
+    final agent = first != null && _clients[first.key]!.isAgent(chat) && !_clients[first.key]!.isBot(chat);
+    unawaited(ref.read(pushDeviceProvider).unsent([...now.keys], account: first?.key ?? '', session: agent ? chat.split('@').first : chat));
+  }
 
   void _follow(Map<String, ChatClient> clients) {
     for (final c in _clients.values) {
@@ -243,6 +294,7 @@ class PushNotifier extends Notifier<PushSettings> {
   /// The connection to the chat server is there, and something waits for it.
   void _changed() {
     if (_waiting.any((a) => _clients[a]?.state == LinkState.online)) unawaited(_register());
+    if (_unsent?.isNotEmpty ?? false) _tellUnsent();
   }
 
   /// Before the account in front signs out: no more notifications for it. Those
