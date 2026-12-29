@@ -3265,7 +3265,7 @@ void main() {
     expect((said, push.unsents.length), ('nothing yet', 1));
     link.listener.onConfirmed(link.sent.singleWhere((s) => s.firstTag('body')?.innerText() == 'On my way').id!);
     await t.pump(const Duration(milliseconds: 300));
-    expect((said, push.unsents.last.$1), ('sent', isEmpty));
+    expect((said, push.unsents.last.$1.length), ('sent', 0));
 
     // Nothing left, whoever asks.
     unawaited(push.reader('send', {'accounts': ''}).then((v) => said = '$v again'));
