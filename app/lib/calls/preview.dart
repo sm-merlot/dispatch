@@ -55,7 +55,7 @@ class _Devices implements CallDevices {
   @override
   void onChange(void Function()? changed) => navigator.mediaDevices.ondevicechange = changed == null ? null : (_) => changed();
 
-  /// CallTest.swift.
+  /// CallTest.swift and call_test.cpp.
   static const _test = MethodChannel('dispatch/call_test');
   static Map<String, String> _of(CallDevice? device) => {'id': ?device?.id, 'name': ?device?.label};
 
@@ -132,7 +132,7 @@ class _PreviewState extends State<_Preview> {
       if (!mounted) return;
       final stream = _stream = await navigator.mediaDevices.getUserMedia({
         'audio': false,
-        'video': {'deviceId': ?widget.camera, 'width': 1280, 'height': 720},
+        'video': {...cameraBy(widget.camera), 'width': 1280, 'height': 720},
       });
       if (!mounted) return;
       await _picture.setSrcObject(stream: stream);

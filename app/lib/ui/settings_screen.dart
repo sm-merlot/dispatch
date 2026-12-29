@@ -10,6 +10,7 @@ import '../app_name.dart';
 import '../calls/less_data.dart';
 import '../calls/system.dart';
 import '../chat/state.dart';
+import '../computer.dart';
 import '../push/push.dart';
 import '../push/reader.dart';
 import '../sound/sounds.dart';
@@ -347,7 +348,7 @@ class _Part extends ConsumerWidget {
             onTap: () => _chooseLessData(context),
           ),
         ),
-      if (account != null && defaultTargetPlatform == TargetPlatform.macOS)
+      if (account != null && onComputer)
         ListTile(
           title: Text(tr('Calls')),
           subtitle: Text(tr('Sound, microphone and camera')),

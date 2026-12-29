@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 
+#include "call_test.h"
 #include "desktop.h"
 #include "sounds.h"
 
@@ -40,6 +41,7 @@ class FlutterWindow : public Win32Window {
 
   std::unique_ptr<Desktop> desktop_;
   std::unique_ptr<Sounds> sounds_;
+  std::unique_ptr<CallTest> call_test_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
