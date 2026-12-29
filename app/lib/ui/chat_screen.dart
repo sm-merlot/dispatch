@@ -19,6 +19,7 @@ import '../api/models.dart';
 import '../calls/calls.dart';
 import '../calls/note.dart';
 import '../chat/client.dart';
+import '../chat/mentions.dart';
 import '../chat/peer.dart';
 import '../chat/picture_job.dart';
 import '../chat/picture_menu.dart' show PictureMenu, PictureOptions, PicturePrompt, Repeat;
@@ -214,12 +215,13 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
   void _onFind() {
     final words = _words, agent = widget.peer is AgentPeer;
     final asks = agent || client.isBot(chat);
+    final names = client.mentions(chat);
     setState(() {
       _hit = 0;
       _hits = [
         if (words.isNotEmpty)
           for (final f in client.store.search(words, {chat}, most: 1000))
-            ...switch (_placesIn(f.message, words, agent: agent, asks: asks)) {
+            ...switch (_placesIn(f.message, words, agent: agent, asks: asks, names: names)) {
               0 => [(message: f.message, nth: null)],
               final n => [for (var i = n - 1; i >= 0; i--) (message: f.message, nth: i)],
             },
@@ -384,6 +386,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     final complete = client.store.olderFrom(chat).complete;
     final since = agent ? null : client.store.keys.since;
     final rows = groupMessages(messages, since: since, games: !client.takesOptions(chat));
+    final names = client.mentions(chat);
     // Those share one row, so there may be nothing to scroll for older ones.
     if (messages.any((m) => isFromBefore(m, since))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -581,6 +584,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   marked: (m) => client.pictureToChange(chat, m),
                                   menu: client.pictureMenu(chat),
                                   nameOf: (address) => nameOf(client, address),
+                                  names: names,
                                   onQuote: _goTo,
                                   onPlace: (place) => openPlace(context, client, chat, m, place),
                                   // Not a prompt: it has its own answers.
@@ -671,10 +675,10 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
 String _textOf(ChatMessage m, bool asks) => (asks ? promptText(m.body) : null) ?? textWithoutFiles(m);
 
 /// How often [words] are in what a message shows.
-int _placesIn(ChatMessage m, String words, {required bool agent, required bool asks}) {
+int _placesIn(ChatMessage m, String words, {required bool agent, required bool asks, Mentions? names}) {
   final text = _textOf(m, asks && !m.mine);
   if (Place.parse(text) != null || SharedTheme.parse(text) != null || GameMessage.parse(text) != null || GameMessage.ofUnknown(text) != null || Score.parse(text) != null || Invite.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
-  return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : shownText(p.text, agent: agent)).length].fold(0, (a, b) => a + b);
+  return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : shownText(p.text, agent: agent, names: names)).length].fold(0, (a, b) => a + b);
 }
 
 /// In place of all messages from before this device had its keys.
@@ -1066,10 +1070,14 @@ class _Bubble extends StatefulWidget {
     this.options = false,
     this.menu,
     required this.nameOf,
+    this.names,
   });
 
   /// What to call who wrote something in a group.
   final String Function(String address) nameOf;
+
+  /// The people in a group, for the @.
+  final Mentions? names;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final VoidCallback? onReport;
@@ -1230,7 +1238,7 @@ class _BubbleState extends State<_Bubble> {
         parts.add((p, null));
         continue;
       }
-      final n = placesOf(find.words, p.isCode ? p.text : shownText(p.text, agent: widget.agent)).length;
+      final n = placesOf(find.words, p.isCode ? p.text : shownText(p.text, agent: widget.agent, names: widget.names)).length;
       final at = (find.current ?? -1) - before;
       parts.add((p, (words: find.words, current: at >= 0 && at < n ? at : null)));
       before += n;
@@ -1296,7 +1304,7 @@ class _BubbleState extends State<_Bubble> {
                       padding: const EdgeInsets.only(bottom: 6),
                       child: InkWell(
                         onTap: () => widget.onQuote(quote),
-                        child: _QuoteView(quote, session: quote.sender == null ? widget.session : widget.nameOf(quote.sender!), color: ink, agent: widget.agent),
+                        child: _QuoteView(quote, session: quote.sender == null ? widget.session : widget.nameOf(quote.sender!), color: ink, agent: widget.agent, names: widget.names),
                       ),
                     ),
                   if (m.retracted)
@@ -1332,7 +1340,7 @@ class _BubbleState extends State<_Bubble> {
                         piece.isCode
                             // It scrolls sideways itself.
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
-                            : _Linked(piece.text, look.text(ink), agent: widget.agent, find: find),
+                            : _Linked(piece.text, look.text(ink), agent: widget.agent, find: find, names: widget.names),
                     if (widget.preview case final preview?) PreviewCard(preview, color: ink, onRemove: widget.onBare!),
                     if (prompt?.mask case final mask? when isSealedFile(mask))
                       Padding(
@@ -1545,7 +1553,8 @@ class _MoreButton extends StatelessWidget {
 
 /// A few lines of the message that is answered.
 class _QuoteView extends StatelessWidget {
-  const _QuoteView(this.quote, {required this.session, required this.color, required this.agent});
+  const _QuoteView(this.quote, {required this.session, required this.color, required this.agent, this.names});
+  final Mentions? names;
   final bool agent;
   final Quote quote;
   final String session;
@@ -1561,7 +1570,7 @@ class _QuoteView extends StatelessWidget {
             Text(quote.mine ? tr('You') : session,
                 style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
             Text(
-              quote.text.isEmpty ? tr('An earlier message') : shownText(shownQuote(quote.text), agent: agent).replaceAll(RegExp(r'\s+'), ' '),
+              quote.text.isEmpty ? tr('An earlier message') : shownText(shownQuote(quote.text), agent: agent, names: names).replaceAll(RegExp(r'\s+'), ' '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: color.withValues(alpha: 0.8), fontSize: 13),
@@ -1675,7 +1684,8 @@ class _Tick extends StatelessWidget {
 /// Text that can be selected, with its Markdown shown. Web addresses are links,
 /// and a tap on `code` copies it.
 class _Linked extends StatefulWidget {
-  const _Linked(this.text, this.style, {required this.agent, this.find});
+  const _Linked(this.text, this.style, {required this.agent, this.find, this.names});
+  final Mentions? names;
   final Find? find;
 
   /// Written in an agent's chat.
@@ -1704,7 +1714,7 @@ class _LinkedState extends State<_Linked> {
       t.dispose();
     }
     _taps.clear();
-    return [for (final b in bitsOf(widget.text, agent: widget.agent)) _span(b)];
+    return [for (final b in bitsOf(widget.text, agent: widget.agent, names: widget.names)) _span(b)];
   }
 
   TextSpan _span(Bit b) {
@@ -1717,9 +1727,9 @@ class _LinkedState extends State<_Linked> {
     final line = [if (b.url != null) TextDecoration.underline, if (b.struck) TextDecoration.lineThrough];
     final style = (b.code ? codeStyle : const TextStyle()).copyWith(
       fontSize: b.code ? size - 1.5 : (b.heading > 0 ? size : null),
-      backgroundColor: b.code ? widget.style.color?.withValues(alpha: 0.12) : null,
+      backgroundColor: b.code || b.me ? widget.style.color?.withValues(alpha: b.me ? 0.18 : 0.12) : null,
       color: b.quiet ? widget.style.color?.withValues(alpha: 0.75) : null,
-      fontWeight: b.bold ? FontWeight.w700 : null,
+      fontWeight: b.bold || b.named ? FontWeight.w700 : null,
       fontStyle: b.italic ? FontStyle.italic : null,
       decoration: line.isEmpty ? null : TextDecoration.combine(line),
     );
@@ -1729,7 +1739,7 @@ class _LinkedState extends State<_Linked> {
   @override
   void didUpdateWidget(_Linked old) {
     super.didUpdateWidget(old);
-    if (old.text != widget.text || old.style != widget.style || old.agent != widget.agent) _spans = _parse();
+    if (old.text != widget.text || old.style != widget.style || old.agent != widget.agent || old.names?.shown(old.text) != widget.names?.shown(widget.text)) _spans = _parse();
   }
 
   @override
@@ -1967,6 +1977,9 @@ class _ComposerState extends ConsumerState<_Composer> {
 
   /// For the `:letters` before the cursor.
   List<Emoji> _emojis = const [];
+
+  /// For the `@letters` there, in a group.
+  List<Named> _people = const [];
   int _chosen = 0;
 
   /// Where the letters start that the user closed the suggestions for.
@@ -2003,14 +2016,17 @@ class _ComposerState extends ConsumerState<_Composer> {
         return;
       }
     }
+    final at = mentionTyped(text, cursor);
     final typed = emojiTyped(text, cursor);
-    if (typed == null || typed.start != _unwanted) _unwanted = null;
+    if ((at ?? typed) == null || (at?.start ?? typed?.start) != _unwanted) _unwanted = null;
+    final people = at == null || _unwanted != null ? const <Named>[] : widget.client.mentions(widget.chat)?.find(at.letters) ?? const <Named>[];
     final emojis = typed == null || _unwanted != null
         ? const <Emoji>[]
         : findEmojis(typed.letters, recent: ref.read(recentEmojisProvider), limit: EmojiSuggestions.most);
-    if (emojis.isEmpty && _emojis.isEmpty) return;
+    if (emojis.isEmpty && _emojis.isEmpty && people.isEmpty && _people.isEmpty) return;
     setState(() {
-      if (!listEquals(emojis, _emojis)) _chosen = 0;
+      if (!listEquals(emojis, _emojis) || !listEquals(people, _people)) _chosen = 0;
+      _people = people;
       _emojis = emojis;
     });
   }
@@ -2037,6 +2053,19 @@ class _ComposerState extends ConsumerState<_Composer> {
       selection: TextSelection.collapsed(offset: from + emoji.length),
     );
     unawaited(ref.read(recentEmojisProvider.notifier).used(emoji));
+  }
+
+  void _named(Named who) {
+    final (all, cursor) = (_text.text, _text.selection.baseOffset);
+    final typed = mentionTyped(all, cursor);
+    if (typed == null) return;
+    // Two with the same name are told apart by their addresses.
+    final same = _people.where((p) => p.name.toLowerCase() == who.name.toLowerCase()).length > 1;
+    final name = '@${same ? who.short : who.name} ';
+    _text.value = TextEditingValue(
+      text: all.replaceRange(typed.start, cursor, name),
+      selection: TextSelection.collapsed(offset: typed.start + name.length),
+    );
   }
 
   void _suggested(Emoji emoji) {
@@ -2197,18 +2226,20 @@ class _ComposerState extends ConsumerState<_Composer> {
   /// Enter sends on a computer, shift+Enter starts a line. A phone's Enter always
   /// starts a line: it has the button.
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (_emojis.isNotEmpty && e is! KeyUpEvent && !_text.value.isComposingRangeValid) {
+    if ((_people.isNotEmpty || _emojis.isNotEmpty) && e is! KeyUpEvent && !_text.value.isComposingRangeValid) {
       switch (e.logicalKey) {
         case LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowUp:
           final step = e.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-          setState(() => _chosen = (_chosen + step) % _emojis.length);
+          setState(() => _chosen = (_chosen + step) % (_people.isEmpty ? _emojis.length : _people.length));
           return KeyEventResult.handled;
         case LogicalKeyboardKey.enter || LogicalKeyboardKey.tab:
-          _suggested(_emojis[_chosen]);
+          _people.isEmpty ? _suggested(_emojis[_chosen]) : _named(_people[_chosen]);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.escape:
           setState(() {
-            _unwanted = emojiTyped(_text.text, _text.selection.baseOffset)?.start;
+            final cursor = _text.selection.baseOffset;
+            _unwanted = (mentionTyped(_text.text, cursor)?.start) ?? emojiTyped(_text.text, cursor)?.start;
+            _people = const [];
             _emojis = const [];
           });
           return KeyEventResult.handled;
@@ -2331,7 +2362,8 @@ class _ComposerState extends ConsumerState<_Composer> {
                     child: _QuoteView(quote,
                         session: quote.sender == null ? widget.session : nameOf(widget.client, quote.sender!),
                         color: Theme.of(context).colorScheme.onSurface,
-                        agent: widget.agent),
+                        agent: widget.agent,
+                        names: widget.client.mentions(widget.chat)),
                   ),
                   if (_answered case final url? when !sending)
                     _PictureTools(
@@ -2398,7 +2430,7 @@ class _ComposerState extends ConsumerState<_Composer> {
           // Floats over the messages, so they stay where they are while typing.
           OverlayPortal(
             controller: _overlay,
-            overlayChildBuilder: (_) => _emojis.isEmpty || sending
+            overlayChildBuilder: (_) => _emojis.isEmpty && _people.isEmpty || sending
                 ? const SizedBox()
                 : Align(
                     alignment: Alignment.topLeft,
@@ -2407,7 +2439,19 @@ class _ComposerState extends ConsumerState<_Composer> {
                       showWhenUnlinked: false,
                       followerAnchor: Alignment.bottomLeft,
                       child: TextFieldTapRegion(
-                        child: EmojiSuggestions(
+                        child: _people.isNotEmpty
+                            ? Suggestions(
+                                rows: [
+                                  for (final p in _people)
+                                    (
+                                      icon: PersonIcon(widget.client.person(p.address) ?? Contact(address: p.address, name: p.name), client: widget.client, size: 28),
+                                      words: _people.where((o) => o.name.toLowerCase() == p.name.toLowerCase()).length > 1 ? '${p.name} (${p.short})' : p.name,
+                                    ),
+                                ],
+                                chosen: _chosen,
+                                onPick: (i) => _named(_people[i]),
+                              )
+                            : EmojiSuggestions(
                           emojis: _emojis,
                           typed: emojiTyped(_text.text, _text.selection.baseOffset)?.letters ?? '',
                           chosen: _chosen,

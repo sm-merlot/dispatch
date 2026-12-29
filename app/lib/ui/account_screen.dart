@@ -13,6 +13,7 @@ import '../push/push.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
 import 'accounts_screen.dart';
+import 'own_name.dart';
 import 'own_picture.dart';
 import 'sign_up_screen.dart';
 import '../words/tr.dart';
@@ -132,6 +133,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                         words: tr('Visible to the people you chat with'),
                         onSet: client.setOwnPicture,
                       ),
+                      const SizedBox(height: 16),
+                      OwnName(client),
                       const SizedBox(height: 24),
                     ],
                     Text(tr('Signed in as {0}. Signing out removes your messages from this device. Back up first to keep the encrypted ones.', [account.address])),

@@ -2,9 +2,11 @@
 /// headings, lists, quotes, links and `code`. Code blocks are apart (code.dart).
 library;
 
+import '../chat/mentions.dart';
+
 /// A run of text as it is on the screen, without its marks.
 class Bit {
-  const Bit(this.text, {this.bold = false, this.italic = false, this.struck = false, this.quiet = false, this.heading = 0, this.code = false, this.url});
+  const Bit(this.text, {this.bold = false, this.italic = false, this.struck = false, this.quiet = false, this.heading = 0, this.code = false, this.url, this.named = false, this.me = false});
   final String text;
   final bool bold, italic, struck;
 
@@ -15,17 +17,22 @@ class Bit {
   final int heading;
   final bool code;
 
+  /// An @ with someone's name; [me] when it is the user's.
+  final bool named, me;
+
   /// Where a tap goes.
   final String? url;
 
-  Bit _with(String text, {bool? bold, bool? italic, bool? struck, bool? code, String? url}) => Bit(text,
+  Bit _with(String text, {bool? bold, bool? italic, bool? struck, bool? code, String? url, bool named = false, bool me = false}) => Bit(text,
       bold: bold ?? this.bold,
       italic: italic ?? this.italic,
       struck: struck ?? this.struck,
       quiet: quiet,
       heading: heading,
       code: code ?? this.code,
-      url: url ?? this.url);
+      url: url ?? this.url,
+      named: named,
+      me: me);
 
   @override
   bool operator ==(Object other) => other is Bit && other.toString() == toString();
@@ -64,7 +71,7 @@ final _item = RegExp(r'^(\s*)[-*+] +(?:\[([ xX])\] +)?(?=\S)');
 final _quote = RegExp(r'^> ?');
 
 /// Takes a message apart.
-List<Bit> bitsOf(String text, {required bool agent}) {
+List<Bit> bitsOf(String text, {required bool agent, Mentions? names}) {
   final out = <Bit>[];
   final lines = text.split('\n');
   for (final (i, line) in lines.indexed) {
@@ -83,7 +90,14 @@ List<Bit> bitsOf(String text, {required bool agent}) {
     }
     _inline(rest, style, agent, out);
   }
-  return [for (final b in out) if (b.text.isNotEmpty) b];
+  return [
+    for (final b in out)
+      if (b.text.isNotEmpty)
+        if (names == null || b.code || b.url != null)
+          b
+        else
+          for (final p in names.parts(b.text)) p.who == null ? b._with(p.text) : b._with(p.text, named: true, me: p.who!.address == names.me),
+  ];
 }
 
 void _inline(String text, Bit style, bool agent, List<Bit> out) {
@@ -122,4 +136,5 @@ void _inline(String text, Bit style, bool agent, List<Bit> out) {
 }
 
 /// The text as it is on the screen.
-String shownText(String text, {required bool agent}) => [for (final b in bitsOf(text, agent: agent)) b.text].join();
+String shownText(String text, {required bool agent, Mentions? names}) =>
+    [for (final b in bitsOf(text, agent: agent, names: names)) b.text].join();

@@ -66,6 +66,7 @@ import 'package:client/ui/setup_screen.dart';
 import 'package:client/ui/session_icon.dart' show PersonIcon;
 import 'package:client/ui/steps_view.dart';
 import 'package:client/xmpp/map_server.dart';
+import 'package:client/ui/own_name.dart';
 import 'package:client/ui/own_picture.dart';
 import 'package:client/ui/pictures.dart';
 import 'package:client/ui/video_view.dart';
@@ -3665,6 +3666,89 @@ void main() {
       await close(t);
     });
   }
+
+  testWidgets('people in a group are named with an @', (t) async {
+    const room = 'r1@groups.example.org';
+    final me = signedIn.address;
+    final link = FakeLink()
+      ..rooms = {room: (name: 'Family', members: {me: 'owner', 'ana@example.net': 'member', 'bo@example.net': 'member'})}
+      ..names.addAll({'ana@example.net': 'Ana B.', 'bo@example.net': 'Bob'})
+      ..roster['ana@example.net'] = {'name': 'Mum', 'subscription': 'both'};
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    final client = clientOf(t);
+    Incoming m(int n, String? from, String body) => Incoming(
+        chat: room, mine: from == null, sender: from, at: DateTime.now().toUtc().subtract(Duration(minutes: 9 - n)),
+        id: 'g$n', body: body, secrecy: Secrecy.encrypted);
+    client.store.addAll([m(1, 'bo@example.net', 'Ask @ana, she knows')]);
+    client.write(room, '');
+    await t.pumpAndSettle();
+    // Ours for Ana, and his own for Bo, who is no contact.
+    expect(find.text('Bob: Ask @Mum, she knows'), findsOneWidget);
+    await t.tap(find.text('Family'));
+    await t.pumpAndSettle();
+    expect(find.text('Bob, Mum, you'), findsOneWidget);
+    expect(find.textContaining('Ask @Mum, she knows', findRichText: true), findsOneWidget);
+
+    final box = find.widgetWithText(TextField, 'Message');
+    await t.enterText(box, 'Thanks @');
+    await t.pump();
+    expect(find.byType(Suggestions), findsOneWidget);
+    expect(t.widget<Suggestions>(find.byType(Suggestions)).rows.map((r) => r.words), ['Bob', 'Mum']);
+    await t.enterText(box, 'Thanks @mu');
+    await t.pump();
+    await t.tap(find.descendant(of: find.byType(Suggestions), matching: find.text('Mum')));
+    await t.pump();
+    expect(client.drafts[room], 'Thanks @Mum ');
+    expect(find.byType(Suggestions), findsNothing);
+    client.send(room, client.drafts[room]!);
+    await t.pumpAndSettle();
+    final sent = client.store.messages(room, limit: 1).single;
+    expect(sent.body, 'Thanks @ana', reason: 'she must not see what we call her');
+    expect(find.textContaining('Thanks @Mum', findRichText: true), findsWidgets);
+    // To change it, it reads as before.
+    client.startEdit(room, sent);
+    expect(client.drafts[room], 'Thanks @Mum');
+    client.endEdit(room, 'Thank you @Mum');
+    expect(client.store.messages(room, limit: 1).single.body, 'Thank you @ana');
+
+    client.store.addAll([m(8, 'bo@example.net', 'And @${me.split('@').first}?'), m(9, 'bo@example.net', 'me@${me.split('@').last}')]);
+    expect([for (final m in client.store.messages(room, limit: 9)) if (client.namesMe(room, m)) m.id], ['g8']);
+    await close(t);
+  });
+
+  testWidgets('one says how one is called', (t) async {
+    final link = FakeLink()
+      ..names['ana@example.net'] = 'Ana B.'
+      ..roster.addAll({for (final a in ['ana', 'cleo']) '$a@example.net': {'subscription': 'both'}});
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    final client = clientOf(t);
+    expect(client.person('ana@example.net')!.title, 'Ana B.');
+    expect(client.person('cleo@example.net')!.title, 'cleo');
+    void news(String from, String name) => link.receive("<message from='$from'><event xmlns='http://jabber.org/protocol/pubsub#event'>"
+        "<items node='$nickNs'><item id='current'><nick xmlns='$nickNs'>$name</nick></item></items></event></message>");
+    news('cleo@example.net', ' Cleo\u202E\n@the Great ');
+    news('stranger@example.net', 'Mum');
+    expect(client.person('cleo@example.net')!.title, 'Cleo the Great');
+    expect(client.store.chosenNames().keys.toSet(), {'ana@example.net', 'cleo@example.net'});
+    // A name the user gave goes first.
+    await client.addPerson('cleo@example.net', name: 'C');
+    expect(client.person('cleo@example.net')!.title, 'C');
+
+    unawaited(t.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(builder: (_) => Scaffold(body: OwnName(client)))));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Save'), findsNothing);
+    await t.enterText(find.byType(TextField), ' Scott  M ');
+    await t.pump();
+    await t.tap(find.byTooltip('Save'));
+    await t.pumpAndSettle();
+    expect((link.names[''], client.ownName, client.me.title), ('Scott M', 'Scott M', 'Scott M (You)'));
+    expect(find.byTooltip('Save'), findsNothing);
+    await close(t);
+  });
 
   testWidgets('a note to oneself', (t) async {
     final link = FakeLink();
