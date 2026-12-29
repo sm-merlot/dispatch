@@ -36,14 +36,19 @@ test('the token is signed as Apple wants it', () => {
   assert.equal(JSON.parse(Buffer.from(head, 'base64url')).kid, 'K');
 });
 
-function apple({ ready = 1, text = null, reviewed = false } = {}) {
+function apple({ ready = 1, known = ready, text = null, reviewed = false } = {}) {
   let asked = 0;
   const did = [];
   const ask = async (method, what, body) => {
     if (method !== 'GET') { did.push([method, what, body.data.attributes?.whatsNew]); return {}; }
     if (what.startsWith('/apps?')) return { data: [{ id: 'app' }] };
     if (what.startsWith('/betaGroups?')) return { data: [{ id: 'g', attributes: { name: 'Friends' } }] };
-    if (what.startsWith('/builds?')) return { data: ++asked < ready ? [] : [{ id: 'b', attributes: { version: '7', processingState: 'VALID' } }] };
+    if (what.startsWith('/builds?')) {
+      return {
+        data: ++asked < ready ? [] : [{ id: 'b', attributes: { version: '7', processingState: 'VALID' } }],
+        included: asked < known ? undefined : [{ attributes: { externalBuildState: 'READY_FOR_BETA_SUBMISSION' } }],
+      };
+    }
     if (what.startsWith('/builds/b/')) return { data: [{ id: 't', attributes: { whatsNew: text } }] };
     return { data: reviewed ? [{ attributes: { betaReviewState: 'APPROVED' } }] : [] };
   };
@@ -52,8 +57,11 @@ function apple({ ready = 1, text = null, reviewed = false } = {}) {
 const run = (a, more) => release({ ask: a.ask, version: '0.2.0', words: 'New', wait: async () => {}, log: () => {}, tries: 5, ...more });
 
 test('waits for both builds, then gives them out', async () => {
-  const a = apple({ ready: 4 });
-  await run(a);
+  // It is valid before the testers can have it.
+  const a = apple({ ready: 2, known: 4 });
+  const seen = [];
+  await run(a, { log: (l) => seen.push(l) });
+  assert.match(seen[0], /READY_FOR_BETA_SUBMISSION/);
   const once = [['PATCH', '/betaBuildLocalizations/t', 'New'], ['POST', '/betaGroups/g/relationships/builds', undefined], ['POST', '/betaAppReviewSubmissions', undefined]];
   assert.deepEqual(a.did, [...once, ...once]);
 });
@@ -66,4 +74,5 @@ test('leaves alone what is done, and a dry run does nothing', async () => {
   await run(dry, { dry: true });
   assert.deepEqual(dry.did, []);
   await assert.rejects(run(apple({ ready: 99 })), /in time/);
+  await assert.rejects(run(apple({ known: 99 })), /in time/);
 });
