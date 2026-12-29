@@ -9,7 +9,7 @@ name: Windows
 
 on:
   pull_request:
-    paths: [app/windows/**, app/pubspec.*, .github/workflows/windows.yml]
+    paths: [app/windows/**, app/lib/stickers/model.dart, app/pubspec.*, .github/workflows/windows.yml]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -36,9 +36,11 @@ jobs:
         with:
           flutter-version: "3.47.2"
       - run: flutter pub get --enforce-lockfile
-      # No build number: Windows has room for 65535 there, and ours are minutes.
       - name: Try the videos
         run: windows\test\video_test.ps1
+      - name: Try the stickers
+        run: windows\test\cutout_test.ps1
+      # No build number: Windows has room for 65535 there, and ours are minutes.
       - run: flutter build windows --release
       - name: Make the installer
         run: |

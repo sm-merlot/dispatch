@@ -45,6 +45,9 @@ Future<void> main() async {
       yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('assets/fonts/$font-OFL.txt'));
     }
   });
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const ['ISNet (DIS)'], await rootBundle.loadString('assets/isnet-license.txt'));
+  });
   await loadLanguage();
   await nicknames.load();
   await favourite.load();

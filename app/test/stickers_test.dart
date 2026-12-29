@@ -1,3 +1,7 @@
+import 'package:client/stickers/model.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -24,6 +28,42 @@ Found found() {
 }
 
 void main() {
+  test('those that do not touch are apart, with their soft edges', () {
+    const w = 60, h = 20;
+    final mask = Uint8List(w * h);
+    for (var y = 5; y < 15; y++) {
+      for (var x = 5; x < 15; x++) {
+        mask[y * w + x] = 255;
+        mask[y * w + x + 30] = 200;
+      }
+      mask[y * w + 15] = 60;
+    }
+    mask[3] = 90; // never sure enough
+    final all = eachOf(mask, w, h);
+    expect(all, hasLength(2));
+    expect((all[0][5 * w + 5], all[0][5 * w + 15], all[0][5 * w + 35]), (255, 60, 0));
+    expect((all[1][5 * w + 35], all[1][5 * w + 5]), (200, 0));
+    final large = resized(mask, w, h, w * 2, h * 3);
+    expect(large.length, w * h * 6);
+    expect((large[30 * w * 2 + 20], large[30 * w * 2 + 50]), (255, 0));
+    expect(resized(mask, w, h, w, h), mask);
+  });
+
+  test('the model is downloaded once, and only the right one is kept', () async {
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    var asked = 0;
+    http.Client web() => MockClient((_) async => http.Response.bytes([1, 2, ++asked], 200));
+    // Of 1, 2, 2.
+    final sum = [for (final b in (await Sha256().hash([1, 2, 2])).bytes) b.toRadixString(16).padLeft(2, '0')].join();
+    await expectLater(cutoutModel(folder, web: web, sum: sum), throwsException);
+    expect(folder.listSync(), isEmpty);
+    final both = await Future.wait([cutoutModel(folder, web: web, sum: sum), cutoutModel(folder, web: web, sum: sum)]);
+    expect(both.first.readAsBytesSync(), [1, 2, 2]);
+    await cutoutModel(folder, web: web, sum: sum);
+    expect((asked, folder.listSync().length), (2, 1));
+  });
+
   test('is cut out, with a white edge and nothing around it', () {
     final f = found();
     final one = img.decodePng(makeSticker(w, h, f.pixels, [f.masks[0]]))!;

@@ -1301,6 +1301,7 @@ const inGerman = {
   'No links on this device.': 'Keine Links auf diesem Gerät.',
   // ui/own_picture.dart
   "Can't read that picture.": 'Dieses Bild lässt sich nicht lesen.',
+  'What this needs could not be downloaded. Try again in a moment.': 'Was dafür nötig ist, konnte nicht geladen werden. Versuch es gleich noch einmal.',
   'Choose a picture': 'Bild auswählen',
   'Use an emoji': 'Emoji nehmen',
   'Color {0}': 'Farbe {0}',
