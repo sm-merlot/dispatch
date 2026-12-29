@@ -1,5 +1,11 @@
 # board-server
 
+## 0.37.0
+
+### Minor Changes
+
+- 8ddfa9c: `SITES` names the websites of agents and projects, for the apps to link to: `SITES=shop=https://shop.example.org`. A project without any there has the website that its repository on GitHub names.
+
 ## 0.36.0
 
 ### Minor Changes

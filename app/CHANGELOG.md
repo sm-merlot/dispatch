@@ -1,5 +1,24 @@
 # dispatch-app
 
+## 0.134.0
+
+### Minor Changes
+
+- 083227a: Pictures and messages of an agent can be forwarded, and others to an agent. Something encrypted can go to a chat that isn't: the app asks first.
+- eb16874: The picture of a group, or your own, can be an emoji on a colour of your choice.
+- 28f20f4: In a group, type @ to name someone. They get a notification even if they muted the group. In the chat account's settings you can say how you are called: people who have no name for you see that one.
+- 754d8c3: 1Password and other password managers suggest your login by themselves when it is saved with the website dispatch.merlot.family.
+- aec6375: Password managers such as 1Password can fill in your password when you sign in or change it, and offer to save it.
+- 8ddfa9c: The page of a project has a button for each of its websites, and so does the menu in its agent's chat.
+- a3fb86a: On Windows you can make stickers of pictures, too. What that needs, 47 MB, is downloaded the first time.
+- 80a36c0: On Windows, large videos are made smaller before they are sent, and you can cut a video first.
+
+### Patch Changes
+
+- c991469: Fixed: in rare cases the first message to a device could not be read there.
+- ae95ea8: After you change your password, your other devices ask for the new one, and keep their messages.
+- 751409f: On Windows you can choose the microphone, camera and speakers for calls in the settings, and try them there.
+
 ## 0.133.0
 
 ### Minor Changes
