@@ -950,7 +950,7 @@ void main() {
     link.receive("<message from='getchops@agents.example.org' to='me@example.org' type='chat' id='r'>"
         "<reactions xmlns='urn:xmpp:reactions:0' id='p1'><reaction>👌</reaction></reactions></message>");
     await t.pumpAndSettle();
-    expect(find.widgetWithText(TextButton, 'Always'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Always'), findsNothing);
 
     // Offline an answer is refused, a message waits.
     link.receive(from('getchops', 'p2', prompt));
@@ -1174,7 +1174,7 @@ void main() {
     // A long one says that there is more, and one without "always" has no such button.
     link.receive(from('home', 'p2', asks('home needs permission for Bash:\n$command\n(Fetch the branches)', 'yes / no, or react 👍 / 👎.')));
     await t.pumpAndSettle();
-    expect((find.text('Show all').evaluate().length, find.text('Always allow').evaluate().length), (1, 0));
+    expect((find.text('Show all').evaluate().length, find.text('Always').evaluate().length), (1, 0));
     if (shots != null) await _shoot(t, 'request-long');
     await t.ensureVisible(find.text('Show all'));
     await t.tap(find.text('Show all'));
@@ -1194,7 +1194,7 @@ void main() {
     expect(find.text('No longer open'), findsOneWidget);
     link.receive(from('home', 'p4', asks('home needs permission for Edit:\n/data/a.dart')));
     await t.pumpAndSettle();
-    expect((find.text('Change a file?').evaluate().length, find.text('Always allow').evaluate().length), (1, 1));
+    expect((find.text('Change a file?').evaluate().length, find.text('Always').evaluate().length), (1, 1));
     if (shots != null) await _shoot(t, 'request-after');
     await close(t);
   });

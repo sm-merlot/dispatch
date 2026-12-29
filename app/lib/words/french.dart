@@ -2145,7 +2145,6 @@ const _french = {
   'Use {0}?': 'Utiliser {0}\u00A0?',
   'Needs your answer': 'Attend ta réponse',
   'Allow': 'Autoriser',
-  'Always allow': 'Toujours autoriser',
   'Deny': 'Refuser',
   'Allowed': 'Autorisé',
   'Always allowed': 'Toujours autorisé',

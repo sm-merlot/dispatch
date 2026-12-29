@@ -241,41 +241,39 @@ class AnswerButtons extends StatelessWidget {
     final theme = Theme.of(context), scheme = theme.colorScheme;
     final asked = Request.parse(promptText(prompt.body)!).tool.isNotEmpty;
     final all = answersTo(prompt.body);
-    const size = Size(0, 48);
+    // Three fit next to each other on a phone, too.
+    const size = WidgetStatePropertyAll(Size(0, 48)), padding = WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8));
+    Widget button(Answer a, String label) {
+      final child = FittedBox(fit: BoxFit.scaleDown, child: Text(label));
+      return Expanded(
+        child: a == Answer.yes
+            ? FilledButton(style: answerStyle(context, a).copyWith(minimumSize: size, padding: padding), onPressed: () => onAnswer(a), child: child)
+            : OutlinedButton(
+                style: OutlinedButton.styleFrom(foregroundColor: a == Answer.no ? badColor(context) : scheme.onSurface, side: BorderSide(color: scheme.outline))
+                    .copyWith(minimumSize: size, padding: padding),
+                onPressed: () => onAnswer(a),
+                child: child,
+              ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
-          spacing: 10,
+          spacing: 8,
           children: [
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(minimumSize: size, foregroundColor: badColor(context), side: BorderSide(color: scheme.outline)),
-                onPressed: () => onAnswer(Answer.no),
-                child: Text(asked ? tr('Deny') : Answer.no.label),
-              ),
-            ),
-            Expanded(
-              child: FilledButton(
-                style: answerStyle(context, Answer.yes).copyWith(minimumSize: const WidgetStatePropertyAll(size)),
-                onPressed: () => onAnswer(Answer.yes),
-                child: Text(asked ? tr('Allow') : Answer.yes.label),
-              ),
-            ),
+            button(Answer.no, asked ? tr('Deny') : Answer.no.label),
+            if (all.contains(Answer.always)) button(Answer.always, Answer.always.label),
+            button(Answer.yes, asked ? tr('Allow') : Answer.yes.label),
           ],
         ),
-        // Allows more than this once: not as easy to hit.
-        if (all.contains(Answer.always))
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: TextButton(onPressed: () => onAnswer(Answer.always), child: Text(asked ? tr('Always allow') : Answer.always.label)),
-          ),
         if (given case final given?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               tr('Sent “{0}”. Waiting for the agent.', [
-                !asked ? given.label : switch (given) { Answer.yes => tr('Allow'), Answer.always => tr('Always allow'), Answer.no => tr('Deny') },
+                !asked ? given.label : switch (given) { Answer.yes => tr('Allow'), Answer.always => given.label, Answer.no => tr('Deny') },
               ]),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
