@@ -6810,6 +6810,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(ProjectScreen), findsOneWidget);
       expect(find.text('App 1.5.2'), findsOneWidget, reason: 'it was read before');
+      expect(find.text('Open chat'), findsNothing, reason: 'the way back leads there');
       await close(t);
     });
   }
