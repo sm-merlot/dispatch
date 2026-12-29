@@ -71,6 +71,7 @@ import 'package:client/ui/video_view.dart';
 import 'package:client/ui/voice_view.dart';
 import 'package:client/voice/voice.dart';
 import 'package:client/ui/sealed_file.dart';
+import 'package:client/update/version.dart';
 import 'package:client/ui/settings_screen.dart';
 import 'package:client/ui/code.dart';
 import 'package:client/ui/changes_screen.dart';

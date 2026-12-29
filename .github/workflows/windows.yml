@@ -63,7 +63,18 @@ jobs:
           # A second one makes way for the first.
           $second = Start-Process $exe -PassThru
           if (-not $second.WaitForExit(10000)) { throw 'A second one stays open' }
+          # An update as the app does it: the installer waits until it ends, then
+          # starts the new one.
+          $update = Start-Process build\windows\Dispatch-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/update=1', '/again=minimized' -PassThru
+          Start-Sleep 4
+          if ($update.HasExited) { throw "The update didn't wait: $($update.ExitCode)" }
           Stop-Process $app
+          if (-not $update.WaitForExit(60000)) { throw 'The update does not end' }
+          if ($update.ExitCode -ne 0) { throw "The update ended with $($update.ExitCode)" }
+          Start-Sleep 10
+          $new = Get-Process Dispatch
+          if ($new.Id -eq $app.Id) { throw 'Still the old one' }
+          Stop-Process $new
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -26,6 +26,7 @@ import 'ui/looks.dart';
 import 'ui/sign_up_screen.dart';
 import 'ui/theme.dart';
 import 'ui/theme_sync.dart';
+import 'update/update.dart';
 import 'usage/usage.dart';
 import 'words/language.dart';
 
@@ -53,7 +54,8 @@ Future<void> main() async {
   container
     ..listen(callsProvider, (_, _) {})
     ..listen(usageProvider, (_, _) {})
-    ..listen(otherCallsProvider, (_, _) {});
+    ..listen(otherCallsProvider, (_, _) {})
+    ..listen(windowsUpdateProvider, (_, _) {});
   runApp(UncontrolledProviderScope(container: container, child: const ClientApp()));
 }
 
