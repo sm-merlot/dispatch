@@ -464,6 +464,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
               tooltip: tr('Call'),
               icon: const Icon(Icons.call_outlined),
             ),
+          if (peer case AgentPeer(:final session)) _ProjectOf(session),
           if (peer case PersonPeer(:final contact) when client.person(contact.address) != null)
             PersonMenu(contact, client: client, onSearch: _startFind)
           else
@@ -504,7 +505,6 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             child: Column(
               children: [
                 LinkNotice(client),
-                if (peer case AgentPeer(:final session)) _ProjectOf(session),
                 if (!client.takesOptions(chat))
                   GameDock(
                     client: client,
@@ -987,25 +987,17 @@ class _Day extends StatelessWidget {
   }
 }
 
-/// How the project of an agent is doing, above its chat.
+/// How the project of an agent is doing.
 class _ProjectOf extends ConsumerWidget {
   const _ProjectOf(this.session);
   final Session session;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final project = ref.watch(boardProvider.select((v) => v.board?.projectOf(session)));
-    if (project == null) return const SizedBox.shrink();
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      child: ProjectLine(
-        project,
-        now: ref.watch(serverNowProvider),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        onTap: () => openProject(context, project),
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (ref.watch(boardProvider.select((v) => v.board?.projectOf(session)))) {
+        null => const SizedBox.shrink(),
+        final project => ProjectPill(project, wide: MediaQuery.sizeOf(context).width >= 600),
+      };
 }
 
 class LinkNotice extends StatelessWidget {

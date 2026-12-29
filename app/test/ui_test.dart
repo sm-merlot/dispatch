@@ -6709,6 +6709,9 @@ void main() {
       final list = find.descendant(of: find.byType(SessionsView), matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down));
       await t.scrollUntilVisible(find.text('Other repositories'), 200, scrollable: list.last);
       expect(find.text('Charts · home'), findsOneWidget);
+      // The times line up, with a build or without.
+      double end(String row) => t.getTopRight(find.descendant(of: find.ancestor(of: find.text(row), matching: find.byType(InkWell)).first, matching: find.byType(Text)).last).dx;
+      if (name == 'phone') expect(end('Charts · home'), end('Webcam Keeper'));
       expect(find.text('ci-images'), findsNothing);
       await t.ensureVisible(find.text('Other repositories'));
       await t.pumpAndSettle();
@@ -6801,9 +6804,9 @@ void main() {
       expect(find.text('App 1.5.2'), findsOneWidget, reason: 'what was known stays');
       await t.tap(find.text('Open chat'));
       await t.pumpAndSettle();
-      expect(find.descendant(of: find.byType(ChatScreen), matching: find.byType(ProjectLine)), findsOneWidget);
+      expect(find.descendant(of: find.byType(ChatScreen), matching: find.byType(ProjectPill)), findsOneWidget);
       if (shots != null) await _shoot(t, 'project-chat-$name');
-      await t.tap(find.descendant(of: find.byType(ChatScreen), matching: find.byType(ProjectLine)));
+      await t.tap(find.descendant(of: find.byType(ChatScreen), matching: find.byType(ProjectPill)));
       await t.pumpAndSettle();
       expect(find.byType(ProjectScreen), findsOneWidget);
       await close(t);
