@@ -128,7 +128,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
         actions: [
           Builder(
             builder: (context) => IconButton(
-              onPressed: bytes == null ? null : () => shareFile(context, Uri.parse(widget.url).pathSegments.last, bytes),
+              onPressed: bytes == null ? null : () => shareFile(context, fileName(widget.url), bytes),
               tooltip: tr('Save or share'),
               icon: const Icon(Icons.ios_share),
             ),

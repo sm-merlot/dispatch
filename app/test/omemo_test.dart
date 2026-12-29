@@ -888,13 +888,41 @@ void main() {
     final [text, file] = b.said(alice);
     expect(text.body, 'Look!');
     expect(file.urls.single, file.body);
-    expect(file.body, matches(RegExp(r'^aesgcm://files\.example\.org/[0-9a-f-]+\.png#[0-9a-f]{88}$')));
+    expect(file.body, matches(RegExp(r'^aesgcm://files\.example\.org/[A-Za-z0-9_-]{150}\.png#[0-9a-f]{88}$')));
+    expect(fileName(file.body), 'Holiday at the lake.PNG');
     final up = a.link.files.values.single;
     expect(utf8.decode(up, allowMalformed: true), isNot(contains('picture')));
     expect(a.link.files.keys.single, isNot(contains('Holiday')));
     expect(await unsealFile(Uint8List.fromList(up), Uri.parse(file.body).fragment), bytes);
     up[0] ^= 1;
     expect(unsealFile(Uint8List.fromList(up), Uri.parse(file.body).fragment), throwsA(isA<SealedFileError>()));
+  });
+
+  test('the name of an encrypted file is encrypted too', () {
+    final key = 'ab' * 12 + 'cd' * 32;
+    String at(String name, [String? k]) => 'aesgcm://files.example.org/1/$name#${k ?? key}';
+    String there(String name, String end) => fileName(at(sealName(name, key, end)));
+    expect(there('Grüße & mehr.PDF', '.pdf'), 'Grüße & mehr.PDF');
+    expect(there('notes', ''), 'notes');
+    expect(there('cut.sticker.png', '.sticker.png'), 'cut.sticker.png');
+    expect(there('.zip', '.zip'), '.zip');
+    // The length says nothing, and a long name keeps its end.
+    expect(sealName('a.zip', key, '.zip').length, sealName('${'long ' * 40}.zip', key, '.zip').length);
+    expect(there('${'ü' * 200}.zip', '.zip'), '${'ü' * 46}.zip');
+    // Nothing in it can hide how it ends, or lead to another folder.
+    expect(there('a\u202egpj\n.exe', '.exe'), 'agpj.exe');
+    expect(there('../../a.zip', '.zip'), '.._.._a.zip');
+
+    // The wrong key, a changed name or end, and names from elsewhere.
+    final sealed = sealName('a.zip', key, '.zip');
+    final other = '${sealed[0] == 'A' ? 'B' : 'A'}${sealed.substring(1)}';
+    for (final (name, k) in [(sealed, 'ef' * 44), (sealed, ''), (other, key), (sealed.replaceFirst('.zip', '.png'), key), ('0b1c-22.zip', key), ('${'A' * 150}.zip', key)]) {
+      expect(fileName(at(name, k)), name);
+    }
+    // Some servers write the address their own way, and some apps a longer key.
+    expect(fileName(at(sealed.replaceAll('_', '%5f').replaceAll('-', '%2D'))), 'a.zip');
+    expect(fileName(at(sealed, 'ab' * 16 + 'cd' * 32)), 'a.zip');
+    expect(fileName('https://files.example.org/1/My%20file.pdf'), 'My file.pdf');
   });
 
   test('a marked area goes up encrypted, and its address behind the prompt', () async {

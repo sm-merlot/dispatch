@@ -239,7 +239,7 @@ class _PictureScreenState extends ConsumerState<PictureScreen> {
   }
 
   Future<void> _share(BuildContext button) => _with((url, bytes) async {
-        if (button.mounted) await shareFile(button, Uri.parse(url).pathSegments.last, bytes);
+        if (button.mounted) await shareFile(button, fileName(url), bytes);
       });
 
   Future<void> _sticker() => _with((_, bytes) async {

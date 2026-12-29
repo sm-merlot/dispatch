@@ -1746,9 +1746,8 @@ class FileView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uri = Uri.tryParse(url);
     final sealed = isSealedFile(url);
-    final name = uri == null || uri.pathSegments.isEmpty ? url : uri.pathSegments.last;
+    final name = fileName(url);
     final picture = isPicture(url);
     if (sealed) return SealedFileView(url, name: name, picture: picture);
     final row = Row(

@@ -1684,12 +1684,12 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _flush();
   }
 
-  /// The server learns neither the name nor the kind of the file, except for
-  /// how the name ends, which tells other apps to show a picture.
+  /// The server learns only how the name ends, which tells other apps to show a
+  /// picture. The rest of it goes along encrypted.
   Future<String> _uploadSealed(Attachment f) async {
     final sealed = await sealFile(f.bytes);
     final end = f.name.endsWith(stickerEnd) ? stickerEnd : RegExp(r'\.[A-Za-z0-9]{1,8}$').firstMatch(f.name)?[0]?.toLowerCase() ?? '';
-    final url = await _link.upload('${_newId()}$end', sealed.bytes, 'application/octet-stream');
+    final url = await _link.upload(sealName(f.name, sealed.key, end), sealed.bytes, 'application/octet-stream');
     unawaited(keptFiles.keep(sealedAddress(url, ''), sealed.bytes));
     return sealedAddress(url, sealed.key);
   }
