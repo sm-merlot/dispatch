@@ -9,6 +9,7 @@ import 'plain.dart';
 /// a phone films is soon more than the server takes.
 const shrinkFrom = 8 * 1024 * 1024;
 
+/// Video.kt, Video.swift and video.cpp.
 const _channel = MethodChannel('dispatch/video');
 
 /// The video at [path] in 720p. Null when that isn't smaller, or can't be

@@ -39,8 +39,8 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "ole32.lib" "propsys.lib" "xaudio2.lib")
 
-# What needs exceptions, see lock.h and toasts.h.
-add_library(modern STATIC "lock.cpp" "toasts.cpp")
+# What needs exceptions, see lock.h, toasts.h and video.h.
+add_library(modern STATIC "lock.cpp" "toasts.cpp" "video.cpp")
 target_compile_features(modern PRIVATE cxx_std_20)
 target_compile_options(modern PRIVATE /W4 /WX /EHsc)
 target_compile_definitions(modern PRIVATE "NOMINMAX" "UNICODE" "_UNICODE")
