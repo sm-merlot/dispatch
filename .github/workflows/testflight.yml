@@ -1,0 +1,45 @@
+name: TestFlight
+
+# Gives a build to the testers outside (scripts/testflight.js), after
+# app-build.yml has uploaded it. By hand for a version that is there already.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      build:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version on TestFlight, e.g. 0.133.0
+        type: string
+        required: true
+      dry:
+        description: Only look
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  testers:
+    runs-on: homelab-1gb
+    container: node:24
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.build && format('app-v{0}', inputs.version) || '' }}
+      - run: node scripts/testflight.js
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          DRY_RUN: ${{ inputs.dry && '1' || '' }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
