@@ -26,6 +26,7 @@ class Session {
     this.wrapupSent,
     this.wrapped,
     this.repo = '',
+    this.sites = const [],
   });
 
   factory Session.fromJson(Json j) => Session(
@@ -43,7 +44,11 @@ class Session {
         wrapupSent: _time(j['wrapup_sent']),
         wrapped: Wrapped.parse(j['wrapped']),
         repo: j['repo'] as String? ?? '',
+        sites: _sites(j['sites']),
       );
+
+  /// The websites it works on.
+  final List<Uri> sites;
 
   final String name;
   final String title;
@@ -268,6 +273,12 @@ class Build {
   final DateTime? end;
 }
 
+List<Uri> _sites(Object? raw) => [
+      if (raw is List)
+        for (final s in raw)
+          if (Uri.tryParse('$s') case final site? when (site.isScheme('https') || site.isScheme('http')) && site.host.isNotEmpty) site,
+    ];
+
 BuildState? _buildState(Object? raw) => BuildState.values.asNameMap()[raw];
 
 /// A version that was released, of the part [name] of a project.
@@ -281,7 +292,7 @@ class Version {
 
 /// A repository, and the agent who works on it.
 class Project {
-  const Project({required this.repo, this.url = '', this.agent = '', this.build, this.pulls = 0, this.versions = const []});
+  const Project({required this.repo, this.url = '', this.agent = '', this.build, this.pulls = 0, this.versions = const [], this.sites = const []});
 
   factory Project.fromJson(Json j) => Project(
         repo: j['repo'] as String,
@@ -290,7 +301,11 @@ class Project {
         build: Build.parse(j['build']),
         pulls: j['pulls'] as int? ?? 0,
         versions: _list(j['versions'], Version.fromJson),
+        sites: _sites(j['sites']),
       );
+
+  /// Its websites.
+  final List<Uri> sites;
 
   final String repo, url;
 

@@ -78,6 +78,8 @@ type Project struct {
 	URL  string `json:"url"`
 	// Agent is who works on it, by name. Empty when nobody does.
 	Agent string `json:"agent,omitempty"`
+	// Sites are its websites.
+	Sites []string `json:"sites,omitempty"`
 	// Build is the one on the main branch that tells how it is doing.
 	Build *Build `json:"build,omitempty"`
 	Pulls int    `json:"pulls,omitempty"`
@@ -119,6 +121,16 @@ type repo struct {
 	Branch   string `json:"default_branch"`
 	URL      string `json:"html_url"`
 	Archived bool   `json:"archived"`
+	Homepage string `json:"homepage"`
+}
+
+// project is what is known of it without asking any further.
+func (x repo) project() Project {
+	p := Project{Repo: x.Name, URL: x.URL}
+	if x.Homepage != "" {
+		p.Sites = []string{x.Homepage}
+	}
+	return p
 }
 
 // ErrUnknown: there is no such project.
@@ -161,7 +173,7 @@ func (r *Reader) All(ctx context.Context) ([]Project, error) {
 				r.Log.Warn("project not read", "repo", x.Name, "err", err)
 				var had bool
 				if p, had = last[x.Name]; !had {
-					p = Project{Repo: x.Name, URL: x.URL}
+					p = x.project()
 				}
 			}
 			all[i] = p
@@ -180,7 +192,7 @@ func (r *Reader) All(ctx context.Context) ([]Project, error) {
 }
 
 func (r *Reader) short(ctx context.Context, x repo) (Project, error) {
-	p := Project{Repo: x.Name, URL: x.URL}
+	p := x.project()
 	runs, err := r.runs(ctx, x, "branch="+url.QueryEscape(x.Branch)+"&per_page=30")
 	if err != nil {
 		return p, err
@@ -207,7 +219,7 @@ func (r *Reader) One(ctx context.Context, name string) (Detail, error) {
 	if !ok {
 		return Detail{}, ErrUnknown
 	}
-	d := Detail{Project: Project{Repo: x.Name, URL: x.URL}, Builds: []Build{}, Open: []Pull{}, Released: []Version{}, CanMerge: r.GitHub.Writes()}
+	d := Detail{Project: x.project(), Builds: []Build{}, Open: []Pull{}, Released: []Version{}, CanMerge: r.GitHub.Writes()}
 	runs, err := r.runs(ctx, x, "per_page=50")
 	if err != nil {
 		return d, err

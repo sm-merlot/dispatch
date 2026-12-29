@@ -39,6 +39,8 @@ type Session struct {
 	Wrapped json.RawMessage `json:"wrapped,omitempty"`
 	// Repo is the project it works in, when that is another agent's.
 	Repo string `json:"repo,omitempty"`
+	// Sites are the websites it works on.
+	Sites []string `json:"sites,omitempty"`
 }
 
 // Alert is one alert firing in Alertmanager.

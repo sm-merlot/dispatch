@@ -19,6 +19,7 @@
 //	PROJECT_AGENTS    projects of agents with another name: "agent=repo,agent=repo"
 //	PROJECT_MERGES    how pull requests are merged where not squashed: "repo=merge,..."
 //	PROJECT_IMAGES    images whose tags are the versions of a repo: "repo=ghcr.io/owner/name,..."
+//	SITES             websites of agents and projects, by name: "shop=https://shop.example.org,..."
 //	LISTEN            address to listen on (default :8080)
 package main
 
@@ -92,6 +93,13 @@ func run(log *slog.Logger) error {
 		Version:       version,
 		Releases:      board.ImageTags(cmp.Or(os.Getenv("IMAGE_TAGS_URL"), imageTags), http.DefaultClient),
 		AgentReleases: board.ImageTags(cmp.Or(os.Getenv("AGENT_TAGS_URL"), agentImageTags), http.DefaultClient),
+	}
+	for _, p := range pairs(os.Getenv("SITES")) {
+		name := strings.ToLower(p[0])
+		if hub.Sites == nil {
+			hub.Sites = map[string][]string{}
+		}
+		hub.Sites[name] = append(hub.Sites[name], p[1])
 	}
 	if am := os.Getenv("ALERTMANAGER_URL"); am != "" {
 		hub.Alerts = board.Alertmanager(am, http.DefaultClient)

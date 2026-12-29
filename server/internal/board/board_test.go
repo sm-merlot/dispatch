@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -270,6 +271,30 @@ func TestProjectsHaveTheirAgents(t *testing.T) {
 	}
 	if h.snap.Projects[0].Agent != "" || h.snap.Sessions[0].Repo != "" {
 		t.Error("changed what it keeps")
+	}
+}
+
+func TestSites(t *testing.T) {
+	h := &Hub{
+		Sites: map[string][]string{"shop": {"https://shop.example.org", "https://example.com"}, "charts": {"https://charts.example.org"}},
+		Helps: map[string]string{"charts": "home"},
+		snap: Snapshot{
+			Sessions: []Session{{Name: "charts"}, {Name: "shop"}, {Name: "blog"}, {Name: "home"}},
+			Projects: []projects.Project{{Repo: "home"}, {Repo: "Shop", Sites: []string{"https://old.example.org"}}, {Repo: "blog", Sites: []string{"https://blog.example.org"}}},
+		},
+	}
+	s := h.Snapshot()
+	got := fmt.Sprint(s.Sessions[0].Sites, s.Sessions[1].Sites, s.Sessions[2].Sites, s.Sessions[3].Sites, s.Projects[0].Sites, s.Projects[1].Sites, s.Projects[2].Sites)
+	want := "[https://charts.example.org] [https://shop.example.org https://example.com] [https://blog.example.org] [] [] [https://shop.example.org https://example.com] [https://blog.example.org]"
+	if got != want {
+		t.Errorf("got %s", got)
+	}
+	if h.snap.Projects[1].Sites[0] != "https://old.example.org" {
+		t.Error("changed what it keeps")
+	}
+	h.snap.Projects = nil
+	if s := h.Snapshot(); len(s.Sessions[0].Sites) != 1 {
+		t.Error("an agent has them without any project, too")
 	}
 }
 

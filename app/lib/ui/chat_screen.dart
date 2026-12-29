@@ -471,6 +471,8 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
               itemBuilder: (_) => [
                 if (watch)
                   PopupMenuItem(onTap: () => _watch(context, state!), child: Text(tr('Details'))),
+                for (final site in state?.sites ?? const <Uri>[])
+                  PopupMenuItem(onTap: () => openLink('$site'), child: Text(tr('Open {0}', [siteName(site)]))),
                 PopupMenuItem(
                   onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MediaScreen(client: client, chat: chat, title: peer.title)))),
                   child: Text(tr('Media, files and links')),
@@ -1741,6 +1743,9 @@ class _LinkedState extends State<_Linked> {
   @override
   Widget build(BuildContext context) => FoundText(TextSpan(children: _spans), style: widget.style, find: widget.find);
 }
+
+/// A website in few words.
+String siteName(Uri site) => site.host.replaceFirst('www.', '') + (site.path.length > 1 ? site.path : '');
 
 void openLink(String url) {
   final uri = Uri.tryParse(url);
