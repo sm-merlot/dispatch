@@ -3917,6 +3917,39 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a password that was changed elsewhere is asked for', (t) async {
+    final link = FakeLink();
+    const before = ChatAccount(address: 'me@example.org', password: 'old');
+    await open(t, store: MemoryStore(), account: MemoryAccount(before), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Settings'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('me@example.org'));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Password'), findsNothing);
+    link.listener.onState(LinkState.refused);
+    await t.pumpAndSettle();
+    final first = clientOf(t);
+    Future<void> signIn(String password) async {
+      await t.enterText(find.widgetWithText(TextField, 'Password'), password);
+      await t.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await t.pumpAndSettle();
+    }
+
+    await signIn('wrong');
+    expect(find.text('Refused.'), findsOneWidget);
+    expect(clientOf(t), same(first));
+    await signIn('pw');
+    expect(find.widgetWithText(TextField, 'Password'), findsNothing);
+    expect(find.text('Change password'), findsOneWidget);
+    // With the new password, and nobody signed out.
+    final now = ProviderScope.containerOf(t.element(find.byType(AccountScreen))).read(accountsProvider).value!;
+    expect((now.single.address, now.single.password), ('me@example.org', 'pw'));
+    expect(clientOf(t), isNot(same(first)));
+    await close(t);
+  });
+
   testWidgets('a message can be starred, found again, and forwarded', (t) async {
     final link = FakeLink();
     await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);

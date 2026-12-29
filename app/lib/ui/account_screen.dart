@@ -132,6 +132,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               padding: const EdgeInsets.all(24),
               children: account != null && !_checking
                   ? [
+                      if (ref.watch(chatProvider) case final client?)
+                        ListenableBuilder(
+                          listenable: client,
+                          builder: (context, _) => client.state == LinkState.refused ? _Again(account.address) : const SizedBox.shrink(),
+                        ),
                       if (ref.watch(chatProvider) case final client?) ...[
                         ChangePicture(
                           Contact(address: client.account),
@@ -211,6 +216,83 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       ),
     );
   }
+}
+
+/// Asks for the password again when the server no longer takes the one that is
+/// kept here: it was changed on another device. The messages stay.
+class _Again extends ConsumerStatefulWidget {
+  const _Again(this.address);
+  final String address;
+
+  @override
+  ConsumerState<_Again> createState() => _AgainState();
+}
+
+class _AgainState extends ConsumerState<_Again> {
+  late final _address = TextEditingController(text: widget.address);
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _signIn() async {
+    if (_password.text.isEmpty) return setState(() => _error = tr('Enter the password.'));
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final account = ChatAccount(address: widget.address, password: _password.text);
+    final accounts = ref.read(accountsProvider.notifier);
+    String? error;
+    try {
+      error = await ref.read(accountCheckProvider)(account);
+      if (error == null) {
+        TextInput.finishAutofillContext();
+        // Its chats start anew, and with them this goes.
+        return await accounts.add(account);
+      }
+    } on Exception catch (e) {
+      error = tr('Couldn\'t sign in: {0}', [e]);
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [
+            Text(tr('The server no longer accepts the password saved here. If you changed it on another device, enter the new one. Your messages stay.')),
+            // Tells a password manager whose password this is.
+            TextField(
+              controller: _address,
+              readOnly: true,
+              autofillHints: const [AutofillHints.username],
+              decoration: InputDecoration(labelText: tr('Address'), border: const OutlineInputBorder()),
+            ),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              autofillHints: const [AutofillHints.password],
+              onSubmitted: (_) => _busy ? null : _signIn(),
+              decoration: InputDecoration(labelText: tr('Password'), errorText: _error, errorMaxLines: 3, border: const OutlineInputBorder()),
+            ),
+            FilledButton(onPressed: _busy ? null : _signIn, child: Text(_busy ? tr('Signing in…') : tr('Sign in'))),
+          ],
+        ),
+      );
 }
 
 class _LinkDialog extends StatefulWidget {

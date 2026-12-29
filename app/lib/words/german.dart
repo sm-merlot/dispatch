@@ -931,7 +931,6 @@ const inGerman = {
   'Not connected. Messages will be sent later.': 'Keine Verbindung. Nachrichten werden später gesendet.',
   'Try now': 'Jetzt versuchen',
   'Couldn\'t sign in to the chat server.': 'Die Anmeldung beim Chat-Server ist fehlgeschlagen.',
-  'Account': 'Konto',
   'Reply': 'Antworten',
   'Message deleted': 'Nachricht gelöscht',
   'Starred': 'Mit Stern',
@@ -1305,6 +1304,7 @@ const inGerman = {
   // ui/own_picture.dart
   "Can't read that picture.": 'Dieses Bild lässt sich nicht lesen.',
   'What this needs could not be downloaded. Try again in a moment.': 'Was dafür nötig ist, konnte nicht geladen werden. Versuch es gleich noch einmal.',
+  'The server no longer accepts the password saved here. If you changed it on another device, enter the new one. Your messages stay.': 'Der Server nimmt das hier gespeicherte Passwort nicht mehr an. Falls du es auf einem anderen Gerät geändert hast, gib das neue ein. Deine Nachrichten bleiben.',
   'Choose a picture': 'Bild auswählen',
   'Use an emoji': 'Emoji nehmen',
   'Color {0}': 'Farbe {0}',
