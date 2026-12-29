@@ -45,6 +45,14 @@ Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recurs
 Name: "{autoprograms}\Dispatch"; Filename: "{app}\Dispatch.exe"
 Name: "{autodesktop}\Dispatch"; Filename: "{app}\Dispatch.exe"; Tasks: desktopicon
 
+[Registry]
+; Links to invitations. The link itself says which server it is for.
+Root: HKCU; Subkey: "Software\Classes\com.scme0.dispatch"; ValueType: string; ValueData: "URL:Dispatch"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\com.scme0.dispatch"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\com.scme0.dispatch\shell\open\command"; ValueType: string; ValueData: """{app}\Dispatch.exe"" ""%1"""
+; Starting with Windows, when that was switched on in the app.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Dispatch"; Flags: uninsdeletevalue
+
 [Run]
 Filename: "{app}\Dispatch.exe"; Description: "{cm:LaunchProgram,Dispatch}"; Flags: nowait postinstall skipifsilent
 ; After the app updated itself (lib/update/windows.dart).
@@ -56,7 +64,7 @@ var
   Again: String;
 begin
   Again := ExpandConstant('{param:again|no}');
-  Result := (Again = 'minimized') or (Again = 'normal');
+  Result := (Again = 'hidden') or (Again = 'minimized') or (Again = 'normal');
 end;
 
 { The app that runs an update ends right after: waits for that, up to half a

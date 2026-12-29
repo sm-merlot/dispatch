@@ -1,12 +1,16 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <utility>
 
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project,
-                             bool minimized)
-    : project_(project), minimized_(minimized) {}
+                             bool minimized, bool hidden, std::string link)
+    : project_(project),
+      minimized_(minimized),
+      hidden_(hidden),
+      link_(std::move(link)) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -26,11 +30,15 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  desktop_ = std::make_unique<Desktop>(
+      GetHandle(), flutter_controller_->engine()->messenger(), link_);
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    if (minimized_) {
+    if (minimized_ || hidden_) {
       ::ShowWindow(GetHandle(), SW_SHOWMINNOACTIVE);
+      // Only now, or Flutter takes the app for one that is in front.
+      if (hidden_) ::ShowWindow(GetHandle(), SW_HIDE);
     } else {
       this->Show();
     }
@@ -45,6 +53,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  desktop_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -56,6 +65,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (desktop_) {
+    if (const auto result = desktop_->Handle(message, wparam, lparam)) {
+      return *result;
+    }
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

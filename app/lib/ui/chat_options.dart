@@ -7,9 +7,9 @@ import '../push/muted.dart';
 import '../xmpp/link.dart' show LinkError;
 import '../words/tr.dart';
 
-/// Android's notifications are shown by the app, which can leave them out. On
-/// Apple's devices only the server could.
-bool get canMute => defaultTargetPlatform == TargetPlatform.android;
+/// Android's and Windows' notifications are shown by the app, which can leave
+/// them out. On Apple's devices only the server could.
+bool get canMute => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.windows;
 
 typedef ChatOption = ({IconData icon, String label, Future<void> Function() act});
 

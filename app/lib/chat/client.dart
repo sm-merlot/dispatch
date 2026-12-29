@@ -125,6 +125,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// Everything up to the newest live message is in the store.
   bool _caughtUp = false;
+  bool get caughtUp => _caughtUp;
   int _run = 0;
 
   /// On a new device, what is older counts as read.

@@ -47,6 +47,9 @@ abstract interface class PushDevice {
   /// Empty: the alerts.
   Future<void> showing(String? session, {String account});
 
+  /// Shows a notification, on a system where the app does that itself.
+  Future<void> note({required String title, required String body, String kind, String session, String account});
+
   /// The user leaves the app while [accounts] have something that is not sent
   /// yet, the first of it in the chat [session] of [account]. None: all is sent,
   /// or the user is back.
@@ -102,6 +105,15 @@ class ChannelPush implements PushDevice {
       await _channel.invokeMethod<void>('showing', {'session': session, 'account': account});
     } on MissingPluginException {
       // No notifications here.
+    }
+  }
+
+  @override
+  Future<void> note({required String title, required String body, String kind = '', String session = '', String account = ''}) async {
+    try {
+      await _channel.invokeMethod<void>('note', {'title': title, 'body': body, 'kind': kind, 'session': session, 'account': account});
+    } on MissingPluginException {
+      // The server has it shown.
     }
   }
 
@@ -440,6 +452,7 @@ class PushNotifier extends Notifier<PushSettings> {
       ref.read(frontProvider.notifier).bring();
       return;
     }
+    if (tap.session.isEmpty) return; // about nothing in the app
     _toOpen = tap.session;
     _open();
   }

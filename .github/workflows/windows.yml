@@ -53,33 +53,66 @@ jobs:
           $app = Start-Process $exe -PassThru
           Start-Sleep 25
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
-          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
-          $picture.Save("$env:RUNNER_TEMP\started.png")
+          Add-Type -Namespace Win -Name Api -MemberDefinition @'
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
+          '@
+          function Picture($name) {
+            $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+            [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+            $picture.Save("$env:RUNNER_TEMP\pictures\$name.png")
+          }
+          function Window { [Win.Api]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'Dispatch') }
+          function Visible { [Win.Api]::IsWindowVisible((Window)) }
+          # As Windows does before the app has to go, then a click on the x.
+          function Quit($app) {
+            $w = Window
+            [void][Win.Api]::PostMessage($w, 0x16, [IntPtr]1, [IntPtr]0)
+            [void][Win.Api]::PostMessage($w, 0x10, [IntPtr]0, [IntPtr]0)
+            if (-not $app.WaitForExit(15000)) { throw 'It does not quit' }
+          }
+          mkdir "$env:RUNNER_TEMP\pictures" | Out-Null
+          Picture 'started'
           $app.Refresh()
           if ($app.HasExited) { throw "It ended by itself with $($app.ExitCode)" }
-          if ($app.MainWindowTitle -ne 'Dispatch') { throw "No window: '$($app.MainWindowTitle)'" }
-          # A second one makes way for the first.
+          if (-not (Visible)) { throw 'No window' }
+
+          # Closed, it goes on without its window, and says so.
+          [void][Win.Api]::PostMessage((Window), 0x10, [IntPtr]0, [IntPtr]0)
+          Start-Sleep 3
+          Picture 'closed'
+          if ($app.HasExited) { throw 'Closing the window ended it' }
+          if (Visible) { throw 'The window is still there' }
+          # A second one makes way for the first, and shows it.
           $second = Start-Process $exe -PassThru
           if (-not $second.WaitForExit(10000)) { throw 'A second one stays open' }
+          if (-not (Visible)) { throw 'The window did not come back' }
+          # So does the link of an invitation.
+          Start-Process 'com.scme0.dispatch://invite?link=https%3A%2F%2Fchat.example.org%2Finvite%2Fabcdefghijkl'
+          Start-Sleep 5
+          Picture 'invited'
+          if (@(Get-Process Dispatch).Count -ne 1) { throw 'The link started another one' }
+
           # An update as the app does it: the installer waits until it ends, then
-          # starts the new one.
-          $update = Start-Process build\windows\Dispatch-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/update=1', '/again=minimized' -PassThru
+          # starts the new one, here without its window.
+          $update = Start-Process build\windows\Dispatch-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/update=1', '/again=hidden' -PassThru
           Start-Sleep 4
           if ($update.HasExited) { throw "The update didn't wait: $($update.ExitCode)" }
-          Stop-Process $app
+          Quit $app
           if (-not $update.WaitForExit(60000)) { throw 'The update does not end' }
           if ($update.ExitCode -ne 0) { throw "The update ended with $($update.ExitCode)" }
-          Start-Sleep 10
+          Start-Sleep 12
           $new = Get-Process Dispatch
           if ($new.Id -eq $app.Id) { throw 'Still the old one' }
-          Stop-Process $new
+          if (Visible) { throw 'It came to the front' }
+          Quit $new
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-started
-          path: ${{ runner.temp }}/started.png
+          path: ${{ runner.temp }}/pictures
           retention-days: 7
       - uses: actions/upload-artifact@v7
         with:

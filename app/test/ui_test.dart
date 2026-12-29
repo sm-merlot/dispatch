@@ -45,6 +45,7 @@ import 'package:client/files/kept.dart';
 import 'package:client/location/live.dart';
 import 'package:client/location/location.dart';
 import 'package:client/omemo/files.dart';
+import 'package:client/push/notes.dart';
 import 'package:client/push/push.dart';
 import 'package:client/state.dart';
 import 'package:client/emoji/big.dart';
@@ -153,6 +154,10 @@ class FakePush implements PushDevice {
   Future<bool?> start() async => allowed;
   @override
   Future<void> showing(String? session, {String account = ''}) async => shown.add(session);
+  final notes = <({String title, String body, String kind, String session, String account})>[];
+  @override
+  Future<void> note({required String title, required String body, String kind = '', String session = '', String account = ''}) async =>
+      notes.add((title: title, body: body, kind: kind, session: session, account: account));
   final unsents = <(List<String>, String, String)>[];
   @override
   Future<void> unsent(List<String> accounts, {String account = '', String session = ''}) async => unsents.add((accounts, account, session));
@@ -4006,6 +4011,72 @@ void main() {
     void writes(FakeLink to, String from, String account, String text, int n) => to.receive(
         '<message xmlns="jabber:client" from="$from/x" to="$account" type="chat" id="n$n"><body>$text</body>'
         '<stanza-id xmlns="urn:xmpp:sid:0" id="n$n" by="$account"/></message>');
+
+    testWidgets('on Windows the app shows the notifications itself', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      void now(AppLifecycleState state) => t.binding.handleAppLifecycleStateChanged(state);
+      final feed = await two(t, size: const Size(1200, 760));
+      final all = container(t)..listen(notesProvider, (_, _) {});
+      now(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      expect(push.notes, isEmpty);
+
+      // For both accounts, also with the app in front.
+      writes(mine, 'ana@example.net', signedIn.address, 'Hi there', 1);
+      writes(theirs, 'bo@example.net', work.address, 'And here', 2);
+      await t.pumpAndSettle();
+      expect(push.notes, [
+        (title: 'Ana', body: 'Hi there', kind: 'person', session: 'ana@example.net', account: signedIn.address),
+        (title: 'Bo', body: 'And here', kind: 'person', session: 'bo@example.net', account: work.address),
+      ]);
+      push.notes.clear();
+
+      // Tapping it opens the chat. What comes there is seen, until the app is left.
+      push.tap.add((kind: 'person', session: 'ana@example.net', account: signedIn.address));
+      await t.pumpAndSettle();
+      writes(mine, 'ana@example.net', signedIn.address, 'Seen', 3);
+      await t.pumpAndSettle();
+      expect(push.notes, isEmpty);
+      now(AppLifecycleState.inactive);
+      now(AppLifecycleState.hidden);
+      writes(mine, 'ana@example.net', signedIn.address, 'Not seen', 4);
+      await t.pumpAndSettle();
+      expect(push.notes.single.body, 'Not seen');
+      push.notes.clear();
+
+      // What was missed while there was no connection comes once.
+      mine.listener.onState(LinkState.lost);
+      mine.online();
+      await t.pumpAndSettle();
+      expect(push.notes, isEmpty);
+
+      // Not from a muted chat, nor when they are switched off.
+      final client = all.read(chatsProvider)[signedIn.address]!;
+      client.arrange('ana@example.net', mutedUntil: DateTime.utc(9999));
+      writes(mine, 'ana@example.net', signedIn.address, 'Quiet', 5);
+      await t.pumpAndSettle();
+      expect(push.notes, isEmpty);
+      await all.read(pushProvider.notifier).want(people: false);
+      writes(theirs, 'bo@example.net', work.address, 'Off', 6);
+      await t.pumpAndSettle();
+      expect(push.notes, isEmpty);
+
+      // An alert that is new, but not those from before.
+      Board firing(List<String> names) => Board.fromJson({
+            'now': '2026-12-29T12:00:00Z', 'chat_domain': board().chatDomain, 'sessions': <Object>[],
+            'alerts': [for (final n in names) {'id': n, 'name': n, 'summary': '$n is down'}],
+          });
+      await send(t, feed, firing(['Disk']));
+      await t.pumpAndSettle();
+      push.notes.clear();
+      await send(t, feed, firing(['Disk', 'Door']));
+      await t.pumpAndSettle();
+      expect((push.notes.single.title, push.notes.single.body, push.notes.single.kind), ('Door', 'Door is down', 'alert'));
+      now(AppLifecycleState.inactive);
+      now(AppLifecycleState.resumed);
+      debugDefaultTargetPlatformOverride = null;
+      await close(t);
+    });
 
     testWidgets('a server that is out of reach does not hold up the other account', (t) async {
       const nas = ChatAccount(address: 'me@dispatch.tail1234.ts.net', password: 'pw');
