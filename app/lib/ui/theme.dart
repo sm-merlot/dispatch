@@ -247,6 +247,10 @@ Color goodColor(BuildContext context) => stateColor(context, SessionState.busy);
 Color badColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark ? const Color(0xFFFF7A70) : const Color(0xFFB3261E);
 
+/// A blue for what is going on: orange is for the idle ones.
+Color runningColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xFF5AB4FF) : const Color(0xFF0969DA);
+
 /// Green, orange and red for the answers to a permission prompt. Orange for
 /// "always", which allows more than this once.
 ButtonStyle answerStyle(BuildContext context, Answer a) {

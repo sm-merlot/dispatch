@@ -27,7 +27,7 @@ class BuildIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (icon, color, label) = switch (state) {
-      BuildState.running => (Icons.play_circle_outline, scheme.primary, tr('Running')),
+      BuildState.running => (Icons.play_circle_filled, runningColor(context), tr('Running')),
       BuildState.failed => (Icons.cancel, badColor(context), tr('Failed')),
       BuildState.passed => (Icons.check_circle_outline, goodColor(context), tr('Build passed')),
       null => (Icons.remove_circle_outline, scheme.outline, tr('No builds')),
