@@ -358,6 +358,8 @@ const inPlatt = {
   'Next': 'Widderscht',
   // ui/forward_screen.dart
   'Forward to': 'Widderschtschìcke òn',
+  'Forwarded from {0}:': 'Widderschtgeschìckt vun {0}:',
+  'Agent': 'Agent',
   'Forwarded to {0}': 'Widderschtgeschìckt òn {0}',
   // ui/found.dart
   'Search in this chat': 'Ìn dèm Chat suche',

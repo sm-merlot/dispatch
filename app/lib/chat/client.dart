@@ -1473,13 +1473,19 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// Sends messages from another chat on to this one. False, and nothing sent,
-  /// when that would take something encrypted to a chat that is not.
-  Future<bool> forward(String chat, List<ChatMessage> messages) async {
+  /// when that would take something encrypted to a chat that is not. An agent
+  /// gets them as one message, and is told [from] whom: it would take them for
+  /// the user's own words.
+  Future<bool> forward(String chat, List<ChatMessage> messages, {String? from}) async {
     if (_state == LinkState.online && !isAgent(chat) && !groups.has(chat)) await omemo.look(chat);
     if (_closed) return false;
     final sealing = encryptsTo(chat);
     if (!sealing && messages.any((m) => m.secrecy != Secrecy.plain || m.urls.any(isSealedFile))) return false;
-    for (final m in messages) {
+    if (isAgent(chat)) {
+      store.addWaiting(chat, _newId(), [if (from != null) tr('Forwarded from {0}:', [from]), for (final m in messages) m.body].join('\n'), _after(chat),
+          urls: [for (final m in messages) ...m.urls]);
+    }
+    for (final m in isAgent(chat) ? const <ChatMessage>[] : messages) {
       // Other apps show an encrypted file only when it is all of a message.
       store.addWaiting(chat, _newId(), m.body, _after(chat), urls: m.urls, encrypted: sealing);
     }

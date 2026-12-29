@@ -3957,6 +3957,38 @@ void main() {
     await close(t);
   });
 
+  testWidgets('pictures of an agent are forwarded to another, as one message', (t) async {
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    final client = clientOf(t);
+    const one = 'https://files.example.org/up/1/a.png', two = 'https://files.example.org/up/2/b.png';
+    client.store.addAll([
+      for (final (i, url) in [one, two].indexed)
+        Incoming(chat: client.address('home'), mine: false, at: DateTime.utc(2026, 1, 1, 0, 0, i), id: 'f$i', body: url, urls: [url]),
+    ]);
+    client.write(client.address('home'), '');
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Message options').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Forward'));
+    await t.pumpAndSettle();
+    // Not to itself.
+    expect(find.widgetWithText(ListTile, 'Home'), findsNothing);
+    await t.tap(find.widgetWithText(ListTile, 'Get Chops'));
+    await t.pumpAndSettle();
+    expect(find.text('Forwarded to Get Chops'), findsOneWidget);
+    final got = client.store.messages(client.address('getchops'));
+    expect(got.single.body, 'Forwarded from Home:\n$one\n$two');
+    expect(got.single.urls, [one, two]);
+    await close(t);
+  });
+
   testWidgets('a GIF from the keyboard is added as a file, and moves', (t) async {
     final link = FakeLink();
     final feed = await open(t, size: const Size(1200, 760), account: MemoryAccount(signedIn), link: link);

@@ -1059,6 +1059,8 @@ const _french = {
   'Next': 'Suivant',
   // ui/forward_screen.dart
   'Forward to': 'Transférer à',
+  'Forwarded from {0}:': 'Transféré de {0} :',
+  'Agent': 'Agent',
   'Forwarded to {0}': 'Transféré à {0}',
   'Not forwarded: the message is encrypted, but the chat with {0} isn\'t.': 'Non transféré\u00A0: le message est chiffré, mais pas la discussion avec {0}.',
   // ui/found.dart
