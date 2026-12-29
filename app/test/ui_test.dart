@@ -6809,6 +6809,7 @@ void main() {
       await t.tap(find.descendant(of: find.byType(ChatScreen), matching: find.byType(ProjectPill)));
       await t.pumpAndSettle();
       expect(find.byType(ProjectScreen), findsOneWidget);
+      expect(find.text('App 1.5.2'), findsOneWidget, reason: 'it was read before');
       await close(t);
     });
   }

@@ -220,60 +220,78 @@ func (r *Reader) One(ctx context.Context, name string) (Detail, error) {
 		return Detail{}, ErrUnknown
 	}
 	d := Detail{Project: x.project(), Builds: []Build{}, Open: []Pull{}, Released: []Version{}, CanMerge: r.GitHub.Writes()}
-	runs, err := r.runs(ctx, x, "per_page=50")
-	if err != nil {
-		return d, err
-	}
-	for _, y := range runs {
-		if s := y.state(); s != "" && len(d.Builds) < 15 {
-			d.Builds = append(d.Builds, y.build(s))
+	// All at once: each takes GitHub a while.
+	err := together(func() error {
+		runs, err := r.runs(ctx, x, "per_page=50")
+		for _, y := range runs {
+			if s := y.state(); s != "" && len(d.Builds) < 15 {
+				d.Builds = append(d.Builds, y.build(s))
+			}
 		}
-	}
-	main, err := r.runs(ctx, x, "branch="+url.QueryEscape(x.Branch)+"&per_page=30")
-	if err != nil {
-		return d, err
-	}
-	d.Build = telling(main)
-	pulls, err := r.pulls(ctx, x)
-	if err != nil {
-		return d, err
-	}
-	d.Pulls = len(pulls)
-	d.Open = make([]Pull, min(len(pulls), 20))
+		return err
+	}, func() error {
+		main, err := r.runs(ctx, x, "branch="+url.QueryEscape(x.Branch)+"&per_page=30")
+		d.Build = telling(main)
+		return err
+	}, func() error {
+		pulls, err := r.pulls(ctx, x)
+		d.Pulls = len(pulls)
+		d.Open = make([]Pull, min(len(pulls), 20))
+		var wg sync.WaitGroup
+		for i := range d.Open {
+			wg.Go(func() { d.Open[i] = r.open(ctx, x, pulls[i]) })
+		}
+		wg.Wait()
+		return err
+	}, func() error {
+		released, err := r.released(ctx, x)
+		d.Versions = newest(released)
+		of := map[string]int{}
+		for _, v := range released {
+			if of[v.Name]++; of[v.Name] <= 10 { // of each part
+				d.Released = append(d.Released, v)
+			}
+		}
+		return err
+	})
+	return d, err
+}
+
+// together does all of it at the same time.
+func together(all ...func() error) error {
+	errs := make([]error, len(all))
 	var wg sync.WaitGroup
-	for i := range d.Open {
-		wg.Go(func() {
-			y := pulls[i]
-			d.Open[i] = Pull{
-				Number: y.Number, Title: y.Title, Author: strings.TrimSuffix(y.User.Login, "[bot]"), Draft: y.Draft,
-				Release: strings.HasPrefix(y.Head.Ref, releases), Updated: y.Updated.Unix(), URL: y.URL, SHA: y.Head.SHA, Releasing: y.releasing(), Versions: y.versions(x.Name),
-			}
-			var err error
-			if d.Open[i].Workflows, err = r.workflows(ctx, x, y.Number); err != nil {
-				r.Log.Warn("files of a pull request not read", "repo", x.Name, "number", y.Number, "err", err)
-			}
-			// Without it the pull request is still worth showing.
-			runs, err := r.runs(ctx, x, "head_sha="+url.QueryEscape(y.Head.SHA)+"&per_page=30")
-			if err != nil {
-				r.Log.Warn("builds of a pull request not read", "repo", x.Name, "number", y.Number, "err", err)
-			} else if b := telling(runs); b != nil {
-				d.Open[i].State = b.State
-			}
-		})
+	for i, do := range all {
+		wg.Go(func() { errs[i] = do() })
 	}
 	wg.Wait()
-	released, err := r.released(ctx, x)
-	if err != nil {
-		return d, err
+	return errors.Join(errs...)
+}
+
+// open reads what there is to know about a pull request. What can't be read is
+// left out: the rest is still worth showing.
+func (r *Reader) open(ctx context.Context, x repo, y pull) Pull {
+	p := Pull{
+		Number: y.Number, Title: y.Title, Author: strings.TrimSuffix(y.User.Login, "[bot]"), Draft: y.Draft,
+		Release: strings.HasPrefix(y.Head.Ref, releases), Updated: y.Updated.Unix(), URL: y.URL, SHA: y.Head.SHA, Releasing: y.releasing(), Versions: y.versions(x.Name),
 	}
-	d.Versions = newest(released)
-	of := map[string]int{}
-	for _, v := range released {
-		if of[v.Name]++; of[v.Name] <= 10 { // of each part
-			d.Released = append(d.Released, v)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		var err error
+		if p.Workflows, err = r.workflows(ctx, x, y.Number); err != nil {
+			r.Log.Warn("files of a pull request not read", "repo", x.Name, "number", y.Number, "err", err)
 		}
-	}
-	return d, nil
+	})
+	wg.Go(func() {
+		runs, err := r.runs(ctx, x, "head_sha="+url.QueryEscape(y.Head.SHA)+"&per_page=30")
+		if err != nil {
+			r.Log.Warn("builds of a pull request not read", "repo", x.Name, "number", y.Number, "err", err)
+		} else if b := telling(runs); b != nil {
+			p.State = b.State
+		}
+	})
+	wg.Wait()
+	return p
 }
 
 // workflows: the pull request changes some.
