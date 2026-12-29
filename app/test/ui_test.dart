@@ -6390,6 +6390,7 @@ void main() {
             ],
             'builds': [
               {'name': 'Tests', 'title': 'A change', 'branch': 'main', 'state': 'running', 'at': ago(4).millisecondsSinceEpoch ~/ 1000},
+              for (var i = 0; i < 12; i++) {'name': 'Tests', 'title': 'Older $i', 'branch': 'main', 'state': 'passed', 'at': 1, 'end': 3},
               {'name': 'Release', 'title': 'Another', 'branch': 'main', 'state': 'failed', 'at': 1, 'end': 2},
             ],
             'released': [
@@ -6448,9 +6449,27 @@ void main() {
       await t.pumpAndSettle();
       expect(asked.last, 'camkeeper');
       expect(find.text('Release app 1.6.0, server 0.4.0'), findsOneWidget);
+      // The first page has what fits, and what matters most is on it.
+      expect((find.text('App 1.5.2').evaluate().length, find.text('Server 0.3.0').evaluate().length, find.text('1.5.1').evaluate().length), (1, 1, 0));
+      expect((find.text('A change').evaluate().length, find.text('Another').evaluate().length), (1, 1));
+      expect(t.getTopLeft(find.text('Another')).dy, lessThan(t.getTopLeft(find.text('Older 0')).dy));
+      final screen = find.byType(ProjectScreen);
+      final page = t.state<ScrollableState>(find.descendant(of: screen, matching: find.byType(Scrollable)).first);
+      expect(page.position.maxScrollExtent, 0);
+      if (shots != null) await _shoot(t, 'project-$name');
+      // The rest is a page further.
+      await t.tap(find.text('All 14'));
+      await t.pumpAndSettle();
+      if (shots != null) await _shoot(t, 'project-builds-$name');
+      await t.scrollUntilVisible(find.text('Older 11'), 200, scrollable: find.byType(Scrollable).last);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.text('All 3'));
+      await t.pumpAndSettle();
       expect(t.getTopLeft(find.text('1.5.1')).dy, lessThan(t.getTopLeft(find.text('Server')).dy));
       expect((find.text('App').evaluate().length, find.text('0.3.0').evaluate().length), (1, 1));
-      if (shots != null) await _shoot(t, 'project-$name');
+      await t.pageBack();
+      await t.pumpAndSettle();
       Offset at(String header) => t.getTopLeft(find.descendant(of: find.byType(ProjectScreen), matching: find.text(header)));
       final (pulls, builds, versions) = (at('Pull requests'), at('Builds'), at('Versions'));
       expect((builds.dy == pulls.dy, versions.dy == pulls.dy, versions.dx == pulls.dx), switch (name) {
@@ -6458,6 +6477,11 @@ void main() {
         'tablet' => (true, false, true),
         _ => (true, true, false),
       });
+      // Merging works on both pages: on a phone the rest of the pull requests is a page further.
+      if (name == 'phone') {
+        await t.tap(find.text('All 4'));
+        await t.pumpAndSettle();
+      }
       expect(find.text('Merge'), findsOneWidget);
       expect(find.byTooltip('Merge on GitHub'), findsOneWidget);
       Future<void> merge(String press) async {
@@ -6473,7 +6497,7 @@ void main() {
       await merge('Merge');
       expect(find.text('Can\'t merge #13: it has changed since.'), findsOneWidget);
       why = null;
-      ScaffoldMessenger.of(t.element(find.byType(ProjectScreen))).clearSnackBars();
+      ScaffoldMessenger.of(t.element(find.byType(ProjectScreen, skipOffstage: false))).clearSnackBars();
       await t.pumpAndSettle();
       await merge('Merge');
       expect(find.text('Merged #13.'), findsOneWidget);
@@ -6490,7 +6514,11 @@ void main() {
       await t.pump(const Duration(seconds: 21));
       await t.pump();
       expect(find.text('Can\'t read the project: no.'), findsOneWidget);
-      expect(find.text('1.5.1'), findsOneWidget, reason: 'what was known stays');
+      if (name == 'phone') {
+        await t.pageBack();
+        await t.pumpAndSettle();
+      }
+      expect(find.text('App 1.5.2'), findsOneWidget, reason: 'what was known stays');
       await t.tap(find.text('Open chat'));
       await t.pumpAndSettle();
       expect(find.descendant(of: find.byType(ChatScreen), matching: find.byType(ProjectLine)), findsOneWidget);
@@ -6501,6 +6529,19 @@ void main() {
       await close(t);
     });
   }
+
+  test('the short lists of a project', () {
+    expect([shareRows(6, 4, 14), shareRows(6, 1, 14), shareRows(7, 9, 2), shareRows(6, 9, 9), shareRows(0, 9, 9), shareRows(9, 0, 0)],
+        [(3, 3), (1, 5), (5, 2), (3, 3), (1, 1), (1, 1)]);
+    Build of(String title, String name, BuildState state) => Build(title: title, name: name, branch: 'main', state: state, at: DateTime(2026));
+    expect(
+        [
+          for (final b in urgentFirst([
+            of('1', 'Tests', BuildState.passed), of('2', 'Tests', BuildState.failed), of('3', 'Release', BuildState.failed), of('4', 'App', BuildState.running),
+          ])) b.title,
+        ],
+        ['4', '3', '1', '2'], reason: 'the second one passed since');
+  });
 
   testWidgets('the settings have pages, beside the list where there is room', (t) async {
     if (shots != null) await fonts(t);
