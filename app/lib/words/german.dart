@@ -1272,6 +1272,7 @@ const inGerman = {
   'Add an emoji': 'Emoji hinzufügen',
   'Goes well with the background': 'Passt gut zum Hintergrund',
   'Goes well with the bubbles': 'Passt gut zu den Blasen',
+  'All {0}': 'Alle {0}',
   'All': 'Alle',
   'Patterns': 'Muster',
   'The build is ready': 'Der Build ist fertig',
