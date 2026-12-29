@@ -14,6 +14,9 @@ Future<String> deviceModel() async {
         return (await info.iosInfo).modelName;
       case TargetPlatform.macOS:
         return (await info.macOsInfo).modelName;
+      case TargetPlatform.windows:
+        final w = await info.windowsInfo;
+        return w.computerName.isEmpty ? 'Windows PC' : 'Windows PC (${w.computerName})';
       default:
     }
   } catch (_) {
@@ -23,6 +26,7 @@ Future<String> deviceModel() async {
     TargetPlatform.android => 'Android device',
     TargetPlatform.iOS => 'iPhone or iPad',
     TargetPlatform.macOS => 'Mac',
+    TargetPlatform.windows => 'Windows PC',
     _ => 'Computer',
   };
 }

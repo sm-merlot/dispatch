@@ -4864,7 +4864,7 @@ void main() {
     await close(t);
   });
 
-  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS, TargetPlatform.android]) {
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.iOS, TargetPlatform.android]) {
     testWidgets('the keys for words, on ${platform.name}', (t) async {
       debugDefaultTargetPlatformOverride = platform;
       final feed = await open(t, size: const Size(1200, 760));

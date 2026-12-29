@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../chat/store.dart';
+import '../computer.dart';
 import '../games/game.dart' show GameMessage;
 import '../games/invite.dart' show Invite;
 import '../gifs/gifs.dart';
@@ -273,7 +274,7 @@ class _PictureScreenState extends ConsumerState<PictureScreen> {
           ),
         );
     // Where there is no finger to swipe with.
-    final arrows = Theme.of(context).platform == TargetPlatform.macOS;
+    final arrows = onComputer;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _go(-1),

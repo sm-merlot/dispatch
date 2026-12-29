@@ -1,0 +1,49 @@
+; Makes Dispatch-Setup.exe with Inno Setup: iscc /DVersion=1.2.3 installer.iss
+; For the user alone, so that it needs no administrator. A newer one takes the
+; place of the older; the chats are in %APPDATA%\scme0\Dispatch and stay.
+#ifndef Version
+  #define Version "0.0.0"
+#endif
+
+[Setup]
+; Never change it: it is how Windows knows a newer version of the same app.
+AppId={{6E0B5F0C-6C0C-4B6E-9C55-3B1B7E0D5A41}
+AppName=Dispatch
+AppVersion={#Version}
+AppPublisher=scme0
+AppMutex=DispatchApp
+DefaultDirName={autopf}\Dispatch
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile=runner\resources\app_icon.ico
+UninstallDisplayIcon={app}\Dispatch.exe
+OutputDir=..\build\windows
+OutputBaseFilename=Dispatch-Setup
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[InstallDelete]
+; What an older version had and this one doesn't.
+Type: filesandordirs; Name: "{app}\data"
+Type: files; Name: "{app}\*.dll"
+
+[Files]
+Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+[Icons]
+Name: "{autoprograms}\Dispatch"; Filename: "{app}\Dispatch.exe"
+Name: "{autodesktop}\Dispatch"; Filename: "{app}\Dispatch.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\Dispatch.exe"; Description: "{cm:LaunchProgram,Dispatch}"; Flags: nowait postinstall skipifsilent

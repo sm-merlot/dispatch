@@ -27,6 +27,7 @@ import '../chat/previews.dart' show LinkPreview;
 import '../chat/shared_theme.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
+import '../computer.dart';
 import '../emoji/big.dart';
 import '../emoji/emoji.dart';
 import '../games/game.dart' show GameMessage;
@@ -1197,7 +1198,7 @@ class _BubbleState extends State<_Bubble> {
     final (:message, :close, :onRetry, :onReact) =
         (message: widget.message, close: widget.close, onRetry: widget.onRetry, onReact: widget.onReact);
     // Without a finger to swipe with.
-    final reply = defaultTargetPlatform == TargetPlatform.macOS ? widget.onReply : null;
+    final reply = onComputer ? widget.onReply : null;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final m = message;
@@ -2188,7 +2189,7 @@ class _ComposerState extends ConsumerState<_Composer> {
     }
   }
 
-  /// Enter sends on a Mac, shift+Enter starts a line. A phone's Enter always
+  /// Enter sends on a computer, shift+Enter starts a line. A phone's Enter always
   /// starts a line: it has the button.
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (_emojis.isNotEmpty && e is! KeyUpEvent && !_text.value.isComposingRangeValid) {
@@ -2212,7 +2213,7 @@ class _ComposerState extends ConsumerState<_Composer> {
       ref.read(emojiPlaceProvider.notifier).close();
       return KeyEventResult.handled;
     }
-    if (defaultTargetPlatform != TargetPlatform.macOS ||
+    if (!onComputer ||
         e is! KeyDownEvent ||
         e.logicalKey != LogicalKeyboardKey.enter ||
         HardwareKeyboard.instance.isShiftPressed ||
@@ -2429,7 +2430,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                     onPressed: () => _attach(() => ImagePicker().pickMultipleMedia()),
                     child: Text(tr('Photos and videos')),
                   ),
-                  if (defaultTargetPlatform != TargetPlatform.macOS) ...[
+                  if (!onComputer) ...[
                     MenuItemButton(
                       leadingIcon: const Icon(Icons.photo_camera_outlined),
                       onPressed: () => _shoot(() => ImagePicker().pickImage(source: ImageSource.camera)),

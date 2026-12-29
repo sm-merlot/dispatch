@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +10,7 @@ import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/state.dart';
+import '../computer.dart';
 import '../location/live.dart';
 import '../push/push.dart';
 import '../share/share.dart';
@@ -237,9 +237,9 @@ class _ListPage extends ConsumerWidget {
     // Both keep the room they need, also when the window gets smaller.
     const least = 300.0;
     final most = math.max(least, width - 360);
-    // A Mac's window has any size, so the line can be dragged there. Elsewhere
+    // A computer's window has any size, so the line can be dragged there. Elsewhere
     // the agents have both columns where a chat fits beside them.
-    final drags = defaultTargetPlatform == TargetPlatform.macOS;
+    final drags = onComputer;
     final both = !drags && bar && ref.watch(tabProvider) == HomeTab.agents && width >= twoColumns + 380;
     final alone = both
         ? twoColumns

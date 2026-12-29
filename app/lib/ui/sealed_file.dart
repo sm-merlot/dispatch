@@ -3,13 +3,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart' show getSaveLocation;
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../computer.dart';
 import '../omemo/files.dart';
 import 'pictures.dart';
 import '../words/tr.dart';
@@ -90,8 +90,8 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
     try {
       final bytes = await fetchSealed(widget.url);
       if (!mounted) return;
-      if (defaultTargetPlatform != TargetPlatform.macOS) return await shareFile(context, widget.name, bytes);
-      // The Mac's share menu can't save a file.
+      if (!onComputer) return await shareFile(context, widget.name, bytes);
+      // A Mac's share menu can't save a file, and Windows' often has nobody to share with.
       final where = await getSaveLocation(suggestedName: _safe(widget.name));
       if (where != null) await File(where.path).writeAsBytes(bytes);
     } on FileSystemException {

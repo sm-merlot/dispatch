@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -10,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../chat/client.dart';
+import '../computer.dart';
 import '../files/backup.dart';
 import '../files/kept.dart';
 import '../words/tr.dart';
@@ -58,7 +58,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final name = 'dispatch-$day.backup';
     Future<void> write(File to) => writeBackup(to,
         store: widget.client.store, account: widget.client.account, password: password, files: keptFiles);
-    if (defaultTargetPlatform == TargetPlatform.macOS) {
+    if (onComputer) {
       final where = await getSaveLocation(suggestedName: name);
       if (where == null) return;
       return _during(tr('Creating backup…'), () async {
