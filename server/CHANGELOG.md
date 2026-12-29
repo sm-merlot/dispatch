@@ -1,5 +1,11 @@
 # board-server
 
+## 0.36.0
+
+### Minor Changes
+
+- 1c1ecff: Tells the app whether one of its accounts can chat with the agents: set `CHAT_ACCOUNTS`, or `CHAT_USER` with `CHAT_HOST`.
+
 ## 0.35.0
 
 ### Minor Changes
