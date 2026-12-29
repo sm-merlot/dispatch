@@ -396,6 +396,7 @@ const inPlatt = {
   'Add an emoji': 'Emoji dezùhoole',
   'Goes well with the background': 'Basst gudd zùm Hìnnergrùnd',
   'Goes well with the bubbles': 'Basst gudd zù de Bloose',
+  'All {0}': 'All {0}',
   'All': 'All',
   'The build is ready': '’s ìsch fèrdisch',
   'Shall I send it?': 'Soll isch ’s schìcke?',

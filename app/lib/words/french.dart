@@ -1270,6 +1270,7 @@ const _french = {
   'Add an emoji': 'Ajouter un emoji',
   'Goes well with the background': 'Va bien avec le fond',
   'Goes well with the bubbles': 'Va bien avec les bulles',
+  'All {0}': 'Tout voir ({0})',
   'All': 'Tous',
   'Patterns': 'Motifs',
   'The build is ready': 'C’est prêt',

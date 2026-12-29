@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -114,6 +115,40 @@ final mergeProvider = Provider<Future<String?> Function(String repo, PullRequest
       final config => (repo, pull) => mergePull(config, repo, pull),
     });
 
+enum ProjectPart {
+  pulls,
+  builds,
+  versions;
+
+  String get words => switch (this) { pulls => tr('Pull requests'), builds => tr('Builds'), versions => tr('Versions') };
+}
+
+/// How many of [pulls] and [builds] to show in [rows]: half each, and what one
+/// doesn't need the other gets. At least one of both.
+(int, int) shareRows(int rows, int pulls, int builds) {
+  final half = rows ~/ 2;
+  final p = math.min(pulls, math.max(rows - half, rows - builds)), b = math.min(builds, math.max(half, rows - pulls));
+  return (math.max(1, p), math.max(1, b));
+}
+
+/// A release that waits to be published comes before the others.
+List<PullRequest> releaseFirst(List<PullRequest> all) => [...all.where((p) => p.release), ...all.where((p) => !p.release)];
+
+/// First what runs, then what failed and did not pass since, then the others.
+/// [all] has the newest first.
+List<Build> urgentFirst(List<Build> all) {
+  final seen = <(String, String)>{}, running = <Build>[], failed = <Build>[], others = <Build>[];
+  for (final b in all) {
+    if (b.state == BuildState.running) {
+      running.add(b);
+    } else {
+      final last = seen.add((b.name, b.branch));
+      (last && b.state == BuildState.failed ? failed : others).add(b);
+    }
+  }
+  return [...running, ...failed, ...others];
+}
+
 /// How wide the page has to be for two and for three columns.
 const _two = 740.0, _three = 1080.0;
 
@@ -227,71 +262,131 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     return null;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final now = ref.watch(serverNowProvider);
-    final board = ref.watch(boardProvider).board;
-    final agent = board?.sessions.where((s) => s.name == widget.project.agent).firstOrNull;
-    final page = _page;
+  /// The rows of a part: all of them, or on the first page the [most]
+  /// important ones, each on fewer lines.
+  List<Widget> _rows(BuildContext context, ProjectPart part, ProjectPage page, DateTime now, {int? most}) {
     final theme = Theme.of(context);
-    Widget header(String text) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-          child: Semantics(header: true, child: Text(text, style: theme.textTheme.titleSmall)),
-        );
-    Widget none() => Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Text(tr('None')));
     String ago(DateTime at) => tr('{0} ago', [span(now.difference(at))]);
-    List<Widget> pulls(ProjectPage page) => [
-          header(tr('Pull requests')),
-          if (page.open.isEmpty) none(),
-          for (final p in page.open)
+    switch (part) {
+      case ProjectPart.pulls:
+        return [
+          for (final p in most == null ? page.open : releaseFirst(page.open).take(most))
             ListTile(
               leading: p.release ? Icon(Icons.new_releases_outlined, color: theme.colorScheme.primary, semanticLabel: tr('Release')) : BuildIcon(p.state, size: 24),
-              title: Text(p.versions.isEmpty ? p.title : '${tr('Release')} ${_allVersions(p.versions)}', maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text(['#${p.number}', p.author, if (p.draft) tr('Draft'), ago(p.updated)].join(' · ')),
+              title: Text(p.versions.isEmpty ? p.title : '${tr('Release')} ${_allVersions(p.versions)}', maxLines: most == null ? 3 : p.release ? 2 : 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(['#${p.number}', p.author, if (p.draft) tr('Draft'), ago(p.updated)].join(' · '), maxLines: most == null ? null : 1, overflow: TextOverflow.ellipsis),
               trailing: _action(p, page.canMerge),
               onTap: () => openLink(p.url),
             ),
         ];
-    List<Widget> builds(ProjectPage page) => [
-          header(tr('Builds')),
-          if (page.builds.isEmpty) none(),
-          for (final b in page.builds)
+      case ProjectPart.builds:
+        return [
+          for (final b in most == null ? page.builds : urgentFirst(page.builds).take(most))
             ListTile(
               leading: BuildIcon(b.state, size: 24),
-              title: Text(b.title.isEmpty ? b.name : b.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(b.title.isEmpty ? b.name : b.title, maxLines: most == null ? 2 : 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(
                 [
                   b.name,
                   if (b.branch.isNotEmpty) b.branch,
                   b.end == null ? tr('running for {0}', [span(now.difference(b.at))]) : ago(b.end!),
                 ].join(' · '),
-                maxLines: 1,
+                maxLines: most == null ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
               ),
               onTap: () => openLink(b.url),
             ),
         ];
-    List<Widget> versions(ProjectPage page) => [
-          header(tr('Versions')),
-          if (page.released.isEmpty) none(),
-          for (final (name, all) in _byPart(page.released)) ...[
-            if (name.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Semantics(
-                  header: true,
-                  child: Text(name[0].toUpperCase() + name.substring(1), style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary)),
+      case ProjectPart.versions:
+        String title(String name) => name.isEmpty ? '' : name[0].toUpperCase() + name.substring(1);
+        Widget row(Version v, [String name = '']) => ListTile(
+              dense: true,
+              title: Text([if (name.isNotEmpty) title(name), v.version].join(' ')),
+              trailing: v.at == null ? null : Text(ago(v.at!)),
+              onTap: v.url.isEmpty ? null : () => openLink(v.url),
+            );
+        return [
+          for (final (name, all) in _byPart(page.released))
+            if (most != null)
+              row(all.first, name)
+            else ...[
+              if (name.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Semantics(header: true, child: Text(title(name), style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary))),
+                ),
+              for (final v in all) row(v),
+            ],
+        ];
+    }
+  }
+
+  /// A part on the first page, with a way to all of it when some is left out.
+  List<Widget> _short(BuildContext context, ProjectPart part, ProjectPage page, DateTime now, int most) {
+    final (all, shown) = switch (part) {
+      ProjectPart.pulls => (page.open.length, most),
+      ProjectPart.builds => (page.builds.length, most),
+      ProjectPart.versions => (page.released.length, _byPart(page.released).length),
+    };
+    return [
+      SizedBox(
+        height: _header(context),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
+          child: Row(
+            children: [
+              Expanded(child: Semantics(header: true, child: Text(part.words, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall))),
+              if (all > shown) TextButton(onPressed: () => _open(part), child: Text(tr('All {0}', [all]))),
+            ],
+          ),
+        ),
+      ),
+      if (all == 0) Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: Text(tr('None'))),
+      ..._rows(context, part, page, now, most: most),
+    ];
+  }
+
+  /// This page stays under it and goes on reading.
+  void _open(ProjectPart part) => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ListenableBuilder(
+          listenable: _changes,
+          builder: (_, _) => Consumer(
+            builder: (context, ref, _) => Scaffold(
+              appBar: AppBar(title: Text(part.words)),
+              body: SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: ListView(
+                      padding: const EdgeInsets.only(bottom: 24),
+                      children: [
+                        if (_wrong case final why?) _notice(why),
+                        if (_page case final page?) ..._rows(context, part, page, ref.watch(serverNowProvider)),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            for (final v in all)
-              ListTile(
-                dense: true,
-                title: Text(v.version),
-                trailing: v.at == null ? null : Text(ago(v.at!)),
-                onTap: v.url.isEmpty ? null : () => openLink(v.url),
-              ),
-          ],
-        ];
+            ),
+          ),
+        ),
+      )));
+
+  final _changes = ValueNotifier(0);
+  @override
+  void setState(VoidCallback change) {
+    super.setState(change);
+    _changes.value++;
+  }
+
+  Widget _notice(String why) => Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Notice(tr('Can\'t read the project: {0}.', [why])));
+
+  @override
+  Widget build(BuildContext context) {
+    final now = ref.watch(serverNowProvider);
+    final board = ref.watch(boardProvider).board;
+    final agent = board?.sessions.where((s) => s.name == widget.project.agent).firstOrNull;
+    final page = _page;
     return Scaffold(
       appBar: AppBar(
         title: Text(agent?.title ?? widget.project.repo),
@@ -324,10 +419,10 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
                       ),
                     ),
                   if (_wrong case final why?)
-                    Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Notice(tr('Can\'t read the project: {0}.', [why]))),
+                    _notice(why),
                   if (page == null && _wrong == null)
                     Padding(padding: const EdgeInsets.all(48), child: Center(child: CircularProgressIndicator(semanticsLabel: tr('Loading')))),
-                  if (page != null) _columns(box.maxWidth, pulls(page), builds(page), versions(page)),
+                  if (page != null) _columns(context, page, now, box.maxWidth, box.maxHeight - 24 - (agent != null && board!.chatDomain.isNotEmpty ? 56 : 0)),
                 ],
               ),
             ),
@@ -337,13 +432,30 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     );
   }
 
+  static double _larger(BuildContext context, double height) => height * math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+  static double _header(BuildContext context) => _larger(context, 48);
+
   /// The three parts below one another, or side by side where there is room.
-  Widget _columns(double width, List<Widget> pulls, List<Widget> builds, List<Widget> versions) {
+  /// Each with as much as fits on the screen.
+  Widget _columns(BuildContext context, ProjectPage page, DateTime now, double width, double height) {
+    final header = _header(context), row = _larger(context, 72), version = _larger(context, 48);
+    final versions = header + version * math.max(1, _byPart(page.released).length);
+    // A release says all that it brings, on two lines.
+    final more = page.open.any((p) => p.release) ? _larger(context, 24) : 0;
+    int rows(double height) => (height / row).floor();
+    List<Widget> pulls(int n) => _short(context, ProjectPart.pulls, page, now, n);
+    List<Widget> builds(int n) => _short(context, ProjectPart.builds, page, now, n);
+    List<Widget> released() => _short(context, ProjectPart.versions, page, now, 1);
     Widget column(int flex, List<Widget> parts) => Expanded(flex: flex, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: parts));
-    return switch (width) {
-      >= _three => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [column(4, pulls), column(4, builds), column(3, versions)]),
-      >= _two => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [column(1, [...pulls, ...versions]), column(1, builds)]),
-      _ => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...pulls, ...builds, ...versions]),
-    };
+    final alone = math.max(1, rows(height - header));
+    switch (width) {
+      case >= _three:
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [column(4, pulls(math.max(1, rows(height - more - header)))), column(4, builds(alone)), column(3, released())]);
+      case >= _two:
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [column(1, [...pulls(math.max(1, rows(height - more - header - versions))), ...released()]), column(1, builds(alone))]);
+      case _:
+        final (p, b) = shareRows(rows(height - more - 2 * header - versions), page.open.length, page.builds.length);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...pulls(p), ...builds(b), ...released()]);
+    }
   }
 }
