@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import '../chat/client.dart';
 import '../chat/store.dart' show Contact;
 import '../xmpp/link.dart' show LinkError;
+import 'emoji_picture.dart';
 import 'picture_editor.dart';
 import 'session_icon.dart';
 import '../words/tr.dart';
@@ -104,6 +105,7 @@ class _ChangePictureState extends ConsumerState<ChangePicture> {
                                   }),
                           child: Text(_busy ? tr('One moment…') : has ? tr('Change') : tr('Choose a picture')),
                         ),
+                        if (!_busy) TextButton(onPressed: () => _set(() => chooseEmojiPicture(context)), child: Text(tr('Use an emoji'))),
                         if (has && !_busy) TextButton(onPressed: () => _set(() async => null, remove: true), child: Text(tr('Remove'))),
                       ],
                     ),

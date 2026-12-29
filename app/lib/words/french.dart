@@ -1309,6 +1309,9 @@ const _french = {
   // ui/own_picture.dart
   "Can't read that picture.": 'Impossible de lire cette photo.',
   'Choose a picture': 'Choisir une photo',
+  'Use an emoji': 'Prendre un emoji',
+  'Color {0}': 'Couleur {0}',
+  'Use': 'Utiliser',
   // ui/people_view.dart
   'Sign in to chat with people.': 'Connecte-toi pour discuter avec des gens.',
   'No chats yet. Add someone by address, or share yours: {0}': 'Pas encore de discussions. Ajoute quelqu’un par son adresse, ou partage la tienne\u00A0: {0}',

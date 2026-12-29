@@ -433,6 +433,9 @@ const inPlatt = {
   // ui/own_picture.dart
   "Can't read that picture.": 'Das Bìld kònn mer nìtt lèse.',
   'Choose a picture': 'E Bìld ussuche',
+  'Use an emoji': 'E Emoji hòlle',
+  'Color {0}': 'Farb {0}',
+  'Use': 'Hòlle',
   // ui/picture_editor.dart
   'Move and zoom': 'Rìcke ùnn zoome',
   'Done': 'Fèrdisch',
