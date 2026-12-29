@@ -36,8 +36,8 @@ class BuildIcon extends StatelessWidget {
   }
 }
 
-void openProject(BuildContext context, Project project) =>
-    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProjectScreen(project))));
+void openProject(BuildContext context, Project project, {bool fromChat = false}) =>
+    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProjectScreen(project, fromChat: fromChat))));
 
 String _versionWords(Version v) => v.name.isEmpty ? v.version : '${v.name} ${v.version}';
 
@@ -137,7 +137,7 @@ class _ProjectPillState extends ConsumerState<ProjectPill> {
       child: Semantics(
         button: true,
         child: InkWell(
-          onTap: () => openProject(context, project),
+          onTap: () => openProject(context, project, fromChat: true),
           customBorder: const StadiumBorder(),
           // Easy to hit, however small it looks.
           child: ConstrainedBox(
@@ -238,8 +238,11 @@ const _two = 740.0, _three = 1080.0;
 /// What there is to know about a project: its open pull requests, its builds
 /// and its versions. Stays current while it is open.
 class ProjectScreen extends ConsumerStatefulWidget {
-  const ProjectScreen(this.project, {super.key});
+  const ProjectScreen(this.project, {super.key, this.fromChat = false});
   final Project project;
+
+  /// Its agent's chat is where the way back leads.
+  final bool fromChat;
 
   @override
   ConsumerState<ProjectScreen> createState() => _ProjectScreenState();
@@ -469,7 +472,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     final now = ref.watch(serverNowProvider);
     final board = ref.watch(boardProvider).board;
     final agent = board?.sessions.where((s) => s.name == widget.project.agent).firstOrNull;
-    final chats = agent != null && board!.chatDomain.isNotEmpty;
+    final chats = !widget.fromChat && agent != null && board!.chatDomain.isNotEmpty;
     final sites = widget.project.sites;
     final page = _page;
     return Scaffold(
