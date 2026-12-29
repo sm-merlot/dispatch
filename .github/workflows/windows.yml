@@ -1,0 +1,93 @@
+name: Windows
+
+# Builds the Windows app and its installer, installs it on the build machine
+# and looks whether it starts. For a release (from release.yml) the installer is
+# added to that release on GitHub. It is not signed: Windows warns about it.
+#
+# On GitHub's machine: none of our own runs Windows, and for a public repo
+# it costs nothing.
+
+on:
+  pull_request:
+    paths: [app/windows/**, app/pubspec.*, .github/workflows/windows.yml]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.version && format('app-v{0}', inputs.version) || '' }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.2"
+      - run: flutter pub get --enforce-lockfile
+      # No build number: Windows has room for 65535 there, and ours are minutes.
+      - run: flutter build windows --release
+      - name: Make the installer
+        run: |
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version: ([0-9.]+)').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc /Q "/DVersion=$version" windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Install and start it
+        run: |
+          $setup = Start-Process build\windows\Dispatch-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA\Programs\Dispatch\Dispatch.exe"
+          $app = Start-Process $exe -PassThru
+          Start-Sleep 25
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$env:RUNNER_TEMP\started.png")
+          $app.Refresh()
+          if ($app.HasExited) { throw "It ended by itself with $($app.ExitCode)" }
+          if ($app.MainWindowTitle -ne 'Dispatch') { throw "No window: '$($app.MainWindowTitle)'" }
+          # A second one makes way for the first.
+          $second = Start-Process $exe -PassThru
+          if (-not $second.WaitForExit(10000)) { throw 'A second one stays open' }
+          Stop-Process $app
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-started
+          path: ${{ runner.temp }}/started.png
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dispatch-windows
+          path: app/build/windows/Dispatch-Setup.exe
+          retention-days: 30
+          if-no-files-found: error
+
+  publish:
+    if: inputs.version
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dispatch-windows
+      - run: gh release upload "app-v$VERSION" Dispatch-Setup.exe --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}

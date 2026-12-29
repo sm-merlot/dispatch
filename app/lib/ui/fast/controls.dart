@@ -1,9 +1,9 @@
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../computer.dart';
 import '../../games/brawl.dart';
 import 'controller.dart';
 
@@ -91,7 +91,7 @@ class Pressed {
 }
 
 /// There are no thumbs on the glass, but keys: they are shown instead.
-bool get _computer => switch (defaultTargetPlatform) { TargetPlatform.macOS || TargetPlatform.windows || TargetPlatform.linux => true, _ => false };
+bool get _computer => onComputer;
 
 /// A stick that is wherever the thumb comes down.
 class Stick extends StatefulWidget {

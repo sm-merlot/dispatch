@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chat/state.dart';
+import '../computer.dart';
 import '../emoji/big.dart';
 import '../emoji/emoji.dart';
 import '../gifs/gifs.dart';
@@ -252,7 +253,7 @@ class _EmojiPanelState extends ConsumerState<EmojiPanel> with WidgetsBindingObse
   /// Back from searching. The keyboard goes: without this the text field above
   /// would get the cursor, and bring it back.
   void _found() {
-    if (defaultTargetPlatform != TargetPlatform.macOS) FocusManager.instance.primaryFocus?.unfocus();
+    if (!onComputer) FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _searching = false;
       _search = '';

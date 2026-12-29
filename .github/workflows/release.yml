@@ -108,6 +108,15 @@ jobs:
       id-token: write
       packages: write
 
+  windows:
+    needs: release
+    if: needs.release.outputs.app-version != ''
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.release.outputs.app-version }}
+    permissions:
+      contents: write
+
   server-image:
     needs: release
     if: needs.release.outputs.server-version != ''

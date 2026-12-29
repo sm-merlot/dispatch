@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../chat/client.dart';
 import '../chat/state.dart';
+import '../computer.dart';
 import 'less_data.dart';
 import 'media.dart';
 import 'note.dart';
@@ -326,7 +327,7 @@ class Calls extends ChangeNotifier {
   }
 
   /// An iPhone or iPad would need an extension of the app for it.
-  static bool get canShow => defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.android;
+  static bool get canShow => onComputer || defaultTargetPlatform == TargetPlatform.android;
 
   /// What a computer can show. Null when the user has to allow it first.
   Future<List<Screen>?> screens() async {

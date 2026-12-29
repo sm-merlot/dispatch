@@ -428,6 +428,7 @@ class _WebRtc extends CallMedia {
 
   @override
   Future<bool> askForScreen() async {
+    if (defaultTargetPlatform == TargetPlatform.windows) return true; // no such permission
     try {
       return await Helper.requestCapturePermission();
     } catch (_) {
