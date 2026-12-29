@@ -10,6 +10,7 @@
 
 #include "lock.h"
 #include "resource.h"
+#include "text.h"
 #include "toasts.h"
 
 namespace {
@@ -20,23 +21,6 @@ constexpr UINT kIconId = 1;
 constexpr UINT_PTR kQuitTimer = 0x51;
 constexpr wchar_t kRun[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kName[] = L"Dispatch";
-
-std::wstring Wide(const std::string& text) {
-  if (text.empty()) return L"";
-  const int size = static_cast<int>(text.size());
-  const int length =
-      ::MultiByteToWideChar(CP_UTF8, 0, text.data(), size, nullptr, 0);
-  std::wstring wide(length, L'\0');
-  ::MultiByteToWideChar(CP_UTF8, 0, text.data(), size, wide.data(), length);
-  return wide;
-}
-
-std::string Text(const flutter::EncodableMap& map, const char* key) {
-  const auto found = map.find(flutter::EncodableValue(key));
-  if (found == map.end()) return "";
-  const auto* text = std::get_if<std::string>(&found->second);
-  return text ? *text : "";
-}
 
 bool Flag(const flutter::EncodableMap& map, const char* key) {
   const auto found = map.find(flutter::EncodableValue(key));

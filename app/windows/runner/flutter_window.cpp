@@ -34,6 +34,8 @@ bool FlutterWindow::OnCreate() {
       GetHandle(), flutter_controller_->engine()->messenger(), link_);
   sounds_ =
       std::make_unique<Sounds>(flutter_controller_->engine()->messenger());
+  call_test_ =
+      std::make_unique<CallTest>(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -57,6 +59,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   desktop_ = nullptr;
   sounds_ = nullptr;
+  call_test_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

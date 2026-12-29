@@ -88,6 +88,17 @@ Future<List<CallDevice>> listDevices() async => devicesToChoose([
       for (final d in await navigator.mediaDevices.enumerateDevices()) (kind: d.kind, id: d.deviceId, label: d.label, group: d.groupId),
     ], defaultTargetPlatform);
 
+/// How WebRTC is told which camera: on Windows in another way.
+Map<String, Object> cameraBy(String? id) => {
+      if (id != null)
+        if (defaultTargetPlatform == TargetPlatform.windows)
+          'optional': [
+            {'sourceId': id},
+          ]
+        else
+          'deviceId': id,
+    };
+
 /// What a computer uses for calls, by the ids.
 Map<DeviceKind, String> keptDevices(SharedPreferences prefs) => {for (final kind in DeviceKind.values) kind: ?prefs.getString('call_${kind.name}')};
 Future<void> keepDevice(CallDevice device) async =>
@@ -382,7 +393,7 @@ class _WebRtc extends CallMedia {
     try {
       camera = await navigator.mediaDevices.getUserMedia({
         'audio': false,
-        'video': {'deviceId': ?chosen[DeviceKind.camera], 'facingMode': _front ? 'user' : 'environment', 'width': 1280, 'height': 720, 'frameRate': 30},
+        'video': {...cameraBy(chosen[DeviceKind.camera]), 'facingMode': _front ? 'user' : 'environment', 'width': 1280, 'height': 720, 'frameRate': 30},
       });
     } catch (_) {
       throw NoCamera();

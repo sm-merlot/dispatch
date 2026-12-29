@@ -16,6 +16,25 @@ float Number(const flutter::EncodableValue& value) {
 
 }  // namespace
 
+Wave ReadWave(const std::vector<uint8_t>& file) {
+  Wave wave = {};
+  // After its head come parts with a name and a length.
+  for (size_t at = 12; at + 8 <= file.size();) {
+    uint32_t length;
+    std::memcpy(&length, file.data() + at + 4, 4);
+    const uint8_t* part = file.data() + at + 8;
+    const size_t there = std::min<size_t>(length, file.size() - at - 8);
+    if (!std::memcmp(file.data() + at, "fmt ", 4) && there >= 16) {
+      std::memcpy(&wave.format, part, 16);
+    } else if (!std::memcmp(file.data() + at, "data", 4)) {
+      wave.samples.assign(part, part + there);
+    }
+    at += 8 + static_cast<size_t>(length) + (length & 1);
+  }
+  if (wave.format.nBlockAlign == 0) wave.samples.clear();
+  return wave;
+}
+
 Sounds::Sounds(flutter::BinaryMessenger* messenger)
     : channel_(
           std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -60,22 +79,8 @@ bool Sounds::Load(const flutter::EncodableMap& files) {
   for (const auto& [key, value] : files) {
     const auto* name = std::get_if<std::string>(&key);
     const auto* file = std::get_if<std::vector<uint8_t>>(&value);
-    if (!name || !file || file->size() < 12 || sounds_.count(*name)) continue;
-    // A WAV file: after its head come parts with a name and a length.
-    Sound sound = {};
-    for (size_t at = 12; at + 8 <= file->size();) {
-      uint32_t length;
-      std::memcpy(&length, file->data() + at + 4, 4);
-      const uint8_t* part = file->data() + at + 8;
-      const size_t there =
-          std::min<size_t>(length, file->size() - at - 8);
-      if (!std::memcmp(file->data() + at, "fmt ", 4) && there >= 16) {
-        std::memcpy(&sound.format, part, 16);
-      } else if (!std::memcmp(file->data() + at, "data", 4)) {
-        sound.samples.assign(part, part + there);
-      }
-      at += 8 + static_cast<size_t>(length) + (length & 1);
-    }
+    if (!name || !file || sounds_.count(*name)) continue;
+    Wave sound = ReadWave(*file);
     if (sound.format.wFormatTag == WAVE_FORMAT_PCM &&
         sound.format.nChannels == 1 && !sound.samples.empty()) {
       sounds_[*name] = std::move(sound);
@@ -105,7 +110,7 @@ IXAudio2SourceVoice* Sounds::Voice(const WAVEFORMATEX& format) {
 void Sounds::Play(const std::string& name, float loud, float side) {
   const auto found = sounds_.find(name);
   if (!audio_ || found == sounds_.end()) return;
-  const Sound& sound = found->second;
+  const Wave& sound = found->second;
   auto* voice = Voice(sound.format);
   if (!voice) return;
   // The sides are the first two, also where there are more.
