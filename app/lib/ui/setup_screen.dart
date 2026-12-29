@@ -179,7 +179,7 @@ class _AgentsAccountState extends ConsumerState<AgentsAccount> {
           spacing: 8,
           children: [
             Expanded(child: Text(account, overflow: TextOverflow.ellipsis, style: TextStyle(color: fits[account]! ? null : grey))),
-            if (!fits[account]!) Icon(Icons.close, size: 18, color: grey, semanticLabel: tr('Not for these agents')),
+            if (!fits[account]!) Icon(Icons.block, size: 18, color: Theme.of(context).colorScheme.error, semanticLabel: tr('Not for these agents')),
           ],
         );
     return Padding(

@@ -3967,7 +3967,7 @@ void main() {
       final nav = t.state<NavigatorState>(find.byType(Navigator).first);
       unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => SetupScreen(current: config))));
       await t.pumpAndSettle();
-      expect(find.byIcon(Icons.close), findsNothing);
+      expect(find.byIcon(Icons.block), findsNothing);
       Future<void> choose(String address) async {
         await t.tap(find.byType(DropdownButton<String>));
         await t.pumpAndSettle();
@@ -3995,7 +3995,7 @@ void main() {
       if (shots != null) await _shoot(t, 'agents-account');
       await t.tap(find.byType(DropdownButton<String>));
       await t.pumpAndSettle();
-      expect(find.byIcon(Icons.close), findsWidgets);
+      expect(find.byIcon(Icons.block), findsWidgets);
       if (shots != null) await _shoot(t, 'agents-account-open');
       await t.tap(find.text(signedIn.address).last);
       await t.pumpAndSettle();
