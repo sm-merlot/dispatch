@@ -9,5 +9,11 @@
 	<array>
 		<string>group.com.scme0.dispatch</string>
 	</array>
+	<!-- Password managers suggest what is saved for this address, whatever server
+	     one's account is on. It serves nothing else. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:dispatch.merlot.family</string>
+	</array>
 </dict>
 </plist>
