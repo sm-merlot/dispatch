@@ -47,6 +47,8 @@ class _NoBoard implements ConfigStore {
   Future<ServerConfig?> load(String? account) async => null;
   @override
   Future<void> save(String? account, ServerConfig config) async {}
+  @override
+  Future<void> remove(String? account) async {}
 }
 
 const _token = 'abcdefghij_-1234';

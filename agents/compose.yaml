@@ -85,6 +85,8 @@ services:
       AGENT_TOKEN: *token
       # Where the agents are: claude. and the host.
       CHAT_HOST: *host
+      # Whose they are.
+      CHAT_USER: *user
 
   # Starts and closes the agents, and types your messages into them.
   agents:

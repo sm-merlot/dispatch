@@ -6,6 +6,8 @@
 //	ALERTMANAGER_URL  Alertmanager's base URL (optional: no alerts without it)
 //	CHAT_DOMAIN       XMPP domain of the sessions' contacts (optional: no chats without it)
 //	CHAT_HOST         instead of CHAT_DOMAIN: the chat server's name, whose agents are at claude.<name>
+//	CHAT_ACCOUNTS     the accounts that the sessions chat with: "a@example.org,..." (optional: the app then goes by the domain)
+//	CHAT_USER         instead of CHAT_ACCOUNTS, with CHAT_HOST: the part before the @ of the only one
 //	PUSH_STATE        file that keeps the devices (optional: no notifications without it)
 //	PUSH_LISTEN       address for the cluster's own use, without a token (default :8081)
 //	APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC   Apple's push key (.p8 text) and what it belongs to
@@ -76,6 +78,10 @@ func run(log *slog.Logger) error {
 	if host := os.Getenv("CHAT_HOST"); chatDomain == "" && host != "" {
 		chatDomain = "claude." + host
 	}
+	chatAccounts := strings.FieldsFunc(strings.ToLower(os.Getenv("CHAT_ACCOUNTS")), func(r rune) bool { return r == ',' || r == ' ' })
+	if user, host := os.Getenv("CHAT_USER"), os.Getenv("CHAT_HOST"); len(chatAccounts) == 0 && user != "" && host != "" {
+		chatAccounts = []string{strings.ToLower(user + "@" + host)}
+	}
 	hub := &board.Hub{
 		Sessions:      board.AgentSessions(agentURL, agentToken, http.DefaultClient),
 		Log:           log,
@@ -91,6 +97,7 @@ func run(log *slog.Logger) error {
 		hub.Alerts = board.Alertmanager(am, http.DefaultClient)
 	}
 	mux := board.Handler(hub, token, 20*time.Second)
+	mux.Handle("GET /v1/chat/accounts/{account}", board.RequireToken(token, board.Accounts(chatAccounts)))
 	mux.Handle("GET /v1/changelog", board.RequireToken(token, server.Changes(server.BoardChanges)))
 	mux.Handle("GET /v1/app/changelog", board.RequireToken(token, &board.AppChanges{
 		Auth:     "https://auth.docker.io",

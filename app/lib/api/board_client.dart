@@ -141,6 +141,25 @@ Future<ProjectPage> projectPage(ServerConfig config, String repo, {http.Client F
 Future<String?> mergePull(ServerConfig config, String repo, PullRequest pull, {http.Client Function() newClient = http.Client.new}) =>
     _why(_ask(config, 'POST', '/v1/projects/${Uri.encodeComponent(repo)}/pulls/${pull.number}/${pull.release ? 'release' : 'merge'}', body: {'sha': pull.sha}, newClient: newClient));
 
+/// Whether the server's agents chat with [account]. Null when the server doesn't
+/// know: one before 0.36, or one that was not told. Throws a [ServerFailure].
+Future<bool?> askAboutAccount(ServerConfig config, String account, {http.Client Function() newClient = http.Client.new}) async {
+  final client = newClient();
+  try {
+    final answer = await client.get(config.endpoint('/v1/chat/accounts/${Uri.encodeComponent(account)}'),
+        headers: {'Authorization': 'Bearer ${config.token}'}).timeout(const Duration(seconds: 10));
+    if (answer.statusCode == 404) return null;
+    if (answer.statusCode != 200) throw ServerFailure('the server answered ${answer.statusCode}');
+    return (jsonDecode(answer.body) as Json)['agents'] == true;
+  } on ServerFailure {
+    rethrow;
+  } on Exception {
+    throw const ServerFailure('the server can\'t be reached');
+  } finally {
+    client.close();
+  }
+}
+
 /// Asks an agent to wrap up. Null when it will be asked, else why not.
 Future<String?> askToWrapUp(ServerConfig config, String agent, {http.Client Function() newClient = http.Client.new}) =>
     _why(_ofAgent(config, 'POST', agent, 'wrapup', newClient: newClient));

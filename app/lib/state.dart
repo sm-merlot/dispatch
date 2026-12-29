@@ -25,6 +25,7 @@ const deviceSecrets = FlutterSecureStorage(
 abstract interface class ConfigStore {
   Future<ServerConfig?> load(String? account);
   Future<void> save(String? account, ServerConfig config);
+  Future<void> remove(String? account);
 }
 
 class DeviceConfigStore implements ConfigStore {
@@ -63,6 +64,14 @@ class DeviceConfigStore implements ConfigStore {
     await deviceSecrets.write(key: '$_token$end', value: config.token);
     await prefs.setString('$_url$end', config.url.toString());
   }
+
+  @override
+  Future<void> remove(String? account) async {
+    final prefs = await SharedPreferences.getInstance();
+    final end = await _end(prefs, account);
+    await prefs.remove('$_url$end');
+    await deviceSecrets.delete(key: '$_token$end');
+  }
 }
 
 final configStoreProvider = Provider<ConfigStore>((_) => DeviceConfigStore());
@@ -78,6 +87,18 @@ class ConfigNotifier extends AsyncNotifier<ServerConfig?> {
   Future<void> save(ServerConfig config) async {
     await ref.read(configStoreProvider).save(account, config);
     state = AsyncData(config);
+    if (account == null) return;
+    // A board server is one account's: its agents chat with nobody else.
+    for (final other in ref.read(accountsProvider).value ?? const <ChatAccount>[]) {
+      if (other.address == account) continue;
+      final has = await ref.read(configOfProvider(other.address).future);
+      if (has?.url == config.url) await ref.read(configOfProvider(other.address).notifier).remove();
+    }
+  }
+
+  Future<void> remove() async {
+    await ref.read(configStoreProvider).remove(account);
+    state = const AsyncData(null);
   }
 }
 
@@ -161,6 +182,15 @@ final agentWatchProvider = Provider<AgentWatch?>((ref) => switch (ref.watch(conf
 
 final wrapUpProvider = Provider<Future<String?> Function(ServerConfig, String agent)>((_) => askToWrapUp);
 
+final accountAskProvider = Provider<Future<bool?> Function(ServerConfig, String account)>((_) => askAboutAccount);
+
+/// Whether a board server's agents chat with an account. When the server
+/// doesn't know, by where the account is. Throws a [ServerFailure].
+final accountFitsProvider = Provider<Future<bool> Function(ServerConfig, Board, String account)>((ref) {
+  final ask = ref.watch(accountAskProvider);
+  return (config, board, account) async => board.chatDomain.isEmpty || (await ask(config, account) ?? board.isNear(account));
+});
+
 final boardConnectorProvider = Provider<BoardConnector>((_) => boardStream);
 
 /// Whether there can be alerts: not every board server has them.
@@ -226,11 +256,39 @@ class BoardNotifier extends Notifier<BoardView> {
           _kept = now;
           unawaited(KeptBoard.save(config, board, now));
         }
+        unawaited(_settle(config, board));
       },
       onError: (Object e) => _dropped(e),
       onDone: () => _dropped(null),
       cancelOnError: true,
     );
+  }
+
+  /// For which server and accounts this was looked at.
+  String? _settled;
+
+  /// Gives the board server to the account that its agents chat with, when it
+  /// is another one's: that may have been added later.
+  Future<void> _settle(ServerConfig config, Board board) async {
+    final now = ref.read(boardAccountProvider).value;
+    final all = [for (final a in ref.read(accountsProvider).value ?? const <ChatAccount>[]) a.address]..sort();
+    final about = '${config.url} $now $all';
+    if (now == null || all.length < 2 || about == _settled) return;
+    _settled = about;
+    final fits = ref.read(accountFitsProvider);
+    try {
+      if (await fits(config, board, now)) return;
+      for (final account in all) {
+        // Not one that has another board server.
+        if (!ref.mounted) return;
+        if (account == now || await ref.read(configOfProvider(account).future) != null) continue;
+        if (!await fits(config, board, account)) continue;
+        if (ref.mounted && identical(config, _config)) await ref.read(configOfProvider(account).notifier).save(config);
+        return;
+      }
+    } on ServerFailure {
+      _settled = null; // with the next board
+    }
   }
 
   void _dropped(Object? error) {

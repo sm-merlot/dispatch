@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -76,5 +77,19 @@ func RequireToken(token string, next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// Accounts answers an app that asks whether the sessions chat with one of its
+// accounts. Only yes or no: not who else they chat with.
+func Accounts(accounts []string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(accounts) == 0 { // nobody told this server
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(map[string]bool{"agents": slices.Contains(accounts, strings.ToLower(r.PathValue("account")))})
 	})
 }
