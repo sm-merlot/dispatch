@@ -16,12 +16,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const me = 'me@example.net';
-const short = Duration(milliseconds: 25);
 
 /// Plays to the end, and tells who won: 0, 1 or null.
-int? onBoard(Position p, List<Level> levels, Random chance, {Duration time = short}) {
+int? onBoard(Position p, List<Level> levels, Random chance, {int? most}) {
   for (var n = 0; p.end == null && n < 200; n++) {
-    final move = computerMove((position: p, round: null, seat: p.turn, level: levels[p.turn], words: null), random: chance, time: time);
+    final move = computerMove((position: p, round: null, seat: p.turn, level: levels[p.turn], words: null), random: chance, most: most);
     final next = p.play(move);
     expect(next, isNotNull, reason: move);
     p = next!;
