@@ -34,8 +34,8 @@ Future<File> _get(Directory folder, http.Client Function() web, String sum) asyn
     final sink = Sha256().newHashSink();
     await half.openRead().forEach(sink.add);
     sink.close();
-    final is_ = [for (final b in (await sink.hash()).bytes) b.toRadixString(16).padLeft(2, '0')].join();
-    if (is_ != sum) throw const HttpException('Not the file it should be');
+    final got = [for (final b in (await sink.hash()).bytes) b.toRadixString(16).padLeft(2, '0')].join();
+    if (got != sum) throw const HttpException('Not the file it should be');
     return await half.rename(file.path);
   } finally {
     client.close();

@@ -8,6 +8,7 @@
 #include <set>
 #include <utility>
 
+#include "cutout.h"
 #include "lock.h"
 #include "resource.h"
 #include "text.h"
@@ -18,6 +19,7 @@ namespace {
 
 constexpr UINT kIconMessage = WM_APP + 1;
 constexpr UINT kAnswerMessage = WM_APP + 2;
+constexpr UINT kMaskMessage = WM_APP + 3;
 constexpr UINT kIconId = 1;
 constexpr UINT_PTR kQuitTimer = 0x51;
 constexpr wchar_t kRun[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -101,6 +103,7 @@ Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
   call_ = channel("dispatch/call");
   lock_ = channel("dispatch/lock");
   video_ = channel("dispatch/video");
+  cutout_ = channel("dispatch/cutout");
 
   app_->SetMethodCallHandler([this](const auto& call, auto result) {
     const auto* about = std::get_if<flutter::EncodableMap>(call.arguments());
@@ -206,6 +209,21 @@ Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
     asked_[++last_asked_] = std::move(result);
     ShrinkVideo(window_, kAnswerMessage, last_asked_, order);
   });
+  cutout_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "can") {
+      return result->Success(Value(CutoutIsThere()));
+    }
+    const auto* how = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (call.method_name() != "mask" || !how) return result->NotImplemented();
+    const auto found = how->find(Value("pixels"));
+    const auto* pixels = found == how->end() ? nullptr
+                                             : std::get_if<std::vector<uint8_t>>(
+                                                   &found->second);
+    if (!pixels) return result->Error("failed");
+    asked_[++last_asked_] = std::move(result);
+    CutOut(window_, kMaskMessage, last_asked_, Wide(Text(*how, "model")),
+           *pixels);
+  });
   if (!link.empty()) Open(std::move(link));
 }
 
@@ -241,6 +259,20 @@ std::optional<LRESULT> Desktop::Handle(UINT message, WPARAM wparam,
       const auto result = std::move(asked->second);
       asked_.erase(asked);
       result->Success(Value(lparam == 1));
+      return 0;
+    }
+    case kMaskMessage: {
+      const std::unique_ptr<std::vector<uint8_t>> mask(
+          reinterpret_cast<std::vector<uint8_t>*>(lparam));
+      const auto asked = asked_.find(wparam);
+      if (asked == asked_.end() || !mask) return 0;
+      const auto result = std::move(asked->second);
+      asked_.erase(asked);
+      if (mask->empty()) {
+        result->Error("failed");
+      } else {
+        result->Success(Value(std::move(*mask)));
+      }
       return 0;
     }
     case WM_CLOSE:

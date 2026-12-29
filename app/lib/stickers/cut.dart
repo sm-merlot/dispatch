@@ -1,17 +1,22 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
+import 'package:path_provider/path_provider.dart';
 import '../words/tr.dart';
+import 'model.dart';
 
-/// The device's own way to find who is in a picture: Cutout.kt and Cutout.swift.
+/// The device's own way to find who is in a picture: Cutout.kt, Cutout.swift, and
+/// cutout.cpp, which gives one mask for all of them.
 const _channel = MethodChannel('dispatch/cutout');
 
-/// Newer iPhones and Macs can, and Androids with Google Play.
+/// Newer iPhones and Macs can, Androids with Google Play, and Windows since 2020.
 final canCutProvider = FutureProvider<bool>((_) async {
   try {
     return await _channel.invokeMethod<bool>('can') ?? false;
@@ -55,19 +60,92 @@ Future<Found> findIn(Uint8List picture) async {
     throw CutError(tr('This picture can\'t be opened.'));
   }
   final (width, height) = (small.width, small.height);
-  final png = (await small.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
-  final pixels = (await small.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List();
-  small.dispose();
+  final windows = defaultTargetPlatform == TargetPlatform.windows;
+  final Uint8List pixels;
+  final List<Uint8List> masks;
   try {
-    final masks = await _channel.invokeListMethod<Uint8List>('cut', png) ?? const [];
-    // The largest first. Crumbs are no one.
-    final sizes = {for (final m in masks) if (m.length == width * height) m: m.where((a) => a > 127).length};
-    final all = [for (final e in sizes.entries) if (e.value > width * height * 0.004) e.key]..sort((a, b) => sizes[b]!.compareTo(sizes[a]!));
-    if (all.isEmpty) throw CutError(tr('Nothing to cut out in this picture. Try another one.'));
-    return Found(width, height, pixels, all);
+    pixels = (await small.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List();
+    masks = windows ? await _onWindows(small) : await _byTheSystem(small);
   } on PlatformException catch (e) {
     throw CutError(e.code == 'later' ? tr('Your phone is still downloading what it needs for this. Try again in a minute.') : tr('This picture can\'t be cut out.'));
+  } finally {
+    small.dispose();
   }
+  // The largest first. Crumbs are no one.
+  final sizes = {for (final m in masks) if (m.length == width * height) m: m.where((a) => a > 127).length};
+  final all = [for (final e in sizes.entries) if (e.value > width * height * 0.004) e.key]..sort((a, b) => sizes[b]!.compareTo(sizes[a]!));
+  if (all.isEmpty) throw CutError(tr('Nothing to cut out in this picture. Try another one.'));
+  return Found(width, height, pixels, all);
+}
+
+Future<List<Uint8List>> _byTheSystem(ui.Image picture) async {
+  final png = (await picture.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+  return await _channel.invokeListMethod<Uint8List>('cut', png) ?? const [];
+}
+
+/// The side of the square that the model on Windows sees.
+const _side = 1024;
+
+Future<List<Uint8List>> _onWindows(ui.Image picture) async {
+  final File model;
+  try {
+    model = await cutoutModel(await getApplicationSupportDirectory());
+  } on Exception {
+    throw CutError(tr('What this needs could not be downloaded. Try again in a moment.'));
+  }
+  final (width, height) = (picture.width, picture.height);
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder).drawImageRect(picture, ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      ui.Rect.fromLTWH(0, 0, _side.toDouble(), _side.toDouble()), ui.Paint()..filterQuality = ui.FilterQuality.medium);
+  final drawing = recorder.endRecording();
+  final square = await drawing.toImage(_side, _side);
+  drawing.dispose();
+  final seen = (await square.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List();
+  square.dispose();
+  final mask = await _channel.invokeMethod<Uint8List>('mask', {'model': model.path, 'pixels': seen});
+  if (mask == null || mask.length != _side * _side) return const [];
+  return Isolate.run(() => eachOf(resized(mask, _side, _side, width, height), width, height));
+}
+
+/// A mask in another size.
+Uint8List resized(Uint8List mask, int w, int h, int width, int height) {
+  final out = Uint8List(width * height);
+  for (var y = 0; y < height; y++) {
+    final fy = ((y + 0.5) * h / height - 0.5).clamp(0, h - 1).toDouble(), y0 = fy.floor(), y1 = min(y0 + 1, h - 1);
+    for (var x = 0; x < width; x++) {
+      final fx = ((x + 0.5) * w / width - 0.5).clamp(0, w - 1).toDouble(), x0 = fx.floor(), x1 = min(x0 + 1, w - 1);
+      final (dx, dy) = (fx - x0, fy - y0);
+      final above = mask[y0 * w + x0] * (1 - dx) + mask[y0 * w + x1] * dx, below = mask[y1 * w + x0] * (1 - dx) + mask[y1 * w + x1] * dx;
+      out[y * width + x] = (above * (1 - dy) + below * dy).round();
+    }
+  }
+  return out;
+}
+
+/// Those in a mask of all of them that don't touch, one by one.
+List<Uint8List> eachOf(Uint8List mask, int width, int height) {
+  // The soft edge belongs to them, too.
+  const least = 12;
+  final found = <Uint8List>[];
+  final seen = Uint8List(mask.length);
+  for (var i = 0; i < mask.length; i++) {
+    if (seen[i] != 0 || mask[i] <= 127) continue;
+    final one = Uint8List(mask.length);
+    final next = [i];
+    seen[i] = 1;
+    while (next.isNotEmpty) {
+      final at = next.removeLast();
+      one[at] = mask[at];
+      final x = at % width;
+      for (final to in [if (x > 0) at - 1, if (x < width - 1) at + 1, at - width, at + width]) {
+        if (to < 0 || to >= mask.length || seen[to] != 0 || mask[to] < least) continue;
+        seen[to] = 1;
+        next.add(to);
+      }
+    }
+    found.add(one);
+  }
+  return found;
 }
 
 /// Cuts out what [masks] show, with a white edge around it.

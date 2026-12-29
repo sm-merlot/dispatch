@@ -1308,6 +1308,7 @@ const _french = {
   'No links on this device.': 'Aucun lien sur cet appareil.',
   // ui/own_picture.dart
   "Can't read that picture.": 'Impossible de lire cette photo.',
+  'What this needs could not be downloaded. Try again in a moment.': 'Ce qu’il faut pour cela n’a pas pu être téléchargé. Réessaie dans un instant.',
   'Choose a picture': 'Choisir une photo',
   // ui/people_view.dart
   'Sign in to chat with people.': 'Connecte-toi pour discuter avec des gens.',

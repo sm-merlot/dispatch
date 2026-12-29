@@ -56,6 +56,7 @@ flutter:
   assets:
     - assets/ring.wav
     - assets/beep.wav
+    - assets/isnet-license.txt
     - CHANGELOG.md
     - assets/fonts/
     - assets/sounds/
