@@ -65,16 +65,19 @@ async function release({ ask, version, build, words, dry = false, wait = (ms) =>
   for (const platform of ['IOS', 'MAC_OS']) {
     const query = `/builds?filter[app]=${app.id}&filter[preReleaseVersion.version]=${version}&filter[preReleaseVersion.platform]=${platform}`
       + `${build ? `&filter[version]=${build}` : ''}&sort=-uploadedDate&limit=1&include=buildBetaDetail`;
-    let found, state;
+    let found, state, outside;
     for (let i = 0; ; i++) {
       found = await ask('GET', query);
       state = found.data[0]?.attributes.processingState;
-      if (state && state !== 'PROCESSING' || dry || i >= tries) break;
+      outside = found.included?.[0]?.attributes.externalBuildState;
+      // Valid comes a little before the rest of Apple knows the build.
+      const ready = state === 'VALID' ? outside && outside !== 'PROCESSING' : state && state !== 'PROCESSING';
+      if (ready || dry || i >= tries) break;
       await wait(30_000);
     }
     const it = found.data[0];
-    log(`${platform}: build ${it?.attributes.version ?? '-'} is ${state ?? 'not there'}, ${found.included?.[0]?.attributes.externalBuildState ?? 'no state'}`);
-    if (state !== 'VALID') { failed ||= !dry; continue; }
+    log(`${platform}: build ${it?.attributes.version ?? '-'} is ${state ?? 'not there'}, ${outside ?? 'no state'}`);
+    if (state !== 'VALID' || !outside) { failed ||= !dry; continue; }
     if (dry) continue;
 
     const texts = (await ask('GET', `/builds/${it.id}/betaBuildLocalizations`)).data;
