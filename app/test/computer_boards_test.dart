@@ -8,7 +8,7 @@ import 'package:client/games/position.dart';
 import 'package:client/games/rows.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'computer_test.dart' show duel, onBoard, short;
+import 'computer_test.dart' show duel, onBoard;
 
 void main() {
   group('chess', () {
@@ -38,7 +38,7 @@ void main() {
 
   test('chess: each level beats the one below', () {
     final chance = Random(1);
-    int? play(List<Level> levels, int n) => onBoard(Chess(), levels, chance, time: const Duration(milliseconds: 60));
+    int? play(List<Level> levels, int n) => onBoard(Chess(), levels, chance, most: 6000);
     final medium = duel(6, play, Level.medium, Level.easy), hard = duel(4, play, Level.hard, Level.medium);
     printOnFailure('$medium $hard');
     expect(medium.won, greaterThan(medium.lost + 2));
@@ -47,15 +47,14 @@ void main() {
 
   test('four in a row: each level beats the one below, and none misses a win', () {
     final chance = Random(2);
-    int? play(List<Level> levels, int n) => onBoard(FourInARow(), levels, chance, time: const Duration(milliseconds: 80));
+    int? play(List<Level> levels, int n) => onBoard(FourInARow(), levels, chance, most: 20000);
     final medium = duel(20, play, Level.medium, Level.easy), hard = duel(12, play, Level.hard, Level.medium);
-    printOnFailure('$medium $hard');
     printOnFailure('$medium $hard');
     expect(medium.won, greaterThan(medium.lost + 4));
     expect(hard.won, greaterThan(hard.lost + 2));
     final three = 'a g b g c'.split(' ').fold<Position>(FourInARow(), (p, m) => p.play(m)!);
     for (final level in Level.values) {
-      expect(computerMove((position: three, round: null, seat: 1, level: level, words: null), random: chance, time: short), 'd');
+      expect(computerMove((position: three, round: null, seat: 1, level: level, words: null), random: chance, most: 5000), 'd');
     }
   });
 }

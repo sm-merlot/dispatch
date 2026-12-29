@@ -9,10 +9,13 @@ import 'chess.dart';
 /// The board is ten wide with an edge around, so that no piece leaves it. White
 /// is positive. What a piece is worth is in hundredths of a pawn.
 class ChessEngine {
-  ChessEngine({this.budget});
+  ChessEngine({this.budget, this.most});
 
   /// It stops after this, with the best up to then.
   final Duration? budget;
+
+  /// Or after this many positions, which is the same on every machine.
+  final int? most;
 
   static const _edge = 99, _mate = 100000, _deepest = 40;
   static const _kinds = ' pnbrqk';
@@ -86,6 +89,7 @@ class ChessEngine {
       ..reset()
       ..start();
     _late = false;
+    _nodes = 0;
     _history.fillRange(0, _history.length, 0);
     _killers.fillRange(0, _killers.length, 0);
     var all = [for (final m in [...chess.allowed]..shuffle(random)) (move: m, score: 0)];
@@ -242,7 +246,8 @@ class ChessEngine {
   }
 
   int _search(int side, int depth, int alpha, int beta, int ply, bool calm) {
-    if (budget != null && ++_nodes % 1024 == 0 && _watch.elapsed > budget!) _late = true;
+    _nodes++;
+    if (_nodes == most || budget != null && _nodes % 1024 == 0 && _watch.elapsed > budget!) _late = true;
     if (_late) return 0;
     final check = depth <= 0 && !calm ? false : _checked(side);
     // One more when in check, so that a mate isn't missed.

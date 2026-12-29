@@ -31,12 +31,13 @@ bool computerIsOn(Game game) {
   };
 }
 
-/// The computer's next move.
-String computerMove(Thought t, {Random? random, Duration time = const Duration(milliseconds: 1200)}) {
+/// The computer's next move. It thinks for [time] where that helps, or until it
+/// has seen [most] positions, which is the same on every machine.
+String computerMove(Thought t, {Random? random, Duration time = const Duration(milliseconds: 1200), int? most}) {
   final chance = random ?? Random();
   return switch (t) {
-    (position: final Chess p, round: _, seat: _, :final level, words: _) => _chess(p, level, chance, time),
-    (position: final FourInARow p, round: _, seat: _, :final level, words: _) => _four(p, level, chance, time),
+    (position: final Chess p, round: _, seat: _, :final level, words: _) => _chess(p, level, chance, most == null ? time : null, most),
+    (position: final FourInARow p, round: _, seat: _, :final level, words: _) => _four(p, level, chance, most == null ? time : null, most),
     (position: final TicTacToe p, round: _, seat: _, :final level, words: _) => _threeInARow(p, level, chance),
     (position: final Battleships p, round: _, seat: _, :final level, words: _) => p.ready ? _shot(p, level, chance) : Fleet.any(chance).text,
     (position: _, round: final Dots r, seat: _, :final level, words: _) => _dots(r, level, chance),
@@ -56,8 +57,8 @@ List<T> _best<T>(Iterable<T> of, num Function(T) worth) {
   return [for (final (o, n) in all) if (n == most) o];
 }
 
-String _chess(Chess p, Level level, Random chance, Duration time) {
-  if (level == Level.hard) return ChessEngine(budget: time).rate(p, depth: 40, exact: false, random: chance).first.move;
+String _chess(Chess p, Level level, Random chance, Duration? time, int? most) {
+  if (level == Level.hard) return ChessEngine(budget: time, most: most).rate(p, depth: 40, exact: false, random: chance).first.move;
   final easy = level == Level.easy;
   final all = ChessEngine().rate(p, depth: easy ? 1 : 2, calm: !easy, random: chance);
   // The better one sees, the less is left to chance.
@@ -76,12 +77,12 @@ String _threeInARow(TicTacToe p, Level level, Random chance) {
   return _any(_best(p.allowed, (m) => -worth(p.play(m)!)), chance);
 }
 
-String _four(FourInARow p, Level level, Random chance, Duration time) {
+String _four(FourInARow p, Level level, Random chance, Duration? time, int? most) {
   final search = _FourSearch(p);
   return String.fromCharCode(97 + switch (level) {
     Level.easy => search.best(2, chance, off: 12),
     Level.medium => search.best(4, chance, off: 3),
-    Level.hard => search.best(42, chance, time: time),
+    Level.hard => search.best(42, chance, time: time, most: most),
   });
 }
 
@@ -99,6 +100,7 @@ class _FourSearch {
   int _mine = 0, _theirs = 0;
   final _watch = Stopwatch();
   Duration? _time;
+  int? _most;
   int _nodes = 0;
   bool _late = false;
 
@@ -142,15 +144,16 @@ class _FourSearch {
     return sum;
   }
 
-  int best(int depth, Random chance, {int off = 0, Duration? time}) {
+  int best(int depth, Random chance, {int off = 0, Duration? time, int? most}) {
     _time = time;
+    _most = most;
     _watch.start();
     final all = _mine | _theirs;
     var columns = [for (final c in _order) if (_falls(all, c) != null) c];
     var found = columns.first;
     final deepest = min(depth, 42 - _count(all));
     // With chance in it, all have to be known, but only once.
-    for (var d = time == null ? deepest : 1; d <= deepest; d++) {
+    for (var d = time == null && most == null ? deepest : 1; d <= deepest; d++) {
       final scores = <int, int>{};
       var low = -_won * 2;
       for (final c in columns) {
@@ -171,7 +174,8 @@ class _FourSearch {
   }
 
   int _search(int mine, int theirs, int depth, int alpha, int beta, int ply) {
-    if (_time != null && ++_nodes % 64 == 0 && _watch.elapsed > _time!) _late = true;
+    _nodes++;
+    if (_nodes == _most || _time != null && _nodes % 64 == 0 && _watch.elapsed > _time!) _late = true;
     if (_late) return 0;
     final all = mine | theirs;
     var low = alpha, any = false;
