@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'version.dart';
 
 /// How the app starts again after an update.
-enum Again { no, minimized, normal }
+enum Again { no, hidden, minimized, normal }
 
 /// Updates the Windows app: gets the installer of the newest release on GitHub
 /// (windows.yml puts it there), and runs it unseen once nobody needs the app.
@@ -19,6 +19,7 @@ class WindowsUpdate {
     required this.version,
     required this.folder,
     required this.inUse,
+    required this.closed,
     http.Client Function()? web,
     Future<void> Function(String file, List<String> arguments)? run,
     void Function()? leave,
@@ -34,6 +35,9 @@ class WindowsUpdate {
 
   /// A call goes on, or something is half written.
   final bool Function() inUse;
+
+  /// It runs without its window.
+  final bool Function() closed;
   final http.Client Function() _web;
   final Future<void> Function(String file, List<String> arguments) _run;
   final void Function() _leave;
@@ -85,7 +89,7 @@ class WindowsUpdate {
       }
     }
     final left = _left;
-    if (_on && _ready != null && left != null && _now().difference(left) >= quiet && !inUse()) await install(Again.minimized);
+    if (_on && _ready != null && left != null && _now().difference(left) >= quiet && !inUse()) await install(closed() ? Again.hidden : Again.minimized);
   }
 
   /// The user closes the app.

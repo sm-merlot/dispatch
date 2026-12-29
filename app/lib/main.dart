@@ -12,6 +12,7 @@ import 'chat/state.dart';
 import 'games/cup.dart';
 import 'emoji/data.dart' show emojiLicense;
 import 'emoji/data_french.dart' show cldrLicense;
+import 'push/notes.dart';
 import 'push/reader.dart';
 import 'games/secret.dart';
 import 'sound/sounds.dart';
@@ -28,6 +29,7 @@ import 'ui/theme.dart';
 import 'ui/theme_sync.dart';
 import 'update/update.dart';
 import 'usage/usage.dart';
+import 'windows.dart';
 import 'words/language.dart';
 
 Future<void> main() async {
@@ -55,6 +57,8 @@ Future<void> main() async {
     ..listen(callsProvider, (_, _) {})
     ..listen(usageProvider, (_, _) {})
     ..listen(otherCallsProvider, (_, _) {})
+    ..listen(windowsDesktopProvider, (_, _) {})
+    ..listen(notesProvider, (_, _) {})
     ..listen(windowsUpdateProvider, (_, _) {});
   runApp(UncontrolledProviderScope(container: container, child: const ClientApp()));
 }

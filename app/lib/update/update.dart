@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../calls/calls.dart' show callsProvider;
 import '../chat/state.dart';
+import '../windows.dart';
 import '../words/tr.dart';
 import 'windows.dart';
 
@@ -20,20 +20,19 @@ const _channel = MethodChannel('dispatch/update');
 final windowsUpdateProvider = FutureProvider<WindowsUpdate?>((ref) async {
   if (defaultTargetPlatform != TargetPlatform.windows) return null;
   if (!await File(p.join(p.dirname(Platform.resolvedExecutable), 'unins000.exe')).exists()) return null;
+  final desktop = ref.read(windowsDesktopProvider.notifier);
   final update = WindowsUpdate(
+    closed: () => desktop.closed,
     version: (await PackageInfo.fromPlatform()).version,
     folder: () async => Directory(p.join((await getTemporaryDirectory()).path, 'dispatch-update')),
     inUse: () =>
         (ref.read(callsProvider)?.busy ?? false) || ref.read(chatsProvider).values.any((c) => c.drafts.values.any((d) => d.trim().isNotEmpty)),
   );
+  desktop.onQuit = update.closing;
   final life = AppLifecycleListener(
     onInactive: update.left,
     onHide: update.left,
     onResume: update.back,
-    onExitRequested: () async {
-      await update.closing();
-      return AppExitResponse.exit;
-    },
   );
   ref.onDispose(() {
     life.dispose();

@@ -37,7 +37,7 @@ void main() {
     late DateTime time;
     late List<(String, List<String>)> ran;
     late int left, downloads;
-    late bool busy;
+    late bool busy, closed;
     late List<Object?> releases;
     final bytes = utf8.encode('the installer');
     late String sum;
@@ -45,7 +45,7 @@ void main() {
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       folder = Directory('${(await Directory.systemTemp.createTemp('update')).path}/in');
-      (time, ran, left, downloads, busy) = (DateTime(2026), [], 0, 0, false);
+      (time, ran, left, downloads, busy, closed) = (DateTime(2026), [], 0, 0, false, false);
       sum = [for (final b in (await Sha256().hash(bytes)).bytes) b.toRadixString(16).padLeft(2, '0')].join();
       releases = [release('app-v0.134.0', sum: sum)];
     });
@@ -55,6 +55,7 @@ void main() {
           version: '0.133.0',
           folder: () async => folder,
           inUse: () => busy,
+          closed: () => closed,
           web: () => MockClient((r) async {
             if (r.url.host == 'api.github.com') return http.Response(jsonEncode(releases), 200);
             downloads++;
@@ -85,6 +86,17 @@ void main() {
       expect((ran.single.$1, left), ('${folder.path}/Dispatch-0.134.0.exe', 1));
       expect(ran.single.$2, containsAll(['/VERYSILENT', '/update=1', '/again=minimized']));
       expect(await File(ran.single.$1).readAsBytes(), bytes);
+    });
+
+    test('leaves the window closed when it was', () async {
+      final update = make()..left();
+      await update.start();
+      addTearDown(update.stop);
+      await update.get();
+      closed = true;
+      time = time.add(const Duration(minutes: 11));
+      await update.tick();
+      expect(ran.single.$2, contains('/again=hidden'));
     });
 
     test('comes when the app is closed, and that stays closed', () async {

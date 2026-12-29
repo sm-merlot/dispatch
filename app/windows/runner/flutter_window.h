@@ -5,6 +5,9 @@
 #include <flutter/flutter_view_controller.h>
 
 #include <memory>
+#include <string>
+
+#include "desktop.h"
 
 #include "win32_window.h"
 
@@ -13,7 +16,7 @@ class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
   explicit FlutterWindow(const flutter::DartProject& project,
-                         bool minimized = false);
+                         bool minimized, bool hidden, std::string link);
   virtual ~FlutterWindow();
 
  protected:
@@ -29,6 +32,12 @@ class FlutterWindow : public Win32Window {
 
   // Starts without coming to the front.
   bool minimized_;
+  // Or without a window, only with the icon by the clock.
+  bool hidden_;
+  // The invitation that started the app.
+  std::string link_;
+
+  std::unique_ptr<Desktop> desktop_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

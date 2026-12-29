@@ -36,6 +36,7 @@ import 'looks.dart';
 import 'setup_screen.dart';
 import '../words/language.dart';
 import '../usage/usage.dart';
+import '../windows.dart';
 import '../words/tr.dart';
 
 final appVersionProvider = FutureProvider<String>((_) async {
@@ -249,6 +250,15 @@ class _Part extends ConsumerWidget {
       if (!alone) ...[
         SwitchListTile(title: Text(tr('Agents')), value: push.sessions, onChanged: (on) => want(sessions: on)),
         if (ref.watch(hasAlertsProvider)) SwitchListTile(title: Text(tr('Alerts')), value: push.alerts, onChanged: (on) => want(alerts: on)),
+      ],
+      if (ref.watch(windowsDesktopProvider).value case final windows?) ...[
+        SwitchListTile(
+          title: Text(tr('Keep running when closed')),
+          subtitle: Text(tr('Notifications only come while {0} runs', [appName])),
+          value: windows.keeps,
+          onChanged: ref.read(windowsDesktopProvider.notifier).setKeeps,
+        ),
+        SwitchListTile(title: Text(tr('Start with Windows')), value: windows.startup, onChanged: ref.read(windowsDesktopProvider.notifier).setStartup),
       ],
     ];
   }
