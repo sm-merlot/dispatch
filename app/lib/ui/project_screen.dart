@@ -12,6 +12,7 @@ import '../words/tr.dart';
 import 'board_view.dart' show Notice;
 import 'bots.dart';
 import 'chat_screen.dart' show openChat, openLink, siteName;
+import 'theme.dart';
 import 'words.dart';
 
 /// How a build is doing: a shape as well as a colour.
@@ -27,8 +28,8 @@ class BuildIcon extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final (icon, color, label) = switch (state) {
       BuildState.running => (Icons.play_circle_outline, scheme.primary, tr('Running')),
-      BuildState.failed => (Icons.cancel, scheme.error, tr('Failed')),
-      BuildState.passed => (Icons.check_circle_outline, scheme.onSurfaceVariant, tr('Build passed')),
+      BuildState.failed => (Icons.cancel, badColor(context), tr('Failed')),
+      BuildState.passed => (Icons.check_circle_outline, goodColor(context), tr('Build passed')),
       null => (Icons.remove_circle_outline, scheme.outline, tr('No builds')),
     };
     return Icon(icon, size: size, color: color, semanticLabel: label);
@@ -75,7 +76,7 @@ class ProjectLine extends StatelessWidget {
             build == null ? tr('No builds') : '${build.name} · ${shortSpan(now.difference(build.at))}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: build?.state == BuildState.failed ? small?.copyWith(color: theme.colorScheme.error) : small,
+            style: build?.state == BuildState.failed ? small?.copyWith(color: badColor(context)) : small,
           ),
         ),
         if (project.pulls > 0) ...[const SizedBox(width: 8), _Pulls(project.pulls)],
@@ -105,15 +106,30 @@ class _Pulls extends StatelessWidget {
 
 /// How a project is doing, small enough for the bar above its agent's chat.
 /// Opens its page.
-class ProjectPill extends StatelessWidget {
-  const ProjectPill(this.project, {super.key, this.wide = false});
+class ProjectPill extends ConsumerStatefulWidget {
+  ProjectPill(this.project, {this.wide = false}) : super(key: ValueKey(project.repo));
   final Project project;
 
   /// There is room for the version.
   final bool wide;
 
   @override
+  ConsumerState<ProjectPill> createState() => _ProjectPillState();
+}
+
+class _ProjectPillState extends ConsumerState<ProjectPill> {
+  /// Reads the page ahead, so that it is there when it is opened.
+  @override
+  void initState() {
+    super.initState();
+    final pages = ref.read(projectPagesProvider), repo = widget.project.repo;
+    // What is wrong the page says itself.
+    if (pages != null && pages.known(repo) == null) pages.read(repo).ignore();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final ProjectPill(:project, :wide) = widget;
     final theme = Theme.of(context), scheme = theme.colorScheme;
     final failed = project.build?.state == BuildState.failed;
     return Tooltip(
@@ -154,6 +170,26 @@ class ProjectPill extends StatelessWidget {
 final projectPageProvider = Provider<Future<ProjectPage> Function(String repo)?>((ref) => switch (ref.watch(configProvider).value) {
       null => null,
       final config => (repo) => projectPage(config, repo),
+    });
+
+/// The pages of the projects as they were last read, to show at once.
+class ProjectPages {
+  ProjectPages(this._ask);
+  final Future<ProjectPage> Function(String repo) _ask;
+  final _known = <String, ProjectPage>{};
+  final _reading = <String, Future<ProjectPage>>{};
+
+  ProjectPage? known(String repo) => _known[repo];
+
+  /// Reads it again. Whoever asks meanwhile gets the same answer.
+  Future<ProjectPage> read(String repo) => _reading[repo] ??=
+      _ask(repo).then((page) => _known[repo] = page).whenComplete(() => unawaited(_reading.remove(repo)));
+}
+
+/// Null without a server.
+final projectPagesProvider = Provider<ProjectPages?>((ref) => switch (ref.watch(projectPageProvider)) {
+      null => null,
+      final ask => ProjectPages(ask),
     });
 
 /// Merges a pull request. Null without a server.
@@ -210,7 +246,7 @@ class ProjectScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectScreenState extends ConsumerState<ProjectScreen> {
-  ProjectPage? _page;
+  late ProjectPage? _page = ref.read(projectPagesProvider)?.known(widget.project.repo);
   String? _wrong;
   bool _reading = false;
 
@@ -245,11 +281,11 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
   }
 
   Future<void> _read() async {
-    final read = ref.read(projectPageProvider);
-    if (read == null || _reading) return;
+    final pages = ref.read(projectPagesProvider);
+    if (pages == null || _reading) return;
     _reading = true;
     try {
-      final page = await read(widget.project.repo);
+      final page = await pages.read(widget.project.repo);
       if (mounted) {
         setState(() {
           _page = page;

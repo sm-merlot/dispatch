@@ -241,16 +241,22 @@ Color stateColor(BuildContext context, SessionState s) {
   };
 }
 
+/// The same green for what went well, and a red for what did not, whatever the
+/// theme.
+Color goodColor(BuildContext context) => stateColor(context, SessionState.busy);
+Color badColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xFFFF7A70) : const Color(0xFFB3261E);
+
 /// Green, orange and red for the answers to a permission prompt. Orange for
 /// "always", which allows more than this once.
 ButtonStyle answerStyle(BuildContext context, Answer a) {
   final dark = Theme.of(context).brightness == Brightness.dark;
   return FilledButton.styleFrom(
     backgroundColor: switch (a) {
-      Answer.yes => stateColor(context, SessionState.busy),
+      Answer.yes => goodColor(context),
       // The same in both: dark enough for white text, orange is brown.
       Answer.always => const Color(0xFFFFB02E),
-      Answer.no => dark ? const Color(0xFFFF7A70) : const Color(0xFFB3261E),
+      Answer.no => badColor(context),
     },
     foregroundColor: dark || a == Answer.always ? Colors.black : Colors.white,
   );
