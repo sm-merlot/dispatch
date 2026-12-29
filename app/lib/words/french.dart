@@ -1062,7 +1062,8 @@ const _french = {
   'Forwarded from {0}:': 'Transféré de {0} :',
   'Agent': 'Agent',
   'Forwarded to {0}': 'Transféré à {0}',
-  'Not forwarded: the message is encrypted, but the chat with {0} isn\'t.': 'Non transféré\u00A0: le message est chiffré, mais pas la discussion avec {0}.',
+  'Forward without encryption?': 'Transférer sans chiffrement\u00A0?',
+  'This was encrypted, but the chat with {0} isn\'t. Your server will be able to read it.': 'C’était chiffré, mais la discussion avec {0} ne l’est pas. Ton serveur pourra le lire.',
   // ui/found.dart
   'Search in this chat': 'Chercher dans cette discussion',
   '{0} of {1}': '{0} sur {1}',

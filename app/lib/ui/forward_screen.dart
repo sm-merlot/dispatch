@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../chat/client.dart';
 import '../chat/store.dart';
+import '../omemo/files.dart' show SealedFileError;
+import '../xmpp/link.dart' show LinkError;
 import 'people_view.dart' show personWords;
+import 'sealed_file.dart';
 import 'session_icon.dart';
 import '../words/tr.dart';
 
@@ -12,15 +16,36 @@ import '../words/tr.dart';
 Future<void> forward(BuildContext context, ChatClient client, List<ChatMessage> messages,
     {required String from, List<Session> agents = const [], bool among = false}) async {
   final messenger = ScaffoldMessenger.of(context);
+  final providers = ProviderScope.containerOf(context, listen: false);
+  void say(String words) => messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(words)));
   final to = await choosePerson(context, client, tr('Forward to'), agents: agents, agentsFirst: among);
   if (to == null) return;
-  final sent = await client.forward(to.address, messages, from: from);
-  messenger.showSnackBar(SnackBar(
-    behavior: SnackBarBehavior.floating,
-    content: Text(sent
-        ? tr('Forwarded to {0}', [to.title])
-        : tr('Not forwarded: the message is encrypted, but the chat with {0} isn\'t.', [to.title])),
-  ));
+  if (!await client.forward(to.address, messages, from: from)) {
+    if (!context.mounted) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Forward without encryption?')),
+        content: Text(tr('This was encrypted, but the chat with {0} isn\'t. Your server will be able to read it.', [to.title])),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(tr('Forward'))),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    if (messages.any((m) => m.urls.isNotEmpty)) say(tr('Sending…'));
+    try {
+      if (!await client.forward(to.address, messages, from: from, open: (url) => providers.read(sealedFileProvider(url).future))) return;
+    } on SealedFileError catch (e) {
+      return say(e.message);
+    } on LinkError catch (e) {
+      return say(e.message);
+    }
+  }
+  say(tr('Forwarded to {0}', [to.title]));
 }
 
 /// Asks for one of the people and groups, the note to oneself, or one of

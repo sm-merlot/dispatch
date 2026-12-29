@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:cryptography/cryptography.dart' show Sha1;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
+import 'package:mime/mime.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
 
@@ -1473,21 +1474,34 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// Sends messages from another chat on to this one. False, and nothing sent,
-  /// when that would take something encrypted to a chat that is not. An agent
-  /// gets them as one message, and is told [from] whom: it would take them for
-  /// the user's own words.
-  Future<bool> forward(String chat, List<ChatMessage> messages, {String? from}) async {
+  /// when that would take something encrypted to a chat that is not, unless
+  /// the user wants that: then [open] decrypts the files, and they are uploaded
+  /// again as they are. An agent gets all as one message, and is told [from]
+  /// whom: it would take them for the user's own words.
+  ///
+  /// Throws [LinkError], and what [open] throws.
+  Future<bool> forward(String chat, List<ChatMessage> messages, {String? from, Future<Uint8List> Function(String url)? open}) async {
     if (_state == LinkState.online && !isAgent(chat) && !groups.has(chat)) await omemo.look(chat);
     if (_closed) return false;
     final sealing = encryptsTo(chat);
-    if (!sealing && messages.any((m) => m.secrecy != Secrecy.plain || m.urls.any(isSealedFile))) return false;
+    final bare = <String, String>{};
+    if (!sealing && messages.any((m) => m.secrecy != Secrecy.plain || m.urls.any(isSealedFile))) {
+      if (open == null) return false;
+      for (final url in {for (final m in messages) ...[...m.urls.where(isSealedFile), for (final link in _sealedLink.allMatches(m.body)) link[0]!]}) {
+        final name = fileName(url);
+        bare[url] = await _link.upload(name, await open(url), lookupMimeType(name) ?? 'application/octet-stream');
+        if (_closed) return false;
+      }
+    }
+    String body(ChatMessage m) => m.body.replaceAllMapped(_sealedLink, (link) => bare[link[0]] ?? link[0]!);
+    List<String> urls(ChatMessage m) => [for (final url in m.urls) bare[url] ?? url];
     if (isAgent(chat)) {
-      store.addWaiting(chat, _newId(), [if (from != null) tr('Forwarded from {0}:', [from]), for (final m in messages) m.body].join('\n'), _after(chat),
-          urls: [for (final m in messages) ...m.urls]);
+      store.addWaiting(chat, _newId(), [if (from != null) tr('Forwarded from {0}:', [from]), for (final m in messages) body(m)].join('\n'), _after(chat),
+          urls: [for (final m in messages) ...urls(m)]);
     }
     for (final m in isAgent(chat) ? const <ChatMessage>[] : messages) {
       // Other apps show an encrypted file only when it is all of a message.
-      store.addWaiting(chat, _newId(), m.body, _after(chat), urls: m.urls, encrypted: sealing);
+      store.addWaiting(chat, _newId(), body(m), _after(chat), urls: urls(m), encrypted: sealing);
     }
     _changed();
     _flush();
@@ -2159,6 +2173,8 @@ enum Answer {
 
 /// How a permission prompt ends, of an agent (home, `apps/xmpp/bot.py`) or of
 /// Quinn (imagebot, `quinn/agent.py`).
+final _sealedLink = RegExp('$sealedScheme://\\S+');
+
 final _howToAnswer = RegExp(r'\s*Answer yes( / always)? / no(?:, or react [^\n]*|\.)$');
 
 /// The question of a permission prompt, null when [body] isn't one.
