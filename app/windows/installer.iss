@@ -40,13 +40,18 @@ Type: files; Name: "{app}\*.dll"
 
 [Files]
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\macos\Runner\Assets.xcassets\AppIcon.appiconset\app_icon_128.png"; DestDir: "{app}"; DestName: "icon.png"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Dispatch"; Filename: "{app}\Dispatch.exe"
 Name: "{autodesktop}\Dispatch"; Filename: "{app}\Dispatch.exe"; Tasks: desktopicon
 
 [Registry]
-; Links to invitations. The link itself says which server it is for.
+; Whose the notifications are (runner/toasts.cpp).
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\scme0.Dispatch"; ValueType: string; ValueName: "DisplayName"; ValueData: "Dispatch"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\scme0.Dispatch"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\icon.png"
+; Links to invitations, which say themselves which server they are for, and
+; notifications that are clicked.
 Root: HKCU; Subkey: "Software\Classes\com.scme0.dispatch"; ValueType: string; ValueData: "URL:Dispatch"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\com.scme0.dispatch"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\com.scme0.dispatch\shell\open\command"; ValueType: string; ValueData: """{app}\Dispatch.exe"" ""%1"""

@@ -69,11 +69,18 @@ class Notes extends Notifier<void> {
     if (client.closed || !client.caughtUp) return;
     final now = client.unread(), before = _unread[client];
     _unread[client] = now;
+    // Read here or on another device, or before the app was started.
+    if (before == null || before.keys.any((chat) => !now.containsKey(chat))) {
+      unawaited(ref.read(pushDeviceProvider).unread([for (final chat in now.keys) _key(client, chat)], account: client.account));
+    }
     if (before == null) return; // from when the app wasn't running
     for (final MapEntry(key: chat, value: n) in now.entries) {
       if (n > (before[chat] ?? 0)) _tell(client, chat);
     }
   }
+
+  /// The name of an agent, the address of a person: see Peer.key.
+  String _key(ChatClient client, String chat) => client.isAgent(chat) && !client.isBot(chat) ? chat.split('@').first : chat;
 
   void _tell(ChatClient client, String chat) {
     final m = client.store.messages(chat, limit: 10, moves: false).where((m) => !m.mine).firstOrNull;
@@ -83,8 +90,7 @@ class Notes extends Notifier<void> {
     final want = ref.read(pushProvider);
     if (agent || client.isBot(chat) ? !want.sessions : !want.people) return;
     if (client.store.settings()[chat]?.muted ?? false) return;
-    // The name of an agent, the address of a person: see Peer.key.
-    final key = agent ? chat.split('@').first : chat;
+    final key = _key(client, chat);
     if (_seen(client, key)) return;
     final person = client.person(chat);
     final session = agent ? ref.read(boardProvider).board?.sessions.where((s) => s.name == key).firstOrNull : null;

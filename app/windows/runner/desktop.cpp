@@ -4,10 +4,13 @@
 #include <flutter/method_result_functions.h>
 #include <strsafe.h>
 
+#include <functional>
+#include <set>
 #include <utility>
 
 #include "lock.h"
 #include "resource.h"
+#include "toasts.h"
 
 namespace {
 
@@ -52,6 +55,18 @@ void Fit(wchar_t* to, size_t room, std::wstring text) {
   ::StringCchCopyW(to, room, text.c_str());
 }
 
+// The notifications of an account all start with the same.
+std::wstring Account(const std::string& account) {
+  return std::to_wstring(std::hash<std::string>{}(account)) + L".";
+}
+
+// Those of one chat, or without one of the same |kind|.
+std::wstring Group(const std::string& account, const std::string& session,
+                   const std::string& kind) {
+  if (session.empty()) return L"-." + Wide(kind);
+  return Account(account) + std::to_wstring(std::hash<std::string>{}(session));
+}
+
 NOTIFYICONDATAW Icon(HWND window) {
   NOTIFYICONDATAW data = {};
   data.cbSize = sizeof(data);
@@ -83,7 +98,6 @@ void StartWithWindows(bool on) {
 Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
                  std::string link)
     : window_(window),
-      link_(std::move(link)),
       taskbar_created_(::RegisterWindowMessageW(L"TaskbarCreated")) {
   const auto channel = [messenger](const char* name) {
     return std::make_unique<Channel>(
@@ -117,17 +131,46 @@ Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
   push_->SetMethodCallHandler([this](const auto& call, auto result) {
     const auto* about = std::get_if<flutter::EncodableMap>(call.arguments());
     if (call.method_name() == "start") {
-      result->Success(Value(true));
+      listens_ = true;
+      result->Success(Value(ToastsAllowed()));
+      if (!tapped_.empty()) Open(std::exchange(tapped_, ""));
     } else if (call.method_name() == "note" && about) {
-      Note(*about);
+      const std::string kind = Text(*about, "kind");
+      Toast toast;
+      toast.title = Wide(Text(*about, "title"));
+      toast.body = Wide(Text(*about, "body"));
+      toast.group =
+          Group(Text(*about, "account"), Text(*about, "session"), kind);
+      toast.link = Wide(Text(*about, "link"));
+      toast.brief = kind == "call";
+      ShowToast(toast);
+      result->Success();
+    } else if (call.method_name() == "unread" && about) {
+      const std::string account = Text(*about, "account");
+      std::set<std::wstring> unread;
+      const auto sessions = about->find(Value("sessions"));
+      if (sessions != about->end()) {
+        if (const auto* all =
+                std::get_if<flutter::EncodableList>(&sessions->second)) {
+          for (const auto& session : *all) {
+            if (const auto* name = std::get_if<std::string>(&session)) {
+              unread.insert(Group(account, *name, ""));
+            }
+          }
+        }
+      }
+      RemoveToasts([&](const std::wstring& group) {
+        return group.rfind(Account(account), 0) == 0 && !unread.count(group);
+      });
       result->Success();
     } else if (call.method_name() == "showing" && about) {
       const auto session = about->find(Value("session"));
-      const auto shown = noted_.find(Value("session"));
-      if (session != about->end() && shown != noted_.end() &&
-          session->second == shown->second &&
-          Text(*about, "account") == Text(noted_, "account")) {
-        ClearNote();
+      // Null when neither a chat nor the alerts are on screen.
+      if (session != about->end() && !session->second.IsNull()) {
+        const std::wstring shown =
+            Group(Text(*about, "account"), Text(*about, "session"), "alert");
+        RemoveToasts(
+            [&](const std::wstring& group) { return group == shown; });
       }
       result->Success();
     } else {
@@ -158,6 +201,7 @@ Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
       HelloIsThere(window_, kHelloMessage, last_asked_);
     }
   });
+  if (!link.empty()) Open(std::move(link));
 }
 
 Desktop::~Desktop() {
@@ -183,10 +227,6 @@ std::optional<LRESULT> Desktop::Handle(UINT message, WPARAM wparam,
           break;
         case WM_CONTEXTMENU:
           ShowMenu();
-          break;
-        case NIN_BALLOONUSERCLICK:
-          Front();
-          push_->InvokeMethod("tapped", std::make_unique<Value>(noted_));
           break;
       }
       return 0;
@@ -220,8 +260,7 @@ std::optional<LRESULT> Desktop::Handle(UINT message, WPARAM wparam,
       if (data->dwData != kOpen || data->cbData > 4096) return std::nullopt;
       Front();
       if (data->cbData > 0) {
-        link_.assign(static_cast<const char*>(data->lpData), data->cbData);
-        links_->InvokeMethod("opened", nullptr);
+        Open(std::string(static_cast<const char*>(data->lpData), data->cbData));
       }
       return TRUE;
     }
@@ -286,26 +325,13 @@ void Desktop::ShowMenu() {
   if (chosen == 2) Quit();
 }
 
-void Desktop::Note(const flutter::EncodableMap& about) {
-  if (!icon_) return;
-  noted_ = about;
-  NOTIFYICONDATAW data = Icon(window_);
-  data.uFlags = NIF_INFO;
-  data.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
-  data.hBalloonIcon = static_cast<HICON>(::LoadImageW(
-      ::GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
-      ::GetSystemMetrics(SM_CXICON), ::GetSystemMetrics(SM_CYICON), LR_SHARED));
-  Fit(data.szInfoTitle, ARRAYSIZE(data.szInfoTitle),
-      Wide(Text(about, "title")));
-  std::wstring body = Wide(Text(about, "body"));
-  // Without any, Windows shows nothing.
-  Fit(data.szInfo, ARRAYSIZE(data.szInfo), body.empty() ? L" " : body);
-  ::Shell_NotifyIconW(NIM_MODIFY, &data);
-}
-
-void Desktop::ClearNote() {
-  noted_.clear();
-  NOTIFYICONDATAW data = Icon(window_);
-  data.uFlags = NIF_INFO;
-  if (icon_) ::Shell_NotifyIconW(NIM_MODIFY, &data);
+void Desktop::Open(std::string link) {
+  if (link.rfind("com.scme0.dispatch:note?", 0) != 0) {
+    link_ = std::move(link);
+    links_->InvokeMethod("opened", nullptr);
+  } else if (listens_) {
+    push_->InvokeMethod("tapped", std::make_unique<Value>(link));
+  } else {
+    tapped_ = std::move(link);
+  }
 }

@@ -35,8 +35,8 @@ class Desktop {
   void Front();
   void ShowIcon();
   void ShowMenu();
-  void Note(const flutter::EncodableMap& about);
-  void ClearNote();
+  // From a second start, or this one: an invitation, or a notification.
+  void Open(std::string link);
   void Quit();
 
   HWND window_;
@@ -46,6 +46,9 @@ class Desktop {
   std::map<WPARAM, std::unique_ptr<flutter::MethodResult<Value>>> asked_;
   WPARAM last_asked_ = 0;
   std::string link_;
+  // The notification that started the app, until it is asked for.
+  std::string tapped_;
+  bool listens_ = false;
 
   bool icon_ = false;
   // Closing the window leaves the app running.
@@ -56,9 +59,6 @@ class Desktop {
   bool leaving_ = false;
   std::wstring open_, quit_;
   UINT taskbar_created_;
-
-  // What the notification on screen is about.
-  flutter::EncodableMap noted_;
 };
 
 #endif  // RUNNER_DESKTOP_H_
