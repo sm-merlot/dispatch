@@ -2,7 +2,8 @@ name: App build
 
 # Builds a released app version (tag app-v<version>) and ships it to testers.
 # release.yml calls this for each new version; run it by hand to rebuild one:
-#   iOS + iPadOS + macOS → TestFlight (one App Store Connect app, com.scme0.dispatch)
+#   iOS + iPadOS + macOS → TestFlight (one App Store Connect app, com.scme0.dispatch),
+#     then to the testers outside (testflight.yml)
 #   Android → Firebase App Distribution, "internal" group
 # With publish off it only checks that the builds sign, of any branch. Ported from Get Chops' app-build.yml.
 #
@@ -262,6 +263,16 @@ jobs:
             "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-macos.provisionprofile" \
             "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-share-ios.mobileprovision" \
             "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-share-macos.provisionprofile"
+
+  # Not a part of the build: what waits for that doesn't wait for Apple.
+  testflight:
+    needs: [number, apple]
+    if: ${{ inputs.publish }}
+    uses: ./.github/workflows/testflight.yml
+    with:
+      version: ${{ inputs.version }}
+      build: ${{ needs.number.outputs.build }}
+    secrets: inherit
 
   android:
     needs: number

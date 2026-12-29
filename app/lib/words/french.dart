@@ -1310,6 +1310,9 @@ const _french = {
   "Can't read that picture.": 'Impossible de lire cette photo.',
   'What this needs could not be downloaded. Try again in a moment.': 'Ce qu’il faut pour cela n’a pas pu être téléchargé. Réessaie dans un instant.',
   'Choose a picture': 'Choisir une photo',
+  'Use an emoji': 'Prendre un emoji',
+  'Color {0}': 'Couleur {0}',
+  'Use': 'Utiliser',
   // ui/people_view.dart
   'Sign in to chat with people.': 'Connecte-toi pour discuter avec des gens.',
   'No chats yet. Add someone by address, or share yours: {0}': 'Pas encore de discussions. Ajoute quelqu’un par son adresse, ou partage la tienne\u00A0: {0}',

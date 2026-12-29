@@ -1303,6 +1303,9 @@ const inGerman = {
   "Can't read that picture.": 'Dieses Bild lässt sich nicht lesen.',
   'What this needs could not be downloaded. Try again in a moment.': 'Was dafür nötig ist, konnte nicht geladen werden. Versuch es gleich noch einmal.',
   'Choose a picture': 'Bild auswählen',
+  'Use an emoji': 'Emoji nehmen',
+  'Color {0}': 'Farbe {0}',
+  'Use': 'Nehmen',
   // ui/people_view.dart
   'Sign in to chat with people.': 'Melde dich an, um mit Leuten zu chatten.',
   'No chats yet. Add someone by address, or share yours: {0}': 'Noch keine Chats. Füge jemanden über die Adresse hinzu, oder teile deine: {0}',
