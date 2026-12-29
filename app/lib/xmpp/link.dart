@@ -8,6 +8,7 @@ import 'package:moxxmpp/moxxmpp.dart';
 import 'archive.dart';
 import 'message.dart' show devicesNode, themesNode;
 import 'socket.dart';
+import '../report/log.dart';
 import '../words/tr.dart';
 
 /// Someone's XMPP account.
@@ -107,7 +108,7 @@ class XmppLink implements ChatLink {
           _NoReconnection(),
           AlwaysConnectedConnectivityManager(),
           ClientToServerNegotiator(),
-          XmppSocket(context: trust, connect: connect),
+          XmppSocket(context: trust, connect: connect, log: (line) => appLog.add('${appLog.account(account.address)}: $line')),
           connectingTimeout: patience,
         ),
         _patience = patience {
@@ -185,6 +186,7 @@ class XmppLink implements ChatLink {
 
   @override
   void wake() {
+    _log(_busy ? 'woken while connecting' : _retry?.isActive ?? false ? 'woken, connects at once' : 'woken, asks the server for a sign of life');
     _failures = 0;
     if (_retry?.isActive ?? false) {
       _retry!.cancel();
@@ -203,6 +205,8 @@ class XmppLink implements ChatLink {
   Future<void> _connect() async {
     if (_busy || _stopped) return;
     _busy = true;
+    final since = Stopwatch()..start();
+    _log('connects, try ${_failures + 1}');
     _listener?.onState(LinkState.connecting);
     XmppError? error;
     try {
@@ -213,7 +217,8 @@ class XmppLink implements ChatLink {
           .connect(waitUntilLogin: true, shouldReconnect: false, enableReconnectOnSuccess: false)
           .timeout(_patience * 4);
       if (result.isType<XmppError>()) error = result.get<XmppError>();
-    } catch (_) {
+    } catch (e) {
+      _log('connecting failed with ${e.runtimeType}');
       error = TimeoutError();
     }
     _busy = false;
@@ -222,10 +227,14 @@ class XmppLink implements ChatLink {
       if (error == null) await _connection.disconnect();
       return;
     }
-    if (error != null) return _down(error);
+    if (error != null) {
+      _log('not connected after ${since.elapsed.inSeconds} s: ${_kind(error)}');
+      return _down(error);
+    }
     if (await _connection.getConnectionState() != XmppConnectionState.connected) return _down(null);
     _failures = 0;
     final resumed = _stream.streamResumed;
+    _log('online after ${since.elapsedMilliseconds} ms${resumed ? ', resumed' : ''}');
     if (!resumed) unawaited(_carbons());
     _listener?.onState(LinkState.online);
     _listener?.onOnline(resumed: resumed);
@@ -240,9 +249,14 @@ class XmppLink implements ChatLink {
     }
   }
 
+  void _log(String line) => appLog.add('${appLog.account(account.address)}: $line');
+
+  static String _kind(XmppError error) => '${error is NegotiatorReturnedError ? error.error.runtimeType : error.runtimeType}';
+
   void _down(XmppError? error) {
     final cause = error is NegotiatorReturnedError ? error.error : error;
     if (cause != null && !cause.isRecoverable()) {
+      _log('refused, does not try again');
       _listener?.onState(LinkState.refused);
       return;
     }
@@ -258,6 +272,7 @@ class XmppLink implements ChatLink {
         _listener?.onConfirmed(stanza.id!);
       case ConnectionStateChangedEvent(state: XmppConnectionState.notConnected || XmppConnectionState.error)
           when !_busy && !(_retry?.isActive ?? false):
+        _log('lost the connection');
         _down(null);
       default:
     }

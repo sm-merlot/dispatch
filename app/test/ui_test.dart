@@ -6559,6 +6559,26 @@ void main() {
       expect(t.takeException(), isNull);
       expect(find.text('Privacy policy'), page == 'Privacy' ? findsOneWidget : findsNothing);
       if (shots != null) await _shoot(t, 'settings-$page');
+      if (page == 'About') {
+        await t.tap(find.text('Report a problem'));
+        await t.pumpAndSettle();
+        await t.pump(const Duration(seconds: 4));
+        await t.pump(const Duration(seconds: 4));
+        await t.enterText(find.byType(TextField), 'No messages since ten');
+        await t.pumpAndSettle();
+        if (shots != null) await _shoot(t, 'report');
+        String? copied;
+        t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+          return null;
+        });
+        await t.tap(find.text('Copy'));
+        await t.pumpAndSettle();
+        t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        expect(copied, allOf(startsWith('No messages since ten\n'), contains('account 1: online, 0 messages wait'), isNot(contains(signedIn.address))));
+        await t.pageBack();
+        await t.pumpAndSettle();
+      }
       if (page == 'Chats and calls') {
         addTearDown(() => lessData.value = LessData.mobile);
         await t.tap(find.text('On mobile data'));

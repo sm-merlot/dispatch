@@ -321,7 +321,7 @@ void main() {
 
   test('a wrong password is refused', () async {
     expect(await XmppLink.check(const ChatAccount(address: 'carol@localhost', password: 'no'), trust: trust()),
-        contains('refused'));
+        'Wrong address or password.');
     expect(await XmppLink.check(const ChatAccount(address: 'carol@localhost', password: 'pw-carol'), trust: trust()),
         isNull);
   }, skip: cert == null);

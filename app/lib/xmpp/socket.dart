@@ -12,11 +12,14 @@ typedef TcpConnect = Future<Socket> Function(String host, int port);
 /// decodes text as a stream, since a letter may arrive in two packets, and
 /// checks the certificate against the account's domain.
 class XmppSocket extends BaseSocketWrapper {
-  XmppSocket({TcpConnect? connect, this.context}) : _lookup = connect == null ? _shared : ServerLookup(connect: connect);
+  XmppSocket({TcpConnect? connect, this.context, this.log}) : _lookup = connect == null ? _shared : ServerLookup(connect: connect);
 
   /// All connections know what one found.
   static final _shared = ServerLookup();
   final ServerLookup _lookup;
+
+  /// Told what happens, without where it is.
+  final void Function(String line)? log;
 
   /// The certificates to trust; the system's when null.
   final SecurityContext? context;
@@ -54,11 +57,15 @@ class XmppSocket extends BaseSocketWrapper {
     _drop();
     try {
       _listen(await (host == null ? _lookup.connect(domain) : Socket.connect(host, port ?? 5222, timeout: const Duration(seconds: 10))));
+      log?.call('reached the server');
       return true;
-    } on Exception {
+    } on Exception catch (e) {
+      log?.call('server out of reach: ${_kind(e)}');
       return false;
     }
   }
+
+  static String _kind(Object e) => ['${e.runtimeType}', if (e is SocketException) ?e.osError?.errorCode].join(' ');
 
   @override
   Future<bool> secure(String domain) async {
@@ -71,12 +78,14 @@ class XmppSocket extends BaseSocketWrapper {
       // even once the socket is closed.
       final secured = await Future.any([handshake, dropped.future]);
       if (secured == null) {
+        log?.call('the connection went during the handshake');
         unawaited(handshake.then<void>((late) => late.destroy(), onError: (_) {}));
         return false;
       }
       _listen(secured);
       return _secure = true;
-    } on Exception {
+    } on Exception catch (e) {
+      log?.call('handshake failed: ${_kind(e)}');
       if (dropped.isCompleted) return false;
       _drop();
       return false;
@@ -90,16 +99,17 @@ class XmppSocket extends BaseSocketWrapper {
     unawaited(socket.done.then<void>((_) {}, onError: (_) {}));
     _sub = socket.cast<List<int>>().transform(const Utf8Decoder(allowMalformed: true)).listen(
       _data.add,
-      onError: (Object e) => _lost(socket),
-      onDone: () => _lost(socket),
+      onError: (Object e) => _lost(socket, _kind(e)),
+      onDone: () => _lost(socket, 'closed'),
       cancelOnError: true,
     );
   }
 
-  void _lost(Socket socket) {
+  void _lost(Socket socket, String why) {
     // Not after a close or a move to another connection, nor when STARTTLS
     // takes the plain socket over.
     if (!identical(socket, _socket)) return;
+    log?.call('the connection ended: $why');
     _drop();
     _events.add(XmppSocketClosureEvent(false));
   }

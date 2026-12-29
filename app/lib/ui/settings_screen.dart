@@ -33,6 +33,7 @@ import 'gif_key_dialog.dart';
 import 'info_button.dart';
 import 'look_screen.dart';
 import 'looks.dart';
+import 'report_screen.dart';
 import 'setup_screen.dart';
 import '../words/language.dart';
 import '../usage/usage.dart';
@@ -385,6 +386,10 @@ class _Part extends ConsumerWidget {
             onTap: () => _go(context, ChangesScreen(Part.agents, version: board.agentVersion.split(' ').first))),
       // Who has none finds it here, and not in the list.
       if (alone) const _BoardServer(),
+      ListTile(
+        title: Text(tr('Report a problem')),
+        onTap: () => _go(context, const ReportScreen()),
+      ),
       ListTile(
         title: Text(tr('Licences')),
         onTap: () => showLicensePage(context: context, applicationName: appName),

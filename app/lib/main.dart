@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -14,6 +16,7 @@ import 'emoji/data.dart' show emojiLicense;
 import 'emoji/data_french.dart' show cldrLicense;
 import 'push/notes.dart';
 import 'push/reader.dart';
+import 'report/log.dart';
 import 'games/secret.dart';
 import 'sound/sounds.dart';
 import 'state.dart';
@@ -34,6 +37,7 @@ import 'words/language.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(keepLog('app'));
   LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(['gemoji'], emojiLicense)));
   LicenseRegistry.addLicense(() => Stream.value(const LicenseEntryWithLineBreaks(['Unicode CLDR'], cldrLicense)));
   LicenseRegistry.addLicense(() async* {

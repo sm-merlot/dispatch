@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
+import '../report/log.dart';
 import '../ui/people_view.dart' show preview;
 import '../xmpp/link.dart' show LinkState;
 import '../xmpp/message.dart' show Secrecy;
@@ -156,6 +159,7 @@ const readerChannel = MethodChannel('dispatch/reader');
 /// (databaseProvider).
 void readInBackground() {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(keepLog('reader'));
   final container = ProviderContainer();
   // Only the accounts that are asked for something get connected.
   final chats = <String, ProviderSubscription<ChatClient?>>{};
@@ -163,6 +167,7 @@ void readInBackground() {
   final language = loadLanguage();
   readerChannel.setMethodCallHandler((call) async {
     await language;
+    appLog.add('reader: ${call.method}');
     switch (call.method) {
       case 'close' when !closed:
         closed = true;
