@@ -1,7 +1,7 @@
 import 'package:client/xmpp/archive.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:client/xmpp/message.dart' show clearNs;
-import 'package:client/xmpp/message.dart' show devicesNode, omemoNs, themesNode;
+import 'package:client/xmpp/message.dart' show devicesNode, nickNs, omemoNs, themesNode;
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 
 typedef Pages = Future<ArchivePage> Function({String? jid, String? after, String? before});
@@ -19,6 +19,9 @@ class FakeLink implements ChatLink {
 
   /// Each contact's picture, in base64.
   final pictures = <String, String>{};
+
+  /// What people call themselves, and what this account said it is called.
+  final names = <String, String>{};
   Pages pages = ({jid, after, before}) async => const ArchivePage(messages: [], complete: true);
 
   void online({bool resumed = false}) {
@@ -231,13 +234,20 @@ class FakeLink implements ChatLink {
       ]);
     }
     // The account's own devices: this server doesn't answer.
+    if (iq.firstTag('pubsub')?.firstTag('publish') case final publish? when publish.attributes['node'] == nickNs) {
+      names[''] = publish.firstTag('item')!.firstTag('nick')!.innerText();
+      return XMLNode(tag: 'iq');
+    }
     if (iq.to == null) throw const LinkError('No answer from the server.');
     final wants = iq.firstTag('pubsub')?.firstTag('items')?.attributes['node'];
     if (devices[iq.to] case final ids? when wants == devicesNode) {
       return XMLNode.fromString("<iq type='result'><pubsub><items><item><list xmlns='$omemoNs'>"
           "${[for (final id in ids) "<device id='$id'/>"].join()}</list></item></items></pubsub></iq>");
     }
-    final png = pictures[iq.to];
+    if (wants == nickNs && names.containsKey(iq.to)) {
+      return XMLNode.fromString("<iq type='result'><pubsub><items><item id='current'><nick xmlns='$nickNs'>${names[iq.to]}</nick></item></items></pubsub></iq>");
+    }
+    final png = wants == nickNs ? null : pictures[iq.to];
     if (png == null) throw const LinkError('item-not-found');
     final node = iq.firstTag('pubsub')!.firstTag('items')!.attributes['node'];
     return XMLNode.fromString("<iq type='result'><pubsub><items><item id='${png.hashCode}'>"

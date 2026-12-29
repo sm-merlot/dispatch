@@ -377,13 +377,16 @@ class PushService : FirebaseMessagingService() {
             else -> {
                 val id = d["id"] ?: ""
                 if (kind == "person" && Ring.ends(id)) Ring.ended(this, id)
-                if (kind == "person" && muted(account, session)) return
+                if (kind == "person" && muted(account, session)) {
+                    // A muted group is only heard when a message names the user.
+                    if (id.isEmpty() || Ring.starts(id) || Ring.missed(id) || !quietGroup(account, session) || ask("named", account, session, id) != "yes") return
+                }
                 if (kind == "person" && Ring.starts(id)) return Ring.start(this, d, id)
                 val body = d["body"] ?: ""
                 // All the server can say of an encrypted one.
                 Push.show(this, d, if (kind == "person" && Ring.missed(id)) Words.tr(this, "📞 Missed call") else if (body in Words.fromServer) Words.tr(this, body) else body)
                 // Only then what it says: Android may end the app before that is here.
-                if (kind == "person" && body == "New message" && wanted()) read(account, session, id)?.let { Push.reword(this, d, it) }
+                if (kind == "person" && body == "New message" && wanted()) ask("text", account, session, id)?.let { Push.reword(this, d, it) }
             }
         }
     }
@@ -400,16 +403,23 @@ class PushService : FirebaseMessagingService() {
         false
     }
 
+    /** Noted there too. */
+    private fun quietGroup(account: String, session: String) = try {
+        JSONObject(settings().getString("flutter.muted_groups", null) ?: "{}").optJSONArray(account)?.let { all -> (0 until all.length()).any { all.optString(it) == session } } ?: false
+    } catch (_: JSONException) {
+        false
+    }
+
     /** The switch in the app's settings: lib/push/reader.dart. */
     private fun wanted() = settings().getBoolean("flutter.push_texts", false)
 
     /** Not on the main thread. Android gives this about ten seconds. */
-    private fun read(account: String, session: String, id: String): String? {
+    private fun ask(what: String, account: String, session: String, id: String): String? {
         val answered = CountDownLatch(1)
         val text = AtomicReference<String?>()
         Handler(Looper.getMainLooper()).post {
             try {
-                Push.chats(this, "text", mapOf("account" to account, "session" to session, "id" to id)) {
+                Push.chats(this, what, mapOf("account" to account, "session" to session, "id" to id)) {
                     text.set(it)
                     answered.countDown()
                 }

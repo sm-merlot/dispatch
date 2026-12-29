@@ -12,6 +12,8 @@ const correctNs = 'urn:xmpp:message-correct:0';
 const retractNs = 'urn:xmpp:message-retract:1';
 const stanzaIdNs = 'urn:xmpp:sid:0';
 const oobNs = 'jabber:x:oob';
+/// The name that people give themselves (XEP-0172).
+const nickNs = 'http://jabber.org/protocol/nick';
 const mucUserNs = 'http://jabber.org/protocol/muc#user';
 const inviteNs = 'jabber:x:conference';
 const hintsNs = 'urn:xmpp:hints';

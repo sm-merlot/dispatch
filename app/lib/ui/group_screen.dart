@@ -16,7 +16,7 @@ import '../words/tr.dart';
 
 /// What to call someone in a group, who may not be a contact.
 String nameOf(ChatClient client, String address) =>
-    address == client.account ? tr('You') : address == Game.computer ? tr('The computer') : client.person(address)?.title ?? address.split('@').first;
+    address == client.account ? tr('You') : address == Game.computer ? tr('The computer') : client.person(address)?.title ?? client.chosenName(address) ?? address.split('@').first;
 
 /// Who is in it, for under its name.
 String groupWords(ChatClient client, Group group) => !group.accepted

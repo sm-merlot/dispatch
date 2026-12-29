@@ -9,7 +9,7 @@ import '../chat/client.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
 import '../report/log.dart';
-import '../ui/people_view.dart' show preview;
+import '../ui/people_view.dart' show previewIn;
 import '../xmpp/link.dart' show LinkState;
 import '../xmpp/message.dart' show Secrecy;
 import '../words/language.dart';
@@ -24,7 +24,24 @@ Future<String?> messageText(ChatClient? Function() chats, String chat, String id
     final client = chats();
     if (client != null) {
       final m = client.store.messages(chat, limit: 50).where((m) => !m.mine && m.id == id).firstOrNull;
-      if (m != null) return m.secrecy == Secrecy.unreadable ? null : preview(m);
+      if (m != null) return m.secrecy == Secrecy.unreadable ? null : previewIn(client, chat, m);
+      if (client != woken) (woken = client).wake();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  return null;
+}
+
+/// 'yes' when a message names this account, as a muted group stays quiet
+/// otherwise.
+Future<String?> namesMe(ChatClient? Function() chats, String chat, String id, {Duration most = const Duration(seconds: 8)}) async {
+  final time = Stopwatch()..start();
+  ChatClient? woken;
+  while (time.elapsed < most) {
+    final client = chats();
+    if (client != null) {
+      final m = client.store.messages(chat, limit: 50).where((m) => !m.mine && m.id == id).firstOrNull;
+      if (m != null) return client.namesMe(chat, m) ? 'yes' : null;
       if (client != woken) (woken = client).wake();
     }
     await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -43,7 +60,7 @@ Future<String?> replyFrom(ChatClient? Function() chats, String chat, String text
     final client = chats();
     if (client != null && id == null) {
       client.wake();
-      id = client.sendAside(chat, text);
+      id = client.reply(chat, text);
       client.markRead(chat);
     }
     switch (sent()?.delivery) {
@@ -127,6 +144,7 @@ Future<String?> askChats(ChatClient? Function() chats, String what, Map<String, 
   String chat() => session.contains('@') ? session : chats()?.address(session) ?? session;
   return switch (what) {
     'text' => messageText(chats, session, about['id'] ?? ''),
+    'named' => namesMe(chats, session, about['id'] ?? ''),
     'reply' => replyFrom(chats, chat(), about['text'] ?? ''),
     'read' => readFrom(chats, chat(), about['id'] ?? ''),
     'decline' => declineFrom(chats, session, (about['id'] ?? '').replaceFirst('call-', '')),

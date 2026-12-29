@@ -312,6 +312,12 @@ class PushNotifier extends Notifier<PushSettings> {
     for (final c in clients.values) {
       c.addListener(_changed);
     }
+    // Before 0.134 it wasn't noted which of the muted chats are groups.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      for (final MapEntry(key: account, value: c) in clients.entries) {
+        if (!_clients.containsKey(account)) unawaited(noteMuted(account, c.store));
+      }
+    }
     _clients = clients;
     _changed();
   }

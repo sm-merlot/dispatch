@@ -84,11 +84,14 @@ typedef WaitingMessage = ({String chat, String id, String body, List<String> url
 
 /// A person on the account's contact list.
 class Contact {
-  const Contact({required this.address, this.name = '', this.accepted = false});
+  const Contact({required this.address, this.name = '', this.accepted = false, this.chosen = ''});
   final String address;
 
   /// As the user named them; may be empty.
   final String name;
+
+  /// As they named themselves, for whoever has no name for them.
+  final String chosen;
 
   /// They agreed to be a contact.
   final bool accepted;
@@ -98,12 +101,12 @@ class Contact {
   /// The account itself: see [Me].
   bool get isMe => false;
 
-  String get title => name.isNotEmpty ? name : address.split('@').first;
+  String get title => name.isNotEmpty ? name : chosen.isNotEmpty ? chosen : address.split('@').first;
 }
 
 /// The account's chat with itself: notes, on all its devices.
 class Me extends Contact {
-  const Me(String address) : super(address: address, accepted: true);
+  const Me(String address, {super.chosen}) : super(address: address, accepted: true);
   @override
   String get title {
     final name = super.title;
@@ -299,6 +302,9 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 14) {
+      _db.execute('CREATE TABLE IF NOT EXISTS chosen_names(address TEXT PRIMARY KEY, name TEXT NOT NULL)');
+    }
     if (version < 13) {
       _db.execute('''
         BEGIN;
@@ -309,6 +315,7 @@ class ChatStore {
         COMMIT;
       ''');
     }
+    if (version < 14) _db.execute('PRAGMA user_version = 14');
     keys.forgetUsed(DateTime.now());
   }
 
@@ -444,7 +451,7 @@ class ChatStore {
 
   void wipe() {
     _together(() {
-      for (final table in ['messages', 'previews', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'groups', 'meta', ...KeyStore.tables]) {
+      for (final table in ['messages', 'previews', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'chosen_names', 'groups', 'meta', ...KeyStore.tables]) {
         _db.execute('DELETE FROM $table');
       }
     });
@@ -930,9 +937,16 @@ class ChatStore {
   }
 
   List<Contact> contacts() => [
-        for (final r in _db.select('SELECT * FROM contacts'))
-          Contact(address: r['address'] as String, name: r['name'] as String, accepted: r['accepted'] == 1),
+        for (final r in _db.select('SELECT c.*, coalesce(n.name, \'\') AS chosen FROM contacts c LEFT JOIN chosen_names n USING (address)'))
+          Contact(address: r['address'] as String, name: r['name'] as String, accepted: r['accepted'] == 1, chosen: r['chosen'] as String),
       ];
+
+  /// How people named themselves, also those who are no contacts.
+  Map<String, String> chosenNames() =>
+      {for (final r in _db.select('SELECT * FROM chosen_names')) r['address'] as String: r['name'] as String};
+  void setChosenName(String address, String name) => name.isEmpty
+      ? _db.execute('DELETE FROM chosen_names WHERE address = ?', [address])
+      : _db.execute('INSERT OR REPLACE INTO chosen_names VALUES(?, ?)', [address, name]);
 
   void setContacts(Iterable<Contact> contacts) => _together(() {
         _db.execute('DELETE FROM contacts');

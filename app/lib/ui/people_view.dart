@@ -307,7 +307,7 @@ class _PersonRow extends StatelessWidget {
       leading: PersonIcon(person, client: client),
       title: Text(person.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        client.isTyping(person.address) ? tr('Typing…') : last == null ? personWords(person) : '${person.isMe ? '' : last.mine && CallNote.parse(last.body) == null ? tr('You: ') : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${preview(last)}',
+        client.isTyping(person.address) ? tr('Typing…') : last == null ? personWords(person) : '${person.isMe ? '' : last.mine && CallNote.parse(last.body) == null ? tr('You: ') : last.sender == null ? '' : '${nameOf(client, last.sender!)}: '}${previewIn(client, person.address, last)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -337,6 +337,12 @@ String personWords(Contact person) => switch (person) {
       _ when ChatClient.bots.contains(person.address) => tr('Bot'),
       _ => person.accepted ? person.address : tr('Hasn\'t accepted yet'),
     };
+
+/// One line of a message, with the names that this device has for people.
+String previewIn(ChatClient client, String chat, ChatMessage m) {
+  final line = preview(m);
+  return client.mentions(chat)?.shown(line) ?? line;
+}
 
 /// One line of a message.
 String preview(ChatMessage m) {

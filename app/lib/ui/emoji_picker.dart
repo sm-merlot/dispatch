@@ -256,6 +256,21 @@ class EmojiSuggestions extends StatelessWidget {
   static const most = 6;
 
   @override
+  Widget build(BuildContext context) => Suggestions(
+        rows: [for (final e in emojis) (icon: Text(e.text, style: const TextStyle(fontSize: 20)), words: ':${e.nameFor(typed)}:')],
+        chosen: chosen,
+        onPick: (i) => onPick(emojis[i]),
+      );
+}
+
+/// A few things to choose from while typing.
+class Suggestions extends StatelessWidget {
+  const Suggestions({super.key, required this.rows, required this.chosen, required this.onPick});
+  final List<({Widget icon, String words})> rows;
+  final int chosen;
+  final void Function(int) onPick;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
@@ -271,7 +286,7 @@ class EmojiSuggestions extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, e) in emojis.indexed)
+            for (final (i, r) in rows.indexed)
               Semantics(
                 button: true,
                 selected: i == chosen,
@@ -280,14 +295,14 @@ class EmojiSuggestions extends StatelessWidget {
                   child: InkWell(
                     // The text field keeps the keyboard.
                     canRequestFocus: false,
-                    onTap: () => onPick(e),
+                    onTap: () => onPick(i),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       child: Row(
                         children: [
-                          Text(e.text, style: const TextStyle(fontSize: 20)),
+                          r.icon,
                           const SizedBox(width: 12),
-                          Expanded(child: Text(':${e.nameFor(typed)}:', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          Expanded(child: Text(r.words, maxLines: 1, overflow: TextOverflow.ellipsis)),
                         ],
                       ),
                     ),

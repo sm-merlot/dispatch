@@ -11,7 +11,8 @@ import '../chat/state.dart';
 import '../chat/store.dart';
 import '../state.dart';
 import '../ui/app_lock.dart';
-import '../ui/people_view.dart' show preview;
+import '../ui/group_screen.dart' show nameOf;
+import '../ui/people_view.dart' show previewIn;
 import '../windows.dart';
 import '../words/tr.dart';
 import 'push.dart';
@@ -89,15 +90,15 @@ class Notes extends Notifier<void> {
     final agent = client.isAgent(chat) && !client.isBot(chat);
     final want = ref.read(pushProvider);
     if (agent || client.isBot(chat) ? !want.sessions : !want.people) return;
-    if (client.store.settings()[chat]?.muted ?? false) return;
+    if ((client.store.settings()[chat]?.muted ?? false) && !client.namesMe(chat, m)) return;
     final key = _key(client, chat);
     if (_seen(client, key)) return;
     final person = client.person(chat);
     final session = agent ? ref.read(boardProvider).board?.sessions.where((s) => s.name == key).firstOrNull : null;
-    final sender = person is Group && m.sender != null ? client.person(m.sender!)?.title ?? m.sender!.split('@').first : null;
+    final sender = person is Group && m.sender != null ? nameOf(client, m.sender!) : null;
     _show(
         title: session?.title ?? person?.title ?? key,
-        body: [?sender, preview(m)].join(': '),
+        body: [?sender, previewIn(client, chat, m)].join(': '),
         kind: agent ? 'message' : 'person',
         session: key,
         account: client.account);

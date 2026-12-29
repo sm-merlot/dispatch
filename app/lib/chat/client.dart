@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:cryptography/cryptography.dart' show Sha1;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:uuid/uuid.dart';
 
@@ -20,6 +21,7 @@ import '../omemo/files.dart';
 import '../omemo/omemo.dart';
 import '../voice/voice.dart' show isPicture, isSound, isVideo, stickerEnd;
 import '../xmpp/archive.dart';
+import '../xmpp/forms.dart';
 import '../xmpp/link.dart';
 import '../xmpp/message.dart';
 import '../xmpp/map_server.dart';
@@ -33,6 +35,7 @@ import 'picture_job.dart';
 import 'picture_menu.dart';
 import 'previews.dart';
 import 'poll.dart';
+import 'mentions.dart';
 import 'store.dart';
 import '../usage/usage.dart';
 import '../words/tr.dart';
@@ -55,6 +58,7 @@ class Attachment {
 /// shows has changed.
 class ChatClient extends ChangeNotifier implements LinkListener {
   ChatClient({required this.account, required this.domain, required this.store, required this._link, this._fetchPreview = fetchPreview, this._model = deviceModel}) {
+    _chosen.addAll(store.chosenNames());
     for (final c in store.contacts()) {
       _contacts[c.address] = c;
     }
@@ -239,6 +243,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         unawaited(omemo.settle(_answers));
         _flush();
         unawaited(_fetchPictures());
+        unawaited(_fetchNames());
         return;
       } on ArchiveError catch (e) {
         if (!current()) return;
@@ -365,7 +370,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// The account's chat with itself.
-  late final Contact me = Me(account);
+  Contact get me => Me(account, chosen: _chosen[account] ?? '');
 
   /// Unread messages per chat with an agent or a contact.
   Map<String, int> unread() => store.unread()..removeWhere((chat, _) => !isAgent(chat) && !_contacts.containsKey(chat) && !groups.has(chat) || hides(chat));
@@ -408,6 +413,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (!_isPerson(address) || isAgent(address)) return null;
     return Contact(
       address: address,
+      chosen: _chosen[address] ?? '',
       name: (item.attributes['name'] as String? ?? '').trim(),
       accepted: state == 'to' || state == 'both',
     );
@@ -428,6 +434,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _checkAsking(); // added on another device
       // Now they let us see their picture.
       if (news && _fetched.remove(contact.address)) unawaited(_fetchPictures());
+      if (news) unawaited(_fetchNames());
     }
     _changed();
   }
@@ -539,7 +546,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (_closed) return;
     if (_asking.remove(address)) _presence(address, 'subscribed');
     _presence(address, 'subscribe');
-    _contacts[address] = Contact(address: address, name: name.trim(), accepted: _contacts[address]?.accepted ?? false);
+    _contacts[address] = Contact(address: address, name: name.trim(), accepted: _contacts[address]?.accepted ?? false, chosen: _chosen[address] ?? '');
     store.setContact(_contacts[address]!);
     _changed();
   }
@@ -595,6 +602,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void onMessage(XMLNode message) {
     if (_closed) return;
     _heardPicture(message);
+    _heardName(message);
     if (groups.heard(message) || themes.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
@@ -778,7 +786,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void startEdit(String chat, ChatMessage m) {
     if (_closed || !_isText(m)) return;
     _editing[chat] = (message: m, draft: _editing[chat]?.draft ?? drafts[chat] ?? '');
-    drafts[chat] = m.body;
+    drafts[chat] = mentions(chat)?.shown(m.body) ?? m.body;
     _changed();
   }
 
@@ -787,7 +795,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     final edit = _editing.remove(chat);
     if (edit == null) return;
     drafts[chat] = edit.draft;
-    final body = text?.trim() ?? '';
+    final body = _toSend(chat, text?.trim() ?? '');
     if (body.isNotEmpty && body != edit.message.body) _change(chat, edit.message.id, body);
     _changed();
   }
@@ -1352,8 +1360,29 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   static String _newId() => const Uuid().v4();
 
+  /// The people in a group, to name them in a message. Null in another chat.
+  Mentions? mentions(String chat) {
+    final group = groups[chat];
+    if (group == null) return null;
+    return Mentions({for (final a in group.members.keys) a: a == account ? _ownName : person(a)?.title ?? chosenName(a) ?? a.split('@').first}, account);
+  }
+
+  String get _ownName => switch (Contact(address: account, chosen: _chosen[account] ?? '').title) {
+        '' => '',
+        final t => t[0].toUpperCase() + t.substring(1),
+      };
+
+  /// A message without what this device calls people.
+  String _toSend(String chat, String text) => mentions(chat)?.written(text) ?? text;
+
+  /// Whether a message of someone else names this account.
+  bool namesMe(String chat, ChatMessage m) => !m.mine && !m.retracted && (mentions(chat)?.namesMe(m.body) ?? false);
+
+  /// Answers from a notification.
+  String reply(String chat, String text) => sendAside(chat, _toSend(chat, text));
+
   void send(String chat, String text) {
-    final body = text.trim();
+    final body = _toSend(chat, text.trim());
     if (body.isEmpty) return;
     _used();
     _stopTyping(chat, quietly: true);
@@ -1594,6 +1623,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// Sends the added files and the text as one message. Throws [LinkError]
   /// when a file can't be sent; then all of it stays as it was.
   Future<void> sendWithFiles(String chat, String text) async {
+    text = _toSend(chat, text);
     final files = [...attached(chat)];
     final mask = _marked[chat];
     if (files.isEmpty && mask == null || !_sending.add(chat)) return;
@@ -1980,6 +2010,82 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _changed();
   }
 
+  // ------------------------------------------------- how people name themselves
+
+  final _chosen = <String, String>{};
+  final _asked = <String>{};
+  bool _asks = false;
+
+  /// What someone calls themselves, or null when they don't say. Asks for it
+  /// when it isn't known.
+  String? chosenName(String address) {
+    if (!_asked.contains(address) && _isPerson(address) && !isAgent(address)) {
+      _alsoAsk.add(address);
+      unawaited(_fetchNames());
+    }
+    return _chosen[address];
+  }
+
+  /// In a group with us, but no contacts.
+  final _alsoAsk = <String>{};
+
+  /// Once per start; after that the server tells of a contact's new one.
+  Future<void> _fetchNames() async {
+    if (_asks || !_caughtUp) return;
+    _asks = true;
+    try {
+      while (!_closed && _state == LinkState.online) {
+        final who = {account, for (final c in _contacts.values) if (c.accepted) c.address, ..._alsoAsk}.difference(_asked).firstOrNull;
+        if (who == null) return;
+        _asked.add(who);
+        try {
+          _keepName(who, (await _avatar(who, nickNs))?.firstTag('nick')?.innerText() ?? '');
+        } on LinkError {
+          // They have none, or don't tell us.
+        }
+      }
+    } finally {
+      _asks = false;
+    }
+  }
+
+  void _heardName(XMLNode message) {
+    final items = message.firstTag('event', xmlns: 'http://jabber.org/protocol/pubsub#event')?.firstTag('items');
+    if (items?.attributes['node'] != nickNs) return;
+    final who = bare(message.attributes['from'] as String? ?? account).toLowerCase();
+    if (who != account && !_contacts.containsKey(who)) return;
+    if (items!.firstTag('item') case final item?) _keepName(who, item.firstTag('nick')?.innerText() ?? '');
+  }
+
+  void _keepName(String address, String said) {
+    final name = tidyName(said);
+    if (_closed || name == (_chosen[address] ?? '')) return;
+    name.isEmpty ? _chosen.remove(address) : _chosen[address] = name;
+    store.setChosenName(address, name);
+    if (_contacts[address] case final c?) _contacts[address] = Contact(address: address, name: c.name, accepted: c.accepted, chosen: name);
+    _changed();
+  }
+
+  /// One's own, or empty.
+  String get ownName => _chosen[account] ?? '';
+
+  /// For everyone who knows the address: also people in the same group, who are
+  /// no contacts. Throws [LinkError].
+  Future<void> setOwnName(String name) async {
+    final tidy = tidyName(name);
+    await _link.request(Stanza.iq(type: 'set', children: [
+      XMLNode.xmlns(tag: 'pubsub', xmlns: 'http://jabber.org/protocol/pubsub', children: [
+        XMLNode(tag: 'publish', attributes: {'node': nickNs}, children: [
+          XMLNode(tag: 'item', attributes: {'id': 'current'}, children: [XMLNode.xmlns(tag: 'nick', xmlns: nickNs, text: tidy)]),
+        ]),
+        XMLNode(tag: 'publish-options', children: [
+          filledForm('http://jabber.org/protocol/pubsub#publish-options', {'pubsub#access_model': 'open'}),
+        ]),
+      ]),
+    ]));
+    _keepName(account, tidy);
+  }
+
   static const _metadata = 'urn:xmpp:avatar:metadata';
   static const _data = 'urn:xmpp:avatar:data';
 
@@ -1994,6 +2100,13 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     ]));
     return reply.firstTag('pubsub')?.firstTag('items')?.firstTag('item');
   }
+}
+
+/// A name on one line, of a sensible length, without letters that can't be seen
+/// or that turn the text around.
+String tidyName(String name) {
+  final seen = name.replaceAll(RegExp(r'[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}]', unicode: true), ' ').replaceAll('@', '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  return seen.characters.take(30).toString().trim();
 }
 
 /// How a message starts, to quote it: in English, for it goes along with the
