@@ -1,5 +1,22 @@
 # dispatch-app
 
+## 0.133.0
+
+### Minor Changes
+
+- 6f770b4: The page of a project starts with what matters now, as much as fits on the screen: running and failed builds, open pull requests and the current versions. "All" opens a page with everything.
+- e3bf881: "Report a problem" in the settings, under About: a file with the app's version, your device and what the app did to stay connected, which you send to whoever helps you, with any app. It has no messages, names or passwords.
+- 74a018e: Messages are also sent when you close the app right after writing them, and a notification says so when one could not be sent. On Android, a notification that shows the message text no longer waits for it. When a chat server can't be reached, that stays on screen while it is tried again, the account list shows which one it is, and for a server in a Tailscale network the app asks whether Tailscale is on.
+- cf640b9: Dispatch for Windows: an installer comes with every release on GitHub.
+- b1bdb98: On Windows the games have their sounds, and the app lock works with Windows Hello.
+- bd3b7da: Notifications on Windows. For them Dispatch keeps running, with an icon by the clock, when you close its window, and it can start with Windows. Both are in the settings. Links to invitations open the app there, too.
+- 45c18ef: On Windows the app updates itself: when you close it, or when you haven't used it for a while. You can turn that off in the settings.
+
+### Patch Changes
+
+- 7bd5834: After a bad moment of the network, such as leaving the Wi-Fi, the app could stay cut off until it was restarted: messages kept their clock and none came in. It connects again by itself now.
+- 77463a8: Windows keeps notifications in its list until you have read the chat, also on another device or with "Do not disturb" on. Clicking one opens the chat even when Dispatch was quit.
+
 ## 0.132.0
 
 ### Minor Changes
