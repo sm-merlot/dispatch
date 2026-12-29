@@ -539,6 +539,24 @@ void main() {
     expect(await keys.containsPreKey(id), isFalse);
   });
 
+  test('two that make new keys at once do not give one number to two', () async {
+    final u = await user(alice);
+    final keys = u.client.store.keys, from = keys.nextPreKey;
+    final one = NewKeys.makePreKeys(from, 1), other = NewKeys.makePreKeys(from, 2);
+    keys
+      ..addPreKeys(one)
+      ..addPreKeys(other);
+    expect(keys.preKeys().map((k) => k.id), [for (var i = 1; i <= from + 1; i++) i]);
+    expect((await keys.loadPreKey(from)).serialize(), one.single);
+    expect((await keys.loadPreKey(from + 1)).serialize(), other.last);
+
+    // One from before is not offered any more, and replaced.
+    u.db.execute('INSERT INTO omemo_prekeys(id, record) VALUES(?, ?)', [from + 2, other.last]);
+    u.db.execute('UPDATE omemo_me SET next_prekey = next_prekey + 1');
+    expect(keys.preKeys().map((k) => k.id), isNot(contains(from + 2)));
+    expect(keys.preKeys().where((k) => k.id == from + 1), hasLength(1));
+  });
+
   test('keys that were used are replaced', () async {
     final a = await user(alice), b = await user(bob);
     XMLNode bundle() => hub.items[(bob, 'eu.siacs.conversations.axolotl.bundles:${b.client.store.keys.id}')]!;

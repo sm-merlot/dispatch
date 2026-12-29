@@ -129,8 +129,11 @@ class KeyStore implements SignalProtocolStore {
   static const preKeyCount = 100;
   int get nextPreKey => _me!['next_prekey'] as int;
 
+  /// Leaves out those whose number was given to another one meanwhile: two may
+  /// make new ones at the same time.
   void addPreKeys(List<Uint8List> records) {
     for (final record in records) {
+      if (PreKeyRecord.fromBuffer(record).id != nextPreKey) continue;
       _db.execute('INSERT INTO omemo_prekeys(id, record) VALUES(?, ?)', [nextPreKey, record]);
       _db.execute('UPDATE omemo_me SET next_prekey = next_prekey + 1, published = 0');
     }
@@ -143,9 +146,13 @@ class KeyStore implements SignalProtocolStore {
   void forgetUsed(DateTime now) =>
       _db.execute('DELETE FROM omemo_prekeys WHERE used_at < ?', [now.subtract(usedFor).millisecondsSinceEpoch]);
 
-  /// Those that nobody has used, for others to take.
-  List<PreKeyRecord> preKeys() =>
-      [for (final r in _db.select('SELECT record FROM omemo_prekeys WHERE used_at IS NULL ORDER BY id')) PreKeyRecord.fromBuffer(r['record'] as Uint8List)];
+  /// Those that nobody has used, for others to take. Not those that versions
+  /// before 0.134 kept under another number than their own: what is written with
+  /// one can't be read.
+  List<PreKeyRecord> preKeys() => [
+        for (final r in _db.select('SELECT id, record FROM omemo_prekeys WHERE used_at IS NULL ORDER BY id'))
+          if (PreKeyRecord.fromBuffer(r['record'] as Uint8List) case final key when key.id == r['id']) key,
+      ];
 
   SignedPreKeyRecord get signedPreKey => SignedPreKeyRecord.fromSerialized(_me!['signed_prekey'] as Uint8List);
 
