@@ -3776,7 +3776,9 @@ void main() {
     await t.runAsync(() async {
       await t.tap(find.text('Use'));
       await t.pump(const Duration(seconds: 1));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      for (var i = 0; i < 200 && link.roomPictures!.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
     });
     await t.pumpAndSettle();
     final png = base64Decode(link.roomPictures![room]!.$2);
