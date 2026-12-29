@@ -122,6 +122,6 @@ Future<void> shareFile(BuildContext context, String name, Uint8List bytes) async
 
 /// Whoever sent it picked the name.
 String _safe(String name) {
-  final s = p.basename(name).replaceAll(RegExp(r'[^\w.\- ]'), '_').replaceFirst(RegExp(r'^\.+'), '');
+  final s = p.basename(name).replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}_.\-+,()& ]', unicode: true), '_').replaceFirst(RegExp(r'^\.+'), '');
   return s.isEmpty ? 'file' : s;
 }
