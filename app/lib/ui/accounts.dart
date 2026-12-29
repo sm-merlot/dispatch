@@ -87,7 +87,7 @@ class Accounts extends ConsumerWidget {
             ? const CircleAvatar(child: Icon(Icons.person_outline))
             : PersonIcon(Contact(address: address), client: client),
         title: Text(address.split('@').first),
-        subtitle: Text(address),
+        subtitle: Text(client?.cutOff ?? false ? '$address\n${tr('Not connected')}' : address),
         selected: here && all.length > 1,
         trailing: here
             ? all.length > 1 ? Icon(Icons.check, semanticLabel: tr('Current account')) : null

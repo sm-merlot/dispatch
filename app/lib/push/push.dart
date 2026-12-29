@@ -17,6 +17,7 @@ import '../chat/client.dart';
 import '../chat/peer.dart';
 import '../chat/state.dart';
 import '../state.dart';
+import '../tailnet.dart';
 import '../words/tr.dart';
 import '../xmpp/link.dart' show ChatAccount, LinkState;
 import 'muted.dart';
@@ -109,7 +110,9 @@ class ChannelPush implements PushDevice {
     try {
       await _channel.invokeMethod<void>('unsent', {
         'accounts': accounts, 'account': account, 'session': session, //
-        'title': tr('Not sent yet'), 'body': tr('Open Dispatch to send your message.'),
+        'title': tr('Not sent yet'), 'body': inTailnet(account.split('@').last)
+            ? tr('Connect Tailscale and open Dispatch to send your message.')
+            : tr('Open Dispatch to send your message.'),
       });
     } on MissingPluginException {
       // A computer doesn't stop an app that is out of sight.

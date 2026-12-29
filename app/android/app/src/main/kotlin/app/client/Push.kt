@@ -271,8 +271,10 @@ object Push {
     /** Something was written in the app, and could not be sent after it was closed: Unsent.kt. */
     fun unsent(context: Context, about: Map<String, String>, failed: Boolean) {
         val manager = manager(context)
+        // As in lib/tailnet.dart.
+        val words = if ((about["account"] ?: "").endsWith(".ts.net")) "Connect Tailscale and open Dispatch to send your message." else "Open Dispatch to send your message."
         val told = about + mapOf("kind" to UNSENT, "title" to Words.tr(context, if (failed) "Not sent" else "Not sent yet"))
-        val builder = builder(context, manager, told, UNSENT, Words.tr(context, "Open Dispatch to send your message."))
+        val builder = builder(context, manager, told, UNSENT, Words.tr(context, words))
         manager.notify(UNSENT, 1, builder.setOnlyAlertOnce(true).addExtras(Bundle().apply { putBoolean(UNSENT, true) }).build())
     }
 

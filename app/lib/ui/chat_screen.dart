@@ -92,6 +92,7 @@ import 'theme_card.dart';
 import 'theme.dart';
 import 'words.dart';
 import '../usage/usage.dart';
+import '../tailnet.dart';
 import '../words/tr.dart';
 
 /// Opens a chat, after the account's sign-in where there is none.
@@ -1003,8 +1004,15 @@ class LinkNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (String text, String label, VoidCallback act)? note = switch (client.state) {
-      LinkState.online || LinkState.connecting => null,
-      LinkState.lost => (tr('Not connected. Messages will be sent later.'), tr('Try now'), client.wake),
+      // It stays while the next try goes on.
+      LinkState.lost || LinkState.connecting when client.cutOff => (
+          inTailnet(client.account.split('@').last)
+              ? tr('Not connected. Is Tailscale on? Messages will be sent later.')
+              : tr('Not connected. Messages will be sent later.'),
+          tr('Try now'),
+          client.wake
+        ),
+      LinkState.online || LinkState.connecting || LinkState.lost => null,
       LinkState.refused => (
           tr('Couldn\'t sign in to the chat server.'),
           tr('Account'),

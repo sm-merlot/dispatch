@@ -21,8 +21,19 @@ object Unsent {
     private const val OFFLINE = 10 * 60_000L
     private const val AGAIN = 60_000L
 
+    /** What the user was told since the last message was written: once is enough, however often it is tried. */
+    private fun said(context: Context) = context.getSharedPreferences("unsent", Context.MODE_PRIVATE)
+
+    fun tell(context: Context, about: Map<String, String>, failed: Boolean) {
+        val now = if (failed) "failed" else "waiting"
+        if (said(context).getString("told", null) == now) return
+        said(context).edit().putString("told", now).apply()
+        Push.unsent(context, about, failed)
+    }
+
     /** [accounts] have something to send, an empty one for not known whose. The first of it is in [session] of [account]. */
     fun later(context: Context, accounts: Collection<String>, account: String, session: String) {
+        said(context).edit().clear().apply()
         val jobs = context.getSystemService(JobScheduler::class.java)
         val before = jobs.allPendingJobs.firstOrNull { it.id == JOB }?.extras?.getStringArray("accounts") ?: emptyArray()
         val about = PersistableBundle().apply {
@@ -66,7 +77,7 @@ class UnsentService : JobService() {
                 running = null
                 if (result == "sent") Push.sent(this)
                 // In front, the app itself shows it.
-                else if (!Push.inFront) Push.unsent(this, about, failed = result == "failed")
+                else if (!Push.inFront) Unsent.tell(this, about, failed = result == "failed")
                 jobFinished(params, result != "sent" && result != "failed")
             }
         }

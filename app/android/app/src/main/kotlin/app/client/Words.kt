@@ -20,6 +20,7 @@ object Words {
         "Not sent yet. Dispatch keeps trying." to "Pas encore envoyé. Dispatch continue d’essayer.",
         "Not sent yet" to "Pas encore envoyé",
         "Not sent" to "Non envoyé",
+        "Connect Tailscale and open Dispatch to send your message." to "Connecte Tailscale et ouvre Dispatch pour envoyer ton message.",
         "Open Dispatch to send your message." to "Ouvre Dispatch pour envoyer ton message.",
         "Open Dispatch to check that this was sent: %s" to "Ouvre Dispatch pour vérifier que ceci est parti : %s",
         "New message" to "Nouveau message",

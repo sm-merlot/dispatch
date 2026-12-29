@@ -4006,6 +4006,59 @@ void main() {
         '<message xmlns="jabber:client" from="$from/x" to="$account" type="chat" id="n$n"><body>$text</body>'
         '<stanza-id xmlns="urn:xmpp:sid:0" id="n$n" by="$account"/></message>');
 
+    testWidgets('a server that is out of reach does not hold up the other account', (t) async {
+      const nas = ChatAccount(address: 'me@dispatch.tail1234.ts.net', password: 'pw');
+      mine = FakeLink()..roster['ana@example.net'] = {'subscription': 'both', 'name': 'Ana'};
+      theirs = FakeLink();
+      push = FakePush();
+      final feed = await open(t, account: MemoryAccount(nas, signedIn), links: {signedIn.address: mine, nas.address: theirs}, push: push);
+      await send(t, feed, board());
+      await t.pump();
+      const words = 'Not connected. Is Tailscale on? Messages will be sent later.';
+      mine.online();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Chats').last);
+      theirs.listener.onState(LinkState.lost);
+      await t.pumpAndSettle();
+      expect(find.text(words), findsNothing); // it may be back at once
+      await t.pump(const Duration(seconds: 11));
+      expect(find.text(words), findsOneWidget);
+      // It stays while it is tried again, and again.
+      theirs.listener.onState(LinkState.connecting);
+      await t.pump();
+      expect(find.text(words), findsOneWidget);
+      theirs.listener.onState(LinkState.lost);
+      await t.pump();
+      expect(find.text(words), findsOneWidget);
+
+      // The other one has nothing of it.
+      await container(t).read(accountsProvider.notifier).show(signedIn.address);
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 11));
+      expect(find.textContaining('Not connected'), findsNothing);
+      writes(mine, 'ana@example.net', signedIn.address, 'Hi there', 1);
+      await t.pumpAndSettle();
+      expect(find.text('Hi there'), findsOneWidget);
+      await t.tap(find.text('Ana'));
+      await t.pumpAndSettle();
+      await t.enterText(messageField, 'Hello');
+      await t.pump();
+      await t.tap(find.byTooltip('Send'));
+      await t.pumpAndSettle();
+      expect(mine.sent.last.to, 'ana@example.net');
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      expect(find.text('${nas.address}\nNot connected'), findsOneWidget);
+      expect(find.text(signedIn.address), findsWidgets);
+
+      theirs.online();
+      await t.pumpAndSettle();
+      expect(find.textContaining('Not connected'), findsNothing);
+      await close(t);
+    });
+
     testWidgets('the board server goes to the account that the agents chat with', (t) async {
       final feed = await two(t);
       final here = container(t);
