@@ -83,6 +83,12 @@ jobs:
           [void][Win.Api]::PostMessage((Window), 0x10, [IntPtr]0, [IntPtr]0)
           Start-Sleep 3
           Picture 'closed'
+          # Windows Server shows no banners: its list has what the app said.
+          Start-Process 'ms-actioncenter:'
+          Start-Sleep 4
+          Picture 'notified'
+          Start-Process 'ms-actioncenter:'
+          Start-Sleep 2
           if ($app.HasExited) { throw 'Closing the window ended it' }
           if (Visible) { throw 'The window is still there' }
           # A second one makes way for the first, and shows it.
