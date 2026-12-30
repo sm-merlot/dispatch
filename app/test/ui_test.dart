@@ -2367,7 +2367,16 @@ void main() {
     await t.pump();
     expect(find.text('1:05'), findsOneWidget);
     expect(find.text('Slow waltz.mp3'), findsOneWidget);
+    expect(find.text('1×'), findsNothing);
     expect(player.did, ['play 0']);
+
+    // The speed that was chosen for a voice message is not for this one.
+    final all = ProviderScope.containerOf(t.element(find.byType(VoiceView)));
+    all.read(speedProvider.notifier).next();
+    await all.read(playingProvider.notifier).toggle('https://f.example.org/voice.m4a');
+    await all.read(playingProvider.notifier).toggle(url);
+    await t.pump();
+    expect(player.did, ['play 0', 'speed 1.5', 'play 0', 'speed 1.0', 'play 0']);
 
     final folder = Directory.systemTemp.createTempSync('sound');
     addTearDown(() => folder.deleteSync(recursive: true));

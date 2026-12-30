@@ -9,7 +9,7 @@ import '../voice/voice.dart';
 import '../words/tr.dart';
 import 'sealed_file.dart' show saveFile;
 
-/// A voice message, or another sound, in a chat.
+/// A voice message, or a sound that was sent as a file, in a chat.
 class VoiceView extends ConsumerWidget {
   const VoiceView(this.url, {super.key, required this.color});
   final String url;
@@ -18,64 +18,109 @@ class VoiceView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(playingProvider.select((p) => p?.url == url ? p : null));
-    final player = ref.read(playingProvider.notifier);
-    final length = now?.length;
-    final at = now?.at ?? Duration.zero;
-    final most = (length ?? Duration.zero).inMilliseconds.toDouble();
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: color.withValues(alpha: 0.8));
     final title = TextStyle(color: color, fontSize: 15);
-    final name = soundName(url);
-    final state = now?.error != null
-        ? Text(now!.error!, style: small)
-        : length == null
-            ? null
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 170),
-                      child: Slider(
-                        max: most <= 0 ? 1 : most,
-                        value: at.inMilliseconds.toDouble().clamp(0, most <= 0 ? 1 : most),
-                        semanticFormatterCallback: (v) => clock(Duration(milliseconds: v.round())),
-                        onChanged: (v) => player.seek(Duration(milliseconds: v.round())),
-                      ),
-                    ),
-                  ),
-                  Text(clock(at > Duration.zero ? at : length), style: small),
-                  TextButton(
-                    onPressed: ref.read(speedProvider.notifier).next,
-                    style: TextButton.styleFrom(
-                        foregroundColor: color, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
-                    child: Text(
-                      switch (ref.watch(speedProvider)) { 1.5 => '1.5×', final s => '${s.round()}×' },
-                      semanticsLabel: tr('Speed {0}', [ref.watch(speedProvider)]),
-                    ),
-                  ),
-                ],
-              );
+    final length = now?.length;
+    final at = now?.at ?? Duration.zero;
+    final time = Text(clock(at > Duration.zero ? at : length ?? Duration.zero), style: small);
+    if (soundName(url) case final name?) {
+      return SizedBox(
+        width: 280,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(name, style: title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            Row(
+              spacing: 8,
+              children: [
+                _PlayButton(url, now: now, color: color, style: _atEdge(Alignment.centerLeft)),
+                Expanded(child: now?.error != null ? Text(now!.error!, style: small) : _Scrubber(now, color: color)),
+                if (now?.error == null) time,
+                _SaveButton(url, name: name, color: color),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
-          onPressed: now?.busy ?? false ? null : () => player.toggle(url),
-          tooltip: now?.on ?? false ? tr('Pause') : tr('Play'),
-          icon: now?.busy ?? false
-              ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))
-              : Icon(now?.on ?? false ? Icons.pause : Icons.play_arrow, color: color),
-        ),
+        _PlayButton(url, now: now, color: color),
         Flexible(
-          child: name == null
-              ? state ?? Text(tr('Voice message'), style: title)
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Text(name, style: title, maxLines: 2, overflow: TextOverflow.ellipsis), ?state],
-                ),
+          child: now?.error != null
+              ? Text(now!.error!, style: small)
+              : length == null
+                  ? Text(tr('Voice message'), style: title)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 170), child: _Scrubber(now)),
+                        ),
+                        time,
+                        TextButton(
+                          onPressed: ref.read(speedProvider.notifier).next,
+                          style: TextButton.styleFrom(
+                              foregroundColor: color, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
+                          child: Text(
+                            switch (ref.watch(speedProvider)) { 1.5 => '1.5×', final s => '${s.round()}×' },
+                            semanticsLabel: tr('Speed {0}', [ref.watch(speedProvider)]),
+                          ),
+                        ),
+                      ],
+                    ),
         ),
-        if (name != null) _SaveButton(url, name: name, color: color),
       ],
+    );
+  }
+}
+
+/// A button whose icon is in line with the text above and below it.
+ButtonStyle _atEdge(Alignment side) =>
+    IconButton.styleFrom(padding: EdgeInsets.zero, alignment: side, minimumSize: const Size(36, 44), tapTargetSize: MaterialTapTargetSize.shrinkWrap);
+
+const _busyIcon = SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2));
+
+class _PlayButton extends ConsumerWidget {
+  const _PlayButton(this.url, {required this.now, required this.color, this.style});
+  final String url;
+  final Playing? now;
+  final Color color;
+  final ButtonStyle? style;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (busy, on) = (now?.busy ?? false, now?.on ?? false);
+    return IconButton(
+      onPressed: busy ? null : () => ref.read(playingProvider.notifier).toggle(url),
+      tooltip: on ? tr('Pause') : tr('Play'),
+      style: style,
+      icon: busy ? _busyIcon : Icon(on ? Icons.pause : Icons.play_arrow, color: color),
+    );
+  }
+}
+
+/// Where in the sound it is. With a [color] it is as wide as there is room,
+/// and there before the sound was played.
+class _Scrubber extends ConsumerWidget {
+  const _Scrubber(this.now, {this.color});
+  final Playing? now;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final length = now?.length;
+    final most = (length ?? Duration.zero).inMilliseconds.toDouble();
+    final max = most <= 0 ? 1.0 : most;
+    return Slider(
+      max: max,
+      value: (now?.at ?? Duration.zero).inMilliseconds.toDouble().clamp(0, max),
+      padding: color == null ? null : const EdgeInsets.symmetric(vertical: 12),
+      inactiveColor: color?.withValues(alpha: 0.3),
+      semanticFormatterCallback: (v) => clock(Duration(milliseconds: v.round())),
+      onChanged: length == null ? null : (v) => ref.read(playingProvider.notifier).seek(Duration(milliseconds: v.round())),
     );
   }
 }
@@ -102,9 +147,8 @@ class _SaveButtonState extends ConsumerState<_SaveButton> {
   Widget build(BuildContext context) => IconButton(
         onPressed: _busy ? null : _save,
         tooltip: onComputer ? tr('Save') : tr('Save or share'),
-        icon: _busy
-            ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))
-            : Icon(Icons.download, color: widget.color),
+        style: _atEdge(Alignment.centerRight),
+        icon: _busy ? _busyIcon : Icon(Icons.download, color: widget.color),
       );
 }
 
