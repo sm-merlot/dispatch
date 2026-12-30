@@ -361,7 +361,10 @@ String preview(ChatMessage m) {
   if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isNotEmpty) return text;
   if (m.secrecy == Secrecy.unreadable) return unreadableText;
-  if (m.urls.length == 1 && isSound(m.urls.single)) return tr('🎤 Voice message');
+  if (m.urls.length == 1 && isSound(m.urls.single)) {
+    final name = soundName(m.urls.single);
+    return name == null ? tr('🎤 Voice message') : '🎵 $name';
+  }
   if (m.urls.length == 1 && isVideo(m.urls.single)) return tr('🎬 Video');
   if (m.urls.length == 1 && isSticker(m.urls.single)) return tr('Sticker');
   if (m.urls.length == 1 && isPicture(m.urls.single)) return tr('📷 Photo');

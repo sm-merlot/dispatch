@@ -57,8 +57,16 @@ String sealName(String name, String key, String end) {
 String fileName(String url) {
   final uri = Uri.tryParse(url);
   if (uri == null || uri.pathSegments.isEmpty) return url;
+  return givenName(url) ?? uri.pathSegments.last;
+}
+
+/// The name its sender gave the file, or null when that can't be known: other
+/// apps put a random one in an `aesgcm://` address.
+String? givenName(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.pathSegments.isEmpty) return null;
   final there = uri.pathSegments.last;
-  return isSealedFile(url) ? _unsealName(there, uri.fragment) ?? there : there;
+  return isSealedFile(url) ? _unsealName(there, uri.fragment) : there;
 }
 
 String? _unsealName(String there, String key) {

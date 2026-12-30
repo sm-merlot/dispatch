@@ -21,6 +21,38 @@ class VoiceView extends ConsumerWidget {
     final at = now?.at ?? Duration.zero;
     final most = (length ?? Duration.zero).inMilliseconds.toDouble();
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: color.withValues(alpha: 0.8));
+    final title = TextStyle(color: color, fontSize: 15);
+    final name = soundName(url);
+    final state = now?.error != null
+        ? Text(now!.error!, style: small)
+        : length == null
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 170),
+                      child: Slider(
+                        max: most <= 0 ? 1 : most,
+                        value: at.inMilliseconds.toDouble().clamp(0, most <= 0 ? 1 : most),
+                        semanticFormatterCallback: (v) => clock(Duration(milliseconds: v.round())),
+                        onChanged: (v) => player.seek(Duration(milliseconds: v.round())),
+                      ),
+                    ),
+                  ),
+                  Text(clock(at > Duration.zero ? at : length), style: small),
+                  TextButton(
+                    onPressed: ref.read(speedProvider.notifier).next,
+                    style: TextButton.styleFrom(
+                        foregroundColor: color, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
+                    child: Text(
+                      switch (ref.watch(speedProvider)) { 1.5 => '1.5×', final s => '${s.round()}×' },
+                      semanticsLabel: tr('Speed {0}', [ref.watch(speedProvider)]),
+                    ),
+                  ),
+                ],
+              );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -32,36 +64,13 @@ class VoiceView extends ConsumerWidget {
               : Icon(now?.on ?? false ? Icons.pause : Icons.play_arrow, color: color),
         ),
         Flexible(
-          child: now?.error != null
-              ? Text(now!.error!, style: small)
-              : length == null
-                  ? Text(tr('Voice message'), style: TextStyle(color: color, fontSize: 15))
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 170),
-                            child: Slider(
-                              max: most <= 0 ? 1 : most,
-                              value: at.inMilliseconds.toDouble().clamp(0, most <= 0 ? 1 : most),
-                              semanticFormatterCallback: (v) => clock(Duration(milliseconds: v.round())),
-                              onChanged: (v) => player.seek(Duration(milliseconds: v.round())),
-                            ),
-                          ),
-                        ),
-                        Text(clock(at > Duration.zero ? at : length), style: small),
-                        TextButton(
-                          onPressed: ref.read(speedProvider.notifier).next,
-                          style: TextButton.styleFrom(
-                              foregroundColor: color, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
-                          child: Text(
-                            switch (ref.watch(speedProvider)) { 1.5 => '1.5×', final s => '${s.round()}×' },
-                            semanticsLabel: tr('Speed {0}', [ref.watch(speedProvider)]),
-                          ),
-                        ),
-                      ],
-                    ),
+          child: name == null
+              ? state ?? Text(tr('Voice message'), style: title)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(name, style: title, maxLines: 2, overflow: TextOverflow.ellipsis), ?state],
+                ),
         ),
       ],
     );
