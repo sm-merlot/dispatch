@@ -85,22 +85,27 @@ class _SealedFileViewState extends ConsumerState<SealedFileView> {
       );
 
   Future<void> _save() async {
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _fetching = true);
-    try {
-      final bytes = await fetchSealed(widget.url);
-      if (!mounted) return;
-      if (!onComputer) return await shareFile(context, widget.name, bytes);
-      // A Mac's share menu can't save a file, and Windows' often has nobody to share with.
-      final where = await getSaveLocation(suggestedName: _safe(widget.name));
-      if (where != null) await File(where.path).writeAsBytes(bytes);
-    } on FileSystemException {
-      messenger.showSnackBar(SnackBar(content: Text(tr('The file can\'t be saved there.'))));
-    } on SealedFileError catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    } finally {
-      if (mounted) setState(() => _fetching = false);
-    }
+    await saveFile(context, widget.name, () => fetchSealed(widget.url));
+    if (mounted) setState(() => _fetching = false);
+  }
+}
+
+/// Saves what [fetch] brings: on a computer where the user wants it, elsewhere
+/// with the device's own menu. Says so when it can't.
+Future<void> saveFile(BuildContext context, String name, Future<Uint8List> Function() fetch) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final bytes = await fetch();
+    if (!context.mounted) return;
+    if (!onComputer) return await shareFile(context, name, bytes);
+    // A Mac's share menu can't save a file, and Windows' often has nobody to share with.
+    final where = await getSaveLocation(suggestedName: _safe(name));
+    if (where != null) await File(where.path).writeAsBytes(bytes);
+  } on FileSystemException {
+    messenger.showSnackBar(SnackBar(content: Text(tr('The file can\'t be saved there.'))));
+  } on SealedFileError catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(e.message)));
   }
 }
 

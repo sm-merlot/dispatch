@@ -227,6 +227,7 @@ final playingProvider = NotifierProvider<PlayingNotifier, Playing?>(PlayingNotif
 class PlayingNotifier extends Notifier<Playing?> {
   VoicePlayer? _player;
   bool _loaded = false;
+  double _speed = 1;
 
   VoicePlayer _ready() {
     if (_player case final player?) return player;
@@ -241,7 +242,9 @@ class PlayingNotifier extends Notifier<Playing?> {
         unawaited(player.stop());
       }),
     ];
-    ref.listen(speedProvider, (_, times) => unawaited(player.speed(times)));
+    ref.listen(speedProvider, (_, _) {
+      if (state case final now?) _pace(now.url);
+    });
     ref.onDispose(() {
       for (final h in heard) {
         unawaited(h.cancel());
@@ -252,6 +255,14 @@ class PlayingNotifier extends Notifier<Playing?> {
 
   @override
   Playing? build() => null;
+
+  /// Only voice messages can be hurried.
+  void _pace(String url) {
+    final speed = soundName(url) == null ? ref.read(speedProvider) : 1.0;
+    if (speed == _speed) return;
+    _speed = speed;
+    unawaited(_player!.speed(speed));
+  }
 
   /// Plays it, or pauses when it is playing.
   Future<void> toggle(String url) async {
@@ -273,6 +284,7 @@ class PlayingNotifier extends Notifier<Playing?> {
       if (!ref.mounted || state != mine) return;
       _loaded = true;
       state = mine.but(busy: false, on: true);
+      _pace(url);
       await player.play(bytes, Uri.parse(url).path);
     } on SealedFileError catch (e) {
       _failed(url, e.message);

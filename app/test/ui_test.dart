@@ -2367,7 +2367,38 @@ void main() {
     await t.pump();
     expect(find.text('1:05'), findsOneWidget);
     expect(find.text('Slow waltz.mp3'), findsOneWidget);
+    expect(find.text('1×'), findsNothing);
     expect(player.did, ['play 0']);
+
+    // The speed that was chosen for a voice message is not for this one.
+    final all = ProviderScope.containerOf(t.element(find.byType(VoiceView)));
+    all.read(speedProvider.notifier).next();
+    await all.read(playingProvider.notifier).toggle('https://f.example.org/voice.m4a');
+    await all.read(playingProvider.notifier).toggle(url);
+    await t.pump();
+    expect(player.did, ['play 0', 'speed 1.5', 'play 0', 'speed 1.0', 'play 0']);
+
+    final folder = Directory.systemTemp.createTempSync('sound');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final channels = t.binding.defaultBinaryMessenger;
+    final (paths, share) = (const MethodChannel('plugins.flutter.io/path_provider'), const MethodChannel('dev.fluttercommunity.plus/share'));
+    final shared = <String>[];
+    channels
+      ..setMockMethodCallHandler(paths, (_) async => folder.path)
+      ..setMockMethodCallHandler(share, (call) async {
+        shared.addAll([for (final path in (call.arguments as Map)['paths'] as List) File('$path').uri.pathSegments.last]);
+        return '';
+      });
+    addTearDown(() => channels
+      ..setMockMethodCallHandler(paths, null)
+      ..setMockMethodCallHandler(share, null));
+    await t.tap(find.byTooltip('Save or share'));
+    for (var i = 0; i < 20 && shared.isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await t.pump();
+    }
+    expect(shared, ['Slow waltz.mp3']);
+    await t.pump(const Duration(minutes: 5));
     await close(t);
   });
 
