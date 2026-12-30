@@ -117,10 +117,11 @@ func run(log *slog.Logger) error {
 	}))
 	if agentURL != "" {
 		pass := board.RequireToken(token, &board.AgentProxy{URL: agentURL, Token: agentToken, Client: &http.Client{Timeout: 15 * time.Second}, Log: log, Done: hub.Refresh})
-		for _, what := range []string{"POST /v1/agents/{name}/wrapup", "POST /v1/agents/{name}/stop", "POST /v1/agents/{name}/reply", "GET /v1/agents/{name}/steps", "GET /v1/agents/{name}/steps/{id}", "GET /v1/agent-server/changelog"} {
+		for _, what := range []string{"POST /v1/agents/{name}/wrapup", "POST /v1/agents/{name}/stop", "POST /v1/agents/{name}/reply", "GET /v1/agents/{name}/steps", "GET /v1/agents/{name}/steps/{id}", "GET /v1/agent-server/changelog",
+			"GET /v1/reminders", "POST /v1/reminders", "PUT /v1/reminders/{id}", "DELETE /v1/reminders/{id}"} {
 			mux.Handle(what, pass)
 		}
-		hub.CanWrapUp, hub.CanWatch = true, true
+		hub.CanWrapUp, hub.CanWatch, hub.CanRemind = true, true, true
 	}
 	if err := addProjects(hub, mux, token, log); err != nil {
 		return err

@@ -225,6 +225,17 @@ func (d fakeDoer) Reply(name, id string, _ map[string]string) error {
 func (fakeDoer) Exchanged() map[string]agents.Exchange {
 	return map[string]agents.Exchange{"demo": {Sent: 2, Received: 1}, "gone": {Received: 1}}
 }
+func (d fakeDoer) Reminders() ([]agents.Reminder, error) {
+	return []agents.Reminder{{ID: 1, Text: *d.asked, At: 5, Notify: true}}, nil
+}
+func (d fakeDoer) PutReminder(id int, r agents.Reminder) error {
+	*d.asked = fmt.Sprint(id, " ", r.Text)
+	return *d.refusal
+}
+func (d fakeDoer) DropReminder(id int) error { *d.asked = fmt.Sprint(id, " gone"); return *d.refusal }
+func (d fakeDoer) Remind(_ context.Context, w agents.Reminding) (string, error) {
+	return w.Text, *d.refusal
+}
 func (fakeDoer) Settle(context.Context) error           { return nil }
 func (d fakeDoer) List(context.Context) (string, error) { return "demo", *d.refusal }
 func (d fakeDoer) SetLine(_ context.Context, n agents.Note) (string, error) {
@@ -232,6 +243,41 @@ func (d fakeDoer) SetLine(_ context.Context, n agents.Note) (string, error) {
 }
 func (d fakeDoer) SetTitle(_ context.Context, n agents.Note) (string, error) {
 	return n.Text, *d.refusal
+}
+
+func TestReminders(t *testing.T) {
+	token := strings.Repeat("x", 32)
+	log := slog.New(slog.DiscardHandler)
+	var asked string
+	var refusal error
+	h := handler(&agents.Reader{}, &watch{log: log}, fakeDoer{&asked, &refusal}, token, log)
+	do := func(method, path, token string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(`{"text":"Bins"}`))
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	for route, want := range map[string]string{
+		"GET /v1/reminders": "", "POST /v1/reminders": "0 Bins", "PUT /v1/reminders/3": "3 Bins", "DELETE /v1/reminders/3": "3 gone",
+	} {
+		asked = ""
+		method, path, _ := strings.Cut(route, " ")
+		if w := do(method, path, "wrong"); w.Code != 401 || asked != "" {
+			t.Errorf("%s with a wrong token: %d, asked %q", route, w.Code, asked)
+		}
+		list := fmt.Sprintf(`{"reminders":[{"id":1,"text":%q,"set":0,"at":5,"start":false,"notify":true}]}`, want)
+		if w := do(method, path, token); w.Code != 200 || strings.TrimSpace(w.Body.String()) != list {
+			t.Errorf("%s: %d %s", route, w.Code, w.Body)
+		}
+	}
+	if w := do("PUT", "/v1/reminders/0", token); w.Code != 400 {
+		t.Errorf("number 0: %d", w.Code)
+	}
+	refusal = agents.Refusal("that time is over")
+	if w := do("POST", "/v1/reminders", token); w.Code != 422 || strings.TrimSpace(w.Body.String()) != "that time is over" {
+		t.Errorf("refused: %d %s", w.Code, w.Body)
+	}
 }
 
 // Agents reach the server without a token: only for what they do
@@ -265,7 +311,7 @@ func TestSocket(t *testing.T) {
 		defer r.Body.Close()
 		return r.StatusCode
 	}
-	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/open": 200, "/v1/close": 200, "/v1/claim": 200, "/v1/remove": 200, "/v1/list": 200, "/v1/line": 200, "/v1/title": 200, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/open": 404, "/v1/agents/demo/seen": 404, "/v1/agents/demo/wrapup": 404, "/v1/agents/demo/reply": 404} {
+	for path, want := range map[string]int{"/v1/send": 200, "/v1/wrapped": 200, "/v1/open": 200, "/v1/close": 200, "/v1/claim": 200, "/v1/remove": 200, "/v1/list": 200, "/v1/line": 200, "/v1/title": 200, "/v1/remind": 200, "/v1/reminders": 404, "/v1/agents/demo/answer": 404, "/v1/agents/demo/messages": 404, "/v1/agents/demo/open": 404, "/v1/agents/demo/seen": 404, "/v1/agents/demo/wrapup": 404, "/v1/agents/demo/reply": 404} {
 		if got := post(path); got != want {
 			t.Errorf("%s: %d", path, got)
 		}

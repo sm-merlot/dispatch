@@ -40,6 +40,7 @@ type Hub struct {
 	Version    string
 	CanWrapUp  bool
 	CanWatch   bool
+	CanRemind  bool
 
 	mu    sync.Mutex
 	snap  Snapshot
@@ -247,6 +248,7 @@ func (h *Hub) Snapshot() Snapshot {
 	s.ServerVersion = h.Version
 	s.CanWrapUp = h.CanWrapUp
 	s.CanWatch = h.CanWatch
+	s.CanRemind = h.CanRemind
 	s.NoAlerts = h.Alerts == nil
 	h.match(&s)
 	if s.Sessions == nil {

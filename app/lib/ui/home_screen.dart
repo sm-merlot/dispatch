@@ -24,6 +24,7 @@ import 'looks.dart';
 import 'patience.dart';
 import 'group_screen.dart';
 import 'host_window.dart';
+import 'reminders_screen.dart';
 import 'people_view.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
@@ -527,7 +528,10 @@ class _Lists extends ConsumerWidget {
                   HomeTab.chats => const PeopleView(),
                   _ when !ready =>
                     Center(child: view.link == Link.connecting || board != null ? const _Waiting() : const SizedBox()),
-                  HomeTab.agents => SessionsView(board: board, settings: settings),
+                  HomeTab.agents => SessionsView(
+                      board: board,
+                      settings: board.canRemind ? Row(mainAxisSize: MainAxisSize.min, children: [const RemindersButton(), ?settings]) : settings,
+                    ),
                   HomeTab.alerts => AlertsView(board: board),
                 },
               ),

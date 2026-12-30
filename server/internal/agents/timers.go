@@ -63,14 +63,15 @@ type Timers struct {
 	endings  sync.WaitGroup // of those
 	stopping atomic.Bool
 
-	asked    sync.Map            // agents whose resume dialog Scott was sent
-	typing   byName              // held while something is typed into an agent
-	mailing  sync.Mutex          // guards agent-messages.json
-	readTo   map[string]int64    // how far transcripts were read for messages between agents
-	took     map[string]bool     // which were found there: "<to> <label>"
-	scanning sync.Mutex          // guards scanners
-	scanners map[string]*scanner // by config dir
-	blocked  map[string]int64    // since when a request that Scott wants cannot be typed, by agent
+	asked       sync.Map            // agents whose resume dialog Scott was sent
+	typing      byName              // held while something is typed into an agent
+	mailing     sync.Mutex          // guards agent-messages.json
+	remembering sync.Mutex          // guards reminders.json
+	readTo      map[string]int64    // how far transcripts were read for messages between agents
+	took        map[string]bool     // which were found there: "<to> <label>"
+	scanning    sync.Mutex          // guards scanners
+	scanners    map[string]*scanner // by config dir
+	blocked     map[string]int64    // since when a request that Scott wants cannot be typed, by agent
 }
 
 // answerTime is how long an agent has to finish its wrap-up before Scott is
@@ -94,7 +95,7 @@ func (t *Timers) Tick(ctx context.Context) error {
 	if limited == nil {
 		return fmt.Errorf("usage limits: %w", err)
 	}
-	return errors.Join(err, t.finishes(ctx), t.sync(ctx), t.tellAgain(ctx), t.flush(ctx, limited), t.letters(ctx), t.wrapUps(ctx, limited))
+	return errors.Join(err, t.finishes(ctx), t.sync(ctx), t.tellAgain(ctx), t.flush(ctx, limited), t.letters(ctx), t.remind(ctx), t.wrapUps(ctx, limited))
 }
 
 // tell goes on when ctx ends: what it says is not said again.

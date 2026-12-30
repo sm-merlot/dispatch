@@ -297,6 +297,10 @@ type doer interface {
 	SetLine(ctx context.Context, n agents.Note) (string, error)
 	SetTitle(ctx context.Context, n agents.Note) (string, error)
 	Exchanged() map[string]agents.Exchange
+	Reminders() ([]agents.Reminder, error)
+	PutReminder(id int, r agents.Reminder) error
+	DropReminder(id int) error
+	Remind(ctx context.Context, w agents.Reminding) (string, error)
 }
 
 // waker has the timers look at once at what they were left.
@@ -480,6 +484,42 @@ func handler(reader *agents.Reader, watch *watch, does doer, token string, log *
 		line, err := does.Press(ctx, name, in.Answer)
 		answer(w, log, "answer", name, line, err)
 	})))
+	// Each answers with the list as it is then. The number is 0 for a new one.
+	reminders := func(w http.ResponseWriter, r *http.Request) {
+		id := 0
+		if s := r.PathValue("id"); s != "" {
+			n, err := strconv.Atoi(s)
+			if err != nil || n < 1 {
+				http.Error(w, "not a reminder's number", http.StatusBadRequest)
+				return
+			}
+			id = n
+		}
+		var err error
+		switch r.Method {
+		case http.MethodPost, http.MethodPut:
+			var in agents.Reminder
+			if !body(w, r, &in) {
+				return
+			}
+			err = does.PutReminder(id, in)
+		case http.MethodDelete:
+			err = does.DropReminder(id)
+		}
+		all := []agents.Reminder{}
+		if err == nil {
+			all, err = does.Reminders()
+		}
+		if err != nil {
+			refuse(w, log, "reminders", "", err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string][]agents.Reminder{"reminders": all})
+	}
+	for _, route := range []string{"GET /v1/reminders", "POST /v1/reminders", "PUT /v1/reminders/{id}", "DELETE /v1/reminders/{id}"} {
+		mux.Handle(route, board.RequireToken(token, http.HandlerFunc(reminders)))
+	}
 	return mux
 }
 
@@ -533,6 +573,7 @@ func between(does doer, log *slog.Logger) http.Handler {
 	on(mux, log, "remove", func(ctx context.Context, l agents.Removal) (string, error) { return does.Remove(ctx, l) })
 	on(mux, log, "list", func(ctx context.Context, _ struct{}) (string, error) { return does.List(ctx) })
 	on(mux, log, "line", func(ctx context.Context, n agents.Note) (string, error) { return does.SetLine(ctx, n) })
+	on(mux, log, "remind", func(ctx context.Context, w agents.Reminding) (string, error) { return does.Remind(ctx, w) })
 	on(mux, log, "title", func(ctx context.Context, n agents.Note) (string, error) { return does.SetTitle(ctx, n) })
 	return mux
 }

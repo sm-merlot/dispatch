@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// AgentProxy passes on to the agent server what the app asks of one agent. The
+// AgentProxy passes on to the agent server what the app asks of it. The
 // apps have a token for this server only. What may be asked is up to the
 // routes it is set up for.
 type AgentProxy struct {
@@ -44,7 +44,7 @@ func (p *AgentProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case http.StatusAccepted:
 		p.Done()
 		w.WriteHeader(http.StatusAccepted)
-	case http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable:
+	case http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusServiceUnavailable:
 		// Why not, in words for the user.
 		w.WriteHeader(resp.StatusCode)
 		io.Copy(w, io.LimitReader(resp.Body, 300))

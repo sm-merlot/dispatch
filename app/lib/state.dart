@@ -180,6 +180,12 @@ final agentWatchProvider = Provider<AgentWatch?>((ref) => switch (ref.watch(conf
       final config => AgentWatch(config),
     });
 
+/// Null without a server.
+final remindersProvider = Provider<ReminderList?>((ref) => switch (ref.watch(configProvider).value) {
+      null => null,
+      final config => ReminderList(config),
+    });
+
 final wrapUpProvider = Provider<Future<String?> Function(ServerConfig, String agent)>((_) => askToWrapUp);
 
 final accountAskProvider = Provider<Future<bool?> Function(ServerConfig, String account)>((_) => askAboutAccount);
