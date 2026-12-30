@@ -255,7 +255,11 @@ class FakeLink implements ChatLink {
   }
   @override
   Future<ArchivePage> archive({String? jid, String? room, String? after, String? before, DateTime? start, int max = 50}) =>
-      room != null ? Future.value(archived(const [])) : pages(jid: jid, after: after, before: before);
+      room != null ? Future.value(archived(after == null ? roomMessages : const [])) : pages(jid: jid, after: after, before: before);
+
+  /// What is in the archives of the groups.
+  List<(String, String)> roomMessages = const [];
+
   /// Files it refuses.
   final refuses = <String>{};
   final uploaded = <String>[];

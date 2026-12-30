@@ -74,6 +74,7 @@ import 'extend_sheet.dart';
 import 'mask_page.dart';
 import 'picture_job_view.dart';
 import 'look_over.dart';
+import 'message_details.dart';
 import 'message_menu.dart';
 import 'picture_options.dart';
 import 'preview_card.dart';
@@ -380,7 +381,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
       AgentPeer(:final session) => session,
       PersonPeer(:final contact) => client.isBot(chat) ? botSession(client, contact) : null,
     };
-    final messages = client.store.messages(chat, limit: _limit, moves: false);
+    final messages = client.store.messages(chat, limit: _limit, moves: false, others: client.othersIn(chat));
     // Quinn asks as the agents do. It takes any answer, so one closes it.
     final asks = agent || state != null;
     final open = asks ? openPrompt(messages) : null;
@@ -618,6 +619,9 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   onRetry: () => client.retry(chat, m.id),
                                   onEdit: rows[i].length == 1 && client.canEdit(chat, m, busy: state?.state == SessionState.busy) ? () => client.startEdit(chat, m) : null,
                                   onDelete: agent ? null : () => _delete(context, client, chat, peer.title, rows[i], gone),
+                                  onDetails: rows[i].last.mine && !m.retracted && rows[i].last.delivery.index >= Delivery.sent.index && rows[i].last.delivery != Delivery.failed && client.groups.has(chat)
+                                      ? () => showDetails(context, client, chat, rows[i].last)
+                                      : null,
                                   onReport: agent || client.isBot(chat) || rows[i].first.mine || m.retracted || m.secrecy == Secrecy.unreadable
                                       ? null
                                       : () => unawaited(reportPerson(context, client, m.sender ?? chat, m.sender == null ? peer.title : nameOf(client, m.sender!),
@@ -1097,6 +1101,7 @@ class _Bubble extends ConsumerStatefulWidget {
     this.onEdit,
     this.onDelete,
     this.onReport,
+    this.onDetails,
     this.onForward,
     this.onStar,
     this.preview,
@@ -1119,6 +1124,9 @@ class _Bubble extends ConsumerStatefulWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final VoidCallback? onReport;
+
+  /// Shows whom it reached.
+  final VoidCallback? onDetails;
   final VoidCallback? onForward;
   final VoidCallback? onStar;
 
@@ -1340,6 +1348,7 @@ class _BubbleState extends ConsumerState<_Bubble> {
       onEdit: widget.onEdit,
       onDelete: widget.onDelete,
       onReport: widget.onReport,
+      onDetails: widget.onDetails,
       onForward: widget.onForward,
       onStar: widget.onStar,
       starred: widget.starred,
@@ -1621,7 +1630,7 @@ class _Reactions extends StatelessWidget {
 }
 
 /// What can be done with a message, as far as it is given.
-List<Widget> _options({VoidCallback? onEdit, VoidCallback? onDelete, VoidCallback? onForward, VoidCallback? onStar, VoidCallback? onReport, bool starred = false}) => [
+List<Widget> _options({VoidCallback? onEdit, VoidCallback? onDelete, VoidCallback? onForward, VoidCallback? onStar, VoidCallback? onReport, VoidCallback? onDetails, bool starred = false}) => [
       if (onForward != null)
         MenuItemButton(leadingIcon: const Icon(Icons.forward), onPressed: onForward, child: Text(tr('Forward'))),
       if (onStar != null)
@@ -1629,6 +1638,8 @@ List<Widget> _options({VoidCallback? onEdit, VoidCallback? onDelete, VoidCallbac
             leadingIcon: Icon(starred ? Icons.star : Icons.star_border), onPressed: onStar, child: Text(starred ? tr('Unstar') : tr('Star'))),
       if (onEdit != null)
         MenuItemButton(leadingIcon: const Icon(Icons.edit_outlined), onPressed: onEdit, child: Text(tr('Edit'))),
+      if (onDetails != null)
+        MenuItemButton(leadingIcon: const Icon(Icons.info_outline), onPressed: onDetails, child: Text(tr('Message details'))),
       if (onDelete != null)
         MenuItemButton(leadingIcon: const Icon(Icons.delete_outline), onPressed: onDelete, child: Text(tr('Delete'))),
       if (onReport != null)

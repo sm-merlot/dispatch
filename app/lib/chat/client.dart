@@ -92,7 +92,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   late final themes = SharedNote(themesNode, account: account, link: _link);
 
   Future<void> _readGroup(String room, ArchivePage page) async {
-    await _read(
+    final read = await _read(
         page,
         (read, and) => store.addAll(read, and: () {
               and?.call();
@@ -100,9 +100,21 @@ class ChatClient extends ChangeNotifier implements LinkListener {
             }),
         room: room);
     if (_closed) return;
+    // Once for all that came together.
+    final newest = read.where((m) => !m.mine && m.id != null && m.wantsReceipt).lastOrNull;
+    if (newest != null) _got[room] = newest.id!;
+    if (page.complete) {
+      if (_got.remove(room) case final id?) unawaited(_post(gotMessage(room, _newId(), id)));
+    }
     _changed();
     unawaited(omemo.settle(_answers));
   }
+
+  /// The newest message in a group that is here, before the others know.
+  final _got = <String, String>{};
+
+  /// The others in a group. Null for any other chat.
+  Iterable<String>? othersIn(String chat) => groups[chat]?.members.keys.where((m) => m != account);
 
   /// To a person, or to all in a group.
   Future<bool> _post(Stanza message) =>
@@ -1918,8 +1930,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   void markRead(String chat) {
     final id = store.markRead(chat);
     if (id == null) return;
-    // In a group nobody is shown who read what.
-    if (isAgent(chat) || groups.has(chat) || !store.hidesRead) unawaited(_post(displayedMessage(chat, _newId(), id)));
+    // A group's gets there in any case, for the account's other devices.
+    if (isAgent(chat) || groups.has(chat) || !store.hidesRead) unawaited(_post(displayedMessage(chat, _newId(), id, shown: groups.has(chat) && !store.hidesRead)));
     _changed();
   }
 
