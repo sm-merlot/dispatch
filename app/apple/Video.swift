@@ -1,6 +1,7 @@
-// Makes a video small enough to send: 720p, and cuts it. Both Xcode projects compile this
-// file.
+// Makes a video small enough to send: 720p, cuts it, and takes pictures from it. Both
+// Xcode projects compile this file.
 import AVFoundation
+import ImageIO
 
 #if os(iOS)
   import Flutter
@@ -12,6 +13,15 @@ import AVFoundation
 enum Video {
   static func attach(_ messenger: FlutterBinaryMessenger) {
     FlutterMethodChannel(name: "dispatch/video", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      if call.method == "frames", let how = call.arguments as? [String: Any],
+        let from = how["from"] as? String, let count = how["count"] as? Int, let side = how["side"] as? Int
+      {
+        DispatchQueue.global(qos: .userInitiated).async {
+          let made = frames(URL(fileURLWithPath: from), count, side).map { FlutterStandardTypedData(bytes: $0) }
+          DispatchQueue.main.async { result(made) }
+        }
+        return
+      }
       guard call.method == "shrink", let how = call.arguments as? [String: Any],
         let from = how["from"] as? String, let to = how["to"] as? String
       else { return result(FlutterMethodNotImplemented) }
@@ -37,6 +47,25 @@ enum Video {
         let ok = export.status == .completed
         DispatchQueue.main.async { result(ok) }
       }
+    }
+  }
+
+  private static func frames(_ url: URL, _ count: Int, _ side: Int) -> [Data] {
+    let video = AVURLAsset(url: url)
+    let long = video.duration.seconds
+    guard long.isFinite, long > 0 else { return [] }
+    let maker = AVAssetImageGenerator(asset: video)
+    maker.appliesPreferredTrackTransform = true
+    maker.maximumSize = CGSize(width: side, height: side)
+    return (0..<count).compactMap { i in
+      // The very first is often black.
+      let at = count == 1 ? min(long / 2, 1) : long * (Double(i) + 0.5) / Double(count)
+      guard let frame = try? maker.copyCGImage(at: CMTime(seconds: at, preferredTimescale: 600), actualTime: nil)
+      else { return nil }
+      let data = NSMutableData()
+      guard let to = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
+      CGImageDestinationAddImage(to, frame, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+      return CGImageDestinationFinalize(to) ? data as Data : nil
     }
   }
 

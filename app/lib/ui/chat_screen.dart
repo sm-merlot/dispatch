@@ -12,7 +12,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
-import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api/models.dart';
@@ -36,6 +35,7 @@ import '../games/invite.dart' show Invite;
 import '../games/score.dart' show Score;
 import '../gifs/gifs.dart';
 import '../omemo/files.dart';
+import '../files/kept.dart';
 import '../files/shrink.dart';
 import '../location/live.dart';
 import '../location/location.dart';
@@ -73,12 +73,11 @@ import 'patience.dart';
 import 'extend_sheet.dart';
 import 'mask_page.dart';
 import 'picture_job_view.dart';
+import 'look_over.dart';
 import 'message_menu.dart';
 import 'picture_options.dart';
 import 'preview_card.dart';
-import 'picture_editor.dart';
 import 'pictures.dart';
-import 'video_editor.dart';
 import 'video_view.dart';
 import 'voice_view.dart';
 import 'poll_view.dart';
@@ -775,39 +774,42 @@ class _LeftOut extends StatelessWidget {
       );
 }
 
-/// Adds files to the next message. Says which ones it can't take.
+/// Adds files to the next message, and shows pictures and videos large. Says which ones it can't take.
 Future<void> addFiles(ScaffoldMessengerState messenger, ChatClient client, String chat, List<XFile> files) async {
   final max = files.isEmpty ? null : await client.maxFileSize();
   final refused = <String>[];
+  var large = false;
   for (final f in files) {
     // What comes from the keyboard has no name.
     final name = f.name.isEmpty ? 'image.${extensionFromMime(f.mimeType ?? '') ?? 'png'}' : f.name;
     try {
-      if ((f.mimeType ?? lookupMimeType(name) ?? '').startsWith('video/') && await f.length() > shrinkFrom && !client.isAgent(chat)) {
-        if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Compressing video…')), seconds: 600));
-        final small = await shrinkVideo(f.path);
-        if (messenger.mounted) messenger.hideCurrentSnackBar();
-        if (small != null) {
-          client.attach(chat, Attachment(name: '${p.basenameWithoutExtension(name)}.mp4', bytes: small, mime: 'video/mp4'));
+      final mime = f.mimeType ?? lookupMimeType(name);
+      final video = mime?.startsWith('video/') ?? false;
+      final size = await f.length();
+      if (max != null && size > max) {
+        // One for a person can still be cut, and is made smaller as it goes.
+        if (!video || client.isAgent(chat)) {
+          refused.add(tr('{0} is too big ({1}). The limit is {2}.', [name, megabytes(size), megabytes(max)]));
           continue;
         }
       }
-      final size = await f.length();
-      if (max != null && size > max) {
-        refused.add(tr('{0} is too big ({1}). The limit is {2}.', [name, _mb(size), _mb(max)]));
+      if (video) {
+        client.attach(chat, Attachment.video(name: name, video: await WaitingVideo.keep(f, name), mime: mime!));
+        large = true;
         continue;
       }
       final bytes = await f.readAsBytes();
-      client.attach(chat, Attachment(
-        name: name,
-        bytes: bytes,
-        mime: f.mimeType ?? lookupMimeType(name, headerBytes: bytes.take(16).toList()) ?? 'application/octet-stream',
-      ));
+      final file = Attachment(name: name, bytes: bytes, mime: mime ?? lookupMimeType(name, headerBytes: bytes.take(16).toList()) ?? 'application/octet-stream');
+      client.attach(chat, file);
+      // A GIF can't be changed: it would stand still.
+      large = large || file.isPicture && file.mime != 'image/gif';
     } on Exception {
       // A folder, for one.
       refused.add(tr('Can\'t read {0}.', [name]));
     }
   }
+  // The picture bot has tools of its own, beside the files.
+  if (large && !client.takesOptions(chat)) return client.lookOver(chat, note: refused.isEmpty ? null : refused.join('\n'));
   if (refused.isNotEmpty && messenger.mounted) {
     messenger.showSnackBar(_notice(Text(refused.join('\n')), seconds: 8));
   }
@@ -820,8 +822,6 @@ SnackBar _notice(Text text, {int seconds = 4}) => SnackBar(
       behavior: SnackBarBehavior.floating,
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 100),
     );
-
-String _mb(int bytes) => '${(bytes / (1024 * 1024)).ceil()} MB';
 
 /// Takes files dragged in from elsewhere, on a Mac or an Android tablet.
 class _DropZone extends StatefulWidget {
@@ -2013,6 +2013,7 @@ class _ComposerState extends ConsumerState<_Composer> {
   @override
   void didUpdateWidget(_Composer old) {
     super.didUpdateWidget(old);
+    _lookAsked();
     final quote = widget.client.answering(widget.chat);
     // Something was shared to this chat.
     final draft = widget.client.drafts[widget.chat] ?? '';
@@ -2031,6 +2032,7 @@ class _ComposerState extends ConsumerState<_Composer> {
   void initState() {
     super.initState();
     _text.addListener(_changed);
+    _lookAsked();
   }
 
   @override
@@ -2215,29 +2217,29 @@ class _ComposerState extends ConsumerState<_Composer> {
     }
   }
 
-  Future<void> _edit(Attachment f) async {
-    final messenger = ScaffoldMessenger.of(context);
+  bool _looking = false;
+
+  /// Shows new files large, when that was asked.
+  void _lookAsked() {
+    final asked = widget.client.takeLookOver(widget.chat);
+    if (asked == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_look(note: asked.note));
+    });
+  }
+
+  Future<void> _look({Attachment? first, String? note}) async {
+    if (_looking || widget.client.attached(widget.chat).isEmpty) return;
+    _looking = true;
+    _focus.unfocus();
+    ref.read(emojiPlaceProvider.notifier).close();
     final (:client, :chat) = (client: widget.client, chat: widget.chat);
-    try {
-      final name = p.basenameWithoutExtension(f.name);
-      if (f.isPicture) {
-        final png = f.mime == 'image/png';
-        final made = await editPicture(context, f.bytes, png: png);
-        if (made != null) {
-          client.replace(chat, f, Attachment(name: '$name.${png ? 'png' : 'jpg'}', bytes: made, mime: png ? 'image/png' : 'image/jpeg'));
-        }
-        return;
-      }
-      final file = await ref.read(plainFileProvider)(f.bytes, f.name);
-      try {
-        final made = mounted ? await editVideo(context, file) : null;
-        if (made != null) client.replace(chat, f, Attachment(name: '$name.mp4', bytes: made, mime: 'video/mp4'));
-      } finally {
-        file.delete().ignore();
-      }
-    } on Exception {
-      if (messenger.mounted) messenger.showSnackBar(_notice(Text(tr('Can\'t open {0}.', [f.name]))));
-    }
+    final send = await lookOver(context, client, chat, first: first, note: note);
+    _looking = false;
+    if (!mounted) return;
+    final draft = client.drafts[chat] ?? '';
+    if (draft != _text.text) _text.value = TextEditingValue(text: draft, selection: TextSelection.collapsed(offset: draft.length));
+    if (send) await _send();
   }
 
   /// A picture or GIF from the keyboard itself (Android).
@@ -2473,8 +2475,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                       _Attached(
                         f,
                         onRemove: sending ? null : () => widget.client.detach(widget.chat, f),
-                        // A GIF would stand still.
-                        onEdit: sending || !(f.isPicture && f.mime != 'image/gif' || f.isVideo) ? null : () => _edit(f),
+                        onOpen: sending || !(f.isPicture || f.isVideo) ? null : () => _look(first: f),
                         tools: sending || !f.isPicture
                             ? null
                             : _PictureTools(
@@ -2664,14 +2665,14 @@ class _ComposerState extends ConsumerState<_Composer> {
 
 /// A file waiting to go with the message.
 class _Attached extends StatelessWidget {
-  const _Attached(this.file, {required this.onRemove, required this.onEdit, this.tools});
+  const _Attached(this.file, {required this.onRemove, required this.onOpen, this.tools});
 
   /// For the picture bot.
   final Widget? tools;
   final Attachment file;
 
-  /// For a picture or a video.
-  final VoidCallback? onEdit;
+  /// Shows a picture or a video large.
+  final VoidCallback? onOpen;
   final VoidCallback? onRemove;
 
   @override
@@ -2691,28 +2692,15 @@ class _Attached extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (file.isPicture)
-            InkWell(
-              onTap: onEdit,
-              child: Stack(
-                alignment: Alignment.bottomLeft,
-                children: [
-                  Image.memory(file.bytes, width: 64, height: 64, cacheHeight: 192, fit: BoxFit.cover,
-                      semanticLabel: file.name, errorBuilder: (_, _, _) => name),
-                  if (onEdit != null)
-                    Container(
-                      margin: const EdgeInsets.all(4),
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                      child: Icon(Icons.edit, size: 13, color: Colors.white, semanticLabel: tr('Edit {0}', [file.name])),
-                    ),
-                ],
-              ),
+          if (file.isPicture || file.video != null)
+            Semantics(
+              button: onOpen != null,
+              label: onOpen == null ? file.name : tr('Edit {0}', [file.name]),
+              excludeSemantics: true,
+              child: InkWell(onTap: onOpen, child: SizedBox(width: 64, height: 64, child: AttachmentThumb(file))),
             )
-          else ...[
+          else
             name,
-            if (onEdit != null) IconButton(onPressed: onEdit, tooltip: tr('Cut {0}', [file.name]), icon: const Icon(Icons.content_cut, size: 18)),
-          ],
           ?tools,
           IconButton(onPressed: onRemove, tooltip: tr('Remove {0}', [file.name]), icon: const Icon(Icons.close, size: 18)),
         ],

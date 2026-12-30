@@ -49,6 +49,14 @@ Try-It 'h264 1280x720 sound 3 s' wide.mp4 e.mp4 @('1000', '4000')
 Try-It 'h264 1280x720 silent 3 s' wide.mp4 f.mp4 @('1000', '4000', 'mute')
 Try-It 'h264 1280x720 sound 6 s' apple.mov h.mp4
 Try-It 'ended with 1' broken.mp4 g.mp4
+# Pictures from it (Windows makes the sides even), in a format that Flutter reads, and the right way up.
+foreach ($film in @(@('wide.mp4', '240x136'), @('upright.mp4', '136x240'))) {
+  $did = Start-Process .\video_test.exe -ArgumentList @('frames', "$out\$($film[0])", "$out\frame") -Wait -PassThru -NoNewWindow
+  $about = ffprobe -v error -print_format json -show_streams "$out\frame9" | ConvertFrom-Json
+  $is = "$($about.streams[0].width)x$($about.streams[0].height)"
+  Write-Host "Frames of $($film[0]): ended with $($did.ExitCode), $($about.streams[0].codec_name) $is"
+  if ($did.ExitCode -ne 0 -or $is -ne $film[1] -or $about.streams[0].codec_name -notin 'png', 'mjpeg', 'bmp') { Write-Host "  expected: $($film[1])"; $bad++ }
+}
 # The right way up: the top of the picture is light blue.
 ffmpeg -hide_banner -loglevel error -y -i b.mp4 -frames:v 1 -vf 'crop=8:8:16:16,scale=1:1' -pix_fmt rgb24 -f rawvideo top.rgb
 $top = [IO.File]::ReadAllBytes("$out\top.rgb")

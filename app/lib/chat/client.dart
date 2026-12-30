@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:mime/mime.dart';
 import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
+import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
 import '../gifs/gifs.dart';
@@ -14,6 +15,7 @@ import '../calls/note.dart';
 import '../location/location.dart';
 import '../files/backup.dart';
 import '../files/kept.dart';
+import '../files/shrink.dart';
 import '../games/game.dart' show GameMessage;
 import '../games/invite.dart' show Invite;
 import '../games/result.dart' show Result;
@@ -43,9 +45,13 @@ import '../words/tr.dart';
 
 /// A file to go with a message.
 class Attachment {
-  Attachment({required this.name, required this.bytes, required this.mime});
+  Attachment({required this.name, required this.bytes, required this.mime}) : video = null;
+  Attachment.video({required this.name, required WaitingVideo this.video, required this.mime}) : bytes = Uint8List(0);
   final String name;
+
+  /// None for a [video]: that is still on the disk.
   final Uint8List bytes;
+  final WaitingVideo? video;
   final String mime;
   bool get isPicture => mime.startsWith('image/');
   bool get isVideo => mime.startsWith('video/');
@@ -1576,6 +1582,28 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     _changed();
   }
 
+  /// Asks the chat to show its new files large, before they are sent, and to
+  /// say [note] there.
+  void lookOver(String chat, {String? note}) {
+    if (_closed) return;
+    _toLookOver[chat] = (note: note);
+    _changed();
+  }
+
+  /// Whether that was asked. Only the first to call it is told.
+  ({String? note})? takeLookOver(String chat) => _toLookOver.remove(chat);
+  final _toLookOver = <String, ({String? note})>{};
+
+  /// Chooses what of a waiting [file] is sent.
+  void trim(String chat, Attachment file, {required ({Duration start, Duration end})? part, required bool mute}) {
+    if (isSending(chat)) return;
+    file.video!
+      ..part = part
+      ..mute = mute;
+    file._url = null;
+    _changed();
+  }
+
   /// Adds [text] to what is being written there.
   void write(String chat, String text) {
     if (_closed) return;
@@ -1636,7 +1664,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   void detach(String chat, Attachment file) {
     if (identical(file, toMark(chat))) _marked.remove(chat);
-    _attached[chat]?.remove(file);
+    if (_attached[chat]?.remove(file) ?? false) file.video?.delete();
     _changed();
   }
 
@@ -1655,7 +1683,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       for (final f in files) {
         // One that is up already stays there for the next try.
         if (f._url == null || isSealedFile(f._url!) != sealing) {
-          f._url = await (sealing ? _uploadSealed(f) : _link.upload(f.name, f.bytes, f.mime));
+          final now = await _ready(chat, f);
+          if (_closed) return;
+          f._url = await (sealing ? _uploadSealed(now) : _link.upload(now.name, now.bytes, now.mime));
         }
         if (_closed) return;
       }
@@ -1679,6 +1709,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         store.addWaiting(chat, _newId(), [if (text.trim().isNotEmpty) text.trim(), ...urls].join('\n'), _after(chat), urls: urls, quote: _answering.remove(chat));
       }
       _attached.remove(chat);
+      for (final f in files) {
+        f.video?.delete();
+      }
       _marked.remove(chat);
       drafts.remove(chat);
       lookAt(chat, '');
@@ -1687,6 +1720,25 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _changed();
     }
     _flush();
+  }
+
+  /// A waiting video as it goes up. Throws [LinkError].
+  Future<Attachment> _ready(String chat, Attachment f) async {
+    final video = f.video;
+    if (video == null) return f;
+    try {
+      final made = await video.ready(smaller: !isAgent(chat));
+      if (made == null) throw LinkError(tr('Couldn\'t trim {0}. Nothing was sent.', [f.name]));
+      final most = await maxFileSize();
+      if (most != null && made.bytes.length > most) {
+        throw LinkError(tr('{0} is too big ({1}). The limit is {2}.', [f.name, megabytes(made.bytes.length), megabytes(most)]));
+      }
+      return made.made
+          ? Attachment(name: '${p.basenameWithoutExtension(f.name)}.mp4', bytes: made.bytes, mime: 'video/mp4')
+          : Attachment(name: f.name, bytes: made.bytes, mime: f.mime);
+    } on FileSystemException {
+      throw LinkError(tr('Can\'t read {0}.', [f.name]));
+    }
   }
 
   /// Sends an attached picture by itself, encrypted, for an order that answers

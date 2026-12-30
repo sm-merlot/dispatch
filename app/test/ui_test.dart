@@ -44,6 +44,7 @@ import 'package:client/omemo/keys.dart';
 import 'package:client/chat/picture_menu.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/files/kept.dart';
+import 'package:client/files/shrink.dart';
 import 'package:client/location/live.dart';
 import 'package:client/location/location.dart';
 import 'package:client/omemo/files.dart';
@@ -55,6 +56,7 @@ import 'package:client/gifs/gifs.dart';
 import 'package:client/ui/big_emoji.dart';
 import 'package:client/ui/celebration.dart';
 import 'package:client/ui/looks.dart';
+import 'package:client/ui/trim_bar.dart';
 import 'package:client/ui/motifs.dart';
 import 'package:client/ui/theme.dart';
 import 'package:client/ui/app_lock.dart';
@@ -111,6 +113,7 @@ import 'package:moxxmpp/moxxmpp.dart' show XMLNode;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
+import 'package:video_player/video_player.dart' show VideoPlayer;
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import 'fake_call.dart';
@@ -339,6 +342,8 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       if (recorder != null) voiceRecorderProvider.overrideWithValue(recorder),
       if (player != null) voicePlayerProvider.overrideWithValue(player),
       if (plain != null) plainFileProvider.overrideWithValue(plain),
+      // It would leave the folder for plain files half made, for all tests after it.
+      videoFrameProvider.overrideWith((_, _) async => null),
       if (sounds != null) soundFetcherProvider.overrideWithValue(sounds),
       if (tiles != null) tilesProvider.overrideWithValue(tiles),
       if (places != null) placesProvider.overrideWithValue(places),
@@ -468,23 +473,26 @@ class FakePlayer implements VoicePlayer {
 
 class FakeVideo extends VideoPlayerPlatform {
   final did = <String>[];
-  final events = StreamController<VideoEvent>();
+  StreamController<VideoEvent> get events => _events[_last]!;
+  final _events = <int, StreamController<VideoEvent>>{};
+  int _last = 0;
   bool broken = false;
   @override
   Future<void> init() async {}
   @override
   Future<int?> createWithOptions(VideoCreationOptions options) async {
     did.add('open');
+    _events[++_last] = StreamController();
     if (broken) {
       events.addError(PlatformException(code: 'no'));
     } else {
       events.add(VideoEvent(eventType: VideoEventType.initialized, size: const Size(160, 90), duration: const Duration(seconds: 65)));
     }
-    return 1;
+    return _last;
   }
 
   @override
-  Stream<VideoEvent> videoEventsFor(int playerId) => events.stream;
+  Stream<VideoEvent> videoEventsFor(int playerId) => _events[playerId]!.stream;
   @override
   Future<void> play(int playerId) async => did.add('play');
   @override
@@ -2257,7 +2265,10 @@ void main() {
 
     await drop([put('icon.png', icon), put('notes.pdf', [1, 2]), put('film.mov', List.filled(1024 * 1024 + 1, 0))], until: 'film.mov is too big (2 MB). The limit is 1 MB.');
     expect(find.text('Drop to attach'), findsNothing);
-    expect(find.text('film.mov is too big (2 MB). The limit is 1 MB.'), findsOneWidget);
+    expect(find.text('film.mov is too big (2 MB). The limit is 1 MB.'), findsOneWidget, reason: 'on the page that is in front');
+    expect(find.text('Add a caption'), findsOneWidget);
+    await t.tap(find.byType(CloseButton));
+    await t.pumpAndSettle();
     expect(find.byTooltip('Remove icon.png'), findsOneWidget);
     expect(find.text('notes.pdf'), findsOneWidget);
     expect(link.uploaded, isEmpty);
@@ -8062,15 +8073,17 @@ void main() {
     await close(t);
   });
 
-  testWidgets('a video that waits to go is cut', (t) async {
+  testWidgets('a video is looked over, cut, muted and sent', (t) async {
     if (shots != null) await fonts(t);
     final (link, video) = (FakeLink(), FakeVideo());
     VideoPlayerPlatform.instance = video;
     final folder = Directory.systemTemp.createTempSync();
     addTearDown(() => folder.deleteSync(recursive: true));
+    final icon = File('../design/icon/icon-192.png').readAsBytesSync();
     Map<Object?, Object?>? asked;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (_) async => folder.path);
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dispatch/video'), (call) async {
+      if (call.method == 'frames') return List.filled((call.arguments as Map)['count']! as int, icon);
       asked = call.arguments as Map;
       File(asked!['to']! as String).writeAsBytesSync([1, 2, 3]);
       return true;
@@ -8087,24 +8100,58 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
-    clientOf(t).attach('ana@example.net', Attachment(name: 'beach.mov', bytes: Uint8List(9), mime: 'video/quicktime'));
+    final beach = File('${folder.path}/beach.mov')..writeAsBytesSync(List.filled(9, 1));
+    // A second one, to swipe to.
+    clientOf(t)
+      ..attach('ana@example.net', Attachment.video(name: 'beach.mov', video: WaitingVideo(beach, 9), mime: 'video/quicktime'))
+      ..attach('ana@example.net', Attachment(name: 'sand.png', bytes: icon, mime: 'image/png'))
+      ..lookOver('ana@example.net');
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Cut beach.mov'));
+    expect(find.text('Add a caption'), findsOneWidget, reason: 'opens by itself');
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
-    final slider = t.getRect(find.byType(RangeSlider));
-    await t.dragFrom(slider.centerLeft + const Offset(24, 0), Offset(slider.width / 3, 0));
-    await t.tap(find.text('Sound'));
+    await t.tap(find.byTooltip('Turn the sound off'));
     await t.pumpAndSettle();
-    if (shots != null) {
+    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+
+    Future<void> shoot(String name) async {
+      if (shots == null) return;
       final box = t.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
       await t.runAsync(() async {
         final png = await (await box.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
-        await File('$shots/cut.png').writeAsBytes(png!.buffer.asUint8List());
+        await File('$shots/$name.png').writeAsBytes(png!.buffer.asUint8List());
       });
     }
+
+    final bar = t.getRect(find.byType(TrimBar));
+    final finger = await t.startGesture(bar.centerLeft + const Offset(24, 0));
+    await finger.moveBy(const Offset(30, 0));
+    await finger.moveBy(Offset(bar.width / 3 - 30, 0));
+    await t.pump();
+    expect(find.byType(VideoPlayer), findsNWidgets(2), reason: 'a preview above the line');
+    expect(video.did.where((d) => d.startsWith('seek')), isNotEmpty);
+    await shoot('look-trim');
+    await finger.up();
+    await t.pumpAndSettle();
+    expect(find.byType(VideoPlayer), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Add a caption'), 'The beach');
+    await t.pumpAndSettle();
+    await shoot('look-video');
+
+    await t.tap(find.bySemanticsLabel('sand.png').last);
+    await t.pumpAndSettle();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Crop'), findsOneWidget);
+    expect(find.byTooltip('Turn the sound on'), findsNothing);
+    await shoot('look-picture');
+    await t.tap(find.byTooltip('Remove sand.png'));
+    await t.pumpAndSettle();
     await t.runAsync(() async {
-      await t.tap(find.text('Done'));
-      for (var i = 0; i < 6; i++) {
+      await t.tap(find.byTooltip('Send'));
+      // Until it is up, also on a busy machine.
+      for (var i = 0; i < 200 && clientOf(t).attached('ana@example.net').isNotEmpty; i++) {
         await t.pump(const Duration(milliseconds: 100));
         await Future<void>.delayed(const Duration(milliseconds: 40));
       }
@@ -8113,8 +8160,9 @@ void main() {
     expect(asked!['mute'], isTrue);
     expect(asked!['start'], greaterThan(10000));
     expect(asked!['end'], 65000);
-    final f = clientOf(t).attached('ana@example.net').single;
-    expect((f.name, f.mime, f.bytes.length), ('beach.mp4', 'video/mp4', 3));
+    expect(link.uploaded.last, endsWith('.mp4'));
+    expect(clientOf(t).attached('ana@example.net'), isEmpty);
+    expect(beach.existsSync(), isFalse, reason: 'the copy goes once it is sent');
     await close(t);
   });
 

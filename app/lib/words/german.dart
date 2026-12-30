@@ -916,7 +916,6 @@ const inGerman = {
   'Not connected. Vote not sent.': 'Keine Verbindung. Stimme nicht gesendet.',
   'This device can\'t read messages from before it was added. To see them, restore a backup from another device.': 'Dieses Gerät kann Nachrichten von vor seiner Zeit nicht lesen. Um sie zu sehen, stell ein Backup von einem anderen Gerät wieder her.',
   'You switched off some of {0}\'s devices. They can\'t read your messages.': 'Du hast manche Geräte von {0} ausgeschaltet. Sie können deine Nachrichten nicht lesen.',
-  'Compressing video…': 'Video wird komprimiert…',
   '{0} is too big ({1}). The limit is {2}.': '{0} ist zu groß ({1}). Das Limit ist {2}.',
   "Can't read {0}.": '{0} lässt sich nicht lesen.',
   'Drop to attach': 'Loslassen zum Anhängen',
@@ -1001,7 +1000,6 @@ const inGerman = {
   'Record a voice message': 'Sprachnachricht aufnehmen',
   'Send': 'Senden',
   'Edit {0}': '{0} bearbeiten',
-  'Cut {0}': '{0} kürzen',
   'Remove {0}': '{0} entfernen',
   // ui/code.dart
   'Copied': 'Kopiert',
@@ -1349,6 +1347,12 @@ const inGerman = {
   'Zoom {0}': 'Zoom {0}',
   'Text': 'Text',
   'Drag the edges': 'Zieh an den Rändern',
+  'Rotate': 'Drehen',
+  'Add a caption': 'Beschreibung hinzufügen',
+  'Turn the sound off': 'Ton ausschalten',
+  'Turn the sound on': 'Ton einschalten',
+  'Couldn\'t trim {0}. Nothing was sent.': '{0} konnte nicht gekürzt werden. Es wurde nichts gesendet.',
+  'End': 'Ende',
   // ui/picture_options.dart
   'Square': 'Quadrat',
   'Portrait': 'Hochformat',
@@ -1487,7 +1491,6 @@ const inGerman = {
   '{0} unread messages': '{0} ungelesene Nachrichten',
   // ui/video_editor.dart
   'This device can\'t play this video, so you can\'t trim it here.': 'Dieses Gerät kann das Video nicht abspielen, also lässt es sich hier nicht kürzen.',
-  'That didn\'t work. The video wasn\'t changed.': 'Das hat nicht geklappt. Das Video ist unverändert.',
   'Pause': 'Pause',
   '{0} to {1} ({2})': '{0} bis {1} ({2})',
   // ui/video_view.dart

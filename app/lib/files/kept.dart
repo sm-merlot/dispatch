@@ -36,6 +36,9 @@ class KeptFiles {
     return [for (final b in hash.bytes) b.toRadixString(16).padLeft(2, '0')].join();
   }
 
+  /// Under this address is kept what a video looks like.
+  static String frameOf(String url) => '${url.split('#').first}?frame';
+
   static final isName = RegExp(r'^[0-9a-f]{64}$');
 
   Future<Uint8List?> read(String url) async {
@@ -46,6 +49,14 @@ class KeptFiles {
     } on FileSystemException {
       return null;
     }
+  }
+
+  /// The file itself, still encrypted.
+  Future<File?> find(String url) async {
+    final folder = await this.folder();
+    if (folder == null) return null;
+    final file = File(p.join(folder.path, await nameOf(url)));
+    return await file.exists() ? file : null;
   }
 
   Future<void> keep(String url, Uint8List sealed) async {
@@ -64,7 +75,10 @@ class KeptFiles {
 
   Future<void> forget(String url) async {
     final folder = await this.folder();
-    if (folder != null) File(p.join(folder.path, await nameOf(url))).delete().ignore();
+    if (folder == null) return;
+    for (final what in [url, frameOf(url)]) {
+      File(p.join(folder.path, await nameOf(what))).delete().ignore();
+    }
   }
 
   Future<List<File>> all() async {
@@ -92,6 +106,9 @@ class KeptFiles {
 
 /// Tests put another one here: these are real files.
 KeptFiles keptFiles = KeptFiles();
+
+/// The limits of a file, in whole ones.
+String megabytes(int bytes) => '${(bytes / (1024 * 1024)).ceil()} MB';
 
 /// In words: 3.4 MB.
 String sizeWords(int bytes) => bytes < 1000000

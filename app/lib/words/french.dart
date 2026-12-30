@@ -924,7 +924,6 @@ const _french = {
   'Not connected. Vote not sent.': 'Pas de connexion. Vote non envoyé.',
   'This device can\'t read messages from before it was added. To see them, restore a backup from another device.': 'Cet appareil ne peut pas lire les messages d’avant son ajout. Pour les voir, restaure une sauvegarde d’un autre appareil.',
   'You switched off some of {0}\'s devices. They can\'t read your messages.': 'Tu as désactivé certains appareils de {0}. Ils ne peuvent pas lire tes messages.',
-  'Compressing video…': 'Compression de la vidéo…',
   '{0} is too big ({1}). The limit is {2}.': '{0} est trop gros ({1}). La limite est de {2}.',
   "Can't read {0}.": 'Impossible de lire {0}.',
   'Drop to attach': 'Dépose pour joindre',
@@ -1009,7 +1008,6 @@ const _french = {
   'Record a voice message': 'Enregistrer un message vocal',
   'Send': 'Envoyer',
   'Edit {0}': 'Modifier {0}',
-  'Cut {0}': 'Couper {0}',
   'Remove {0}': 'Retirer {0}',
   // ui/code.dart
   'Copied': 'Copié',
@@ -1356,6 +1354,12 @@ const _french = {
   'Zoom {0}': 'Zoom {0}',
   'Text': 'Texte',
   'Drag the edges': 'Fais glisser les bords',
+  'Rotate': 'Pivoter',
+  'Add a caption': 'Ajoute une légende',
+  'Turn the sound off': 'Couper le son',
+  'Turn the sound on': 'Remettre le son',
+  'Couldn\'t trim {0}. Nothing was sent.': 'Impossible de couper {0}. Rien n’a été envoyé.',
+  'End': 'Fin',
   // ui/picture_options.dart
   'Square': 'Carré',
   'Portrait': 'Portrait',
@@ -1494,7 +1498,6 @@ const _french = {
   '{0} unread messages': '{0} messages non lus',
   // ui/video_editor.dart
   'This device can\'t play this video, so you can\'t trim it here.': 'Cet appareil ne peut pas lire cette vidéo, donc pas la couper ici.',
-  'That didn\'t work. The video wasn\'t changed.': 'Ça n’a pas marché. La vidéo n’a pas changé.',
   'Pause': 'Pause',
   '{0} to {1} ({2})': 'De {0} à {1} ({2})',
   // ui/video_view.dart
