@@ -9,6 +9,9 @@
 #   A message from another session ("[From home] ...") says nothing about
 #   where the owner is, so it leaves the flag alone, unless it carries the
 #   dispatcher's "Reply in Dispatch." or "no Dispatch messages".
+#   So do the prompts that Claude Code submits itself, such as the report of a
+#   subagent or of a background task, and the request to wrap up.
+#   A reminder counts as from the phone: nobody is at the terminal for it.
 # PermissionRequest: if the flag is set, they are not at the terminal, so send
 #   the request with the actual command; their reply (yes / always / no) is
 #   pressed in the dialog by the agent server.
@@ -30,17 +33,21 @@ case "$event" in
   UserPromptSubmit)
     mkdir -p "$FLAGS" 2>/dev/null || exit 0
     find "$FLAGS" -type f -mtime +30 -delete 2>/dev/null   # of conversations long gone
-    if jq -e '(.prompt // "") | startswith("[Respond with notify skill]")' <<<"$in" >/dev/null 2>&1; then
-      touch "$FLAGS/$sid"
-    elif jq -e '(.prompt // "") | startswith("[From ")' <<<"$in" >/dev/null 2>&1; then
-      if jq -e '.prompt | test("no Dispatch messages")' <<<"$in" >/dev/null 2>&1; then
-        rm -f "$FLAGS/$sid"
-      elif jq -e '.prompt | test("Reply in Dispatch[.]")' <<<"$in" >/dev/null 2>&1; then
-        touch "$FLAGS/$sid"
-      fi
-    else
-      rm -f "$FLAGS/$sid"
-    fi
+    case "$(jq -r '
+      # Long ones come wrapped as pasted text, the first one of a fresh agent
+      # after its notes.
+      (.prompt // "") | sub("^\\s*(<pasted_content[^>]*>\\s*)?"; "")
+      | if startswith("[Session ") and contains("[End of notes.]")
+        then (split("[End of notes.]")[1:] | join("[End of notes.]")) | sub("^\\s+"; "") else . end
+      | if startswith("[Respond with notify skill]") then "on"
+        elif startswith("[From ") then
+          if contains("no Dispatch messages") then "off" elif contains("Reply in Dispatch.") then "on" else "keep" end
+        elif test("^\\[Reminder [0-9]") then "on"
+        elif . == "" or test("^(<[a-z][a-z-]*[ >]|\\[(Wrap-up from session\\.sh|SYSTEM NOTIFICATION|Subagent hand-back|Your previous response)|This session is being continued)") then "keep"
+        else "off" end' <<<"$in" 2>/dev/null)" in
+      on) touch "$FLAGS/$sid" ;;
+      off) rm -f "$FLAGS/$sid" ;;
+    esac
     ;;
   PermissionRequest)
     [ -f "$FLAGS/$sid" ] && [ -x "$SEND" ] || exit 0
