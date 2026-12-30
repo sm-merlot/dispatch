@@ -109,7 +109,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
 import 'package:libsignal_protocol_dart/libsignal_protocol_dart.dart' show IdentityKey, SignalProtocolAddress;
-import 'package:moxxmpp/moxxmpp.dart' show XMLNode;
+import 'package:moxxmpp/moxxmpp.dart' show Stanza, XMLNode;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
@@ -3913,6 +3913,41 @@ void main() {
       expect(find.text('Only people in this group can read your messages.'), findsOneWidget);
       await t.tap(find.text('Close'));
       await t.pumpAndSettle();
+
+      // Who has seen one's own message: the double tick needs everybody.
+      final at = DateTime.now().toUtc();
+      Finder ticks(String label) => find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == label);
+      client.store.addAll([
+        Incoming(chat: room, mine: false, sender: 'ana@example.net', at: at, got: 'g1'),
+        Incoming(chat: room, mine: false, sender: 'ana@example.net', at: at, displayed: 'g3'),
+      ]);
+      client.write(room, '');
+      await t.pumpAndSettle();
+      expect(ticks('Delivered'), findsNothing);
+      await t.longPress(find.text('Who brings the cake?').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Message details'));
+      await t.pumpAndSettle();
+      expect(find.text('Read by 1/2'), findsOneWidget);
+      expect(find.text('Not known yet'), findsOneWidget);
+      // It goes on while one looks.
+      client.store.addAll([Incoming(chat: room, mine: false, sender: 'bo@example.net', at: at, got: 'g2')]);
+      client.write(room, '');
+      await t.pumpAndSettle();
+      expect(find.text('Delivered to 1/2'), findsOneWidget);
+      expect(find.text('Not known yet'), findsNothing);
+      await shoot?.call('details');
+      await t.tapAt(const Offset(200, 20));
+      await t.pumpAndSettle();
+      expect(ticks('Delivered'), findsWidgets);
+      client.store.addAll([Incoming(chat: room, mine: false, sender: 'bo@example.net', at: at, displayed: 'g4')]);
+      client.write(room, '');
+      await t.pumpAndSettle();
+      expect(ticks('Read'), findsWidgets);
+      // What goes out: that it may be shown, unless receipts are off.
+      Stanza marker() => link.sent.lastWhere((s) => s.firstTag('displayed', xmlns: markersNs) != null);
+      expect((marker().to, marker().type, marker().firstTag('shown', xmlns: seenNs) != null), (room, 'groupchat', true));
+
       final photo = base64Encode((await t.runAsync(() async {
         final drawing = ui.PictureRecorder();
         ui.Canvas(drawing).drawRect(const Rect.fromLTWH(0, 0, 480, 252),

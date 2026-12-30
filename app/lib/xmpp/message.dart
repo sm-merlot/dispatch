@@ -6,6 +6,9 @@ import 'link.dart';
 
 const receiptsNs = 'urn:xmpp:receipts';
 const markersNs = 'urn:xmpp:chat-markers:0';
+
+/// In a group: that messages arrived, and that who read them may be shown.
+const seenNs = 'urn:dispatch:seen:0';
 const statesNs = 'http://jabber.org/protocol/chatstates';
 const reactionsNs = 'urn:xmpp:reactions:0';
 const correctNs = 'urn:xmpp:message-correct:0';
@@ -106,6 +109,7 @@ class Incoming {
     this.reactsTo,
     this.reactions = const [],
     this.received,
+    this.got,
     this.displayed,
     this.typing,
     this.error,
@@ -166,6 +170,9 @@ class Incoming {
   final List<String> reactions;
   final String? received;
   final String? displayed;
+
+  /// In a group: all up to this message arrived at [sender].
+  final String? got;
 
   final bool? typing;
 
@@ -248,8 +255,10 @@ class Incoming {
       reactsTo: reactions?.attributes['id'] as String?,
       reactions: [for (final r in reactions?.findTags('reaction') ?? const <XMLNode>[]) r.innerText().trim()],
       received: about('received', receiptsNs),
-      // Who read what in a group isn't shown.
-      displayed: room != null && !mine ? null : about('displayed', markersNs),
+      got: room != null && !mine ? about('got', seenNs) : null,
+      // In a group only from those who let it be shown. The marker is there
+      // without that too, for their other devices.
+      displayed: room != null && !mine && m.firstTag('shown', xmlns: seenNs) == null ? null : about('displayed', markersNs),
       sender: room == null || mine ? null : sender,
       invite: invite?.toLowerCase(),
       wantsReceipt: !mine && !aside && body.isNotEmpty && m.firstTag('request', xmlns: receiptsNs) != null,
@@ -400,9 +409,16 @@ Stanza receivedMessage(String to, String id, String target) => _message(to, id, 
       XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
     ]);
 
+/// Says to a group that all up to [target] arrived.
+Stanza gotMessage(String to, String id, String target) => _message(to, id, [
+      XMLNode.xmlns(tag: 'got', xmlns: seenNs, attributes: {'id': target}),
+      XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
+    ]);
+
 /// Says the chat was read up to [target]; the account's other devices get it
-/// too.
-Stanza displayedMessage(String to, String id, String target) => _message(to, id, [
+/// too. [shown]: the others in the group may see it.
+Stanza displayedMessage(String to, String id, String target, {bool shown = false}) => _message(to, id, [
       XMLNode.xmlns(tag: 'displayed', xmlns: markersNs, attributes: {'id': target}),
+      if (shown) XMLNode.xmlns(tag: 'shown', xmlns: seenNs),
       XMLNode.xmlns(tag: 'store', xmlns: hintsNs),
     ]);

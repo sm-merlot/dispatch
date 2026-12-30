@@ -54,6 +54,7 @@ void main() {
     expect((yes.sender, yes.mine, yes.secrecy), ('bob@localhost', false, Secrecy.encrypted));
     expect((yes.quote!.mine, yes.quote!.text), (true, 'Dinner at eight?'));
     expect(a.unread(), {room: 1});
+    expect(a.store.messages(room).last.at, b.store.messages(room).last.at, reason: "the server's time, not that of alice's device");
 
     c = user('carol', file('c'));
     await until(() => bodies(c).length == 2, 'carol reads what was written meanwhile');
@@ -76,6 +77,19 @@ void main() {
     // Read on one device, read on all.
     a.markRead(room);
     expect(a.unread(), isEmpty);
+
+    // Who has it, and who read it: the archive keeps both.
+    final asked = b.store.messages(room).last;
+    expect(asked.body, 'Dinner at eight?');
+    Set<String> saw(bool read) => {for (final MapEntry(:key, :value) in a.store.whoSaw(room, a.store.messages(room).last.at).entries) if (!read || value.read != null) key};
+    await until(() => saw(false).containsAll({b.account, c.account}), 'alice knows that both have it');
+    b.markRead(room);
+    await until(() => saw(true).contains(b.account), 'alice knows that bob read it');
+    c
+      ..setHidesRead(true)
+      ..markRead(room);
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(saw(true), {b.account}, reason: 'carol does not let it be shown');
 
     await a.groups.rename(room, 'The family');
     await until(() => c.person(room)?.title == 'The family', 'renamed');

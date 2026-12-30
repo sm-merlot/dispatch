@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show min;
 
 import 'package:sqlite3/sqlite3.dart';
 
@@ -316,6 +317,19 @@ class ChatStore {
       ''');
     }
     if (version < 14) _db.execute('PRAGMA user_version = 14');
+    if (version < 15) {
+      // Who in a group has all messages until up_to, or has read them, and
+      // since when.
+      _db.execute('''
+        BEGIN;
+        CREATE TABLE seen(
+          chat TEXT NOT NULL, member TEXT NOT NULL, read INTEGER NOT NULL, up_to INTEGER NOT NULL, at INTEGER NOT NULL,
+          PRIMARY KEY(chat, member, read, up_to)
+        );
+        PRAGMA user_version = 15;
+        COMMIT;
+      ''');
+    }
     keys.forgetUsed(DateTime.now());
   }
 
@@ -395,7 +409,7 @@ class ChatStore {
         hidden.add(chat);
         _setMeta('hidden chats', jsonEncode([...hidden]));
         _dropped.addAll([for (final r in _db.select('SELECT url FROM messages WHERE chat = ? AND url IS NOT NULL', [chat])) ..._split(r['url'])]);
-        for (final table in ['messages', 'reactions', 'changes', 'early_receipts', 'forgotten', 'chats']) {
+        for (final table in ['messages', 'reactions', 'changes', 'early_receipts', 'forgotten', 'chats', 'seen']) {
           _db.execute('DELETE FROM $table WHERE chat = ?', [chat]);
         }
         _db.execute('DELETE FROM meta WHERE key IN (?, ?, ?, ?)', ['menu $chat', 'options $chat', 'hidden loras $chat', 'before $chat']);
@@ -451,7 +465,7 @@ class ChatStore {
 
   void wipe() {
     _together(() {
-      for (final table in ['messages', 'previews', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'chosen_names', 'groups', 'meta', ...KeyStore.tables]) {
+      for (final table in ['messages', 'previews', 'forgotten', 'changes', 'reactions', 'early_receipts', 'chats', 'pictures', 'contacts', 'chosen_names', 'groups', 'seen', 'meta', ...KeyStore.tables]) {
         _db.execute('DELETE FROM $table');
       }
     });
@@ -480,6 +494,12 @@ class ChatStore {
           [Delivery.delivered.index, at, m.chat, target]);
       // Read backwards, a chat gives the receipt before the message.
       if (_db.updatedRows == 0) _db.execute('INSERT OR IGNORE INTO early_receipts VALUES(?, ?)', [m.chat, target]);
+      return;
+    }
+    if (m.got ?? (m.sender == null ? null : m.displayed) case final target?) {
+      final known = _db.select('SELECT at FROM messages WHERE chat = ? AND id = ?', [m.chat, target]).firstOrNull;
+      _db.execute('INSERT INTO seen VALUES(?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET at = min(at, excluded.at)',
+          [m.chat, m.sender, m.got == null ? 1 : 0, known?['at'] ?? at, at]);
       return;
     }
     if (m.displayed case final target?) {
@@ -819,6 +839,14 @@ class ChatStore {
       'SELECT 1 FROM messages WHERE (archive_id = ? OR chat = ? AND mine = ? AND id = ?) AND secrecy <> ?',
       [m.archiveId, m.chat, m.mine ? 1 : 0, m.id, Secrecy.unreadable.index]).isNotEmpty;
 
+  /// Written here, a message has this device's time until it comes back from
+  /// the group. The others' have the server's: an answer could come first.
+  void timed(Incoming m) {
+    if (!m.mine) return;
+    _db.execute('UPDATE messages SET archive_id = ?, at = ? WHERE chat = ? AND mine = 1 AND id = ? AND archive_id IS NULL',
+        [m.archiveId, m.at.millisecondsSinceEpoch, m.chat, m.id]);
+  }
+
   /// True when that changed anything.
   bool confirm(String id) {
     _db.execute('UPDATE messages SET delivery = ? WHERE id = ? AND mine = 1 AND delivery = ?',
@@ -858,8 +886,23 @@ class ChatStore {
 
   /// The newest [limit] messages, newest first. Without [moves], those in
   /// games are left out.
-  List<ChatMessage> messages(String chat, {int limit = 60, bool moves = true}) {
-    final theirRead = hidesRead ? 0 : _db.select('SELECT their_read_at FROM chats WHERE chat = ?', [chat]).firstOrNull?['their_read_at'] as int? ?? 0;
+  /// With the [others] of a group, a message counts as delivered or read once
+  /// it is for all of them.
+  List<ChatMessage> messages(String chat, {int limit = 60, bool moves = true, Iterable<String>? others}) {
+    final int theirRead, theirGot;
+    if (others == null) {
+      theirRead = hidesRead ? 0 : _db.select('SELECT their_read_at FROM chats WHERE chat = ?', [chat]).firstOrNull?['their_read_at'] as int? ?? 0;
+      theirGot = 0;
+    } else {
+      final upTo = {
+        for (final r in _db.select('SELECT member, max(up_to) AS got, max(CASE WHEN read = 1 THEN up_to ELSE 0 END) AS read FROM seen WHERE chat = ? GROUP BY member', [chat]))
+          r['member'] as String: r,
+      };
+      int all(String what) => others.isEmpty ? 0 : others.map((o) => upTo[o]?[what] as int? ?? 0).reduce(min);
+      theirRead = hidesRead ? 0 : all('read');
+      // What was read has arrived. That too isn't told with receipts off.
+      theirGot = all('got');
+    }
     return [
       for (final r in _db.select(
           'SELECT m.*, (SELECT group_concat(t.emojis, char(10)) FROM reactions t '
@@ -868,8 +911,26 @@ class ChatStore {
           'LEFT JOIN reactions o ON o.chat = m.chat AND o.target = m.id AND o.mine = 1 '
           'WHERE m.chat = ? ${moves ? '' : 'AND substr(m.body, 1, 2) <> ? '}ORDER BY m.at DESC, m.seq DESC LIMIT ?',
           [chat, if (!moves) GameMessage.hidden, limit]))
-        _read(r, theirRead),
+        _read(r, theirRead, theirGot),
     ];
+  }
+
+  /// When the message of [at] in a group arrived at each of the others, and
+  /// when they read it, as far as that is known.
+  Map<String, ({DateTime? got, DateTime? read})> whoSaw(String chat, DateTime at) {
+    final saw = <String, ({DateTime? got, DateTime? read})>{};
+    for (final r in _db.select('SELECT member, read, min(at) AS at FROM seen WHERE chat = ? AND up_to >= ? GROUP BY member, read ORDER BY read',
+        [chat, at.millisecondsSinceEpoch])) {
+      final (who, then) = (r['member'] as String, DateTime.fromMillisecondsSinceEpoch(r['at'] as int, isUtc: true));
+      if (r['read'] == 0) {
+        saw[who] = (got: then, read: null);
+      } else {
+        final got = saw[who]?.got;
+        // What was read has arrived.
+        saw[who] = (got: got == null || got.isAfter(then) ? then : got, read: hidesRead ? null : then);
+      }
+    }
+    return saw;
   }
 
   /// Who reacted to these messages, and with what: one's own first. [sender]
@@ -888,9 +949,10 @@ class ChatStore {
   static String? _lines(List<String> urls) => urls.isEmpty ? null : urls.join('\n');
   static List<String> _split(Object? s) => [for (final l in (s as String? ?? '').split('\n')) if (l.isNotEmpty) l];
 
-  static ChatMessage _read(Row r, int theirRead) {
-    final delivery = Delivery.values[r['delivery'] as int];
+  static ChatMessage _read(Row r, int theirRead, [int theirGot = 0]) {
+    var delivery = Delivery.values[r['delivery'] as int];
     final at = r['at'] as int;
+    if (delivery == Delivery.sent && at <= theirGot) delivery = Delivery.delivered;
     return ChatMessage(
       id: r['id'] as String,
       mine: r['mine'] == 1,
