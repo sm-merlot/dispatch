@@ -22,6 +22,12 @@ usage: session.sh list                                every agent: running or cl
        session.sh wrapped <name> waiting|done|busy ["<note>"]    (the agent itself, last step of a wrap-up)
        session.sh status [--name <name>] <text>       the calling agent's line on the board
        session.sh title <name> <title>                the name that Dispatch shows
+       session.sh reminders                           everybody's reminders, with their numbers
+       session.sh remind "<YYYY-MM-DD HH:MM>" [options] <text>     a reminder for the calling agent
+       session.sh remind --change <n> [--at "<YYYY-MM-DD HH:MM>"] [options] [<text>]
+       session.sh remind --delete <n>
+                  options: --every day|week|month|once, --start|--no-start (this agent, with the text),
+                           --notify|--no-notify (the owner, when it is due); both are on at first
        session.sh name-of <pane>                      the agent in a tmux pane, if any
 EOF
   exit 2
@@ -93,6 +99,32 @@ case "$cmd" in
     [ -n "${1:-}" ] && [ -n "${2:-}" ] || usage
     name=$1; shift
     ask title "$(jq -cn --arg n "$name" --arg t "$*" '{name: $n, text: $t}')" 20 ;;
+  reminders) ask remind '{"list": true}' 20 ;;
+  remind)
+    json=$(jq -cn --arg p "$pane" '{pane: $p}')
+    add() { json=$(jq -c --arg k "$1" --argjson v "$2" '.[$k] = $v' <<<"$json"); }
+    str() { jq -cn --arg s "$1" '$s'; }
+    case "${1:-}" in
+      --change | --delete)
+        [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || usage
+        add id "$2"
+        [ "$1" = --change ] || add delete true
+        shift 2 ;;
+      "" | -*) usage ;;
+      *) add at "$(str "$1")"; shift ;;
+    esac
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --at | --every) [ -n "${2:-}" ] || usage; add "${1#--}" "$(str "$2")"; shift 2 ;;
+        --start | --notify) add "${1#--}" true; shift ;;
+        --no-start | --no-notify) add "${1#--no-}" false; shift ;;
+        --) shift; break ;;
+        -*) usage ;;
+        *) break ;;
+      esac
+    done
+    add text "$(str "$*")"
+    ask remind "$json" 20 ;;
   name-of)
     # From the registry, which the server keeps right: messages to the owner need
     # it, also while the server is away. Pane numbers are used again after a

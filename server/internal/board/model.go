@@ -92,4 +92,6 @@ type Snapshot struct {
 	// CanWatch: what an agent does can be read, and stopped
 	// (/v1/agents/<name>/steps and /stop).
 	CanWatch bool `json:"can_watch,omitempty"`
+	// CanRemind: there are reminders (/v1/reminders).
+	CanRemind bool `json:"can_remind,omitempty"`
 }

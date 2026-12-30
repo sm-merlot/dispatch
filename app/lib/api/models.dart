@@ -397,6 +397,74 @@ class Source {
   bool get pending => at == null && error == null;
 }
 
+/// How often a reminder comes.
+enum Every { once, day, week, month }
+
+/// Something for a later time: it starts an agent, tells the user, or both.
+class Reminder {
+  const Reminder({
+    this.id = 0,
+    required this.text,
+    this.agent = '',
+    this.by = '',
+    required this.at,
+    this.every = Every.once,
+    this.start = false,
+    this.notify = true,
+    this.trouble = '',
+    this.last,
+    this.done = false,
+  });
+
+  factory Reminder.fromJson(Json j) => Reminder(
+        id: j['id'] as int,
+        text: j['text'] as String,
+        agent: j['agent'] as String? ?? '',
+        by: j['by'] as String? ?? '',
+        at: _time(j['at'])!,
+        every: Every.values.asNameMap()[j['every']] ?? Every.once,
+        start: j['start'] == true,
+        notify: j['notify'] == true,
+        trouble: j['trouble'] as String? ?? '',
+        last: _time(j['last']),
+        done: j['done'] == true,
+      );
+
+  /// What the user can set.
+  Json toJson() => {
+        'text': text,
+        'agent': agent,
+        'at': at.millisecondsSinceEpoch ~/ 1000,
+        'every': every == Every.once ? '' : every.name,
+        'start': start,
+        'notify': notify,
+      };
+
+  Reminder copyWith({bool? start, bool? notify}) =>
+      Reminder(id: id, text: text, agent: agent, by: by, at: at, every: every, start: start ?? this.start, notify: notify ?? this.notify);
+
+  /// 0 for a new one.
+  final int id;
+  final String text;
+
+  /// Who starts with it, and whose chat it is told in. Empty: General's.
+  final String agent;
+
+  /// The agent that set it. Empty: the user.
+  final String by;
+  final DateTime at;
+  final Every every;
+  final bool start;
+  final bool notify;
+
+  /// Why the agent could not be given it yet.
+  final String trouble;
+
+  /// When it came the last time. [done]: and it won't again.
+  final DateTime? last;
+  final bool done;
+}
+
 class Board {
   const Board({
     required this.now,
@@ -414,6 +482,7 @@ class Board {
     this.agentLatest = '',
     this.canWrapUp = false,
     this.canWatch = false,
+    this.canRemind = false,
     this.projects = const [],
     this.projectsSource = const Source(),
     this.json,
@@ -435,6 +504,7 @@ class Board {
         agentLatest: j['agent_latest'] as String? ?? '',
         canWrapUp: j['can_wrap_up'] == true,
         canWatch: j['can_watch'] == true,
+        canRemind: j['can_remind'] == true,
         projects: _list(j['projects'], Project.fromJson),
         projectsSource: Source.fromJson(j['projects_source'] as Json?),
         json: j,
@@ -445,6 +515,9 @@ class Board {
 
   /// The server tells what an agent does, and can stop it.
   final bool canWatch;
+
+  /// The server keeps reminders.
+  final bool canRemind;
 
   /// Empty when the server can't read any.
   final List<Project> projects;

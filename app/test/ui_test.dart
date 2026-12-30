@@ -194,6 +194,27 @@ class _Window implements HostWindow {
   }
 }
 
+class _Reminders implements ReminderList {
+  _Reminders(this.all);
+  List<Reminder> all;
+  String? refusal;
+  @override
+  Future<List<Reminder>> read() async => refusal == null ? all : throw ServerFailure(refusal!);
+  @override
+  Future<List<Reminder>> put(Reminder r) async {
+    await read();
+    final made = r.id == 0 ? Reminder.fromJson({...r.toJson(), 'id': 9}) : r;
+    return all = [...all.where((o) => o.id != r.id), made]..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  @override
+  Future<List<Reminder>> delete(int id) async => all = [...all.where((o) => o.id != id)];
+  @override
+  ServerConfig get config => throw UnimplementedError();
+  @override
+  http.Client Function() get newClient => throw UnimplementedError();
+}
+
 class _Watch implements AgentWatch {
   final asked = <String>[];
   Steps now = const Steps();
@@ -242,7 +263,8 @@ const signedIn = ChatAccount(address: 'me@example.org', password: 'pw');
 
 DateTime ago(int minutes) => DateTime.now().toUtc().subtract(Duration(minutes: minutes));
 
-Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false, bool canWatch = false, Asking? asking}) => Board(
+Board board({Source sessions = const Source(), Source alerts = const Source(), List<Alert>? firing, bool canWrapUp = false, bool canWatch = false, bool canRemind = false, Asking? asking}) => Board(
+      canRemind: canRemind,
       canWrapUp: canWrapUp,
       canWatch: canWatch,
       now: DateTime.now().toUtc(),
@@ -1751,6 +1773,75 @@ void main() {
       await close(t);
     });
   }
+
+  testWidgets('lists the reminders, sets, changes and deletes them', (t) async {
+    if (Platform.environment['SHOTS'] != null) await fonts(t);
+    final list = _Reminders([
+      Reminder(id: 1, text: 'Move the notes bot to the new servers, before February.', agent: 'home', by: 'home', at: ago(-12 * 24 * 60), start: true),
+      Reminder(id: 2, text: 'Look at the backups', agent: 'getchops', at: ago(-20 * 24 * 60), every: Every.month, start: true, notify: false, trouble: 'something half-typed is in its input box'),
+      Reminder(id: 3, text: 'Water the plants', at: ago(60), last: ago(60), done: true),
+    ]);
+    final feed = await open(t, more: [remindersProvider.overrideWithValue(list)]);
+    await send(t, feed, board());
+    expect(find.byTooltip('Reminders'), findsNothing); // an older server
+    await send(t, feed, board(canRemind: true));
+    await look(t, 'reminders_button');
+    list.refusal = 'the server can\'t be reached';
+    await t.tap(find.byTooltip('Reminders'));
+    await t.pumpAndSettle();
+    expect(find.text('the server can\'t be reached'), findsOneWidget);
+    list.refusal = null;
+    await t.tap(find.text('Try again'));
+    await t.pumpAndSettle();
+    expect(find.text('Home · set by Home'), findsOneWidget);
+    expect(find.text('Get Chops · Every month'), findsOneWidget);
+    expect(find.text('Not delivered yet: something half-typed is in its input box'), findsOneWidget);
+    expect(t.getTopLeft(find.text('Past')).dy, lessThan(t.getTopLeft(find.text('Water the plants')).dy));
+    await look(t, 'reminders');
+
+    // One of the two stays on.
+    FilterChip chip(String label, int i) => t.widget(find.widgetWithText(FilterChip, label).at(i));
+    expect(chip('Start the agent', 1).onSelected, isNull);
+    await t.tap(find.widgetWithText(FilterChip, 'Notify me').first);
+    await t.pumpAndSettle();
+    final home = list.all.firstWhere((r) => r.id == 1);
+    expect((home.start, home.notify), (true, false));
+    expect(chip('Start the agent', 0).onSelected, isNull);
+
+    // A new one, only for the user until an agent is chosen.
+    await t.tap(find.text('New reminder'));
+    await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save')).onPressed, isNull);
+    await t.enterText(find.widgetWithText(TextField, 'What about?'), 'Bins');
+    await t.pump();
+    expect(find.byType(SwitchListTile), findsNothing);
+    await t.tap(find.text('None, only for me'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Stitches').last);
+    await t.pumpAndSettle();
+    expect([for (final s in t.widgetList<SwitchListTile>(find.byType(SwitchListTile))) s.value], [true, true]);
+    await look(t, 'reminder_new');
+    list.refusal = 'that time is over';
+    await t.ensureVisible(find.text('Save'));
+    await t.tap(find.text('Save'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Save'), findsOneWidget); // still open, with what was typed
+    list.refusal = null;
+    await t.pumpAndSettle(const Duration(seconds: 5));
+    await t.tap(find.text('Save'));
+    await t.pumpAndSettle();
+    final made = list.all.firstWhere((r) => r.id == 9), at = made.at.toLocal(), tomorrow = DateTime.now().add(const Duration(days: 1));
+    expect((made.text, made.agent, made.start, made.notify, at.hour, at.minute, at.day), ('Bins', 'stitches', true, true, 9, 0, tomorrow.day));
+
+    await t.tap(find.text('Bins'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Delete'));
+    await t.tap(find.text('Delete'));
+    await t.pumpAndSettle();
+    expect(find.text('Bins'), findsNothing);
+    await close(t);
+  });
 
   testWidgets('asks an agent to wrap up, where the server can', (t) async {
     final link = FakeLink();

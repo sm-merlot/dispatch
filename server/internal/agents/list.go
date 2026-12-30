@@ -63,12 +63,17 @@ func (t *Timers) whose(ctx context.Context, n Note) (string, error) {
 		}
 		return "", ErrUnknown
 	}
+	return t.runsIn(ctx, reg, n.Pane)
+}
+
+// runsIn names the agent in a pane.
+func (t *Timers) runsIn(ctx context.Context, reg map[string]entry, pane string) (string, error) {
 	running, err := t.Reader.running(ctx, reg)
 	if err != nil {
 		return "", err
 	}
 	for name, c := range running {
-		if n.Pane != "" && c.pane == n.Pane {
+		if pane != "" && c.pane == pane {
 			return name, nil
 		}
 	}

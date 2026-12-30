@@ -37,10 +37,10 @@ func TestAgentProxy(t *testing.T) {
 	if w := post("/v1/agents/demo/wrapup", "inner"); w.Code != 401 || asked != "" {
 		t.Errorf("wrong token: %d, asked %q", w.Code, asked)
 	}
-	for in, want := range map[int]int{202: 202, 404: 404, 409: 409, 503: 503, 401: 502, 500: 502} {
+	for in, want := range map[int]int{202: 202, 404: 404, 409: 409, 422: 422, 503: 503, 401: 502, 500: 502} {
 		status, news = in, 0
 		w := post("/v1/agents/demo/wrapup", "outer")
-		if w.Code != want || (news == 1) != (in == 202) || (want == 409) != strings.Contains(w.Body.String(), "already asked") && want != 404 && want != 503 {
+		if w.Code != want || (news == 1) != (in == 202) || (want == 409) != strings.Contains(w.Body.String(), "already asked") && want != 404 && want != 422 && want != 503 {
 			t.Errorf("%d: %d %q, news %d", in, w.Code, w.Body, news)
 		}
 	}

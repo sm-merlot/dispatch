@@ -138,6 +138,34 @@ void main() {
       expect(await asked(), 'the server can\'t be reached');
     });
 
+    test('keeps reminders', () async {
+      final asked = <String>[];
+      var (status, body) = (200, '{"reminders":[{"id":3,"text":"é","agent":"home","by":"home","at":100,"every":"week","start":true,"notify":false,"trouble":"busy","last":50}]}');
+      answer = (r) async {
+        asked.add('${r.method} ${r.uri.path} ${await utf8.decodeStream(r)}'.trim());
+        r.response.headers.contentType = ContentType.json;
+        r.response
+          ..statusCode = status
+          ..write(body)
+          ..close();
+      };
+      final list = ReminderList(config());
+      final r = (await list.read()).single;
+      expect((r.id, r.text, r.agent, r.by, r.every, r.start, r.notify, r.trouble, r.done), (3, 'é', 'home', 'home', Every.week, true, false, 'busy', false));
+      expect(r.last!.isBefore(r.at), isTrue);
+      await list.put(r);
+      await list.put(Reminder(text: 'Bins', at: DateTime.fromMillisecondsSinceEpoch(200000)));
+      await list.delete(3);
+      expect(asked, [
+        'GET /v1/reminders',
+        'PUT /v1/reminders/3 {"text":"é","agent":"home","at":100,"every":"week","start":true,"notify":false}',
+        'POST /v1/reminders {"text":"Bins","agent":"","at":200,"every":"","start":false,"notify":true}',
+        'DELETE /v1/reminders/3',
+      ]);
+      (status, body) = (422, 'that time is over');
+      await expectLater(list.put(r), throwsA(isA<ServerFailure>().having((e) => e.message, 'why', 'that time is over')));
+    });
+
     test('reads what an agent did, and stops it', () async {
       final asked = <String>[];
       answer = (r) {

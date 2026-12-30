@@ -99,7 +99,7 @@ Future<String> _ask(ServerConfig config, String method, String path, {String? su
     if (res.statusCode == 200 || res.statusCode == 202) return utf8.decode(res.bodyBytes);
     final said = res.body.trim();
     throw ServerFailure(switch (res.statusCode) {
-      404 || 409 || 503 when said.isNotEmpty && said.length < 300 => said,
+      404 || 409 || 422 || 503 when said.isNotEmpty && said.length < 300 => said,
       _ => tr('the server answered {0}', [res.statusCode]),
     });
   } on ServerFailure {
@@ -163,6 +163,23 @@ Future<bool?> askAboutAccount(ServerConfig config, String account, {http.Client 
 /// Asks an agent to wrap up. Null when it will be asked, else why not.
 Future<String?> askToWrapUp(ServerConfig config, String agent, {http.Client Function() newClient = http.Client.new}) =>
     _why(_ofAgent(config, 'POST', agent, 'wrapup', newClient: newClient));
+
+/// The reminders on the server. Each answers with the list as it is then, or
+/// throws a [ServerFailure].
+class ReminderList {
+  const ReminderList(this.config, {this.newClient = http.Client.new});
+  final ServerConfig config;
+  final http.Client Function() newClient;
+
+  Future<List<Reminder>> _all(String method, String path, [Json? body]) async {
+    final answer = jsonDecode(await _ask(config, method, '/v1/reminders$path', body: body, newClient: newClient)) as Json;
+    return [for (final r in answer['reminders'] as List) Reminder.fromJson(r as Json)];
+  }
+
+  Future<List<Reminder>> read() => _all('GET', '');
+  Future<List<Reminder>> put(Reminder r) => r.id == 0 ? _all('POST', '', r.toJson()) : _all('PUT', '/${r.id}', r.toJson());
+  Future<List<Reminder>> delete(int id) => _all('DELETE', '/$id');
+}
 
 /// Looks at what agents do. Reading throws a [ServerFailure].
 class AgentWatch {
