@@ -342,6 +342,8 @@ Future<StreamController<Board>> open(WidgetTester t, {Size size = const Size(390
       if (recorder != null) voiceRecorderProvider.overrideWithValue(recorder),
       if (player != null) voicePlayerProvider.overrideWithValue(player),
       if (plain != null) plainFileProvider.overrideWithValue(plain),
+      // It would leave the folder for plain files half made, for all tests after it.
+      videoFrameProvider.overrideWith((_, _) async => null),
       if (sounds != null) soundFetcherProvider.overrideWithValue(sounds),
       if (tiles != null) tilesProvider.overrideWithValue(tiles),
       if (places != null) placesProvider.overrideWithValue(places),

@@ -49,8 +49,8 @@ Try-It 'h264 1280x720 sound 3 s' wide.mp4 e.mp4 @('1000', '4000')
 Try-It 'h264 1280x720 silent 3 s' wide.mp4 f.mp4 @('1000', '4000', 'mute')
 Try-It 'h264 1280x720 sound 6 s' apple.mov h.mp4
 Try-It 'ended with 1' broken.mp4 g.mp4
-# Pictures from it, in a format that Flutter reads, and the right way up.
-foreach ($film in @(@('wide.mp4', '240x135'), @('upright.mp4', '135x240'))) {
+# Pictures from it (Windows makes the sides even), in a format that Flutter reads, and the right way up.
+foreach ($film in @(@('wide.mp4', '240x136'), @('upright.mp4', '136x240'))) {
   $did = Start-Process .\video_test.exe -ArgumentList @('frames', "$out\$($film[0])", "$out\frame") -Wait -PassThru -NoNewWindow
   $about = ffprobe -v error -print_format json -show_streams "$out\frame9" | ConvertFrom-Json
   $is = "$($about.streams[0].width)x$($about.streams[0].height)"

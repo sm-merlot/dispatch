@@ -13,8 +13,13 @@ Future<Directory>? _swept;
 /// The first time, removes what an earlier run of the app that was killed left
 /// there.
 Future<Directory> plainFolder() => _swept ??= () async {
-      await (await _folder()).delete(recursive: true);
-      return _folder();
+      try {
+        await (await _folder()).delete(recursive: true);
+        return await _folder();
+      } on Object {
+        _swept = null; // the next one tries again
+        rethrow;
+      }
     }();
 
 /// [name] is only for its ending, which tells players what it is.
