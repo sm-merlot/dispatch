@@ -2,4 +2,4 @@
 "dispatch-app": minor
 ---
 
-Links are easier to copy: press long on a link, or right-click it, and choose "Copy link". A preview card copies its link the same way, and the list of links in a chat has a button for it.
+Press long on a message, or right-click it, for a menu with everything: react, reply, copy, forward, star, edit and delete. On a link it also has "Copy link", for exactly that one. On phones the small buttons beside the messages are gone, so messages have more room; "Select text" lets you copy only a part.

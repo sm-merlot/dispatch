@@ -974,6 +974,7 @@ const inGerman = {
   'Delivered': 'Zugestellt',
   'Read': 'Gelesen',
   'Copied: {0}': 'Kopiert: {0}',
+  'Select text': 'Text auswählen',
   'Copy link': 'Link kopieren',
   'Picture {0}': 'Bild {0}',
   'Not connected. Answer not sent.': 'Keine Verbindung. Antwort nicht gesendet.',

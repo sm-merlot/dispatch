@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../chat/previews.dart';
-import 'chat_screen.dart' show copyText, openLink;
+import 'chat_screen.dart' show openLink;
 import '../words/tr.dart';
 
 /// What the page behind a link says of itself.
@@ -52,8 +52,6 @@ class PreviewCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: small ? null : () => openLink(preview.url),
-          onLongPress: small ? null : () => copyText(context, preview.url),
-          onSecondaryTap: small ? null : () => copyText(context, preview.url),
           child: small
               ? Row(children: [if (picture != null) image(width: 64, height: 64), Expanded(child: words), remove])
               : ConstrainedBox(

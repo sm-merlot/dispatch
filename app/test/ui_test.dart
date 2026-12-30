@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' show Point, min;
 import 'dart:ui' as ui;
 
+import 'package:client/computer.dart';
 import 'package:client/api/board_client.dart';
 import 'package:client/api/models.dart';
 import 'package:client/calls/calls.dart';
@@ -25,6 +26,7 @@ import 'package:client/games/position.dart';
 import 'package:client/games/rows.dart';
 import 'package:client/stickers/own.dart';
 import 'package:client/ui/project_screen.dart';
+import 'package:client/ui/message_menu.dart';
 import 'package:client/ui/games/choices.dart' show RulesDialog;
 import 'package:client/ui/games/draw_page.dart';
 import 'package:client/ui/stickers.dart';
@@ -94,7 +96,7 @@ import 'package:client/ui/unread.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:client/xmpp/message.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -1212,21 +1214,21 @@ void main() {
     await t.pumpAndSettle();
     List<String> sent() =>
         [for (final r in link.sent.last.firstTag('reactions')!.children) r.innerText()];
-    await t.tap(find.byTooltip('React'));
+    await t.longPress(find.byType(PressArea));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('React with 👍'));
     await t.pumpAndSettle();
     expect(link.sent.last.firstTag('reactions')!.attributes['id'], 'q');
     expect(sent(), ['👍']);
     expect(find.text('👍'), findsOneWidget);
-    await t.tap(find.byTooltip('React'));
+    await t.longPress(find.byType(PressArea));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Remove 👍'));
     await t.pumpAndSettle();
     expect(sent(), isEmpty);
     expect(find.text('👍'), findsNothing);
     // Any other emoji, which is then there to take away.
-    await t.tap(find.byTooltip('React'));
+    await t.longPress(find.byType(PressArea));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Another emoji'));
     await t.pumpAndSettle();
@@ -1235,7 +1237,7 @@ void main() {
     await t.tap(find.text('🚀').last);
     await t.pumpAndSettle();
     expect(sent(), ['🚀']);
-    await t.tap(find.byTooltip('React'));
+    await t.longPress(find.byType(PressArea));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
     await t.tap(find.byTooltip('Remove 🚀'));
@@ -1244,7 +1246,7 @@ void main() {
     // A prompt has its buttons instead.
     link.receive(from('home', 'p', prompt));
     await t.pumpAndSettle();
-    expect(find.byTooltip('React'), findsOneWidget);
+    expect(find.byType(PressArea), findsOneWidget);
     await close(t);
   });
 
@@ -1300,23 +1302,84 @@ void main() {
     expect(copied, 'this');
     expect(find.text('Copied: this'), findsOneWidget);
     await t.pumpAndSettle(const Duration(seconds: 3));
-    // A long press on a link offers to copy all of it, and elsewhere not.
-    link.receive(from('home', 'd', 'See https://example.org/a/page?x=1 for more'));
-    await t.pumpAndSettle();
-    final linked = t.allRenderObjects.whereType<RenderEditable>().firstWhere((r) => r.text!.toPlainText().startsWith('See '));
-    Offset at(int start, int end) => linked.localToGlobal(linked.getRectForComposingRange(TextRange(start: start, end: end))!.center);
-    await t.longPressAt(at(12, 19));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Copy link'));
-    await t.pumpAndSettle();
-    expect(copied, 'https://example.org/a/page?x=1');
-    await t.pumpAndSettle(const Duration(seconds: 3));
-    await t.longPressAt(at(35, 38));
-    await t.pumpAndSettle();
-    expect(find.text('Select all'), findsOneWidget);
-    expect(find.text('Copy link'), findsNothing);
     await close(t);
   });
+
+  testWidgets('the menu of a message, by where it is pressed', (t) async {
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    final phone = !onComputer;
+    final link = FakeLink();
+    final feed = await open(t, account: MemoryAccount(signedIn), link: link);
+    await send(t, feed, board());
+    await t.pump();
+    link.online();
+    await t.pump();
+    await t.tap(find.text('Home'));
+    await t.pumpAndSettle();
+    const text = 'See https://example.org/a and https://example.org/b?x=1 for more';
+    link.receive(from('home', 'd', text));
+    await t.pumpAndSettle();
+    final shown = t.allRenderObjects.whereType<RenderEditable>().firstWhere((r) => r.text!.toPlainText().startsWith('See '));
+    Offset at(String word) => shown.localToGlobal(shown
+        .getBoxesForSelection(TextSelection(baseOffset: text.indexOf(word), extentOffset: text.indexOf(word) + word.length))
+        .first
+        .toRect()
+        .center);
+    Future<void> press(Offset at) async {
+      phone ? await t.longPressAt(at) : await t.tapAt(at, buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
+      await t.pumpAndSettle();
+      expect(find.text('Copy'), findsOneWidget);
+      expect(find.byTooltip('React with 👍'), findsOneWidget);
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+    }
+
+    Future<void> choose(String what) async {
+      await t.tap(find.text(what));
+      // Until what says "Copied" is gone, which is over the message.
+      await t.pumpAndSettle();
+      await t.pumpAndSettle(const Duration(seconds: 3));
+    }
+
+    await press(at('/a'));
+    await choose('Copy link');
+    expect(copied, 'https://example.org/a');
+    await press(at('x=1'));
+    await choose('Copy link');
+    expect(copied, 'https://example.org/b?x=1');
+    await press(at('more'));
+    expect(find.text('Copy link'), findsNothing);
+    expect(find.text('Select text'), phone ? findsOneWidget : findsNothing);
+    expect(find.byTooltip('Message options'), phone ? findsNothing : findsWidgets);
+    await choose('Copy');
+    expect(copied, text);
+    if (phone) {
+      await press(at('more'));
+      await choose('Select text');
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(text)), findsOneWidget);
+      await t.binding.handlePopRoute();
+    } else {
+      // Only what is selected.
+      final box = shown.localToGlobal(Offset.zero);
+      await t.dragFrom(box + const Offset(1, 5), at('See') - box + const Offset(14, 0), kind: PointerDeviceKind.mouse);
+      await t.pumpAndSettle();
+      final part = shown.selection!.textInside(text);
+      expect(part, isNotEmpty);
+      // Not when something else is pressed.
+      await press(at('more'));
+      await choose('Copy');
+      expect(copied, text);
+      expect(shown.selection!.textInside(text), part);
+      await press(at('See'));
+      await choose('Copy');
+      expect(copied, part);
+    }
+    await t.pumpAndSettle(const Duration(seconds: 3));
+    await close(t);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS, TargetPlatform.windows}));
 
   testWidgets('Markdown in a message of an agent, also in what is searched', (t) async {
     debugDisableShadows = shots == null;
@@ -3521,8 +3584,8 @@ void main() {
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
     // Only my own message can be edited and deleted.
-    final mine = find.byTooltip('Message options').at(1); // the newest is first
-    await t.tap(find.byTooltip('Message options').first);
+    final mine = find.byType(PressArea).at(1); // the newest is first
+    await t.longPress(find.byType(PressArea).first);
     await t.pumpAndSettle();
     expect(find.text('Forward'), findsOneWidget);
     expect(find.text('Edit'), findsNothing);
@@ -3530,7 +3593,7 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(box, 'half a sentence');
     Future<void> choose(String what) async {
-      await t.tap(mine);
+      await t.longPress(mine);
       await t.pumpAndSettle();
       await t.tap(find.text(what));
       await t.pumpAndSettle();
@@ -3597,7 +3660,7 @@ void main() {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
 
-    await t.tap(find.byTooltip('Message options').first);
+    await t.longPress(find.byType(PressArea).first);
     await t.pumpAndSettle();
     await t.tap(find.text('Delete'));
     await t.pumpAndSettle();
@@ -4048,7 +4111,7 @@ void main() {
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
     Future<void> choose(String what) async {
-      await t.tap(find.byTooltip('Message options'));
+      await t.longPress(find.byType(PressArea));
       await t.pumpAndSettle();
       await t.tap(find.text(what));
       await t.pumpAndSettle();
@@ -4108,7 +4171,7 @@ void main() {
     ]);
     client.write(client.address('home'), '');
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Message options').last);
+    await t.longPress(find.byType(PressArea).last);
     await t.pumpAndSettle();
     await t.tap(find.text('Forward'));
     await t.pumpAndSettle();
@@ -6654,7 +6717,14 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(PictureGrid), findsOneWidget);
       expect(find.text('+2'), findsOneWidget);
-      expect(find.byTooltip('React'), findsOneWidget);
+      // One menu for all of them.
+      await t.longPress(find.bySemanticsLabel('Picture 2 of 6'));
+      await t.pumpAndSettle();
+      expect(find.byTooltip('React with 👍'), findsOneWidget);
+      expect(find.text('Forward'), findsOneWidget);
+      expect(find.text('Copy'), findsNothing);
+      await t.tapAt(const Offset(5, 300));
+      await t.pumpAndSettle();
       await t.tap(find.bySemanticsLabel('Picture 2 of 6'));
       await t.pumpAndSettle();
       expect(find.text('2 of 6'), findsOneWidget);
@@ -7061,7 +7131,7 @@ void main() {
         } else if (name == 'chat-wide') {
           await t.dragFrom(const Offset(466, 400), const Offset(365, 0), kind: PointerDeviceKind.mouse);
         } else {
-          await t.tap(find.byTooltip('React').first);
+          await t.longPress(find.byType(PressArea).at(1));
         }
         await t.pumpAndSettle();
       }
@@ -8327,14 +8397,14 @@ void main() {
 
     await t.tap(find.text('Ana'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Message options').at(1));
+    await t.longPress(find.byType(PressArea).at(1));
     await shoot('menu');
     await t.tap(find.text('Edit'));
     await t.pumpAndSettle();
     await shoot('edit');
     await t.tap(find.byTooltip('Cancel edit'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Message options').at(1));
+    await t.longPress(find.byType(PressArea).at(1));
     await t.pumpAndSettle();
     await t.tap(find.text('Delete'));
     await shoot('delete');

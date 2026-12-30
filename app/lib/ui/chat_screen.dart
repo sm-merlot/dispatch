@@ -73,6 +73,7 @@ import 'patience.dart';
 import 'extend_sheet.dart';
 import 'mask_page.dart';
 import 'picture_job_view.dart';
+import 'message_menu.dart';
 import 'picture_options.dart';
 import 'preview_card.dart';
 import 'picture_editor.dart';
@@ -591,8 +592,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                     more: agent
                                         ? null
                                         : _MoreButton(
-                                            onReport: null, onEdit: null, onForward: null, onStar: null, starred: false,
-                                            onDelete: () => _delete(context, client, chat, peer.title, rows[i], gone),
+                                            _options(onDelete: () => _delete(context, client, chat, peer.title, rows[i], gone)),
                                             color: theme.colorScheme.outline,
                                           ),
                                   )
@@ -1076,7 +1076,7 @@ class LinkNotice extends StatelessWidget {
   }
 }
 
-class _Bubble extends StatefulWidget {
+class _Bubble extends ConsumerStatefulWidget {
   const _Bubble({
     super.key,
     required this.message,
@@ -1169,11 +1169,28 @@ class _Bubble extends StatefulWidget {
   final VoidCallback onReactions;
 
   @override
-  State<_Bubble> createState() => _BubbleState();
+  ConsumerState<_Bubble> createState() => _BubbleState();
 }
 
-class _BubbleState extends State<_Bubble> {
+class _BubbleState extends ConsumerState<_Bubble> {
   static const _far = 56.0;
+
+  /// Opens where the message is pressed.
+  final _menu = MenuController();
+  final _anchor = GlobalKey();
+  Pressed? _pressed;
+
+  void _open(Pressed pressed) {
+    if (_anchor.currentContext?.findRenderObject() case final RenderBox box) {
+      // It is no swipe any more.
+      _down = null;
+      setState(() {
+        _pulled = 0;
+        _pressed = pressed;
+      });
+      _menu.open(position: box.globalToLocal(pressed.at));
+    }
+  }
 
   /// Where a finger went down that may swipe, and how far it has come.
   Offset? _down;
@@ -1220,6 +1237,12 @@ class _BubbleState extends State<_Bubble> {
     if (reply) widget.onReply?.call();
   }
 
+  void _openInMiddle() {
+    if (_anchor.currentContext?.findRenderObject() case final RenderBox box) {
+      _open((at: box.localToGlobal(box.size.center(Offset.zero)), link: null, selected: null));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Listener(
         onPointerDown: _onDown,
@@ -1227,7 +1250,10 @@ class _BubbleState extends State<_Bubble> {
         onPointerUp: _onUp,
         onPointerCancel: _onUp,
         child: Semantics(
-          customSemanticsActions: {CustomSemanticsAction(label: tr('Reply')): ?widget.onReply},
+          customSemanticsActions: {
+            CustomSemanticsAction(label: tr('Reply')): ?widget.onReply,
+            CustomSemanticsAction(label: tr('Message options')): _openInMiddle,
+          },
           child: Stack(
             alignment: Alignment.centerLeft,
             children: [
@@ -1285,19 +1311,37 @@ class _BubbleState extends State<_Bubble> {
     final sticker = !m.retracted && m.quote == null && text.isEmpty && m.urls.length == 1 && isSticker(m.urls.single);
     final reactions = [for (final r in [...m.reactions, ?m.myReaction]) if (poll?.voted(r) == null) r];
     final react = onReact;
-    final change = widget.onEdit ?? widget.onDelete ?? widget.onForward ?? widget.onStar;
-    final more = change == null
-        ? null
-        : _MoreButton(
-            onEdit: widget.onEdit,
-            onDelete: widget.onDelete,
-            onReport: widget.onReport,
-            onForward: widget.onForward,
-            onStar: widget.onStar,
-            starred: widget.starred,
-            color: scheme.outline,
-          );
-    final beside = 48.0 * [react, reply, change].nonNulls.length;
+    final options = _options(
+      onEdit: widget.onEdit,
+      onDelete: widget.onDelete,
+      onReport: widget.onReport,
+      onForward: widget.onForward,
+      onStar: widget.onStar,
+      starred: widget.starred,
+    );
+    // On a phone there is only the menu of a long press.
+    final more = !onComputer || options.isEmpty ? null : _MoreButton(options, color: scheme.outline);
+    final reactButton = !onComputer || react == null ? null : _ReactButton(current: m.myReaction, onReact: react, color: scheme.outline);
+    final beside = 48.0 * [reactButton, reply, more].nonNulls.length;
+    // What can be read in it, without what draws something else.
+    final words = m.retracted || sticker || gif != null || poll != null || Place.parse(text) != null || SharedTheme.parse(text) != null || widget.picture != null || widget.game != null
+        ? ''
+        : [for (final p in pieces(text)) p.isCode ? p.text : shownText(p.text, agent: widget.agent, names: widget.names)].join('\n').trim();
+    final pressed = _pressed;
+    final choices = [
+      if (react != null) _EmojiRow(current: m.myReaction, onReact: react, onAnother: () => unawaited(_anotherEmoji(context, ref, react))),
+      if (widget.onReply case final reply?)
+        MenuItemButton(leadingIcon: const Icon(Icons.reply), onPressed: reply, child: Text(tr('Reply'))),
+      if (pressed?.link case final link?)
+        MenuItemButton(leadingIcon: const Icon(Icons.link), onPressed: () => copyText(context, link), child: Text(tr('Copy link'))),
+      if (words.isNotEmpty) ...[
+        MenuItemButton(leadingIcon: const Icon(Icons.copy), onPressed: () => copyText(context, pressed?.selected ?? words), child: Text(tr('Copy'))),
+        // With a mouse it can be selected where it is.
+        if (!onComputer)
+          MenuItemButton(leadingIcon: const Icon(Icons.text_fields), onPressed: () => selectText(context, words), child: Text(tr('Select text'))),
+      ],
+      ...options,
+    ];
     final replyButton = reply == null
         ? null
         : IconButton(
@@ -1318,7 +1362,13 @@ class _BubbleState extends State<_Bubble> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
               children: [
-            Container(
+            MenuAnchor(
+              controller: _menu,
+              menuChildren: choices,
+              child: PressArea(
+                key: _anchor,
+                onPressed: choices.isEmpty ? (_) {} : _open,
+                child: Container(
               margin: EdgeInsets.only(top: close ? 3 : 10),
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
               constraints: BoxConstraints(maxWidth: min(box.maxWidth * 0.86, box.maxWidth - beside)),
@@ -1376,7 +1426,7 @@ class _BubbleState extends State<_Bubble> {
                             // It scrolls sideways itself.
                             ? Listener(onPointerDown: (_) => _onCode = true, child: CodeBlock(piece.text, piece.language!, find: find))
                             : _Linked(piece.text, look.text(ink), agent: widget.agent, find: find, names: widget.names),
-                    if (widget.preview case final preview?) PreviewCard(preview, color: ink, onRemove: widget.onBare!),
+                    if (widget.preview case final preview?) LinkArea((_) => preview.url, child: PreviewCard(preview, color: ink, onRemove: widget.onBare!)),
                     if (prompt?.mask case final mask? when isSealedFile(mask))
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
@@ -1408,6 +1458,8 @@ class _BubbleState extends State<_Bubble> {
                 ],
               ),
             ),
+              ),
+            ),
             if (reactions.isNotEmpty)
               _Reactions(
                 reactions,
@@ -1419,7 +1471,7 @@ class _BubbleState extends State<_Bubble> {
               ],
             ),
             // Beside the bubble, so that it adds no height.
-            if (react != null) _ReactButton(current: m.myReaction, onReact: react, color: scheme.outline),
+            ?reactButton,
             if (!m.mine) ?replyButton,
             if (!m.mine) ?more,
           ],
@@ -1553,31 +1605,30 @@ class _Reactions extends StatelessWidget {
   }
 }
 
+/// What can be done with a message, as far as it is given.
+List<Widget> _options({VoidCallback? onEdit, VoidCallback? onDelete, VoidCallback? onForward, VoidCallback? onStar, VoidCallback? onReport, bool starred = false}) => [
+      if (onForward != null)
+        MenuItemButton(leadingIcon: const Icon(Icons.forward), onPressed: onForward, child: Text(tr('Forward'))),
+      if (onStar != null)
+        MenuItemButton(
+            leadingIcon: Icon(starred ? Icons.star : Icons.star_border), onPressed: onStar, child: Text(starred ? tr('Unstar') : tr('Star'))),
+      if (onEdit != null)
+        MenuItemButton(leadingIcon: const Icon(Icons.edit_outlined), onPressed: onEdit, child: Text(tr('Edit'))),
+      if (onDelete != null)
+        MenuItemButton(leadingIcon: const Icon(Icons.delete_outline), onPressed: onDelete, child: Text(tr('Delete'))),
+      if (onReport != null)
+        MenuItemButton(leadingIcon: const Icon(Icons.flag_outlined), onPressed: onReport, child: Text(tr('Report'))),
+    ];
+
 /// Beside a message.
 class _MoreButton extends StatelessWidget {
-  const _MoreButton(
-      {required this.onReport, required this.onEdit, required this.onDelete, required this.onForward, required this.onStar, required this.starred, required this.color});
-  final VoidCallback? onEdit, onDelete, onForward, onStar, onReport;
-  final bool starred;
+  const _MoreButton(this.options, {required this.color});
+  final List<Widget> options;
   final Color color;
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
-        menuChildren: [
-          if (onForward != null)
-            MenuItemButton(leadingIcon: const Icon(Icons.forward), onPressed: onForward, child: Text(tr('Forward'))),
-          if (onStar != null)
-            MenuItemButton(
-                leadingIcon: Icon(starred ? Icons.star : Icons.star_border),
-                onPressed: onStar,
-                child: Text(starred ? tr('Unstar') : tr('Star'))),
-          if (onEdit != null)
-            MenuItemButton(leadingIcon: const Icon(Icons.edit_outlined), onPressed: onEdit, child: Text(tr('Edit'))),
-          if (onDelete != null)
-            MenuItemButton(leadingIcon: const Icon(Icons.delete_outline), onPressed: onDelete, child: Text(tr('Delete'))),
-          if (onReport != null)
-            MenuItemButton(leadingIcon: const Icon(Icons.flag_outlined), onPressed: onReport, child: Text(tr('Report'))),
-        ],
+        menuChildren: options,
         builder: (_, menu, _) => IconButton(
           onPressed: () => menu.isOpen ? menu.close() : menu.open(),
           tooltip: tr('Message options'),
@@ -1615,12 +1666,22 @@ class _QuoteView extends StatelessWidget {
       );
 }
 
-class _ReactButton extends ConsumerWidget {
-  const _ReactButton({required this.current, required this.onReact, required this.color});
+Future<void> _anotherEmoji(BuildContext context, WidgetRef ref, void Function(String) onReact) async {
+  // The message can be off the screen by the time one is chosen.
+  final recent = ref.read(recentEmojisProvider.notifier);
+  final emoji = await pickEmoji(context);
+  if (emoji == null) return;
+  unawaited(recent.used(emoji));
+  onReact(emoji);
+}
+
+/// In a menu: the usual emojis to react with, and a way to all others.
+class _EmojiRow extends StatelessWidget {
+  const _EmojiRow({required this.current, required this.onReact, required this.onAnother});
   static const _choices = ['👍', '❤️', '😂', '🎉', '🤔', '👎'];
   final String? current;
   final void Function(String?) onReact;
-  final Color? color;
+  final VoidCallback onAnother;
 
   /// The usual ones, with the one given in front when it is another.
   List<String> get _shown => switch (current) {
@@ -1628,59 +1689,49 @@ class _ReactButton extends ConsumerWidget {
         _ => _choices,
       };
 
-  Future<void> _pick(BuildContext context, WidgetRef ref) async {
-    // The message can be off the screen by the time one is chosen.
-    final recent = ref.read(recentEmojisProvider.notifier);
-    final emoji = await pickEmoji(context);
-    if (emoji == null) return;
-    unawaited(recent.used(emoji));
-    onReact(emoji);
+  @override
+  Widget build(BuildContext context) {
+    void choose(VoidCallback then) {
+      MenuController.maybeOf(context)?.close();
+      then();
+    }
+
+    final style = IconButton.styleFrom(
+      fixedSize: const Size.square(44),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Row(
+        children: [
+          for (final e in _shown)
+            IconButton(
+              isSelected: e == current,
+              style: e == current
+                  ? style.copyWith(backgroundColor: WidgetStatePropertyAll(Theme.of(context).colorScheme.secondaryContainer))
+                  : style,
+              tooltip: e == current ? tr('Remove {0}', [e]) : tr('React with {0}', [e]),
+              onPressed: () => choose(() => onReact(e == current ? null : e)),
+              icon: Text(e, style: const TextStyle(fontSize: 22)),
+            ),
+          IconButton(style: style, tooltip: tr('Another emoji'), onPressed: () => choose(onAnother), icon: const Icon(Icons.add)),
+        ],
+      ),
+    );
   }
+}
+
+/// Beside a message.
+class _ReactButton extends ConsumerWidget {
+  const _ReactButton({required this.current, required this.onReact, required this.color});
+  final String? current;
+  final void Function(String?) onReact;
+  final Color? color;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => MenuAnchor(
-        menuChildren: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              children: [
-                for (final e in _shown)
-                  Builder(
-                    builder: (context) => IconButton(
-                      isSelected: e == current,
-                      style: IconButton.styleFrom(
-                        fixedSize: const Size.square(44),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: e == current ? Theme.of(context).colorScheme.secondaryContainer : null,
-                      ),
-                      tooltip: e == current ? tr('Remove {0}', [e]) : tr('React with {0}', [e]),
-                      onPressed: () {
-                        MenuController.maybeOf(context)?.close();
-                        onReact(e == current ? null : e);
-                      },
-                      icon: Text(e, style: const TextStyle(fontSize: 22)),
-                    ),
-                  ),
-                Builder(
-                  builder: (inMenu) => IconButton(
-                    style: IconButton.styleFrom(
-                      fixedSize: const Size.square(44),
-                      padding: EdgeInsets.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    tooltip: tr('Another emoji'),
-                    onPressed: () {
-                      MenuController.maybeOf(inMenu)?.close();
-                      _pick(context, ref);
-                    },
-                    icon: const Icon(Icons.add),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        menuChildren: [_EmojiRow(current: current, onReact: onReact, onAnother: () => unawaited(_anotherEmoji(context, ref, onReact)))],
         builder: (_, menu, _) => IconButton(
           onPressed: () => menu.isOpen ? menu.close() : menu.open(),
           tooltip: tr('React'),
@@ -1717,7 +1768,7 @@ class _Tick extends StatelessWidget {
 }
 
 /// Text that can be selected, with its Markdown shown. Web addresses are links,
-/// with "Copy link" on a long press or right click, and a tap on `code` copies it.
+/// and a tap on `code` copies it.
 class _Linked extends StatefulWidget {
   const _Linked(this.text, this.style, {required this.agent, this.find, this.names});
   final Mentions? names;
@@ -1740,10 +1791,14 @@ class _LinkedState extends State<_Linked> {
   /// Where the links are in the text that is shown.
   final _links = <(TextRange, String)>[];
 
-  String? _linkIn(TextSelection selected) {
-    if (!selected.isValid) return null;
-    for (final (at, url) in _links) {
-      if (selected.start >= at.start && selected.start < at.end && selected.end <= at.end) return url;
+  String? _linkAt(Offset at) {
+    final text = _links.isEmpty ? null : editableIn(context);
+    if (text == null) return null;
+    final here = text.globalToLocal(at);
+    for (final (range, url) in _links) {
+      final boxes = text.getBoxesForSelection(TextSelection(baseOffset: range.start, extentOffset: range.end));
+      // A finger is not that exact.
+      if (boxes.any((b) => b.toRect().inflate(4).contains(here))) return url;
     }
     return null;
   }
@@ -1798,7 +1853,7 @@ class _LinkedState extends State<_Linked> {
   }
 
   @override
-  Widget build(BuildContext context) => FoundText(TextSpan(children: _spans), style: widget.style, find: widget.find, linkIn: _linkIn);
+  Widget build(BuildContext context) => LinkArea(_linkAt, child: FoundText(TextSpan(children: _spans), style: widget.style, find: widget.find));
 }
 
 /// A website in few words.
