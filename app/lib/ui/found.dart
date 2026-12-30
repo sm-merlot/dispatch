@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../words/tr.dart';
+import 'chat_screen.dart' show copyText;
 
 /// What is looked for in a text. [words] is in lower case, [current] the
 /// place, counted from 0, that the arrows are at.
@@ -17,10 +18,13 @@ List<int> placesOf(String words, String text) {
 /// Text that can be selected. What is looked for stands out, and comes into
 /// view when the arrows get there.
 class FoundText extends StatefulWidget {
-  const FoundText(this.span, {super.key, this.style, this.find});
+  const FoundText(this.span, {super.key, this.style, this.find, this.linkIn});
   final TextSpan span;
   final TextStyle? style;
   final Find? find;
+
+  /// The link that what is selected is in, if it is.
+  final String? Function(TextSelection selected)? linkIn;
 
   @override
   State<FoundText> createState() => _FoundTextState();
@@ -69,6 +73,23 @@ class _FoundTextState extends State<FoundText> {
     return SelectableText.rich(
       places.isEmpty ? widget.span : _marked(widget.span, places, widget.find!),
       style: widget.style,
+      contextMenuBuilder: (_, text) {
+        final link = widget.linkIn?.call(text.textEditingValue.selection);
+        return AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: text.contextMenuAnchors,
+          buttonItems: [
+            if (link != null)
+              ContextMenuButtonItem(
+                label: tr('Copy link'),
+                onPressed: () {
+                  text.hideToolbar();
+                  copyText(context, link);
+                },
+              ),
+            ...text.contextMenuButtonItems,
+          ],
+        );
+      },
     );
   }
 }

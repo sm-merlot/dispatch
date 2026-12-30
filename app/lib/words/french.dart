@@ -982,6 +982,7 @@ const _french = {
   'Delivered': 'Reçu',
   'Read': 'Lu',
   'Copied: {0}': 'Copié : {0}',
+  'Copy link': 'Copier le lien',
   'Picture {0}': 'Photo {0}',
   'Not connected. Answer not sent.': 'Pas de connexion. Réponse non envoyée.',
   'Sent “{0}”. Waiting for the agent.': '«\u00A0{0}\u00A0» envoyé. En attente de l’agent.',
