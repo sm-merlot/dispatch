@@ -4,8 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../computer.dart';
 import '../voice/voice.dart';
 import '../words/tr.dart';
+import 'sealed_file.dart' show saveFile;
 
 /// A voice message, or another sound, in a chat.
 class VoiceView extends ConsumerWidget {
@@ -72,9 +74,38 @@ class VoiceView extends ConsumerWidget {
                   children: [Text(name, style: title, maxLines: 2, overflow: TextOverflow.ellipsis), ?state],
                 ),
         ),
+        if (name != null) _SaveButton(url, name: name, color: color),
       ],
     );
   }
+}
+
+class _SaveButton extends ConsumerStatefulWidget {
+  const _SaveButton(this.url, {required this.name, required this.color});
+  final String url, name;
+  final Color color;
+
+  @override
+  ConsumerState<_SaveButton> createState() => _SaveButtonState();
+}
+
+class _SaveButtonState extends ConsumerState<_SaveButton> {
+  bool _busy = false;
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    await saveFile(context, widget.name, () => ref.read(soundFetcherProvider)(widget.url));
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        onPressed: _busy ? null : _save,
+        tooltip: onComputer ? tr('Save') : tr('Save or share'),
+        icon: _busy
+            ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))
+            : Icon(Icons.download, color: widget.color),
+      );
 }
 
 /// In place of the message box while a voice message is recorded.
