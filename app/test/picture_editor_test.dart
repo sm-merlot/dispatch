@@ -64,6 +64,15 @@ void main() {
     });
   });
 
+  testWidgets('a picture is turned to the left without the editor', (t) async {
+    await t.runAsync(() async {
+      final (w, h, at) = await look(await turnPicture(await picture(400, 200), png: true));
+      expect((w, h), (200, 400));
+      expect(blue(at(0.5, 0.05)), isTrue);
+      expect(red(at(0.5, 0.95)), isTrue);
+    });
+  });
+
   testWidgets('a turned picture is turned as it is seen', (t) async {
     t.view
       ..physicalSize = const Size(390, 844)
@@ -83,7 +92,11 @@ void main() {
     });
     await t.pumpAndSettle();
     // To the left: red is at the bottom now, blue on top.
-    await t.tap(find.byTooltip('Rotate'));
+    await t.tap(find.text('Crop'));
+    await t.pump();
+    await t.tap(find.text('Rotate'));
+    await t.pump();
+    await t.tap(find.text('Pen'));
     await t.pump();
     final box = t.getRect(find.byKey(const ValueKey('picture'))).deflate(20);
     // A line across the upper part, as it is seen.

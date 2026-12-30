@@ -97,7 +97,7 @@ import 'package:client/ui/status_sheet.dart';
 import 'package:client/ui/unread.dart';
 import 'package:client/xmpp/link.dart';
 import 'package:client/xmpp/message.dart';
-import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride, listEquals;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -8181,6 +8181,23 @@ void main() {
     expect(find.byTooltip('Crop'), findsOneWidget);
     expect(find.byTooltip('Turn the sound on'), findsNothing);
     await shoot('look-picture');
+    Attachment sand() => clientOf(t).attached('ana@example.net').last;
+    await t.runAsync(() async {
+      await t.tap(find.byTooltip('Rotate'));
+      for (var i = 0; i < 100 && identical(sand().bytes, icon); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await t.pumpAndSettle();
+    expect((sand().name, listEquals(sand().bytes, icon)), ('sand.png', false), reason: 'turned right there');
+    // All buttons fit on a narrow phone.
+    final wide = t.view.physicalSize;
+    t.view.physicalSize = Size(320 * t.view.devicePixelRatio, wide.height);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(t.getRect(find.byTooltip('Crop')).left, greaterThanOrEqualTo(48));
+    t.view.physicalSize = wide;
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('Remove sand.png'));
     await t.pumpAndSettle();
     await t.runAsync(() async {

@@ -126,6 +126,18 @@ Future<ui.Image> decodePicture(Uint8List bytes) async {
   }
 }
 
+const turnIcon = Icons.rotate_90_degrees_ccw_outlined;
+
+/// [bytes], a quarter to the left.
+Future<Uint8List> turnPicture(Uint8List bytes, {required bool png}) async {
+  final image = await decodePicture(bytes);
+  try {
+    return await renderEdit(image, (crop: Offset.zero & Size(image.width.toDouble(), image.height.toDouble()), marks: const [], turns: 3), png: png);
+  } finally {
+    image.dispose();
+  }
+}
+
 /// The largest side of an edited picture.
 const _most = 2560;
 
@@ -474,11 +486,6 @@ class _EditScreenState extends State<_EditScreen> {
             leading: const CloseButton(),
             actions: [
               IconButton(
-                onPressed: () => setState(() => _start((crop: _edit.crop, marks: _edit.marks, turns: (_edit.turns + 3) % 4))),
-                tooltip: tr('Rotate'),
-                icon: const Icon(Icons.rotate_90_degrees_ccw_outlined),
-              ),
-              IconButton(
                 onPressed: _before.isEmpty ? null : () => setState(() => _edit = _before.removeLast()),
                 tooltip: tr('Undo'),
                 icon: const Icon(Icons.undo),
@@ -530,7 +537,18 @@ class _EditScreenState extends State<_EditScreen> {
                 SizedBox(
                   height: 48,
                   child: _tool == EditTool.crop
-                      ? Center(child: Text(tr('Drag the edges')))
+                      ? Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          spacing: 16,
+                          children: [
+                            Flexible(child: Text(tr('Drag the edges'))),
+                            TextButton.icon(
+                              onPressed: () => setState(() => _start((crop: _edit.crop, marks: _edit.marks, turns: (_edit.turns + 3) % 4))),
+                              icon: const Icon(turnIcon),
+                              label: Text(tr('Rotate')),
+                            ),
+                          ],
+                        )
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
