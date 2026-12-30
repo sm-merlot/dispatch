@@ -29,8 +29,11 @@ class Arrow extends Mark {
 }
 
 class Words extends Mark {
-  const Words(this.text, this.at, super.color, super.size);
+  const Words(this.text, this.at, super.color, super.size, {this.turns = 0});
   final String text;
+
+  /// How the picture was turned when it was written, see [Edit].
+  final int turns;
 
   /// Its middle.
   final Offset at;
@@ -59,14 +62,15 @@ class Words extends Mark {
 
   Rect get box {
     final p = _painter();
-    final r = Rect.fromCenter(center: at, width: p.width, height: p.height);
+    final r = Rect.fromCenter(center: at, width: turns.isOdd ? p.height : p.width, height: turns.isOdd ? p.width : p.height);
     p.dispose();
     return r;
   }
 }
 
-/// What was done to a picture so far.
-typedef Edit = ({Rect crop, List<Mark> marks});
+/// What was done to a picture so far. Last of all it is turned to the right, by
+/// so many quarters.
+typedef Edit = ({Rect crop, List<Mark> marks, int turns});
 
 void paintMarks(Canvas canvas, List<Mark> marks) {
   for (final m in marks) {
@@ -99,11 +103,16 @@ void paintMarks(Canvas canvas, List<Mark> marks) {
         }
         canvas.drawPath(path, pen);
       case Words(:final at):
+        canvas
+          ..save()
+          ..translate(at.dx, at.dy)
+          ..rotate(-m.turns * pi / 2);
         for (final edge in [true, false]) {
           final p = m._painter(edge: edge);
-          p.paint(canvas, at - Offset(p.width / 2, p.height / 2));
+          p.paint(canvas, Offset(-p.width / 2, -p.height / 2));
           p.dispose();
         }
+        canvas.restore();
     }
   }
 }
@@ -128,17 +137,20 @@ Future<Uint8List> renderEdit(ui.Image image, Edit edit, {required bool png}) asy
   final scale = min(1.0, _most / crop.longestSide);
   final (w, h) = (max(1, (crop.width * scale).round()), max(1, (crop.height * scale).round()));
   final recorder = ui.PictureRecorder();
+  final odd = edit.turns.isOdd;
   final canvas = Canvas(recorder)
+    ..translate((odd ? h : w) / 2, (odd ? w : h) / 2)
+    ..rotate(edit.turns * pi / 2)
     ..scale(w / crop.width, h / crop.height)
-    ..translate(-crop.left, -crop.top)
+    ..translate(-crop.center.dx, -crop.center.dy)
     ..drawImage(image, Offset.zero, Paint()..filterQuality = FilterQuality.medium);
   paintMarks(canvas, edit.marks);
   final drawing = recorder.endRecording();
-  final done = await drawing.toImage(w, h);
+  final done = await drawing.toImage(odd ? h : w, odd ? w : h);
   try {
     if (png) return (await done.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
     final raw = (await done.toByteData(format: ui.ImageByteFormat.rawRgba))!;
-    return await compute(_jpeg, (raw.buffer.asUint8List(), w, h));
+    return await compute(_jpeg, (raw.buffer.asUint8List(), done.width, done.height));
   } finally {
     drawing.dispose();
     done.dispose();
@@ -189,7 +201,7 @@ class _SquareScreenState extends State<_SquareScreen> {
       });
 
   @override
-  Widget build(BuildContext context) => _Dark(
+  Widget build(BuildContext context) => DarkPage(
         child: Scaffold(
           appBar: AppBar(
             title: Text(tr('Move and zoom')),
@@ -276,8 +288,8 @@ class _SquarePainter extends CustomPainter {
 }
 
 /// Colours that let a picture come out, in every theme.
-class _Dark extends StatelessWidget {
-  const _Dark({required this.child});
+class DarkPage extends StatelessWidget {
+  const DarkPage({super.key, required this.child});
   final Widget child;
 
   @override
@@ -290,27 +302,27 @@ class _Dark extends StatelessWidget {
       );
 }
 
-/// Lets the user cut a picture to size and draw on it. The new file, or null
-/// when they changed nothing.
-Future<Uint8List?> editPicture(BuildContext context, Uint8List bytes, {required bool png}) async {
+/// Lets the user cut a picture to size, turn it and draw on it, with [tool] at
+/// hand. The new file, or null when they changed nothing.
+Future<Uint8List?> editPicture(BuildContext context, Uint8List bytes, {required bool png, EditTool tool = EditTool.pen}) async {
   final image = await decodePicture(bytes);
   try {
     if (!context.mounted) return null;
     final edit = await Navigator.of(context)
-        .push(MaterialPageRoute<Edit>(fullscreenDialog: true, builder: (_) => _EditScreen(image)));
+        .push(MaterialPageRoute<Edit>(fullscreenDialog: true, builder: (_) => _EditScreen(image, tool)));
     return edit == null ? null : await renderEdit(image, edit, png: png);
   } finally {
     Timer(const Duration(seconds: 1), image.dispose);
   }
 }
 
-enum _Tool {
+enum EditTool {
   crop('Crop', Icons.crop),
   pen('Pen', Icons.draw_outlined),
   arrow('Arrow', Icons.arrow_outward),
   words('Text', Icons.title);
 
-  const _Tool(this._label, this.icon);
+  const EditTool(this._label, this.icon);
   final String _label;
   String get label => tr(_label);
   final IconData icon;
@@ -326,8 +338,9 @@ const _inks = {
 };
 
 class _EditScreen extends StatefulWidget {
-  const _EditScreen(this.image);
+  const _EditScreen(this.image, this.tool);
   final ui.Image image;
+  final EditTool tool;
 
   @override
   State<_EditScreen> createState() => _EditScreenState();
@@ -335,9 +348,9 @@ class _EditScreen extends StatefulWidget {
 
 class _EditScreenState extends State<_EditScreen> {
   late final _all = Offset.zero & Size(widget.image.width.toDouble(), widget.image.height.toDouble());
-  late Edit _edit = (crop: _all, marks: const []);
+  late Edit _edit = (crop: _all, marks: const [], turns: 0);
   final _before = <Edit>[];
-  _Tool _tool = _Tool.pen;
+  late EditTool _tool = widget.tool;
   Color _ink = _inks.values.first;
 
   /// What a finger is doing now: the text it moves, or the sides of the crop.
@@ -350,9 +363,9 @@ class _EditScreenState extends State<_EditScreen> {
     _edit = now;
   }
 
-  Edit _with(Mark m) => (crop: _edit.crop, marks: [..._edit.marks, m]);
+  Edit _with(Mark m) => (crop: _edit.crop, marks: [..._edit.marks, m], turns: _edit.turns);
 
-  Edit _swap(int i, Mark m) => (crop: _edit.crop, marks: [..._edit.marks]..[i] = m);
+  Edit _swap(int i, Mark m) => (crop: _edit.crop, marks: [..._edit.marks]..[i] = m, turns: _edit.turns);
 
   int? _wordsAt(Offset p, double near) {
     final i = _edit.marks.lastIndexWhere((m) => m is Words && m.box.inflate(near).contains(p));
@@ -363,14 +376,14 @@ class _EditScreenState extends State<_EditScreen> {
     _last = p;
     setState(() {
       switch (_tool) {
-        case _Tool.pen:
+        case EditTool.pen:
           _start(_with(Line([p], _ink, 5 / scale)));
-        case _Tool.arrow:
+        case EditTool.arrow:
           _start(_with(Arrow(p, p, _ink, 5 / scale)));
-        case _Tool.words:
+        case EditTool.words:
           _moving = _wordsAt(p, 12 / scale);
           if (_moving != null) _start(_edit);
-        case _Tool.crop:
+        case EditTool.crop:
           final (c, near) = (_edit.crop, 32 / scale);
           bool by(double a, double b) => (a - b).abs() < near;
           if (!c.inflate(near).contains(p)) return;
@@ -388,21 +401,21 @@ class _EditScreenState extends State<_EditScreen> {
     _last = p;
     setState(() {
       switch (_tool) {
-        case _Tool.pen || _Tool.arrow:
+        case EditTool.pen || EditTool.arrow:
           final i = _edit.marks.length - 1;
           switch (_edit.marks.lastOrNull) {
-            case Line(:final points, :final color, :final size) when _tool == _Tool.pen:
+            case Line(:final points, :final color, :final size) when _tool == EditTool.pen:
               _edit = _swap(i, Line([...points, p], color, size));
-            case Arrow(:final from, :final color, :final size) when _tool == _Tool.arrow:
+            case Arrow(:final from, :final color, :final size) when _tool == EditTool.arrow:
               _edit = _swap(i, Arrow(from, p, color, size));
             default:
           }
-        case _Tool.words:
+        case EditTool.words:
           if (_moving case final i?) {
             final w = _edit.marks[i] as Words;
-            _edit = _swap(i, Words(w.text, w.at + by, w.color, w.size));
+            _edit = _swap(i, Words(w.text, w.at + by, w.color, w.size, turns: w.turns));
           }
-        case _Tool.crop:
+        case EditTool.crop:
           final s = _sides;
           if (s == null) return;
           final c = _edit.crop;
@@ -419,7 +432,7 @@ class _EditScreenState extends State<_EditScreen> {
               s.bottom ? p.dy.clamp(min(_all.bottom, c.top + least), _all.bottom) : c.bottom,
             );
           }
-          _edit = (crop: now, marks: _edit.marks);
+          _edit = (crop: now, marks: _edit.marks, turns: _edit.turns);
       }
     });
   }
@@ -451,15 +464,20 @@ class _EditScreenState extends State<_EditScreen> {
       ),
     );
     if (text == null || text.isEmpty || !mounted) return;
-    setState(() => _start(_with(Words(text, p, _ink, 28 / scale))));
+    setState(() => _start(_with(Words(text, p, _ink, 28 / scale, turns: _edit.turns))));
   }
 
   @override
-  Widget build(BuildContext context) => _Dark(
+  Widget build(BuildContext context) => DarkPage(
         child: Scaffold(
           appBar: AppBar(
             leading: const CloseButton(),
             actions: [
+              IconButton(
+                onPressed: () => setState(() => _start((crop: _edit.crop, marks: _edit.marks, turns: (_edit.turns + 3) % 4))),
+                tooltip: tr('Rotate'),
+                icon: const Icon(Icons.rotate_90_degrees_ccw_outlined),
+              ),
               IconButton(
                 onPressed: _before.isEmpty ? null : () => setState(() => _edit = _before.removeLast()),
                 tooltip: tr('Undo'),
@@ -479,10 +497,20 @@ class _EditScreenState extends State<_EditScreen> {
                   child: LayoutBuilder(builder: (context, box) {
                     // A finger can take hold of an edge from outside too.
                     final room = (Offset.zero & box.biggest).deflate(20);
-                    final shown = _tool == _Tool.crop ? _all : _edit.crop;
-                    final scale = min(room.width / shown.width, room.height / shown.height);
-                    final at = Alignment.center.inscribe(shown.size * scale, room).topLeft;
-                    Offset inside(Offset p) => (p - at) / scale + shown.topLeft;
+                    final shown = _tool == EditTool.crop ? _all : _edit.crop;
+                    final turned = _edit.turns.isOdd ? shown.size.flipped : shown.size;
+                    final scale = min(room.width / turned.width, room.height / turned.height);
+                    Offset inside(Offset p) {
+                      final d = (p - room.center) / scale;
+                      return shown.center +
+                          switch (_edit.turns) {
+                            1 => Offset(d.dy, -d.dx),
+                            2 => -d,
+                            3 => Offset(-d.dy, d.dx),
+                            _ => d,
+                          };
+                    }
+
                     return GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       dragStartBehavior: DragStartBehavior.down,
@@ -490,18 +518,18 @@ class _EditScreenState extends State<_EditScreen> {
                       onPanUpdate: (d) => _move(inside(d.localPosition), scale),
                       onPanEnd: (_) => _up(),
                       onPanCancel: _up,
-                      onTapUp: _tool != _Tool.words ? null : (d) => unawaited(_write(inside(d.localPosition), scale)),
+                      onTapUp: _tool != EditTool.words ? null : (d) => unawaited(_write(inside(d.localPosition), scale)),
                       child: CustomPaint(
                         key: const ValueKey('picture'),
                         size: Size.infinite,
-                        painter: _EditPainter(widget.image, _edit, shown, scale, at, cropping: _tool == _Tool.crop),
+                        painter: _EditPainter(widget.image, _edit, shown, scale, room.center, cropping: _tool == EditTool.crop),
                       ),
                     );
                   }),
                 ),
                 SizedBox(
                   height: 48,
-                  child: _tool == _Tool.crop
+                  child: _tool == EditTool.crop
                       ? Center(child: Text(tr('Drag the edges')))
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -527,10 +555,10 @@ class _EditScreenState extends State<_EditScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  child: SegmentedButton<_Tool>(
+                  child: SegmentedButton<EditTool>(
                     showSelectedIcon: false,
                     segments: [
-                      for (final t in _Tool.values)
+                      for (final t in EditTool.values)
                         ButtonSegment(
                           value: t,
                           label: Padding(
@@ -551,32 +579,39 @@ class _EditScreenState extends State<_EditScreen> {
 }
 
 class _EditPainter extends CustomPainter {
-  const _EditPainter(this.image, this.edit, this.shown, this.scale, this.at, {required this.cropping});
+  const _EditPainter(this.image, this.edit, this.shown, this.scale, this.middle, {required this.cropping});
   final ui.Image image;
   final Edit edit;
   final Rect shown;
   final double scale;
-  final Offset at;
+  final Offset middle;
   final bool cropping;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas
       ..save()
-      ..translate(at.dx, at.dy)
+      ..translate(middle.dx, middle.dy)
+      ..rotate(edit.turns * pi / 2)
+      ..save()
       ..scale(scale)
-      ..translate(-shown.left, -shown.top)
+      ..translate(-shown.center.dx, -shown.center.dy)
       ..clipRect(shown)
       ..drawImage(image, Offset.zero, Paint()..filterQuality = FilterQuality.medium);
     paintMarks(canvas, edit.marks);
     canvas.restore();
-    if (!cropping) return;
-    final c = Rect.fromLTRB(edit.crop.left * scale, edit.crop.top * scale, edit.crop.right * scale, edit.crop.bottom * scale).shift(at);
+    if (cropping) _paintCrop(canvas);
+    canvas.restore();
+  }
+
+  void _paintCrop(Canvas canvas) {
+    final corner = -shown.size.center(Offset.zero) * scale;
+    final c = (edit.crop.topLeft * scale + corner) & edit.crop.size * scale;
     canvas
       ..drawPath(
         Path()
           ..fillType = PathFillType.evenOdd
-          ..addRect(at & shown.size * scale)
+          ..addRect(corner & shown.size * scale)
           ..addRect(c),
         Paint()..color = Colors.black.withValues(alpha: 0.6),
       )
@@ -598,5 +633,5 @@ class _EditPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_EditPainter old) => old.edit != edit || old.shown != shown || old.scale != scale || old.at != at || old.cropping != cropping;
+  bool shouldRepaint(_EditPainter old) => old.edit != edit || old.shown != shown || old.scale != scale || old.middle != middle || old.cropping != cropping;
 }

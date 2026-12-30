@@ -141,6 +141,26 @@ Future<Uint8List> unsealFile(Uint8List bytes, String key) async {
 
 const _largest = 200 * 1024 * 1024;
 
+/// Keeps a frame of the video at [url], with the video's own key.
+Future<void> keepFrame(String url, Uint8List frame) async {
+  final key = Uri.parse(url).fragment;
+  if (!_fileKey.hasMatch(key)) return;
+  final nonce = generateRandomBytes(12);
+  final box = await _gcm.encrypt(frame, secretKey: SecretKey(_bytes(key.substring(key.length - 64))), nonce: nonce);
+  await keptFiles.keep(KeptFiles.frameOf(url), Uint8List.fromList([...nonce, ...box.cipherText, ...box.mac.bytes]));
+}
+
+Future<Uint8List?> keptFrame(String url) async {
+  final key = Uri.parse(url).fragment;
+  final sealed = _fileKey.hasMatch(key) ? await keptFiles.read(KeptFiles.frameOf(url)) : null;
+  if (sealed == null || sealed.length < 28) return null;
+  try {
+    return await unsealFile(Uint8List.sublistView(sealed, 12), _hex(sealed.sublist(0, 12)) + key.substring(key.length - 64));
+  } on SealedFileError {
+    return null;
+  }
+}
+
 /// Decrypts the file at an `aesgcm://` address. It is fetched only once, and
 /// then [kept]. Throws [SealedFileError].
 Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}) async {

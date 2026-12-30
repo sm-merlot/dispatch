@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
 import '../files/plain.dart';
+import '../files/shrink.dart';
 import '../omemo/files.dart';
+import '../omemo/glimpse.dart';
 import '../voice/voice.dart';
 import 'sealed_file.dart';
 import '../words/tr.dart';
@@ -15,7 +17,37 @@ import '../words/tr.dart';
 /// Puts a decrypted video where the player can read it.
 final plainFileProvider = Provider<Future<File> Function(Uint8List bytes, String name)>((_) => plainFile);
 
-/// A video in a chat. It is fetched when it is tapped: it can be large.
+/// What a video in a chat looks like, or null when that can't be known. Only as
+/// much of it is fetched as that takes.
+final videoFrameProvider = FutureProvider.family<Uint8List?, String>((ref, url) async {
+  if (isSealedFile(url)) {
+    if (await keptFrame(url) case final frame?) return frame;
+  }
+  return _oneByOne(() async {
+    try {
+      final file = await plainPath(Uri.parse(url).path);
+      try {
+        final frame = await glimpse(url, file) ? (await videoFrames(file.path, 1, side: 640)).firstOrNull : null;
+        if (frame != null && isSealedFile(url)) await keepFrame(url, frame);
+        return frame;
+      } finally {
+        file.delete().ignore();
+      }
+    } on FileSystemException {
+      return null;
+    }
+  });
+}, retry: (_, _) => null);
+
+/// Many can come into view at once.
+Future<void> _last = Future.value();
+Future<T> _oneByOne<T>(Future<T> Function() what) {
+  final done = _last.then((_) => what());
+  _last = done.then((_) {}, onError: (_) {});
+  return done;
+}
+
+/// A video in a chat.
 class VideoTile extends ConsumerWidget {
   const VideoTile(this.url, {super.key});
   final String url;
@@ -37,14 +69,14 @@ class VideoTile extends ConsumerWidget {
                 Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => VideoScreen(url)));
               },
               child: SizedBox(
-                width: 220,
-                height: 130,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                width: 240,
+                height: 180,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Icon(Icons.play_circle_outline, size: 48, color: Colors.white),
-                    SizedBox(height: 4),
-                    Text(tr('Video'), style: TextStyle(color: Colors.white)),
+                    if (ref.watch(videoFrameProvider(url)).value case final frame?)
+                      Image.memory(frame, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+                    const Icon(Icons.play_circle_outline, size: 48, color: Colors.white, shadows: [Shadow(blurRadius: 8)]),
                   ],
                 ),
               ),

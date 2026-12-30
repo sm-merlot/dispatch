@@ -20,6 +20,7 @@ namespace {
 constexpr UINT kIconMessage = WM_APP + 1;
 constexpr UINT kAnswerMessage = WM_APP + 2;
 constexpr UINT kMaskMessage = WM_APP + 3;
+constexpr UINT kFramesMessage = WM_APP + 4;
 constexpr UINT kIconId = 1;
 constexpr UINT_PTR kQuitTimer = 0x51;
 constexpr wchar_t kRun[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -199,6 +200,13 @@ Desktop::Desktop(HWND window, flutter::BinaryMessenger* messenger,
   });
   video_->SetMethodCallHandler([this](const auto& call, auto result) {
     const auto* how = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (call.method_name() == "frames" && how) {
+      asked_[++last_asked_] = std::move(result);
+      TakeFrames(window_, kFramesMessage, last_asked_, Wide(Text(*how, "from")),
+                 static_cast<int>(Number(*how, "count")),
+                 static_cast<int>(Number(*how, "side")));
+      return;
+    }
     if (call.method_name() != "shrink" || !how) return result->NotImplemented();
     VideoOrder order;
     order.from = Wide(Text(*how, "from"));
@@ -273,6 +281,18 @@ std::optional<LRESULT> Desktop::Handle(UINT message, WPARAM wparam,
       } else {
         result->Success(Value(std::move(*mask)));
       }
+      return 0;
+    }
+    case kFramesMessage: {
+      const std::unique_ptr<VideoFrames> frames(
+          reinterpret_cast<VideoFrames*>(lparam));
+      const auto asked = asked_.find(wparam);
+      if (asked == asked_.end() || !frames) return 0;
+      const auto result = std::move(asked->second);
+      asked_.erase(asked);
+      flutter::EncodableList list;
+      for (auto& frame : *frames) list.emplace_back(std::move(frame));
+      result->Success(Value(std::move(list)));
       return 0;
     }
     case WM_CLOSE:

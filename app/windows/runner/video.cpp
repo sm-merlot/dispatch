@@ -1,21 +1,28 @@
 #include "video.h"
 
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Graphics.Imaging.h>
+#include <winrt/Windows.Media.Editing.h>
 #include <winrt/Windows.Media.MediaProperties.h>
 #include <winrt/Windows.Media.Transcoding.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Storage.h>
 
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
 
+namespace me = winrt::Windows::Media::Editing;
 namespace mp = winrt::Windows::Media::MediaProperties;
 namespace mt = winrt::Windows::Media::Transcoding;
 namespace ws = winrt::Windows::Storage;
+namespace wf = winrt::Windows::Foundation;
 
 namespace {
 
@@ -78,13 +85,48 @@ bool Forget(const std::filesystem::path& path) {
   return !file.fail();
 }
 
-bool Shrink(const VideoOrder& order) {
+ws::StorageFile Find(const std::wstring& path) {
   // Windows.Storage only takes backslashes.
-  const auto from = ws::StorageFile::GetFileFromPathAsync(
-                        winrt::hstring{std::filesystem::path(order.from)
-                                           .make_preferred()
-                                           .wstring()})
-                        .get();
+  return ws::StorageFile::GetFileFromPathAsync(
+             winrt::hstring{
+                 std::filesystem::path(path).make_preferred().wstring()})
+      .get();
+}
+
+VideoFrames Take(const std::wstring& from, int count, int side) {
+  const auto clip = me::MediaClip::CreateFromFileAsync(Find(from)).get();
+  const auto about = clip.GetVideoEncodingProperties();
+  if (!about.Width() || !about.Height()) return {};
+  me::MediaComposition film;
+  film.Clips().Append(clip);
+  const auto length = film.Duration();
+  std::vector<wf::TimeSpan> times;
+  for (int i = 0; i < count; i++) {
+    // The very first is often black.
+    times.push_back(count == 1 ? std::min<wf::TimeSpan>(
+                                     length / 2, std::chrono::seconds(1))
+                               : length * (2 * i + 1) / (2 * count));
+  }
+  // The side that is 0 follows from the other.
+  const bool wide = about.Width() >= about.Height();
+  const auto pictures =
+      film.GetThumbnailsAsync(times, wide ? side : 0, wide ? 0 : side,
+                              me::VideoFramePrecision::NearestKeyFrame)
+          .get();
+  VideoFrames frames;
+  for (const auto& picture : pictures) {
+    const auto size = static_cast<uint32_t>(picture.Size());
+    ws::Streams::DataReader reader(picture.GetInputStreamAt(0));
+    reader.LoadAsync(size).get();
+    std::vector<uint8_t> bytes(size);
+    reader.ReadBytes(bytes);
+    frames.push_back(std::move(bytes));
+  }
+  return frames;
+}
+
+bool Shrink(const VideoOrder& order) {
+  const auto from = Find(order.from);
   const auto was = mp::MediaEncodingProfile::CreateFromFileAsync(from).get();
   if (!was.Video() || !was.Video().Width() || !was.Video().Height()) {
     return false;
@@ -135,5 +177,29 @@ void ShrinkVideo(HWND window, UINT message, WPARAM id,
                  const VideoOrder& order) {
   std::thread([=] {
     ::PostMessageW(window, message, id, ShrinkVideoNow(order) ? 1 : 0);
+  }).detach();
+}
+
+VideoFrames TakeFramesNow(const std::wstring& from, int count, int side) {
+  winrt::init_apartment();
+  VideoFrames frames;
+  try {
+    frames = Take(from, count, side);
+  } catch (const winrt::hresult_error&) {
+    // Something Windows can't play.
+  }
+  winrt::uninit_apartment();
+  return frames;
+}
+
+void TakeFrames(HWND window, UINT message, WPARAM id, std::wstring from,
+                int count, int side) {
+  std::thread([=] {
+    auto frames =
+        std::make_unique<VideoFrames>(TakeFramesNow(from, count, side));
+    if (::PostMessageW(window, message, id,
+                       reinterpret_cast<LPARAM>(frames.get()))) {
+      frames.release();
+    }
   }).detach();
 }

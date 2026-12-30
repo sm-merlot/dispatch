@@ -18,8 +18,10 @@ Future<Directory> plainFolder() => _swept ??= () async {
     }();
 
 /// [name] is only for its ending, which tells players what it is.
-Future<File> plainFile(Uint8List bytes, String name) async {
+Future<File> plainFile(Uint8List bytes, String name) async => (await plainPath(name)).writeAsBytes(bytes, flush: true);
+
+/// Where such a file can go.
+Future<File> plainPath(String name) async {
   final end = RegExp(r'\.[A-Za-z0-9]{1,5}$').firstMatch(name)?[0]?.toLowerCase() ?? '';
-  final file = File(p.join((await plainFolder()).path, '${DateTime.now().microsecondsSinceEpoch}$end'));
-  return file.writeAsBytes(bytes, flush: true);
+  return File(p.join((await plainFolder()).path, '${DateTime.now().microsecondsSinceEpoch}$end'));
 }
