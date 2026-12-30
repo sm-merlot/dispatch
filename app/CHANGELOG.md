@@ -1,5 +1,11 @@
 # dispatch-app
 
+## 0.137.1
+
+### Patch Changes
+
+- 3b66ba8: A sound that was sent as a file shows its file name, in the chat, in the list of chats and in quotes, and still plays in the app. Only recordings are called "Voice message".
+
 ## 0.137.0
 
 ### Minor Changes
