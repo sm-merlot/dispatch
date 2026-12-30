@@ -136,6 +136,7 @@ const inPlatt = {
   'Delivered': 'Òngekùmm',
   'Read': 'Gelès',
   'Copied: {0}': 'Kopìert: {0}',
+  'Select text': 'Text ùsswähle',
   'Copy link': 'Link kopìere',
   'Picture {0}': 'Bìld {0}',
   "Can't open {0}.": '{0} géht nìtt ùff.',
