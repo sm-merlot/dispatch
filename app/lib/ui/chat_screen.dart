@@ -39,7 +39,7 @@ import '../omemo/files.dart';
 import '../files/shrink.dart';
 import '../location/live.dart';
 import '../location/location.dart';
-import '../voice/voice.dart' show isSound, isVideo, playingProvider, isSticker;
+import '../voice/voice.dart' show isSound, isVideo, playingProvider, isSticker, recordingName;
 import '../share/drops.dart';
 import '../state.dart';
 import '../xmpp/link.dart';
@@ -2372,7 +2372,7 @@ class _ComposerState extends ConsumerState<_Composer> {
     setState(() => _recording = false);
     if (problem != null) messenger.showSnackBar(_notice(Text(problem)));
     if (bytes == null || bytes.isEmpty) return;
-    client.attach(chat, Attachment(name: 'voice.m4a', bytes: bytes, mime: 'audio/mp4'));
+    client.attach(chat, Attachment(name: recordingName, bytes: bytes, mime: 'audio/mp4'));
     // If it can't go now, it stays with the message, to be sent again.
     await _send();
   }

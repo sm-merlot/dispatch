@@ -2339,6 +2339,38 @@ void main() {
     await close(t);
   });
 
+  testWidgets('a sound sent as a file shows its name, and plays', (t) async {
+    final link = FakeLink();
+    final player = FakePlayer();
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link, player: player, sounds: (_) async => Uint8List(1));
+    link.online();
+    await t.pumpAndSettle();
+    link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
+    final key = 'ab' * 12 + 'cd' * 32;
+    final url = 'aesgcm://f.example.org/1/${sealName('Slow waltz.mp3', key, '.mp3')}#$key';
+    clientOf(t).store.addAll([
+      Incoming(chat: 'ana@example.net', mine: false, at: DateTime.now().toUtc(), id: 'waltz', body: url, urls: [url], secrecy: Secrecy.encrypted),
+    ]);
+    clientOf(t).write('ana@example.net', '');
+    await t.pumpAndSettle();
+    expect(find.textContaining('🎵 Slow waltz.mp3'), findsOneWidget);
+    expect(quotable(clientOf(t).store.messages('ana@example.net').single), '🎵 Slow waltz.mp3');
+    await t.tap(find.text('Ana'));
+    await t.pumpAndSettle();
+    expect(find.text('Slow waltz.mp3'), findsOneWidget);
+    expect(find.text('Voice message'), findsNothing);
+    await t.tap(find.byTooltip('Play'));
+    await t.pump();
+    await t.pump();
+    player.long.add(const Duration(seconds: 65));
+    await t.pump();
+    await t.pump();
+    expect(find.text('1:05'), findsOneWidget);
+    expect(find.text('Slow waltz.mp3'), findsOneWidget);
+    expect(player.did, ['play 0']);
+    await close(t);
+  });
+
   testWidgets('voice messages: recorded and sent, and played one at a time', (t) async {
     final link = FakeLink();
     final (recorder, player) = (FakeRecorder(), FakePlayer());
@@ -2392,6 +2424,8 @@ void main() {
     expect(find.byType(VoiceView), findsOneWidget);
     expect(mic, findsOneWidget);
 
+    // Recorded here, and from another app that doesn't say what it is.
+    expect(find.text('Voice message'), findsOneWidget);
     addSealed(clientOf(t), 'ana@example.net', ['one', 'two']);
     clientOf(t).store.addAll([
       for (final (i, n) in ['one', 'two'].indexed)

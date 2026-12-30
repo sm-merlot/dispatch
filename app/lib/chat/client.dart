@@ -20,7 +20,7 @@ import '../games/result.dart' show Result;
 import '../games/score.dart' show Score;
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
-import '../voice/voice.dart' show isPicture, isSound, isVideo, stickerEnd;
+import '../voice/voice.dart' show isPicture, isSound, isVideo, recordingName, soundName, stickerEnd;
 import '../xmpp/archive.dart';
 import '../xmpp/forms.dart';
 import '../xmpp/link.dart';
@@ -1717,7 +1717,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// it waits with what is being written in that chat.
   Future<bool> sendVoice(String chat, Uint8List bytes) async {
     used(Feature.voiceMessage);
-    final voice = Attachment(name: 'voice.m4a', bytes: bytes, mime: 'audio/mp4');
+    final voice = Attachment(name: recordingName, bytes: bytes, mime: 'audio/mp4');
     try {
       final url = await _uploadSealed(voice);
       if (_closed) return false;
@@ -2142,7 +2142,10 @@ String quotable(ChatMessage m) {
   if (Invite.parse(text) case final invite?) return invite.said;
   if (GameMessage.parse(text) != null || GameMessage.ofUnknown(text) != null || Score.parse(text) != null) return text.split('\n').first;
   if (Gif.parse(m.body) != null) return 'GIF';
-  if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) return '🎤 Voice message';
+  if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) {
+    final name = soundName(m.urls.single);
+    return name == null ? '🎤 Voice message' : '🎵 $name';
+  }
   if (text.isEmpty && m.urls.length == 1 && isVideo(m.urls.single)) return '🎬 Video';
   if (text.isEmpty && m.urls.length == 1 && isPicture(m.urls.single)) return '📷 Photo';
   if (text.isEmpty) return m.urls.length > 1 ? '${m.urls.length} files' : 'A file';

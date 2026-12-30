@@ -19,6 +19,16 @@ bool isSound(String url) {
   return uri != null && (isSealedFile(url) || uri.isScheme('https')) && _sound.hasMatch(uri.path);
 }
 
+/// What a recording made in Dispatch is called.
+const recordingName = 'voice.m4a';
+
+/// The name of a sound that was sent as a file. Null for a voice message, and
+/// for a sound from another app that doesn't say what it is.
+String? soundName(String url) {
+  final name = givenName(url);
+  return name == recordingName ? null : name;
+}
+
 final _video = RegExp(r'\.(mp4|mov|m4v|webm|mkv|3gp)$', caseSensitive: false);
 
 bool isVideo(String url) {
