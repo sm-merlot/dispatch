@@ -313,7 +313,10 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   Future<Incoming?> _open(Incoming m, Incoming? Function(Opened) again, {bool old = false}) async {
     if (isAgent(m.chat)) return m; // they don't
     // It can be decrypted only once.
-    if (_isChat(m.chat) && store.has(m)) return null;
+    if (_isChat(m.chat) && store.has(m)) {
+      if (groups.has(m.chat)) store.timed(m);
+      return null;
+    }
     final by = m.mine ? account : m.sender ?? m.chat;
     final opened = await omemo.open(m.sealed!, by, old: old);
     if (opened == null) return null;

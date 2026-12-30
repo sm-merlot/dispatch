@@ -56,6 +56,22 @@ void main() {
     client.dispose();
   });
 
+  test("one's own message takes the server's time when it comes back", () {
+    final store = ChatStore(sqlite3.openInMemory());
+    store.addAll([
+      Incoming(chat: room, mine: true, at: at(3), id: 'q', body: 'Eight?'), // this clock is ahead
+      Incoming(chat: room, mine: false, sender: ana, at: at(2), id: 'a', archiveId: 'a2', body: 'Yes'),
+    ]);
+    List<String> bodies() => [for (final m in store.messages(room)) m.body];
+    expect(bodies(), ['Eight?', 'Yes']);
+    final back = Incoming(chat: room, mine: true, at: at(1), id: 'q', archiveId: 'a1');
+    store
+      ..timed(back)
+      ..timed(Incoming(chat: room, mine: false, sender: ana, at: at(0), id: 'a', archiveId: 'a9'));
+    expect(bodies(), ['Yes', 'Eight?']);
+    expect(store.messages(room).last.at, at(1));
+  });
+
   test('a marker is for all messages before it, with the first time of each', () {
     final store = ChatStore(sqlite3.openInMemory());
     store.addAll([

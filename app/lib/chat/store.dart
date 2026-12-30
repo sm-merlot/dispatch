@@ -839,6 +839,14 @@ class ChatStore {
       'SELECT 1 FROM messages WHERE (archive_id = ? OR chat = ? AND mine = ? AND id = ?) AND secrecy <> ?',
       [m.archiveId, m.chat, m.mine ? 1 : 0, m.id, Secrecy.unreadable.index]).isNotEmpty;
 
+  /// Written here, a message has this device's time until it comes back from
+  /// the group. The others' have the server's: an answer could come first.
+  void timed(Incoming m) {
+    if (!m.mine) return;
+    _db.execute('UPDATE messages SET archive_id = ?, at = ? WHERE chat = ? AND mine = 1 AND id = ? AND archive_id IS NULL',
+        [m.archiveId, m.at.millisecondsSinceEpoch, m.chat, m.id]);
+  }
+
   /// True when that changed anything.
   bool confirm(String id) {
     _db.execute('UPDATE messages SET delivery = ? WHERE id = ? AND mine = 1 AND delivery = ?',
