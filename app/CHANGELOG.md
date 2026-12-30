@@ -1,5 +1,14 @@
 # dispatch-app
 
+## 0.139.0
+
+### Minor Changes
+
+- a1ca45e: See who has read your message in a group: hold it and choose "Message details". It shows for each person when it was delivered and read. The ticks work in groups too: two when everybody has it, coloured when everybody has read it. It needs this version on the others' devices, and follows the "Read receipts" setting.
+  
+  A quick answer in a group no longer shows above the message it answers.
+- 9625c68: Photos and videos open large before you send them, with a field for a caption. Videos have a speaker button that turns their sound off, and two lines to trim them, with a small preview above the line you drag. Photos can be turned as well, with the button beside the one to crop. In a chat, a video shows what it looks like instead of a black box.
+
 ## 0.138.0
 
 ### Minor Changes
