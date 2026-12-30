@@ -80,12 +80,13 @@ class _LookOverState extends State<_LookOver> {
     unawaited(_pages.animateToPage(to, duration: const Duration(milliseconds: 200), curve: Curves.easeOut));
   }
 
-  Future<void> _draw(Attachment f, EditTool tool) async {
+  /// Has [how] make another picture of it.
+  Future<void> _change(Attachment f, Future<Uint8List?> Function({required bool png}) how) async {
     if (_drawing) return;
     _drawing = true;
     try {
       final png = f.mime == 'image/png';
-      final made = await editPicture(context, f.bytes, png: png, tool: tool);
+      final made = await how(png: png);
       if (made == null) return;
       widget.client.replace(widget.chat, f,
           Attachment(name: '${p.basenameWithoutExtension(f.name)}.${png ? 'png' : 'jpg'}', bytes: made, mime: png ? 'image/png' : 'image/jpeg'));
@@ -123,17 +124,33 @@ class _LookOverState extends State<_LookOver> {
           appBar: AppBar(
             leading: const CloseButton(),
             actions: [
-              if (f != null && f.isPicture && f.mime != 'image/gif') // It would stand still.
-                for (final tool in EditTool.values)
-                  IconButton(onPressed: () => _draw(f, tool), tooltip: tool.label, icon: Icon(tool.icon)),
-              if (f != null && video != null)
-                IconButton(
-                  onPressed: () => widget.client.trim(widget.chat, f, part: video.part, mute: !video.mute),
-                  tooltip: video.mute ? tr('Turn the sound on') : tr('Turn the sound off'),
-                  icon: Icon(video.mute ? Icons.volume_off : Icons.volume_up),
+              IconButtonTheme(
+                // All of them fit on a narrow phone too.
+                data: IconButtonThemeData(style: IconButton.styleFrom(visualDensity: MediaQuery.sizeOf(context).width < 360 ? VisualDensity.compact : null)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (f != null && f.isPicture && f.mime != 'image/gif') // It would stand still.
+                      for (final tool in EditTool.values) ...[
+                        IconButton(
+                          onPressed: () => _change(f, ({required png}) => editPicture(context, f.bytes, png: png, tool: tool)),
+                          tooltip: tool.label,
+                          icon: Icon(tool.icon),
+                        ),
+                        if (tool == EditTool.crop)
+                          IconButton(onPressed: () => _change(f, ({required png}) => turnPicture(f.bytes, png: png)), tooltip: tr('Rotate'), icon: const Icon(turnIcon)),
+                      ],
+                    if (f != null && video != null)
+                      IconButton(
+                        onPressed: () => widget.client.trim(widget.chat, f, part: video.part, mute: !video.mute),
+                        tooltip: video.mute ? tr('Turn the sound on') : tr('Turn the sound off'),
+                        icon: Icon(video.mute ? Icons.volume_off : Icons.volume_up),
+                      ),
+                    if (f != null && _files.length > 1)
+                      IconButton(onPressed: () => _remove(f), tooltip: tr('Remove {0}', [f.name]), icon: const Icon(Icons.delete_outline)),
+                  ],
                 ),
-              if (f != null && _files.length > 1)
-                IconButton(onPressed: () => _remove(f), tooltip: tr('Remove {0}', [f.name]), icon: const Icon(Icons.delete_outline)),
+              ),
               const SizedBox(width: 4),
             ],
           ),
