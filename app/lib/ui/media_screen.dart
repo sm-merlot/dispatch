@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../chat/client.dart';
 import '../voice/voice.dart';
-import 'chat_screen.dart' show FileView, openLink;
+import 'chat_screen.dart' show FileView, copyText, openLink;
 import 'pictures.dart';
 import 'video_view.dart';
 import 'voice_view.dart';
@@ -92,6 +92,7 @@ class MediaScreen extends StatelessWidget {
                             title: Text(url, maxLines: 2, overflow: TextOverflow.ellipsis),
                             subtitle: Text([MaterialLocalizations.of(context).formatCompactDate(at.toLocal()), if (about.isNotEmpty) about].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
                             onTap: () => openLink(url),
+                            trailing: IconButton(onPressed: () => copyText(context, url), tooltip: tr('Copy link'), icon: const Icon(Icons.copy)),
                           ),
                       ],
                     ),

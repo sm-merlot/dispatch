@@ -1300,6 +1300,21 @@ void main() {
     expect(copied, 'this');
     expect(find.text('Copied: this'), findsOneWidget);
     await t.pumpAndSettle(const Duration(seconds: 3));
+    // A long press on a link offers to copy all of it, and elsewhere not.
+    link.receive(from('home', 'd', 'See https://example.org/a/page?x=1 for more'));
+    await t.pumpAndSettle();
+    final linked = t.allRenderObjects.whereType<RenderEditable>().firstWhere((r) => r.text!.toPlainText().startsWith('See '));
+    Offset at(int start, int end) => linked.localToGlobal(linked.getRectForComposingRange(TextRange(start: start, end: end))!.center);
+    await t.longPressAt(at(12, 19));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Copy link'));
+    await t.pumpAndSettle();
+    expect(copied, 'https://example.org/a/page?x=1');
+    await t.pumpAndSettle(const Duration(seconds: 3));
+    await t.longPressAt(at(35, 38));
+    await t.pumpAndSettle();
+    expect(find.text('Select all'), findsOneWidget);
+    expect(find.text('Copy link'), findsNothing);
     await close(t);
   });
 

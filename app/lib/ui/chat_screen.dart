@@ -1717,7 +1717,7 @@ class _Tick extends StatelessWidget {
 }
 
 /// Text that can be selected, with its Markdown shown. Web addresses are links,
-/// and a tap on `code` copies it.
+/// with "Copy link" on a long press or right click, and a tap on `code` copies it.
 class _Linked extends StatefulWidget {
   const _Linked(this.text, this.style, {required this.agent, this.find, this.names});
   final Mentions? names;
@@ -1736,12 +1736,16 @@ class _LinkedState extends State<_Linked> {
   final _taps = <TapGestureRecognizer>[];
   late List<InlineSpan> _spans = _parse();
 
-  Future<void> _copy(String code) async {
-    await Clipboard.setData(ClipboardData(text: code));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(_notice(Text(tr('Copied: {0}', [code]), maxLines: 1, overflow: TextOverflow.ellipsis), seconds: 2));
+
+  /// Where the links are in the text that is shown.
+  final _links = <(TextRange, String)>[];
+
+  String? _linkIn(TextSelection selected) {
+    if (!selected.isValid) return null;
+    for (final (at, url) in _links) {
+      if (selected.start >= at.start && selected.start < at.end && selected.end <= at.end) return url;
+    }
+    return null;
   }
 
   List<InlineSpan> _parse() {
@@ -1749,13 +1753,21 @@ class _LinkedState extends State<_Linked> {
       t.dispose();
     }
     _taps.clear();
-    return [for (final b in bitsOf(widget.text, agent: widget.agent, names: widget.names)) _span(b)];
+    _links.clear();
+    final spans = <InlineSpan>[];
+    var at = 0;
+    for (final b in bitsOf(widget.text, agent: widget.agent, names: widget.names)) {
+      spans.add(_span(b));
+      if (b.url case final url?) _links.add((TextRange(start: at, end: at + b.text.length), url));
+      at += b.text.length;
+    }
+    return spans;
   }
 
   TextSpan _span(Bit b) {
     TapGestureRecognizer? tap;
     if (b.url != null || b.code) {
-      tap = TapGestureRecognizer()..onTap = b.url == null ? () => unawaited(_copy(b.text)) : () => openLink(b.url!);
+      tap = TapGestureRecognizer()..onTap = b.url == null ? () => copyText(context, b.text) : () => openLink(b.url!);
       _taps.add(tap);
     }
     final size = (widget.style.fontSize ?? 15) + switch (b.heading) { 0 => 0, 1 => 4, 2 => 2.5, _ => 1 };
@@ -1786,7 +1798,7 @@ class _LinkedState extends State<_Linked> {
   }
 
   @override
-  Widget build(BuildContext context) => FoundText(TextSpan(children: _spans), style: widget.style, find: widget.find);
+  Widget build(BuildContext context) => FoundText(TextSpan(children: _spans), style: widget.style, find: widget.find, linkIn: _linkIn);
 }
 
 /// A website in few words.
@@ -1797,6 +1809,17 @@ void openLink(String url) {
   // Whoever writes a message picks the address: nothing but the web.
   if (uri == null || !(uri.isScheme('https') || uri.isScheme('http'))) return;
   unawaited(launchUrl(uri, mode: LaunchMode.externalApplication).then<void>((_) {}, onError: (_) {}));
+}
+
+/// Copies a link or a bit of code, and says so.
+void copyText(BuildContext context, String text) {
+  final messenger = ScaffoldMessenger.of(context);
+  unawaited(Clipboard.setData(ClipboardData(text: text)).then((_) {
+    if (!messenger.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(_notice(Text(tr('Copied: {0}', [text]), maxLines: 1, overflow: TextOverflow.ellipsis), seconds: 2));
+  }));
 }
 
 class FileView extends StatelessWidget {
