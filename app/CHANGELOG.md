@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.138.0
+
+### Minor Changes
+
+- 7e62407: On computers too, the buttons beside messages are gone: react, reply and all the rest are in the menu of a right click. With the keyboard, Tab goes to a message, and Enter or the menu key opens it.
+
+### Patch Changes
+
+- bf2d267: A sound that was sent as a file has a button to save or share it, its name above the player, and no speed button: that is for voice messages.
+
 ## 0.137.1
 
 ### Patch Changes
