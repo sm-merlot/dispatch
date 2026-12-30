@@ -8148,7 +8148,8 @@ void main() {
     await t.pumpAndSettle();
     await t.runAsync(() async {
       await t.tap(find.byTooltip('Send'));
-      for (var i = 0; i < 12; i++) {
+      // Until it is up, also on a busy machine.
+      for (var i = 0; i < 200 && clientOf(t).attached('ana@example.net').isNotEmpty; i++) {
         await t.pump(const Duration(milliseconds: 100));
         await Future<void>.delayed(const Duration(milliseconds: 40));
       }

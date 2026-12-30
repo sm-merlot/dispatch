@@ -16,6 +16,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace me = winrt::Windows::Media::Editing;
@@ -110,7 +111,8 @@ VideoFrames Take(const std::wstring& from, int count, int side) {
   // The side that is 0 follows from the other.
   const bool wide = about.Width() >= about.Height();
   const auto pictures =
-      film.GetThumbnailsAsync(times, wide ? side : 0, wide ? 0 : side,
+      film.GetThumbnailsAsync(std::move(times), wide ? side : 0,
+                              wide ? 0 : side,
                               me::VideoFramePrecision::NearestKeyFrame)
           .get();
   VideoFrames frames;
