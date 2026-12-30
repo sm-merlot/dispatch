@@ -1375,7 +1375,7 @@ void main() {
     await press(at('more'));
     expect(find.text('Copy link'), findsNothing);
     expect(find.text('Select text'), phone ? findsOneWidget : findsNothing);
-    expect(find.byTooltip('Message options'), phone ? findsNothing : findsWidgets);
+    expect(find.byTooltip('Message options'), findsNothing);
     await choose('Copy');
     expect(copied, text);
     if (phone) {
@@ -1384,6 +1384,23 @@ void main() {
       expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(text)), findsOneWidget);
       await t.binding.handlePopRoute();
     } else {
+      // Without a mouse.
+      final message = Focus.of(t.element(find.byType(PressArea).first));
+      for (final key in [LogicalKeyboardKey.contextMenu, LogicalKeyboardKey.enter]) {
+        message.requestFocus();
+        await t.pump();
+        await t.sendKeyEvent(key);
+        await t.pumpAndSettle();
+        expect(find.text('Copy'), findsOneWidget);
+        // It is in the menu, and can go through it.
+        expect(Focus.of(t.element(find.text('👍'))).hasPrimaryFocus, isTrue);
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await t.pump();
+        expect(Focus.of(t.element(find.text('Reply'))).hasPrimaryFocus, isTrue);
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+        expect(find.text('Copy'), findsNothing);
+      }
       // Only what is selected.
       final box = shown.localToGlobal(Offset.zero);
       await t.dragFrom(box + const Offset(1, 5), at('See') - box + const Offset(14, 0), kind: PointerDeviceKind.mouse);
@@ -7282,7 +7299,10 @@ void main() {
             ..attach('getchops@agents.example.org', Attachment(name: 'tuner.png', bytes: icon, mime: 'image/png'))
             ..attach('getchops@agents.example.org', Attachment(name: 'Notes for the tuner.pdf', bytes: icon, mime: 'application/pdf'));
           await t.enterText(messageField, 'This is how it should look');
-          await t.tap(find.byTooltip('Reply').at(1));
+          await t.tapAt(t.getCenter(find.byType(PressArea).at(1)), buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
+          await t.pumpAndSettle();
+          await t.tap(find.text('Reply'));
+          await t.pumpAndSettle();
           await t.runAsync(() => precacheImage(ResizeImage(MemoryImage(icon), height: 192), t.element(find.byType(ChatScreen))));
         } else if (name == 'chat-wide') {
           await t.dragFrom(const Offset(466, 400), const Offset(365, 0), kind: PointerDeviceKind.mouse);

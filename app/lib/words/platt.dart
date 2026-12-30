@@ -130,7 +130,6 @@ const inPlatt = {
   'An earlier message': 'E Nòhrìscht vòn frìher',
   'React with {0}': 'Mét {0} reagìere',
   'Another emoji': 'E ònneres Emoji',
-  'React': 'Reagìere',
   'Waiting to be sent': 'Waart noch ùff ’s Schìcke',
   'Sent': 'Geschìckt',
   'Delivered': 'Òngekùmm',

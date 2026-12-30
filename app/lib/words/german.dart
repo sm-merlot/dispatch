@@ -968,7 +968,6 @@ const inGerman = {
   'An earlier message': 'Eine frühere Nachricht',
   'React with {0}': 'Mit {0} reagieren',
   'Another emoji': 'Anderes Emoji',
-  'React': 'Reagieren',
   'Waiting to be sent': 'Wartet aufs Senden',
   'Sent': 'Gesendet',
   'Delivered': 'Zugestellt',

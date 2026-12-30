@@ -1179,6 +1179,33 @@ class _BubbleState extends ConsumerState<_Bubble> {
   final _menu = MenuController();
   final _anchor = GlobalKey();
   Pressed? _pressed;
+  final _focus = FocusNode();
+
+  /// Around the first choice of the menu.
+  final _first = FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _first.dispose();
+    super.dispose();
+  }
+
+  /// Opens the menu without a mouse. A Mac has no key for it, so Enter does it
+  /// too, unless it is for something in the message.
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent || _menu.isOpen) return KeyEventResult.ignored;
+    final asked = switch (e.logicalKey) {
+      LogicalKeyboardKey.contextMenu => true,
+      LogicalKeyboardKey.f10 => HardwareKeyboard.instance.isShiftPressed,
+      LogicalKeyboardKey.enter || LogicalKeyboardKey.space => node.hasPrimaryFocus,
+      _ => false,
+    };
+    if (!asked) return KeyEventResult.ignored;
+    _openInMiddle();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _first.traversalDescendants.firstOrNull?.requestFocus());
+    return KeyEventResult.handled;
+  }
 
   void _open(Pressed pressed) {
     if (_anchor.currentContext?.findRenderObject() case final RenderBox box) {
@@ -1271,8 +1298,6 @@ class _BubbleState extends ConsumerState<_Bubble> {
   Widget _bubble(BuildContext context) {
     final (:message, :close, :onRetry, :onReact) =
         (message: widget.message, close: widget.close, onRetry: widget.onRetry, onReact: widget.onReact);
-    // Without a finger to swipe with.
-    final reply = onComputer ? widget.onReply : null;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final m = message;
@@ -1319,10 +1344,6 @@ class _BubbleState extends ConsumerState<_Bubble> {
       onStar: widget.onStar,
       starred: widget.starred,
     );
-    // On a phone there is only the menu of a long press.
-    final more = !onComputer || options.isEmpty ? null : _MoreButton(options, color: scheme.outline);
-    final reactButton = !onComputer || react == null ? null : _ReactButton(current: m.myReaction, onReact: react, color: scheme.outline);
-    final beside = 48.0 * [reactButton, reply, more].nonNulls.length;
     // What can be read in it, without what draws something else.
     final words = m.retracted || sticker || gif != null || poll != null || Place.parse(text) != null || SharedTheme.parse(text) != null || widget.picture != null || widget.game != null
         ? ''
@@ -1342,36 +1363,35 @@ class _BubbleState extends ConsumerState<_Bubble> {
       ],
       ...options,
     ];
-    final replyButton = reply == null
-        ? null
-        : IconButton(
-            onPressed: reply,
-            tooltip: tr('Reply'),
-            icon: Icon(Icons.reply, size: 17, color: scheme.outline),
-          );
     return Align(
       alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
       child: LayoutBuilder(
-        builder: (context, box) => Row(
+        builder: (context, box) => Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            if (m.mine) ?more,
-            if (m.mine) ?replyButton,
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              children: [
             MenuAnchor(
               controller: _menu,
-              menuChildren: choices,
-              child: PressArea(
+              childFocusNode: _focus,
+              menuChildren: [
+                for (final (i, choice) in choices.indexed) i == 0 ? Focus(focusNode: _first, child: choice) : choice,
+              ],
+              child: Focus(
+                focusNode: _focus,
+                canRequestFocus: onComputer && choices.isNotEmpty,
+                onKeyEvent: choices.isEmpty ? null : _onKey,
+                onFocusChange: (_) => setState(() {}),
+                child: PressArea(
                 key: _anchor,
                 onPressed: choices.isEmpty ? (_) {} : _open,
                 child: Container(
               margin: EdgeInsets.only(top: close ? 3 : 10),
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-              constraints: BoxConstraints(maxWidth: min(box.maxWidth * 0.86, box.maxWidth - beside)),
+              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.86),
+              // Never null: what is inside would be made anew, and lose what is selected.
+              foregroundDecoration: _focus.hasPrimaryFocus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional
+                  ? BoxDecoration(border: Border.all(color: scheme.primary, width: 2), borderRadius: BorderRadius.circular(8))
+                  : const BoxDecoration(),
               decoration: big == null && !sticker || widget.lit
                   ? look.bubble(mine: m.mine, last: widget.last, lit: widget.lit ? scheme.primary : null)
                   : null,
@@ -1459,6 +1479,7 @@ class _BubbleState extends ConsumerState<_Bubble> {
               ),
             ),
               ),
+              ),
             ),
             if (reactions.isNotEmpty)
               _Reactions(
@@ -1466,14 +1487,8 @@ class _BubbleState extends ConsumerState<_Bubble> {
                 landed: _landed,
                 mine: m.myReaction,
                 onTap: widget.onReactions,
-                width: min(box.maxWidth * 0.86, box.maxWidth - beside),
+                width: box.maxWidth * 0.86,
               ),
-              ],
-            ),
-            // Beside the bubble, so that it adds no height.
-            ?reactButton,
-            if (!m.mine) ?replyButton,
-            if (!m.mine) ?more,
           ],
         ),
       ),
@@ -1620,7 +1635,7 @@ List<Widget> _options({VoidCallback? onEdit, VoidCallback? onDelete, VoidCallbac
         MenuItemButton(leadingIcon: const Icon(Icons.flag_outlined), onPressed: onReport, child: Text(tr('Report'))),
     ];
 
-/// Beside a message.
+/// On a card, which has no menu of its own to press for.
 class _MoreButton extends StatelessWidget {
   const _MoreButton(this.options, {required this.color});
   final List<Widget> options;
@@ -1720,24 +1735,6 @@ class _EmojiRow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Beside a message.
-class _ReactButton extends ConsumerWidget {
-  const _ReactButton({required this.current, required this.onReact, required this.color});
-  final String? current;
-  final void Function(String?) onReact;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => MenuAnchor(
-        menuChildren: [_EmojiRow(current: current, onReact: onReact, onAnother: () => unawaited(_anotherEmoji(context, ref, onReact)))],
-        builder: (_, menu, _) => IconButton(
-          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-          tooltip: tr('React'),
-          icon: Icon(Icons.add_reaction_outlined, size: 17, color: color),
-        ),
-      );
 }
 
 class _Tick extends StatelessWidget {

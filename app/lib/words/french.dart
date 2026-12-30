@@ -976,7 +976,6 @@ const _french = {
   'An earlier message': 'Un message précédent',
   'React with {0}': 'Réagir avec {0}',
   'Another emoji': 'Un autre emoji',
-  'React': 'Réagir',
   'Waiting to be sent': 'En attente d’envoi',
   'Sent': 'Envoyé',
   'Delivered': 'Reçu',
