@@ -4030,6 +4030,27 @@ void main() {
     });
   }
 
+  testWidgets('a group is on top while nobody has written in it', (t) async {
+    final link = FakeLink()
+      ..rooms = {'r1@groups.example.org': (name: 'Family', members: {signedIn.address: 'owner'})}
+      ..roster.addAll({for (final n in ['Ana', 'Bo']) '${n.toLowerCase()}@example.net': {'name': n, 'subscription': 'both'}});
+    await open(t, store: MemoryStore(), account: MemoryAccount(signedIn), link: link);
+    link.online();
+    await t.pumpAndSettle();
+    final client = clientOf(t);
+    Future<void> write(String id, Duration from) async {
+      client.store.addAll([Incoming(chat: 'bo@example.net', mine: false, at: DateTime.now().toUtc().add(from), id: id, body: id, secrecy: Secrecy.encrypted)]);
+      client.write('bo@example.net', '');
+      await t.pumpAndSettle();
+    }
+
+    List<String> order() => ['Family', 'Ana', 'Bo']..sort((a, b) => t.getTopLeft(find.text(a)).dy.compareTo(t.getTopLeft(find.text(b)).dy));
+    await write('before', const Duration(minutes: -5));
+    expect(order(), ['Family', 'Bo', 'Ana']);
+    await write('after', const Duration(minutes: 5));
+    expect(order(), ['Bo', 'Family', 'Ana']);
+  });
+
   testWidgets('people in a group are named with an @', (t) async {
     const room = 'r1@groups.example.org';
     final me = signedIn.address;

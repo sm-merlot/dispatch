@@ -72,9 +72,11 @@ class PeopleView extends ConsumerWidget {
     // The chat with oneself shows once there is something in it.
     final all = [...client.people.where((p) => !client.isBot(p.address)), if (client.store.hasReadable(client.account)) client.me];
     final last = {for (final p in all) p.address: client.store.messages(p.address, limit: 1).firstOrNull};
-    // Those without a message last, by name.
+    // A group without messages counts from when this account came in, so that a
+    // new one is on top. People without a message come last, by name.
+    final at = {for (final p in all) p.address: last[p.address]?.at ?? (p.isGroup ? client.store.groupUpTo(p.address).since : null)};
     final people = all..sort((a, b) {
-        final (x, y) = (last[a.address]?.at, last[b.address]?.at);
+        final (x, y) = (at[a.address], at[b.address]);
         if (x != null && y != null) return y.compareTo(x);
         if (x != null || y != null) return x != null ? -1 : 1;
         return a.title.toLowerCase().compareTo(b.title.toLowerCase());
