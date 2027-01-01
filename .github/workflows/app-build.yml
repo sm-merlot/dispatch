@@ -4,7 +4,7 @@ name: App build
 # release.yml calls this for each new version; run it by hand to rebuild one:
 #   iOS + iPadOS + macOS → TestFlight (one App Store Connect app, com.scme0.dispatch),
 #     then to the testers outside (testflight.yml)
-#   Android → Firebase App Distribution, "internal" group
+#   Android → Firebase App Distribution, "internal" group, and the release page
 # With publish off it only checks that the builds sign, of any branch. Ported from Get Chops' app-build.yml.
 #
 # Build numbers are minutes since 2026-01-01 UTC, shared by every platform of
@@ -328,6 +328,12 @@ jobs:
       # out of GeneratedPluginRegistrant.
       - run: flutter build apk --release --build-name="$VERSION" --build-number="$BUILD_NUMBER"
       - run: mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/dispatch-$VERSION-android.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dispatch-${{ inputs.version }}-android
+          path: app/build/app/outputs/flutter-apk/dispatch-${{ inputs.version }}-android.apk
+          retention-days: 30
+          if-no-files-found: error
       # The same app for Google Play, without what it doesn't allow
       # (android/app/src/play). Uploaded by hand until it is in the store.
       - run: flutter build appbundle --release --build-name="$VERSION" --build-number="$BUILD_NUMBER"
@@ -398,3 +404,22 @@ jobs:
       - name: Remove the signing config
         if: always()
         run: rm -f android/key.properties "$RUNNER_TEMP/release.jks"
+
+  # For whoever has no access to Firebase: the signed app on the release page,
+  # under the same name for each version.
+  android-release:
+    needs: android
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dispatch-${{ inputs.version }}-android
+      - run: |
+          mv "dispatch-$VERSION-android.apk" Dispatch.apk
+          gh release upload "app-v$VERSION" Dispatch.apk --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}

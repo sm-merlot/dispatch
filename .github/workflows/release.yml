@@ -104,7 +104,8 @@ jobs:
       version: ${{ needs.release.outputs.app-version }}
     secrets: inherit
     permissions:
-      contents: read
+      # The Android app on the release page.
+      contents: write
       id-token: write
       packages: write
 
