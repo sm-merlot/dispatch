@@ -406,7 +406,8 @@ jobs:
         run: rm -f android/key.properties "$RUNNER_TEMP/release.jks"
 
   # For whoever has no access to Firebase: the signed app on the release page,
-  # under the same name for each version.
+  # under the same name for each version. The release "android" always has the
+  # newest: the invite page links there, as the latest release may be a server's.
   android-release:
     needs: android
     if: inputs.publish
@@ -420,6 +421,11 @@ jobs:
       - run: |
           mv "dispatch-$VERSION-android.apk" Dispatch.apk
           gh release upload "app-v$VERSION" Dispatch.apk --clobber --repo "$GITHUB_REPOSITORY"
+          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName | select(startswith("app-v"))' | sort -V | tail -1)
+          # Not when an older one is built again.
+          if [ "$newest" = "app-v$VERSION" ]; then
+            gh release upload android Dispatch.apk --clobber --repo "$GITHUB_REPOSITORY"
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
