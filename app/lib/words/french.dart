@@ -2199,4 +2199,5 @@ const _french = {
   'Play {0}?': 'Jouer à {0} ?',
   'Not now': 'Pas maintenant',
   'Back to the game': 'Retour au jeu',
+  'Once a day, your approved devices send each other what one of them is missing.': 'Une fois par jour, tes appareils autorisés s’envoient ce qui manque à l’un d’eux.',
 };

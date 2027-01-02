@@ -518,7 +518,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// Not when it only got something in the background.
   void _used() {
-    if (_active && !_closed && _state == LinkState.online) unawaited(devices.used());
+    if (!_active || _closed || _state != LinkState.online) return;
+    unawaited(devices.used());
+    unawaited(history.daily());
   }
 
   /// Whether contacts see that this account is online and typing.

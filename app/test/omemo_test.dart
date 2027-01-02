@@ -8,6 +8,7 @@ import 'package:client/calls/calls.dart';
 import 'package:client/calls/media.dart';
 import 'package:client/calls/note.dart';
 import 'package:client/chat/client.dart';
+import 'package:client/chat/history_sync.dart';
 import 'package:client/chat/own_devices.dart';
 import 'package:client/chat/previews.dart';
 import 'package:client/chat/picture_menu.dart';
@@ -318,6 +319,63 @@ void main() {
       await fresh.client.history.check();
       expect(await keptFiles.read(url), photo.bytes);
       expect(hub.history[alice], isEmpty);
+    });
+
+    test('and from then on they fill in what the other misses, once a day', () async {
+      final (a, fresh) = await two();
+      await until(() => a.client.history.asking.isNotEmpty, 'asks');
+      await a.client.history.answer(a.client.history.asking.single, yes: true);
+      final ids = (a.client.store.keys.id!, fresh.client.store.keys.id!);
+      await until(() => fresh.client.store.historyPeers.contains(ids.$1) && a.client.store.historyPeers.contains(ids.$2), 'each knows the other');
+      await until(() => fresh.client.store.levelled(ids.$1) != null && a.client.store.levelled(ids.$2) != null && hub.history[alice]!.isEmpty, 'compared');
+      final before = hub.files.length;
+
+      Incoming old(String id, String body, {int month = 3}) => Incoming(chat: bob, mine: false, at: DateTime.utc(2026, month, 2), id: id, body: body, secrecy: Secrecy.encrypted);
+      a.client.store.addAll([old('x', 'only on the phone'), old('same', 'on both', month: 4)]);
+      fresh.client.store.addAll([old('y', 'only on the iPad'), old('same', 'on both', month: 4)]);
+      // Deleted on one device: the other one keeps it.
+      fresh.client.store.addAll([old('z', 'not wanted here', month: 5)]);
+      a.client.store.addAll([old('z', 'not wanted here', month: 5)]);
+      fresh.client.store.forget(bob, fresh.said(bob).firstWhere((m) => m.id == 'z'));
+      // Not before a day is over.
+      await a.client.history.check();
+      expect(hub.files.length, before);
+      Future<void> nextDay() async {
+        for (final (u, other) in [(a, ids.$2), (fresh, ids.$1)]) {
+          u.client.store.setLevelled(other, DateTime.utc(2026));
+        }
+        await Future.wait([a.client.history.check(), fresh.client.history.check()]);
+        await until(() => hub.history[alice]!.isEmpty && a.client.store.levelled(ids.$2)!.year > 2026 && fresh.client.store.levelled(ids.$1)!.year > 2026, 'compared again');
+      }
+
+      await nextDay();
+      await until(() => fresh.texts(bob).contains('only on the phone') && a.texts(bob).contains('only on the iPad'), 'level');
+      expect(fresh.texts(bob), isNot(contains('not wanted here')));
+      // Long ones go as a file.
+      HistorySync.mostInList = 10;
+      addTearDown(() => HistorySync.mostInList = 60000);
+      a.client.store.addAll([old('w', 'one more', month: 6)]);
+      await nextDay();
+      await until(() => fresh.texts(bob).contains('one more'), 'also so');
+      HistorySync.mostInList = 60000;
+      // The same difference isn't sent every day.
+      await nextDay();
+      final after = hub.files.length;
+      await nextDay();
+      expect(hub.files.length, after);
+    });
+
+    test('takes nothing from a device that the user did not allow', () async {
+      final (a, fresh) = await two();
+      await until(() => a.client.history.asking.isNotEmpty, 'asks');
+      final me = a.client.store.keys.id!;
+      const said = '{"urls":["aesgcm://x"],"until":"2027-01-01T00:00:00Z","months":{},"lacks":[],"peers":[1]}';
+      for (final item in ['more-$me-1', 'level-${fresh.client.store.keys.id}-$me']) {
+        final sealed = await fresh.client.omemo.sealFor(me, said);
+        hub.history[alice]![item] = XMLNode(tag: 'item', attributes: {'id': item}, children: [XMLNode(tag: 'give', children: [sealed])]);
+        await a.client.history.check();
+      }
+      expect((hub.history[alice]!.keys.where((k) => !k.startsWith('ask-')).length, a.client.store.historyPeers.length, hub.files.length), (0, 0, 0));
     });
 
     test('gets nothing after a no, until it asks anew', () async {

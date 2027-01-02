@@ -2192,4 +2192,5 @@ const inGerman = {
   'Play {0}?': '{0} spielen?',
   'Not now': 'Jetzt nicht',
   'Back to the game': 'Zurück zum Spiel',
+  'Once a day, your approved devices send each other what one of them is missing.': 'Einmal am Tag schicken sich deine freigegebenen Geräte, was einem davon fehlt.',
 };

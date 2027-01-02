@@ -106,6 +106,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (sure != true) return;
     await _during(tr('Removing…'), () async {
       await keptFiles.clear();
+      if (!widget.client.closed) widget.client.store.filesRemoved = DateTime.now();
       return null;
     });
   }
@@ -139,6 +140,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           )
         else
           OutlinedButton(onPressed: history.ask, child: Text(tr('Get messages from my other devices'))),
+        if (client.store.historyPeers.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(tr('Once a day, your approved devices send each other what one of them is missing.'), style: Theme.of(context).textTheme.bodySmall),
+          ),
       ],
     );
   }

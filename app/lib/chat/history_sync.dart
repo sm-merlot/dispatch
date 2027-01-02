@@ -27,6 +27,10 @@ typedef AskingDevice = ({int id, String name, DateTime at});
 /// - `ask-7`, by device 7: it wants the messages. Says its name and since when.
 /// - `give-7`, for device 7: where they are, encrypted for that device.
 /// - `files-7-…`: the same for some of the files that the server has deleted.
+/// - `level-7-9`, by device 7, for device 9 alone: what it has of each chat and
+///   month, and which files it lacks. Once a day, between devices that may have
+///   each other's messages.
+/// - `more-9-…`: the answer, with the months that were not the same.
 ///
 /// What is given is a file like any in an encrypted chat, with a key of its own.
 /// The one who asks takes away what it has read. A device only gives when its
@@ -50,6 +54,10 @@ class HistorySync {
 
   static const _pubsub = 'http://jabber.org/protocol/pubsub';
 
+  /// How often two devices compare, and how new a message is that may still be
+  /// on its way to one of them.
+  static const _often = Duration(hours: 24), _fresh = Duration(days: 2);
+
   /// As much as is encrypted and sent at once.
   static const _part = 16 * 1024 * 1024;
 
@@ -69,6 +77,17 @@ class HistorySync {
 
   bool _closed = false, _running = false, _again = false;
   void close() => _closed = true;
+
+  /// The user is here: looks whether it is time to compare. Not each time.
+  Future<void> daily() async {
+    final at = _compared;
+    if (at != null && DateTime.now().difference(at) < const Duration(hours: 1)) return;
+    _compared = DateTime.now();
+    if (_store.historyPeers.any(_due)) await check();
+  }
+
+  DateTime? _compared;
+  bool _due(int device) => switch (_store.levelled(device)) { null => true, final at => DateTime.now().toUtc().difference(at) > _often };
 
   /// The user wants the messages of the other devices here.
   Future<void> ask() {
@@ -126,7 +145,10 @@ class HistorySync {
       }
     }
     await _take(me, items);
+    if (_closed) return;
     await _give(others, items);
+    if (_closed) return;
+    await _level(me, others, items);
   }
 
   // --------------------------------------------------------------- asking
@@ -134,7 +156,7 @@ class HistorySync {
   Future<void> _take(int me, Map<String, XMLNode> items) async {
     final mine = {
       for (final MapEntry(:key, :value) in items.entries)
-        if (key == 'give-$me' || key.startsWith('files-$me-')) key: value,
+        if (key == 'give-$me' || key.startsWith('files-$me-') || key.startsWith('more-$me-') || key.startsWith('level-') && key.endsWith('-$me')) key: value,
     };
     for (final MapEntry(:key, :value) in mine.entries) {
       if (_store.historyParts.containsKey(key)) continue;
@@ -142,18 +164,51 @@ class HistorySync {
       await _omemo.inTurn(() async {
         final sealed = value.firstTag('encrypted', xmlns: omemoNs);
         final opened = sealed == null ? null : await _omemo.open(sealed, account);
-        if (opened != null && opened.secrecy == Secrecy.encrypted && _wanted(key)) _store.keepHistoryPart(key, opened.text);
+        if (opened != null && opened.secrecy == Secrecy.encrypted) {
+          // Who wrote it is known by the keys it was read with.
+          final from = int.parse('${sealed!.firstTag('header')!.attributes['sid']}');
+          _store.keepHistoryPart(key, jsonEncode({...jsonDecode(opened.text) as Map<String, Object?>, 'from': from}));
+        }
         _omemo.keys.commit();
       });
       if (!_store.historyParts.containsKey(key)) await _drop([key]);
     }
-    for (final MapEntry(:key, value: text) in _store.historyParts.entries) {
+    // The messages first: who gave them is known from then on.
+    final parts = _store.historyParts.entries.toList()..sort((a, b) => (b.key.startsWith('give-') ? 1 : 0) - (a.key.startsWith('give-') ? 1 : 0));
+    for (final MapEntry(:key, value: text) in parts) {
       if (_closed) return;
-      final files = key.startsWith('files-');
+      final files = key.startsWith('files-'), given = key.startsWith('give-');
+      var said = jsonDecode(text) as Map<String, Object?>;
+      final from = said['from']! as int;
+      if (given ? _store.historyAsked == null : !_store.historyPeers.contains(from)) {
+        _store.dropHistoryPart(key);
+        await _drop([key]);
+        continue;
+      }
+      if (said case {'packed': final List<Object?> urls}) {
+        try {
+          final all = BytesBuilder(copy: false);
+          for (final url in urls) {
+            all.add(await fetch('$url'));
+          }
+          said = await Isolate.run(_unpacking(all.takeBytes()));
+        } on SealedFileError catch (e) {
+          if (!e.gone) rethrow;
+          _store.dropHistoryPart(key);
+          await _drop([key]);
+          continue;
+        }
+      }
+      if (key.startsWith('level-')) {
+        await _answerLevel(from, said);
+        if (_closed) return;
+        _store.dropHistoryPart(key);
+        await _drop([key]);
+        continue;
+      }
       if (files && await metered()) continue;
-      taking = !files;
+      taking = given;
       if (taking) _changed();
-      final Object? said = jsonDecode(text);
       if (said case {'urls': final List<Object?> urls}) {
         final all = BytesBuilder(copy: false);
         try {
@@ -167,24 +222,26 @@ class HistorySync {
         } on SealedFileError catch (e) {
           // Deleted meanwhile: then it is asked for again.
           if (!e.gone) rethrow;
-          if (!files) _store.dropHistoryPart(key);
+          _store.dropHistoryPart(key);
           await _drop([key]);
+          if (!given) continue;
           _again = true;
-          if (!files) return;
+          return;
         }
       }
       if (_closed) return;
       _store.dropHistoryPart(key);
-      if (!files) _store.historyAsked = null;
+      if (given) {
+        _store
+          ..historyAsked = null
+          ..setHistoryAnswer(from, yes: true, asked: DateTime.now().toUtc());
+      }
       taking = false;
       // The question first, or it would be answered once more.
-      await _drop([if (!files) 'ask-$me', key]);
+      await _drop([if (given) 'ask-$me', key]);
       _changed();
     }
   }
-
-  /// Files come after the messages, which this device asked for.
-  bool _wanted(String key) => key.startsWith('files-') || _store.historyAsked != null;
 
   static Map<String, Object?> Function() _unpacking(Uint8List bytes) =>
       () => jsonDecode(utf8.decode(gzip.decode(bytes))) as Map<String, Object?>;
@@ -276,14 +333,22 @@ class HistorySync {
         ..add(await KeptFiles.nameOf(url))
         ..add(await KeptFiles.nameOf(KeptFiles.frameOf(url)));
     }
-    final files = [for (final f in await keptFiles.all()) if (wanted.contains(p.basename(f.path)) && !sent.contains(p.basename(f.path))) f];
+    await _sendFiles(
+        id,
+        [for (final f in await keptFiles.all()) if (wanted.contains(p.basename(f.path)) && !sent.contains(p.basename(f.path))) f],
+        (names) => _store.addHistoryFilesSent(id, names));
+    if (!_closed) _store.endHistoryFiles(id);
+  }
+
+  Future<void> _sendFiles(int id, List<File> files, [void Function(List<String> names)? sent]) async {
     var names = <List<Object>>[];
     var bytes = BytesBuilder(copy: false);
     Future<void> send() async {
       if (names.isEmpty || _closed) return;
       final urls = await _upload(bytes.takeBytes());
       await _send('files-$id-${const Uuid().v4()}', id, {'urls': urls, 'files': names});
-      _store.addHistoryFilesSent(id, [for (final [name, _] in names) name as String]);
+      if (_closed) return;
+      sent?.call([for (final [name, _] in names) name as String]);
       names = [];
       bytes = BytesBuilder(copy: false);
     }
@@ -297,7 +362,6 @@ class HistorySync {
       names.add([p.basename(f.path), what.length]);
     }
     await send();
-    if (!_closed) _store.endHistoryFiles(id);
   }
 
   Future<List<String>> _upload(Uint8List bytes) async {
@@ -311,9 +375,80 @@ class HistorySync {
     return urls;
   }
 
+  /// In letters: the server ends the connection when one says too much at once.
+  static int mostInList = 60000;
+
   Future<void> _send(String item, int device, Map<String, Object?> what) async {
-    final sealed = await _omemo.sealFor(device, jsonEncode(what));
+    var text = jsonEncode(what);
+    if (text.length > mostInList) text = jsonEncode({'packed': await _upload(await Isolate.run(_packing(text)))});
+    final sealed = await _omemo.sealFor(device, text);
     await _put(item, XMLNode(tag: 'give', attributes: {}, children: [sealed]));
+  }
+
+  // ------------------------------------------------------------ comparing
+
+  Future<void> _level(int me, Set<int> others, Map<String, XMLNode> items) async {
+    final peers = {for (final id in _store.historyPeers) if (others.contains(id) && _due(id)) id};
+    if (peers.isEmpty || _store.historyAsked != null) return;
+    final until = DateTime.now().toUtc().subtract(_fresh), months = _store.months(until: until);
+    // Not what is on its way, nor where data costs.
+    final coming = items.keys.followedBy(_store.historyParts.keys).any((k) => k.startsWith('files-$me-'));
+    final lacks = coming || await metered() ? const <String>[] : await _lacking();
+    for (final id in peers) {
+      if (_closed) return;
+      // It hasn't read the last one yet.
+      if (!items.containsKey('level-$me-$id')) {
+        try {
+          await _send('level-$me-$id', id, {
+            'until': until.toIso8601String(), 'months': months, 'lacks': lacks, //
+            'peers': [..._store.historyPeers.where(others.contains)],
+          });
+        } on SealError {
+          continue;
+        }
+      }
+      if (!_closed) _store.setLevelled(id, DateTime.now().toUtc());
+    }
+  }
+
+  static const _short = 16;
+
+  /// The files that the server has no more, nor this device, by the beginning
+  /// of their names.
+  Future<List<String>> _lacking() async {
+    if (await keptFiles.folder() == null) return const [];
+    final here = {for (final f in await keptFiles.all()) p.basename(f.path)}, lacks = <String>[];
+    for (final url in _store.sealedFiles(before: DateTime.now().subtract(_gone), after: _store.filesRemoved)) {
+      final name = await KeptFiles.nameOf(url);
+      if (!here.contains(name)) lacks.add(name.substring(0, _short));
+      if (lacks.length >= 1000) break; // the rest another day
+    }
+    return lacks;
+  }
+
+  /// Sends [device] what it is missing.
+  Future<void> _answerLevel(int device, Map<String, Object?> said) async {
+    if (said case {'until': final String at, 'months': final Map<String, Object?> theirs, 'lacks': final List<Object?> lacks, 'peers': final List<Object?> peers}) {
+      // Whom the user let have the messages there may have them here too.
+      for (final id in peers.whereType<int>()) {
+        if (id != _omemo.keys.id && _store.historyAnswer(id) == null) _store.setHistoryAnswer(id, yes: true, asked: DateTime.now().toUtc());
+      }
+      final until = DateTime.parse(at), sent = _store.levelSent(device);
+      final differ = {
+        for (final MapEntry(key: month, value: mine) in _store.months(until: until).entries)
+          if (theirs[month] != mine && sent[month] != '${theirs[month]} $mine') month: '${theirs[month]} $mine',
+      };
+      if (differ.isNotEmpty) {
+        final json = jsonEncode({'account': account, ..._store.export(months: {...differ.keys})});
+        final urls = await _upload(await Isolate.run(_packing(json)));
+        await _send('more-$device-${const Uuid().v4()}', device, {'urls': urls});
+        if (_closed) return;
+        _store.addLevelSent(device, differ);
+      }
+      final wanted = {...lacks.whereType<String>()};
+      if (wanted.isEmpty || await metered()) return;
+      await _sendFiles(device, [for (final f in await keptFiles.all()) if (wanted.contains(p.basename(f.path).substring(0, _short))) f]);
+    }
   }
 
   // ------------------------------------------------------------- the list

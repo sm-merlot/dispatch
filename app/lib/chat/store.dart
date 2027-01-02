@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' show min;
 
+import 'package:cryptography/dart.dart' show DartSha256;
 import 'package:sqlite3/sqlite3.dart';
 
 import '../games/game.dart' show GameMessage;
@@ -407,13 +408,34 @@ class ChatStore {
       _setMeta('history files', jsonEncode({..._json('history files'), '$device': [...historyFilesSent(device), ...names]}));
   void endHistoryFiles(int device) => _setMeta('history files', jsonEncode(_json('history files')..remove('$device')));
 
+  /// The devices whose messages and this one's are to be the same.
+  Set<int> get historyPeers => {
+        for (final MapEntry(:key, :value) in _json('history answers').entries)
+          if (value case [true, _]) int.parse(key),
+      };
+
+  /// When this one last told [device] what it has.
+  DateTime? levelled(int device) => DateTime.tryParse('${_json('history levelled')['$device']}');
+  void setLevelled(int device, DateTime at) =>
+      _setMeta('history levelled', jsonEncode({..._json('history levelled'), '$device': at.toIso8601String()}));
+
+  /// What [device] had of a month, and what was here, when that was sent to it.
+  /// As long as both stay so, one of them doesn't want the rest.
+  Map<String, String> levelSent(int device) => _json('history level $device').cast<String, String>();
+  void addLevelSent(int device, Map<String, String> sent) => _setMeta('history level $device', jsonEncode({...levelSent(device), ...sent}));
+
+  /// The user removed the files from this device then: these are not wanted again.
+  DateTime? get filesRemoved => DateTime.tryParse(_meta('files removed') ?? '');
+  set filesRemoved(DateTime? at) => _setMeta('files removed', at?.toIso8601String() ?? '');
+
   Map<String, Object?> _json(String key) => jsonDecode(_meta(key) ?? '{}') as Map<String, Object?>;
 
   bool get hasReadableMessages => _db.select('SELECT 1 FROM messages WHERE secrecy <> ? LIMIT 1', [Secrecy.unreadable.index]).isNotEmpty;
 
   /// The addresses of encrypted files in messages from before then.
-  Iterable<String> sealedFiles({required DateTime before}) => [
-        for (final r in _db.select('SELECT url FROM messages WHERE url IS NOT NULL AND retracted = 0 AND at < ?', [before.millisecondsSinceEpoch]))
+  Iterable<String> sealedFiles({required DateTime before, DateTime? after}) => [
+        for (final r in _db.select('SELECT url FROM messages WHERE url IS NOT NULL AND retracted = 0 AND at < ? AND at >= ?',
+            [before.millisecondsSinceEpoch, after?.millisecondsSinceEpoch ?? 0]))
           for (final url in _split(r['url'])) if (url.startsWith('aesgcm://')) url,
       ];
 
@@ -727,15 +749,39 @@ class ChatStore {
 
   /// What a backup holds of the chats. Not what still has to be sent: it would
   /// go out twice.
-  Map<String, Object?> export() => {
-        'messages': [
-          for (final r in _db.select('SELECT ${_columns.join(', ')} FROM messages WHERE delivery NOT IN (?, ?) AND secrecy <> ?',
-              [Delivery.waiting.index, Delivery.failed.index, Secrecy.unreadable.index]))
-            r.values,
+  /// [months]: only these, as [months] calls them, and nothing about the chats.
+  Map<String, Object?> export({Set<String>? months}) {
+    final messages = [
+      for (final r in _db.select('SELECT ${_columns.join(', ')} FROM messages WHERE delivery NOT IN (?, ?) AND secrecy <> ?',
+          [Delivery.waiting.index, Delivery.failed.index, Secrecy.unreadable.index]))
+        if (months == null || months.contains(_month(r['chat'] as String, r['at'] as int))) r.values,
+    ];
+    final there = months == null ? null : {for (final m in messages) (m[0], m[2])};
+    return {
+        'messages': messages,
+        'reactions': [
+          for (final r in _db.select('SELECT chat, target, mine, emojis, sender FROM reactions'))
+            if (there == null || there.contains((r['chat'], r['target']))) r.values,
         ],
-        'reactions': [for (final r in _db.select('SELECT chat, target, mine, emojis, sender FROM reactions')) r.values],
-        'chats': [for (final r in _db.select('SELECT chat, read_at, their_read_at, pinned, archived FROM chats')) r.values],
+        'chats': [if (months == null) for (final r in _db.select('SELECT chat, read_at, their_read_at, pinned, archived FROM chats')) r.values],
       };
+  }
+
+  static String _month(String chat, int at) => '$chat ${DateTime.fromMillisecondsSinceEpoch(at, isUtc: true).toIso8601String().substring(0, 7)}';
+
+  /// What is here of each chat and month from before [until]: the same on two
+  /// devices that have the same messages.
+  Map<String, String> months({required DateTime until}) {
+    final ids = <String, List<String>>{};
+    for (final r in _db.select('SELECT chat, mine, id, at FROM messages WHERE delivery NOT IN (?, ?) AND secrecy <> ? AND at < ? ORDER BY mine, id',
+        [Delivery.waiting.index, Delivery.failed.index, Secrecy.unreadable.index, until.millisecondsSinceEpoch])) {
+      (ids[_month(r['chat'] as String, r['at'] as int)] ??= []).add('${r['mine']}${r['id']}');
+    }
+    return {
+      for (final MapEntry(:key, :value) in ids.entries)
+        key: base64.encode(const DartSha256().hashSync(utf8.encode(value.join('\n'))).bytes.sublist(0, 9)),
+    };
+  }
 
   /// Adds what [export] gave to what is here, which wins. Returns how many
   /// messages were new. Throws [FormatException].
