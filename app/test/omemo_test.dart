@@ -1,6 +1,7 @@
 // Encrypted chats between clients that share a server played by the test.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Directory;
 import 'dart:typed_data';
 
 import 'package:client/calls/calls.dart';
@@ -39,6 +40,10 @@ class Hub {
 
   /// What accounts say of their devices.
   final devices = <String, Map<String, XMLNode>>{};
+
+  /// And what these want of each other, with the files for it.
+  final history = <String, Map<String, XMLNode>>{};
+  final files = <String, List<int>>{};
   int _n = 0;
 
   void publish(String owner, String node, XMLNode content) {
@@ -137,9 +142,16 @@ class HubLink implements ChatLink {
     final pubsub = iq.firstTag('pubsub');
     if (pubsub == null) throw const LinkError('service-unavailable');
     final list = [for (final t in ['publish', 'retract', 'items']) ?pubsub.firstTag(t)].firstOrNull;
-    if (list?.attributes['node'] == 'urn:dispatch:devices:0') {
+    if (list?.attributes['node'] case final String node when node == 'urn:dispatch:devices:0' || node == historyNode) {
       if (iq.to != null) throw const LinkError('forbidden');
-      final all = hub.devices[address] ??= {};
+      final all = (node == historyNode ? hub.history : hub.devices)[address] ??= {};
+      if (node == historyNode && list!.tag != 'items') {
+        scheduleMicrotask(() {
+          for (final e in hub.ends.where((e) => e.up && e.address == address)) {
+            e.listener.onMessage(XMLNode.fromString("<message from='$address' type='headline'><event xmlns='http://jabber.org/protocol/pubsub#event'><items node='$historyNode'/></event></message>"));
+          }
+        });
+      }
       for (final i in list!.findTags('item')) {
         list.tag == 'publish' ? all['${i.attributes['id']}'] = i : all.remove('${i.attributes['id']}');
       }
@@ -180,6 +192,7 @@ class HubLink implements ChatLink {
   @override
   Future<String> upload(String name, List<int> bytes, String mime) async {
     files[name] = bytes;
+    hub.files['https://files.example.org/$name'] = bytes;
     return 'https://files.example.org/$name';
   }
 }
@@ -187,9 +200,9 @@ class HubLink implements ChatLink {
 const alice = 'alice@example.org', bob = 'bob@example.org';
 
 class User {
-  User(Hub hub, String address, String other, [Database? db]) : db = db ?? sqlite3.openInMemory() {
+  User(Hub hub, String address, String other, [Database? db, String name = 'Phone']) : db = db ?? sqlite3.openInMemory() {
     link = HubLink(hub, address, [other]);
-    client = ChatClient(account: address, domain: 'agents.example.org', store: ChatStore(this.db), link: link, model: () async => 'Phone', fetchPreview: (url) async {
+    client = ChatClient(account: address, domain: 'agents.example.org', store: ChatStore(this.db), link: link, model: () async => name, fetchPreview: (url) async {
       looked.add(url);
       return url.contains('nothing') ? null : LinkPreview(url: url, title: 'Cake & tea', picture: Uint8List.fromList([1, 2]));
     });
@@ -230,6 +243,118 @@ void main() {
     await until(() => u.client.store.keys.id != null && u.client.store.keys.published && listed(hub, address, u), 'published');
     return u;
   }
+
+  group('a new device', () {
+    late Directory folder;
+    setUp(() {
+      folder = Directory.systemTemp.createTempSync('history');
+      keptFiles = KeptFiles(() async => folder);
+    });
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    /// What they fetch comes from the hub.
+    void fetches(User u) => u.client.history.fetch = (url) async {
+          final at = url.replaceFirst('aesgcm://', 'https://').split('#').first, bytes = hub.files[at];
+          if (bytes == null) throw const SealedFileError('gone', gone: true);
+          return unsealFile(Uint8List.fromList(bytes), Uri.parse(url).fragment);
+        };
+
+    Future<(User, User)> two() async {
+      final a = await user(alice), b = await user(bob);
+      fetches(a);
+      a.client.send(bob, 'the old plan');
+      b.client.send(alice, 'agreed');
+      await until(() => a.texts(bob).length == 2 && b.texts(alice).length == 2, 'said');
+      final fresh = User(hub, alice, bob, null, 'iPad');
+      all.add(fresh);
+      fetches(fresh);
+      fresh.link.online();
+      return (a, fresh);
+    }
+
+    test('gets the messages once the user says yes, and the files', () async {
+      final a = await user(alice);
+      final photo = await sealFile(Uint8List.fromList([7, 8, 9])), url = sealedAddress('https://files.example.org/old.png', photo.key);
+      a.client.store.addAll([Incoming(chat: bob, mine: false, at: DateTime.utc(2026, 1, 2), id: 'p', body: url, urls: [url], secrecy: Secrecy.encrypted)]);
+      await keptFiles.keep(url, photo.bytes);
+      final (_, fresh) = await () async {
+        fetches(a);
+        final b = await user(bob);
+        b.client.send(alice, 'agreed');
+        await until(() => a.texts(bob).contains('agreed'), 'said');
+        final fresh = User(hub, alice, bob, null, 'iPad');
+        all.add(fresh);
+        fetches(fresh);
+        fresh.link.online();
+        return (a, fresh);
+      }();
+      await until(() => a.client.history.asking.isNotEmpty, 'asks');
+      expect((a.client.history.asking.single.name, a.client.history.asking.single.id), ('iPad', fresh.client.store.keys.id));
+      expect((fresh.client.history.waits, fresh.texts(bob).contains('agreed')), (true, false));
+      expect(hub.files, isEmpty, reason: 'nothing leaves before the yes');
+      // The new one has a folder of its own, as on another phone.
+      await a.client.history.answer(a.client.history.asking.single, yes: true);
+      await until(() => fresh.texts(bob).contains('agreed') && !fresh.client.history.waits, 'arrives');
+      expect(fresh.said(bob).first.urls, [url]);
+      await until(() => a.client.store.historyFilesFor.isEmpty && hub.history[alice]!.isEmpty, 'the list is empty again');
+      expect((hub.files.length, a.client.history.asking.length), (2, 0));
+      expect(hub.files.values.any((f) => String.fromCharCodes(f).contains('agreed')), false);
+    });
+
+    test('files come too, later where data costs', () async {
+      final (a, fresh) = await two();
+      final photo = await sealFile(Uint8List.fromList([7, 8, 9])), url = sealedAddress('https://files.example.org/old.png', photo.key);
+      a.client.store.addAll([Incoming(chat: bob, mine: false, at: DateTime.utc(2026, 1, 2), id: 'p', body: url, urls: [url], secrecy: Secrecy.encrypted)]);
+      await keptFiles.keep(url, photo.bytes);
+      var costs = true;
+      fresh.client.history.metered = () async => costs;
+      await until(() => a.client.history.asking.isNotEmpty, 'asks');
+      await a.client.history.answer(a.client.history.asking.single, yes: true);
+      await until(() => !fresh.client.history.waits && a.client.store.historyFilesFor.isEmpty, 'messages');
+      await keptFiles.clear(); // it is another phone
+      await fresh.client.history.check();
+      expect(await keptFiles.read(url), null);
+      costs = false;
+      await fresh.client.history.check();
+      expect(await keptFiles.read(url), photo.bytes);
+      expect(hub.history[alice], isEmpty);
+    });
+
+    test('gets nothing after a no, until it asks anew', () async {
+      final (a, fresh) = await two();
+      await until(() => a.client.history.asking.isNotEmpty, 'asks');
+      await a.client.history.answer(a.client.history.asking.single, yes: false);
+      await a.client.history.check();
+      expect((a.client.history.asking.length, hub.files.length), (0, 0));
+      await fresh.client.history.ask();
+      await until(() => a.client.history.asking.isNotEmpty, 'asks again');
+    });
+
+    test('without a question where the user chose that', () async {
+      final a = await user(alice);
+      a.client.store.givesHistory = true;
+      final (_, fresh) = (a, null);
+      expect(fresh, null);
+      final b = await user(bob);
+      fetches(a);
+      b.client.send(alice, 'agreed');
+      await until(() => a.texts(bob).isNotEmpty, 'said');
+      final ipad = User(hub, alice, bob);
+      all.add(ipad);
+      fetches(ipad);
+      ipad.link.online();
+      await until(() => ipad.texts(bob).contains('agreed'), 'arrives');
+      expect(a.client.history.asking, isEmpty);
+    });
+
+    test('asks nobody where there is no other', () async {
+      final b = await user(bob);
+      b.client.send(alice, 'hello');
+      final a = await user(alice);
+      await until(() => !a.client.history.waits, 'gives up');
+      expect(hub.history[alice] ?? const {}, isEmpty);
+    });
+  });
 
   test('both ways, on all devices, and nothing readable on the way', () async {
     final a = await user(alice), a2 = await user(alice), b = await user(bob);

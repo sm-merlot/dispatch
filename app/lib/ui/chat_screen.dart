@@ -743,9 +743,14 @@ class _FromBefore extends StatelessWidget {
             Icon(Icons.lock_clock_outlined, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(height: 4),
             Text(
-              tr('This device can\'t read messages from before it was added. To see them, restore a backup from another device.'),
+              client.history.taking
+                  ? tr('Getting your messages from your other device…')
+                  : client.history.waits
+                      ? tr('This device can\'t read messages from before it was added. To get them, open Dispatch on another device and allow it there.')
+                      : tr('This device can\'t read messages from before it was added. To see them, get them from your other devices or restore a backup.'),
               textAlign: TextAlign.center,
             ),
+            if (!client.history.waits) TextButton(onPressed: client.history.ask, child: Text(tr('Ask my other devices'))),
             TextButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => BackupScreen(client))),
               child: Text(tr('Restore backup')),

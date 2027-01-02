@@ -23,6 +23,7 @@ import 'emoji_panel.dart';
 import 'looks.dart';
 import 'patience.dart';
 import 'group_screen.dart';
+import 'history_asks.dart';
 import 'host_window.dart';
 import 'reminders_screen.dart';
 import 'people_view.dart';
@@ -129,7 +130,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ref.listen(liveProvider, (_, _) {});
     final open = ref.watch(openChatProvider);
     final roomy = _roomy(context);
-    return NavigatorPopHandler(
+    return HistoryAsks(child: NavigatorPopHandler(
       onPopWithResult: (_) => _navigator.currentState?.maybePop(),
       child: Navigator(
         key: _navigator,
@@ -145,7 +146,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           }
         },
       ),
-    );
+    ));
   }
 }
 

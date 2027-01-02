@@ -376,6 +376,47 @@ class ChatStore {
   bool get hidesRead => _meta('hides_read') == '1';
   set hidesRead(bool on) => _setMeta('hides_read', on ? '1' : '0');
 
+  // ---------------------------------------- see HistorySync
+
+  /// Since when this device waits for the older messages of the others.
+  DateTime? get historyAsked => DateTime.tryParse(_meta('history asked') ?? '');
+  set historyAsked(DateTime? at) => _setMeta('history asked', at?.toIso8601String() ?? '');
+
+  /// Whether new devices get them from this one without a question.
+  bool get givesHistory => _meta('gives history') == '1';
+  set givesHistory(bool on) => _setMeta('gives history', on ? '1' : '0');
+
+  /// What the user said to a device, and when that one had asked.
+  ({bool yes, DateTime asked})? historyAnswer(int device) => switch (_json('history answers')['$device']) {
+        [final bool yes, final String at] => (yes: yes, asked: DateTime.parse(at)),
+        _ => null,
+      };
+  void setHistoryAnswer(int device, {required bool yes, required DateTime asked}) =>
+      _setMeta('history answers', jsonEncode({..._json('history answers'), '$device': [yes, asked.toIso8601String()]}));
+
+  /// What was given to this device and is not taken in yet, by its name in the list.
+  Map<String, String> get historyParts => _json('history parts').cast<String, String>();
+  void keepHistoryPart(String name, String text) => _setMeta('history parts', jsonEncode({...historyParts, name: text}));
+  void dropHistoryPart(String name) => _setMeta('history parts', jsonEncode(historyParts..remove(name)));
+
+  /// The devices that still get files from this one, and which they have.
+  List<int> get historyFilesFor => [for (final id in _json('history files').keys) int.parse(id)];
+  Set<String> historyFilesSent(int device) => {...(_json('history files')['$device'] as List? ?? const []).cast<String>()};
+  void startHistoryFiles(int device) => addHistoryFilesSent(device, const []);
+  void addHistoryFilesSent(int device, List<String> names) =>
+      _setMeta('history files', jsonEncode({..._json('history files'), '$device': [...historyFilesSent(device), ...names]}));
+  void endHistoryFiles(int device) => _setMeta('history files', jsonEncode(_json('history files')..remove('$device')));
+
+  Map<String, Object?> _json(String key) => jsonDecode(_meta(key) ?? '{}') as Map<String, Object?>;
+
+  bool get hasReadableMessages => _db.select('SELECT 1 FROM messages WHERE secrecy <> ? LIMIT 1', [Secrecy.unreadable.index]).isNotEmpty;
+
+  /// The addresses of encrypted files in messages from before then.
+  Iterable<String> sealedFiles({required DateTime before}) => [
+        for (final r in _db.select('SELECT url FROM messages WHERE url IS NOT NULL AND retracted = 0 AND at < ?', [before.millisecondsSinceEpoch]))
+          for (final url in _split(r['url'])) if (url.startsWith('aesgcm://')) url,
+      ];
+
   /// Whether links are looked at before they are sent.
   bool get noPreviews => _meta('no_previews') == '1';
   set noPreviews(bool on) => _setMeta('no_previews', on ? '1' : '0');
@@ -425,10 +466,13 @@ class ChatStore {
 
   String? get caughtUpTo => _meta('caught_up_to');
 
-  /// Starts keeping up from here. Older messages count as read.
-  void startFrom(String archiveId, DateTime now) => _together(() {
+  /// Starts keeping up from here. Older messages count as read. [asks]: a new
+  /// device wants those from the others.
+  void startFrom(String archiveId, DateTime now, {bool asks = false}) => _together(() {
         _setMeta('caught_up_to', archiveId);
-        if (_meta('since') == null) _setMeta('since', '${now.millisecondsSinceEpoch}');
+        if (_meta('since') != null) return;
+        _setMeta('since', '${now.millisecondsSinceEpoch}');
+        if (asks) historyAsked = now;
       });
 
   /// Takes in messages, oldest first, and notes [caughtUpTo] with them. [and]
