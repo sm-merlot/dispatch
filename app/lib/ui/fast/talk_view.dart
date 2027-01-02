@@ -19,8 +19,11 @@ class TalkScope extends InheritedNotifier<Talk> {
 
 /// While they wait: turns it on and off.
 class TalkCard extends ConsumerWidget {
-  const TalkCard(this.talk, {super.key});
+  const TalkCard(this.talk, {super.key, this.onCall});
   final Talk talk;
+
+  /// Goes on in a call, where that is possible.
+  final VoidCallback? onCall;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,6 +39,7 @@ class TalkCard extends ConsumerWidget {
                   TextButton(onPressed: talk.turnOff, child: Text(tr('Leave voice chat'))),
                 ])
               : FilledButton.tonalIcon(onPressed: busy || talk.state == Talking.opening ? null : talk.turnOn, icon: const Icon(Icons.mic), label: Text(tr('Voice chat'))),
+          if (talk.on && talk.talkers.isNotEmpty && onCall != null) TextButton.icon(onPressed: onCall, icon: const Icon(Icons.call), label: Text(tr('Turn into a call'))),
           if (talk.refused) Text(tr('Allow Dispatch to use the microphone in your device settings.'), textAlign: TextAlign.center, style: style),
           if (busy) Text(tr('Not during a call'), style: style),
         ]);

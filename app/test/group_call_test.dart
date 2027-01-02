@@ -52,6 +52,12 @@ class Member extends ChatClient {
   Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false, bool over = false}) async {
     if (away) return false;
     room_.said.add((account, what, rings, over));
+    if (chat != room) {
+      for (final m in [...room_.all]) {
+        if (m.account == chat) Timer(const Duration(milliseconds: 1), () => m.onCall?.call(account, false, {...what, 'who': account}));
+      }
+      return true;
+    }
     for (final m in [...room_.all]) {
       if (!m.away) Timer(const Duration(milliseconds: 1), () => m.onCall?.call(chat, m.account == account, {...what, 'who': account}));
     }
@@ -173,6 +179,35 @@ void main() {
     expect((cleo.rings, cleo.call!.id), (true, ana.call!.id));
     expect([...ana.wrote, ...ben.wrote], isEmpty);
   });
+
+  timed('those who talked in a game go on in a call, which rings for nobody', (time, r) {
+    final [ana, ben, cleo, dan] = [for (final n in ['ana', 'ben', 'cleo', 'dan']) r.add(n)];
+    unawaited(ana.calls.start(room, id: 'game'));
+    // Ben hears of it before the call comes, and Cleo after that.
+    ben.calls.follow(room, 'game');
+    time.elapse(soon);
+    cleo.calls.follow(room, 'game');
+    time.elapse(soon);
+    expect([ana.connected, ben.connected, cleo.connected], [2, 2, 2]);
+    expect((dan.rings, dan.call, dan.calls.going(room)!.people.length, r.said.any((s) => s.$3)), (false, null, 3, false));
+    // Who leaves isn't called back.
+    ben.calls.end();
+    time.elapse(const Duration(minutes: 1));
+    expect((ben.call, ana.connected), (null, 1));
+  });
+
+  for (final late in [false, true]) {
+    timed('of two, the other one answers by itself ${late ? 'once it knows' : 'at once'}', (time, r) {
+      final ana = r.add('ana'), ben = r.add('ben');
+      if (!late) ben.calls.follow(ana.account, 'game');
+      unawaited(ana.calls.start(ben.account, id: 'game'));
+      time.elapse(soon);
+      if (late) ben.calls.follow(ana.account, 'game');
+      time.elapse(soon);
+      expect((ben.rings, ben.call!.phase, ben.call!.id), (false, CallPhase.connecting, 'game'));
+      expect(r.said.map((s) => s.$2['what']), contains('answer'));
+    });
+  }
 
   timed('nobody picks up', (time, r) {
     final ana = r.add('ana'), ben = r.add('ben');

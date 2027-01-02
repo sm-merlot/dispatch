@@ -474,11 +474,13 @@ class Calls extends ChangeNotifier {
   }
 
   /// With [video] the camera is on from the start.
-  Future<void> start(String chat, {bool video = false}) async {
+  /// With an [id] it is known already to those who are to come, and doesn't ring
+  /// in a group: see [follow].
+  Future<void> start(String chat, {bool video = false, String? id}) async {
     used(video ? Feature.videoCall : Feature.call);
     if (_disposed || busy) return;
-    if (_client.groups.has(chat)) return _join(chat, video: video);
-    final call = _begin(const Uuid().v4(), chat, CallPhase.calling)
+    if (_client.groups.has(chat)) return _join(chat, video: video, id: id);
+    final call = _begin(id ?? const Uuid().v4(), chat, CallPhase.calling)
       ..video = video
       ..camera = video;
     // The one who is called can be another account on this device.
@@ -509,6 +511,20 @@ class Calls extends ChangeNotifier {
     }
     call._went = false;
     _finish(call, tr('The call didn\'t get through'));
+  }
+
+  /// The call that is answered by itself when it comes.
+  (String chat, String id)? _follows;
+
+  /// Those who talked in a game go on in a call, which one of them starts.
+  void follow(String chat, String id) {
+    _follows = (chat, id);
+    final call = _call;
+    if (call != null && call.chat == chat && call.id == id && call.phase == CallPhase.ringing) {
+      unawaited(pickUp());
+    } else if (!busy && going(chat)?.id == id) {
+      unawaited(_join(chat, video: false));
+    }
   }
 
   static String get _noMicrophone => tr('Allow Dispatch to use the microphone in your device settings.');
@@ -806,7 +822,7 @@ class Calls extends ChangeNotifier {
     // In case the end of it never comes.
     _patience = Timer(patience + const Duration(seconds: 10), () => _finish(call, null));
     unawaited(_tell(call, 'ring'));
-    if (expected?._answer ?? false) {
+    if ((expected?._answer ?? false) || _follows == (chat, id)) {
       unawaited(pickUp());
     } else {
       unawaited(_ringFor(call));
@@ -857,9 +873,11 @@ class Calls extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _join(String chat, {required bool video, Call? picked}) async {
-    final there = _going[chat], goes = there != null && there.people.isNotEmpty;
-    final group = goes ? there : GroupCall(const Uuid().v4(), chat, DateTime.now().toUtc());
+  Future<void> _join(String chat, {required bool video, Call? picked, String? id}) async {
+    final there = _going[chat], others = there != null && there.people.isNotEmpty;
+    final group = others ? there : GroupCall(id ?? const Uuid().v4(), chat, DateTime.now().toUtc());
+    // Somebody is there, or about to be.
+    final goes = others || id != null;
     _going[chat] = group;
     final call = picked ?? _begin(group.id, chat, CallPhase.calling);
     call
@@ -1102,6 +1120,8 @@ class Calls extends ChangeNotifier {
         _adapt(call);
         _share(call);
       }
+    } else if (_follows == (chat, id) && !busy && !_past.contains(id)) {
+      unawaited(_join(chat, video: false));
     } else if (said['rings'] == 'true' && !mine && !_past.contains(id)) {
       if (busy || _quiet(chat)) {
         _past.add(id);

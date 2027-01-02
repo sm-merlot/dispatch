@@ -2199,4 +2199,5 @@ const inGerman = {
   'Show everyone the same size': 'Alle gleich groß zeigen',
   'Show who speaks large': 'Wer spricht groß zeigen',
   'muted': 'stumm',
+  'Turn into a call': 'Als Anruf weiterführen',
 };
