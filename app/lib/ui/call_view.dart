@@ -14,6 +14,7 @@ import '../chat/store.dart';
 import '../sound/sounds.dart';
 import '../voice/voice.dart' show clock;
 import 'voice_view.dart' show RecordingBar;
+import 'fast/live.dart';
 import 'games/call_games.dart';
 import 'games/game_panel.dart' show openGameProvider;
 import 'group_call_view.dart';
@@ -111,7 +112,8 @@ class _CallCoverState extends ConsumerState<CallCover> {
   /// The call goes on in small, and comes back when no game was chosen.
   Future<void> _play(Calls calls, ChatClient client, Call call) async {
     setState(() => _small = call.id);
-    if (calls.inGame) return;
+    // The game may be behind the chats.
+    if (calls.inGame) return ref.read(liveGameProvider).back();
     if (!await playInCall(ref, calls, client, call) && mounted && _small == call.id) setState(() => _small = null);
   }
 
@@ -127,9 +129,14 @@ class _CallCoverState extends ConsumerState<CallCover> {
                   context: context,
                   // The bar has taken it.
                   removeTop: bar != null,
-                  child: ExcludeSemantics(
-                    excluding: cover != null,
-                    child: ExcludeFocus(excluding: cover != null, child: widget.child),
+                  // Its pages hide what was painted before them from screen
+                  // readers: not the bar.
+                  child: Semantics(
+                    container: true,
+                    child: ExcludeSemantics(
+                      excluding: cover != null,
+                      child: ExcludeFocus(excluding: cover != null, child: widget.child),
+                    ),
                   ),
                 ),
               ),

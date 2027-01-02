@@ -30,7 +30,7 @@ const (
 	mostSeats = 8
 	mostRooms = 40
 	longest   = 20 * time.Minute * perSecond / time.Second // ticks
-	lobby     = 30 * time.Minute
+	longLobby = 30 * time.Minute
 
 	// What one can tell the others in a minute, and how long everything else may
 	// be.
@@ -50,6 +50,11 @@ type Server struct {
 	Allowed func(*http.Request) bool
 	// Away is how long a seat is kept for who lost their connection.
 	Away time.Duration
+	// Silent is how long nothing may come from an app, which pings every second,
+	// until its connection is taken for lost.
+	Silent time.Duration
+	// Lobby is how long a room stays without a game: half an hour if it is 0.
+	Lobby time.Duration
 
 	mu    sync.Mutex
 	rooms map[string]*room
@@ -80,6 +85,7 @@ type conn struct {
 	from int           // the next tick to send
 	says [][]byte      // to send before any more ticks
 	stop context.CancelFunc
+	bye  func(why string)
 }
 
 type room struct {
@@ -99,6 +105,8 @@ type room struct {
 // What an app says. The first is who it is: Key and About. Then who sits first
 // can begin a game with Start, and anybody can end it with Stop when it is over.
 // With Leave one goes in the middle of it, and can come back with the same Key.
+// Close is for who invited the others: the room is over for all, unless they
+// play just now.
 // A Ping comes back as it is, to see how long the way is.
 // What one of them Tells, the others hear.
 type said struct {
@@ -108,6 +116,7 @@ type said struct {
 	Start json.RawMessage `json:"start"`
 	Stop  bool            `json:"stop"`
 	Leave bool            `json:"leave"`
+	Close bool            `json:"close"`
 	Ping  int             `json:"ping"`
 	// Tell is for all the others in the room, also during a game. It is
 	// encrypted: how the apps find each other to talk.
@@ -170,8 +179,40 @@ func (s *Server) room(name string) *room {
 	return r
 }
 
+func (s *Server) lobby() time.Duration {
+	if s.Lobby > 0 {
+		return s.Lobby
+	}
+	return longLobby
+}
+
+// peek is how many are in a room, and whether they play.
+type peek struct {
+	People  int  `json:"people"`
+	Playing bool `json:"playing"`
+}
+
+func (s *Server) peek(name string) (p peek) {
+	s.mu.Lock()
+	r := s.rooms[name]
+	s.mu.Unlock()
+	if r == nil {
+		return p
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, one := range r.players {
+		if one.conn != nil {
+			p.People++
+		}
+	}
+	p.Playing = r.on
+	return p
+}
+
 // ServeHTTP is GET /v1/play/{room}, a WebSocket. Who knows the room's name, a
-// long random one, is invited.
+// long random one, is invited. Asked in the ordinary way, it tells how many are
+// there.
 func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	name := req.PathValue("room")
 	if !s.Allowed(req) {
@@ -180,6 +221,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	if !aRoom.MatchString(name) {
 		http.NotFound(w, req)
+		return
+	}
+	if req.Header.Get("Upgrade") == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(s.peek(name))
 		return
 	}
 	ws, err := websocket.Accept(w, req, nil)
@@ -205,6 +252,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	c := &conn{wake: make(chan struct{}, 1), stop: cancel, from: hello.From}
+	c.bye = func(why string) { ws.Close(websocket.StatusPolicyViolation, why) }
 	p, why := r.join(hello, c)
 	if p == nil {
 		ws.Close(websocket.StatusPolicyViolation, why)
@@ -216,7 +264,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		r.tell(ctx, ws, c)
 	}()
 	for {
-		kind, raw, err := ws.Read(ctx)
+		// Who sleeps or lost the network doesn't say so.
+		heard, done := context.WithTimeout(ctx, r.s.Silent)
+		kind, raw, err := ws.Read(heard)
+		done()
 		if err != nil {
 			return
 		}
@@ -239,6 +290,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			r.pong(c, what.Ping)
 		case what.Stop:
 			r.stop()
+		case what.Close:
+			r.close()
 		case what.Leave:
 			r.leave(p)
 			return
@@ -411,6 +464,25 @@ func (r *room) begin(by *player, how json.RawMessage) {
 	go r.run(r.end)
 }
 
+// close tells all that the room is over. It is taken away by watch.
+func (r *room) close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.on && !r.closed {
+		r.shut()
+	}
+}
+
+func (r *room) shut() {
+	r.closed = true
+	for _, p := range r.players {
+		if p.conn != nil {
+			// It waits for an answer.
+			go p.conn.bye("closed")
+		}
+	}
+}
+
 func (r *room) stop() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -562,13 +634,11 @@ func (r *room) watch() {
 		if r.on {
 			idle = time.Now()
 		}
-		if !r.on && (len(r.players) == 0 || time.Since(idle) > lobby) {
-			r.closed = true
-			for _, p := range r.players {
-				if p.conn != nil {
-					p.conn.stop()
-				}
-			}
+		if !r.closed && !r.on && (len(r.players) == 0 || time.Since(idle) > r.s.lobby()) {
+			// Told why, or an app that is still there would come right back.
+			r.shut()
+		}
+		if r.closed {
 			r.mu.Unlock()
 			r.s.mu.Lock()
 			delete(r.s.rooms, r.name)

@@ -19,7 +19,7 @@ import '../../games/result.dart';
 import '../../games/table.dart';
 import '../../games/word_by_word.dart';
 import '../../sound/sounds.dart';
-import '../fast/room_screen.dart' show RoomScreen;
+import '../fast/live.dart';
 import '../group_screen.dart' show nameOf;
 import '../kitchen/together.dart';
 import 'boards.dart';
@@ -532,9 +532,13 @@ class _GameTileState extends ConsumerState<GameTile> {
     final session = ended.isEmpty ? null : client.session(chat, ended.reduce((a, b) => a.isAfter(b) ? a : b));
     final failed = [for (final m in widget.messages) if (m.delivery == Delivery.failed) m.id];
     ({String how, String? more}) invited(Invite i, ChatMessage m) => inviteWords(i.kind, tallies[i.room], me, name, mine: m.mine, stars: i.kind == FastKind.kitchen ? client.kitchenStars(chat) : const {});
+    final live = ref.watch(liveGameProvider);
+    bool closed(Invite i, ChatMessage m) => client.hasClosed(chat, i, m);
     InlineSpan line(String id, ChatMessage m, Invite? invite) {
       final (title, how) = switch (games[id]) {
-        _ when invite != null => ('${invite.kind.title}: ', invited(invite, m).how),
+        _ when invite != null && live.isIn(invite.room) => ('${invite.kind.title}: ', live.playing ? tr('The game is on') : tr('You\'re in the room')),
+        // What was played there still counts.
+        _ when invite != null => ('${invite.kind.title}: ', closed(invite, m) && tallies[invite.room] == null ? tr('The room is closed') : invited(invite, m).how),
         final g? => ('${g.kind.title}${g.kind.colon}', gameWords(g, me, name)),
         // Of a game that can't be followed there is only the line for people.
         null => (_said(m).substring(GameMessage.shown.length), ''),
@@ -544,7 +548,7 @@ class _GameTileState extends ConsumerState<GameTile> {
 
     final again = game != null && game.over && !game.tooNew && widget.newest && game.kind.offered && game.sideOf(me) != null && !games.values.any((g) => g.first.after == id);
     final opener = ref.read(openGameProvider.notifier);
-    void join(Invite invite) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, chat, invite)));
+    void join(Invite invite) => live.open(LiveGame(client, chat, invite));
     final opens = game != null || all.length > 1;
     return Center(
       child: Padding(
@@ -569,7 +573,12 @@ class _GameTileState extends ConsumerState<GameTile> {
                       spacing: 8,
                       children: [
                         Icon(Icons.sports_esports_outlined, size: 16, color: quiet),
-                        Flexible(child: Text.rich(line(id, message, invite), style: theme.textTheme.bodyMedium?.copyWith(color: quiet))),
+                        Flexible(
+                          child: ListenableBuilder(
+                            listenable: live,
+                            builder: (_, _) => Text.rich(line(id, message, invite), style: theme.textTheme.bodyMedium?.copyWith(color: quiet)),
+                          ),
+                        ),
                         if (opens) Icon(_unfolded ? Icons.expand_less : Icons.expand_more, size: 18, color: quiet, semanticLabel: _unfolded ? tr('Show less') : tr('Show more')),
                       ],
                     ),
@@ -582,7 +591,7 @@ class _GameTileState extends ConsumerState<GameTile> {
                     if (_unfolded)
                       for (final MapEntry(key: id, value: (:m, :invite)) in all.entries)
                         InkWell(
-                          onTap: invite != null ? () => join(invite) : games[id] == null ? null : () => opener.open(chat, id, still: true),
+                          onTap: invite != null ? (client.lastInvite(chat)?.invite.room == invite.room ? () => join(invite) : null) : games[id] == null ? null : () => opener.open(chat, id, still: true),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Row(
@@ -617,9 +626,10 @@ class _GameTileState extends ConsumerState<GameTile> {
                         },
                         child: Text(tr('Not sent. Send again')),
                       ),
-                    if (invite != null)
-                      TextButton(style: _slim, onPressed: () => join(invite), child: Text(tr('Join')))
-                    else if (game != null && !game.over && open?.id != id)
+                    if (invite != null) ...[
+                      // One game at a time: only the latest is still on.
+                      if (client.lastInvite(chat)?.invite.room == invite.room) InviteFoot(client, chat, invite, key: ValueKey(invite.room), at: message.at),
+                    ] else if (game != null && !game.over && open?.id != id)
                       TextButton(style: _slim, onPressed: () => opener.open(chat, id), child: Text(game.turnOf(me) ? tr('Play') : tr('View')))
                     else if (again)
                       TextButton(

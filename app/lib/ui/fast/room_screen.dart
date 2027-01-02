@@ -23,6 +23,7 @@ import '../group_screen.dart' show nameOf;
 import '../kitchen/together.dart';
 import '../party/together.dart';
 import 'arena.dart';
+import 'live.dart';
 import 'nicknames.dart';
 import 'setup.dart';
 import 'sparks.dart' show botSign;
@@ -83,20 +84,19 @@ abstract class Meeting {
   static Meeting of(FastKind kind) => switch (kind) { FastKind.dustUp => BrawlMeeting(), FastKind.kitchen => KitchenMeeting(), FastKind.football => FootballMeeting(), FastKind.party => PartyMeeting() };
 }
 
+/// For a room that nobody is in yet.
+Invite newInvite(FastKind kind) => Invite(kind, Room.newName(), key: Room.newName());
+
 /// Where people wait for each other, and between two games.
 class RoomScreen extends ConsumerStatefulWidget {
-  const RoomScreen(this.client, this.chat, this.invite, {super.key, this.make, this.onResult}) : opens = false;
-
-  /// A new one, to which the chat is invited as soon as the user has chosen who
-  /// they are.
-  RoomScreen.invites(this.client, this.chat, FastKind kind, {super.key, this.make, this.onResult})
-      : invite = Invite(kind, Room.newName(), key: Room.newName()),
-        opens = true;
+  const RoomScreen(this.client, this.chat, this.invite, {super.key, this.opens = false, this.make, this.onResult});
   final ChatClient client;
   final String chat;
   final Invite invite;
   FastKind get kind => invite.kind;
 
+  /// It is a new one, to which the chat is invited as soon as the user has
+  /// chosen who they are.
   final bool opens;
 
   /// Only for tests.
@@ -140,14 +140,37 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   Timer? _saying;
   Widget? _game;
 
+  /// Null in a test, where there is nowhere else to be.
+  Live? _live;
+  bool _away = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _live = LiveScope.of(context);
+    final away = _live?.away ?? false;
+    if (away == _away) return;
+    _away = away;
+    sideways(!away);
+    _room?.tell(_about);
+  }
+
+  /// All that is to be seen here can be told in the bar, too.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _live?.says(widget.invite.room, line: _wrong ?? [if (_game == null && (_room?.guests.length ?? 0) > 1) tr('{0} people in the room', [_room!.guests.length]), _how].join(' · '), playing: _game != null && (_room?.playing ?? false), over: _wrong != null, talk: _talk);
+  }
+
   bool get _first => _room?.me == 0;
-  Guest get _about => {..._mine, if (_ready) 'ready': true, if (_first && _bots.isNotEmpty) 'bots': _bots, 'nick': nicknames.of(_who), 'who': widget.client.account, 'rules': widget.kind.rules};
+  Guest get _about => {..._mine, if (_ready) 'ready': true, if (_away) 'away': true, if (_first && _bots.isNotEmpty) 'bots': _bots, 'nick': nicknames.of(_who), 'who': widget.client.account, 'rules': widget.kind.rules};
 
   @override
   void initState() {
     super.initState();
     nicknames.addListener(_renamed);
     _life;
+    _invited = _hasInvited();
     _calls = ref.read(callsProvider)?..addListener(_called);
     // Not while this is being built: the call is drawn around it.
     final calls = _calls, room = widget.invite.room;
@@ -177,6 +200,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   }
 
   void _use(Room room) {
+    unawaited(lastSeat.take(widget.invite.room, room.key));
     room
       ..onStart = _begin
       ..addListener(_changed);
@@ -184,6 +208,16 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
       _room = room;
       if (widget.invite.key case final key?) _talk = Talk(room, key, widget.client.account, media: ref.read(talkMediaProvider), relays: widget.client.relays)..onCall = _follow;
     });
+  }
+
+  /// The invitation is from this user.
+  late final bool _invited;
+  bool _hasInvited() => widget.opens || widget.client.store.aboutGames(widget.chat).any((m) => m.mine && Invite.parse(m.body)?.room == widget.invite.room);
+
+  void _close() {
+    _room?.close();
+    widget.client.sendAside(widget.chat, Result.closes(widget.kind, widget.invite.room, widget.client.account).text());
+    _live?.leave();
   }
 
   bool get _callable => _calls != null && !_calls!.busy && widget.client.canCall(widget.chat);
@@ -302,11 +336,10 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     // As it is in the room, also for who comes back.
     _bots = bots;
     _mine = {..._mine, for (final MapEntry(:key, :value) in guests[room.me].entries) if (_mine.containsKey(key)) key: value};
-    unawaited(lastSeat.take(widget.invite.room, room.key));
     final game = _meeting.game(room, guests, bots, [for (final g in guests) _calledIn(g), for (final b in bots) '$botSign${_botName(b)}'], how, seed, onOver: (o) => _played(room.me, guests, seed, o), onEnd: () {
       if (!mounted) return;
       // In the middle of it: out of the room too.
-      if (room.playing) return Navigator.of(context).pop();
+      if (room.playing) return _live?.leave();
       setState(() => _game = null);
     });
     setState(() => _game = game == null ? null : KeyedSubtree(key: ValueKey(seed), child: game));
@@ -392,10 +425,11 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     return _SeatCard(
       who,
       _meeting.colour(g, seat),
-      name: _nameOf(g),
+      name: seat != _room!.me && g['who'] == widget.client.account ? tr('Your other device') : _nameOf(g),
       below: [nick.isEmpty ? who.title : '“$nick”', ?_meeting.team(g)].join(' · '),
       // Who begins has nobody to tell.
       ready: seat == 0 || g['ready'] == true,
+      away: g['away'] == true,
       talks: own || t != null ? Icon(muted ? Icons.mic_off : Icons.mic, size: 16, color: loud ? Colors.green : null) : null,
       onTap: seat == _room!.me ? () => setState(() => _asks = true) : null,
     );
@@ -443,6 +477,30 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     );
   }
 
+  /// Why there is nothing to play here.
+  String? get _wrong => _nowhere
+      ? tr('The game server can\'t be reached.')
+      : switch (_room?.out) {
+          null => null,
+          Out.full => tr('This room is full.'),
+          Out.started => tr('They\'ve already started. Try again in a few minutes.'),
+          Out.gone => tr('The game went on without you.'),
+          Out.closed => tr('This room was closed.'),
+          Out.unreachable => tr('The game server can\'t be reached.'),
+        };
+
+  /// How it goes, for all.
+  String get _how {
+    final room = _room, guests = room?.guests ?? const <Guest>[], old = _old(guests);
+    if (room == null || !room.here) return tr('Connecting…');
+    if (_game != null) return room.playing ? tr('The game is on') : tr('The game is over');
+    if (old.isNotEmpty) return tr('These players need to update the app: {0}', [old.map(_nameOf).join(', ')]);
+    if (guests.length > _meeting.most) return tr('Up to {0} can play', [_meeting.most]);
+    if (guests.length < 2) return tr('Waiting for the others…');
+    if (_waits(room)) return tr('Waiting for everyone to be ready');
+    return _first ? tr('Everyone\'s ready') : tr('Waiting for {0} to start', [_nameOf(guests.first)]);
+  }
+
   @override
   Widget build(BuildContext context) => TalkScope(talk: _talks, nameOf: (who) => nameOf(widget.client, who), child: Builder(builder: _inside));
 
@@ -450,22 +508,13 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     if (_game case final game?) return game;
     TalkScope.of(context);
     final room = _room, theme = Theme.of(context);
-    final wrong = _nowhere
-        ? tr('The game server can\'t be reached.')
-        : switch (room?.out) {
-            null => null,
-            Out.full => tr('This room is full.'),
-            Out.started => tr('They\'ve already started. Try again in a few minutes.'),
-            Out.gone => tr('The game went on without you.'),
-            Out.unreachable => tr('The game server can\'t be reached.'),
-          };
+    final wrong = _wrong;
     final guests = room?.guests ?? const <Guest>[];
-    final first = _first, old = _old(guests), all = guests.length + _bots.length;
-    final many = guests.length > _meeting.most, waiting = room != null && _waits(room);
+    final first = _first, all = guests.length + _bots.length;
     if (_asks && wrong == null) {
       return SetupPage(
         title: tr('Who are you?'),
-        onBack: _asked ? _chosen : null,
+        onBack: _asked ? _chosen : _live?.leave,
         action: FilledButton(onPressed: _chosen, child: Text(_asked ? tr('Done') : tr('Next'))),
         child: FighterPage(_who, (f) => _choose({..._mine, 'as': f.name}), stats: _meeting.stats),
       );
@@ -473,6 +522,8 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     if (_bot case final i? when wrong == null && first && i < _bots.length) return _botPage(i);
     return SetupPage(
       title: widget.kind.title,
+      onBack: wrong == null ? _live?.goAway : _live?.leave,
+      onLeave: wrong == null ? _live?.leave : null,
       who: wrong == null ? WhoButton(_who, () => setState(() => _asks = true)) : null,
       action: wrong != null || room == null || !room.here
           ? null
@@ -498,17 +549,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
                     ],
                   ),
                   Text(
-                    old.isNotEmpty
-                        ? tr('These players need to update the app: {0}', [old.map(_nameOf).join(', ')])
-                        : many
-                            ? tr('Up to {0} can play', [_meeting.most])
-                            : guests.length < 2
-                                ? tr('Waiting for the others…')
-                                : waiting
-                                    ? tr('Waiting for everyone to be ready')
-                                    : first
-                                        ? tr('Everyone\'s ready')
-                                        : tr('Waiting for {0} to start', [_nameOf(guests.first)]),
+                    _how,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium,
                   ),
@@ -516,6 +557,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
                   if (_talks case final talk? when !_inCall) TalkCard(talk, onCall: _callable ? () => unawaited(_toCall(talk)) : null),
                   if (first) ?_rules(context),
                   ?_meeting.options(context, _mine, _choose),
+                  if (_invited) TextButton.icon(onPressed: _close, icon: const Icon(Icons.close), label: Text(tr('Close the room for everyone'))),
                 ]),
     );
   }
@@ -523,11 +565,14 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
 
 /// Somebody in the room: who they are, and whether they are ready.
 class _SeatCard extends StatelessWidget {
-  const _SeatCard(this.who, this.colour, {required this.name, required this.below, required this.ready, this.talks, this.onTap});
+  const _SeatCard(this.who, this.colour, {required this.name, required this.below, required this.ready, this.away = false, this.talks, this.onTap});
   final Fighter who;
   final int colour;
   final String name, below;
   final bool ready;
+
+  /// In their chats meanwhile.
+  final bool away;
   final Widget? talks;
 
   /// To change it.
@@ -556,6 +601,7 @@ class _SeatCard extends StatelessWidget {
                 ]),
               ),
               ?talks,
+              if (away) Icon(Icons.forum_outlined, size: 18, color: scheme.outline, semanticLabel: tr('In their chats')),
               ready ? Icon(Icons.check_circle, size: 20, color: Colors.green, semanticLabel: tr('Ready')) : Icon(Icons.hourglass_empty, size: 20, color: scheme.outline, semanticLabel: tr('Not ready yet')),
             ]),
           ),

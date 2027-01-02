@@ -163,7 +163,7 @@ class _Face extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       spacing: 4,
                       children: [
-                        if (muted) const Icon(Icons.mic_off, size: 14, color: Colors.white),
+                        if (muted || box.maxWidth > 72) Icon(muted ? Icons.mic_off : Icons.mic, size: 14, color: loud ? _heard : Colors.white),
                         // No room for both on the smallest.
                         if (!muted || box.maxWidth > 72) Flexible(child: Text(waits && box.maxWidth > 160 ? '$name · ${tr('Connecting…')}' : name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13))),
                       ],

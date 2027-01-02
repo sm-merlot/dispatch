@@ -14,6 +14,7 @@ import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import 'controller.dart';
 import 'controls.dart';
+import 'live.dart';
 import 'talk_view.dart';
 
 const _outline = [Shadow(blurRadius: 6), Shadow(blurRadius: 2)];
@@ -23,17 +24,20 @@ const arenaStyle = TextStyle(color: Colors.white, fontSize: 44, fontWeight: Font
 
 /// Keeps the screen on its side and to itself, for fast games.
 mixin Sideways<W extends StatefulWidget> on State<W> {
+  void sideways(bool on) {
+    SystemChrome.setPreferredOrientations(on ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight] : const []);
+    SystemChrome.setEnabledSystemUIMode(on ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+  }
+
   @override
   void initState() {
     super.initState();
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    sideways(true);
   }
 
   @override
   void dispose() {
-    SystemChrome.setPreferredOrientations(const []);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    sideways(false);
     super.dispose();
   }
 }
@@ -135,6 +139,11 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
   late final _ear = Ear.of(_game);
   double _shape = 16 / 9;
 
+  /// With others: the user can go to their chats meanwhile. Their player stands
+  /// still, and nothing is heard of it.
+  Live? _live;
+  bool _away = false;
+
   Netplay<G>? get _play => widget.play;
   G get _game => _over && _play != null ? _play!.ended : _play?.shown ?? widget.game!;
   int get _me => _play?.me ?? 0;
@@ -153,8 +162,21 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _live = _play == null ? null : LiveScope.of(context);
+    final away = _live?.away ?? false;
+    if (away == _away) return;
+    _away = away;
+    _pressed.clear();
+    _paused = false;
+    if (!away) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _keys.requestFocus() : null);
+  }
+
   /// With a controller, through what is shown over the game.
   void _choose(PadMenu what) {
+    if (_away) return;
     if (what == PadMenu.pause) return _pause(!_paused);
     // Whoever still hits when it ends has not chosen anything.
     if (!_paused && !_over || _over && _after < 30) return;
@@ -194,13 +216,15 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
 
   void _end() {
     setState(() => _over = true);
-    sounds.play(switch (_ear?.won(_game, _me)) { true => Sfx.win, false => Sfx.lose, null => Sfx.over });
+    if (!_away) sounds.play(switch (_ear?.won(_game, _me)) { true => Sfx.win, false => Sfx.lose, null => Sfx.over });
     widget.room?.stop();
     widget.onOver?.call(_game);
   }
 
   int _take() {
-    final all = _pressed.take(), press = widget.fine ? all | _pressed.angle * 1024 : all & 255;
+    final all = _pressed.take();
+    if (_away) return 0;
+    final press = widget.fine ? all | _pressed.angle * 1024 : all & 255;
     return widget.steer?.call(_game, press) ?? press;
   }
 
@@ -234,16 +258,16 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
         bangs = widget.game!.bangs;
       }
       for (final b in bangs) {
-        if (b.seat == _me) b.out ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
+        if (b.seat == _me && !_away) b.out ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
       }
-      if (_count < count) {
+      if (_count < count && !_away) {
         if (_count == 0) {
           sounds.play(Sfx.go);
         } else if (_count <= 90 && (_count % 30 == 0 || count > 90)) {
           sounds.play(Sfx.tick);
         }
       }
-      if (!_over) _ear?.hear(_game, bangs, _me);
+      if (!_over && !_away) _ear?.hear(_game, bangs, _me);
       if (!_over && (_play?.over ?? widget.game!.over)) _end();
       widget.follow(_game, bangs, _shape);
     }
@@ -260,7 +284,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
     final (title, below) = _over ? widget.ending(_game) : ('', null);
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (gone, _) => gone ? null : widget.onEnd(),
+      onPopInvokedWithResult: (gone, _) => gone ? null : _over || _live == null ? widget.onEnd() : _live!.goAway(),
       child: Scaffold(
         backgroundColor: Colors.black,
         body: Focus(
@@ -336,6 +360,8 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                               FilledButton(autofocus: true, onPressed: () => _pause(false), child: Text(tr('Continue')))
                             else if (widget.onAgain case final again?)
                               FilledButton(autofocus: true, onPressed: again, child: Text(tr('Play again'))),
+                            if (!_over)
+                              if (_live case final live?) FilledButton.tonal(onPressed: live.goAway, child: Text(tr('Back to chats'))),
                             FilledButton.tonal(onPressed: widget.onEnd, child: Text(_play == null ? (_over ? widget.after : null) ?? tr('Stop') : _over ? tr('Back to the room') : tr('Leave'))),
                           ]),
                         ],

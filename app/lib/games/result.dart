@@ -1,4 +1,5 @@
 import '../chat/client.dart';
+import '../chat/store.dart' show ChatMessage;
 import 'invite.dart';
 import 'kitchen.dart';
 
@@ -13,8 +14,18 @@ class Result {
   final FastKind kind;
   final String room;
 
-  /// The seed: the same for all who played, and another one each time.
+  /// The seed: the same for all who played, and another one each time. 0: nothing
+  /// was played, but [who] closed the room. An app before 0.142 counts it as a
+  /// game that nobody won.
   final int round;
+
+  Result.closes(this.kind, this.room, String by)
+      : round = 0,
+        who = [by],
+        won = const [],
+        points = const [],
+        at = null;
+  bool get closes => round == 0;
 
   /// The addresses, by seat, and the seats that won.
   final List<String> who;
@@ -68,22 +79,38 @@ class Tally {
   int get best => results.fold(0, (n, r) => r.points.firstOrNull == null || r.points.first < n ? n : r.points.first);
 }
 
-final _kept = Expando<Map<String, ({int version, Map<String, Tally> tallies})>>();
+final _kept = Expando<Map<String, ({int version, Map<String, Tally> tallies, Set<(String, String)> closed, ({Invite invite, DateTime at})? last})>>();
 
 extension Results on ChatClient {
   /// In [chat], by the room of the invitation.
-  Map<String, Tally> tallies(String chat) {
+  Map<String, Tally> tallies(String chat) => _said(chat).tallies;
+
+  /// Whether who sent the invitation [m] has closed its room.
+  bool hasClosed(String chat, Invite invite, ChatMessage m) => _said(chat).closed.contains((invite.room, _by(chat, m)));
+  /// The latest invitation in [chat], unless its room was closed.
+  ({Invite invite, DateTime at})? lastInvite(String chat) => closed ? null : _said(chat).last;
+
+  String _by(String chat, ChatMessage m) => m.mine ? account : m.sender ?? chat;
+
+  ({int version, Map<String, Tally> tallies, Set<(String, String)> closed, ({Invite invite, DateTime at})? last}) _said(String chat) {
     final kept = _kept[this] ??= {}, version = store.version;
-    if (kept[chat] case final known? when known.version == version) return known.tallies;
-    final all = <String, Map<int, Result>>{};
+    if (kept[chat] case final known? when known.version == version) return known;
+    final all = <String, Map<int, Result>>{}, closed = <(String, String)>{};
+    ({Invite invite, String by, DateTime at})? last;
     for (final m in store.aboutGames(chat)) {
+      if (Invite.parse(m.body) case final invite?) last = (invite: invite, by: _by(chat, m), at: m.at);
       final r = Result.parse(m.body, at: m.at);
       // Several may have said it, but only who played.
-      if (r != null && r.who.contains(m.mine ? account : m.sender ?? chat)) (all[r.room] ??= {}).putIfAbsent(r.round, () => r);
+      if (r == null || !r.who.contains(_by(chat, m))) continue;
+      r.closes ? closed.add((r.room, r.who.single)) : (all[r.room] ??= {}).putIfAbsent(r.round, () => r);
     }
     final tallies = {for (final MapEntry(:key, :value) in all.entries) key: Tally([...value.values])};
-    kept[chat] = (version: version, tallies: tallies);
-    return tallies;
+    return kept[chat] = (
+      version: version,
+      tallies: tallies,
+      closed: closed,
+      last: last == null || closed.contains((last.invite.room, last.by)) ? null : (invite: last.invite, at: last.at),
+    );
   }
 
   /// The most stars that were got in each kitchen in [chat].

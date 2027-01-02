@@ -75,14 +75,33 @@ class TalkCorner extends ConsumerWidget {
       IgnorePointer(
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 3, children: [
           for (final t in talk.talkers.values)
-            if (t.loud)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(10)),
-                child: Text(scope.nameOf(t.who), style: const TextStyle(color: Color(0xff7dffa0), fontSize: 13, fontWeight: FontWeight.w700)),
-              ),
+            if (talk.on && t.connected) _Talker(scope.nameOf(t.who), muted: t.muted, loud: t.loud),
         ]),
       ),
     ]);
+  }
+}
+
+/// Somebody in the voice chat, during a game: faint, and lit up while they speak.
+class _Talker extends StatelessWidget {
+  const _Talker(this.name, {required this.muted, required this.loud});
+  final String name;
+  final bool muted, loud;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = loud ? const Color(0xff7dffa0) : Colors.white;
+    return Opacity(
+      opacity: loud ? 1 : 0.6,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 130),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(10)),
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+          Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w700))),
+          Icon(muted ? Icons.mic_off : Icons.mic, size: 14, color: color, semanticLabel: muted ? tr('Muted') : null),
+        ]),
+      ),
+    );
   }
 }

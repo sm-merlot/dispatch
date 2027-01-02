@@ -67,9 +67,12 @@ double among(Fighter f, num Function(Fighter) of) {
 /// One of the pages before a game. Going back leads to the one before, if there
 /// is one.
 class SetupPage extends StatelessWidget {
-  const SetupPage({super.key, required this.title, this.onBack, this.who, this.action, required this.child});
+  const SetupPage({super.key, required this.title, this.onBack, this.onLeave, this.who, this.action, required this.child});
   final String title;
   final VoidCallback? onBack;
+
+  /// Where going back isn't leaving.
+  final VoidCallback? onLeave;
 
   /// Up in the corner, where they are always in sight.
   final WhoButton? who;
@@ -85,7 +88,7 @@ class SetupPage extends StatelessWidget {
             toolbarHeight: 48,
             leading: onBack == null ? null : BackButton(onPressed: onBack),
             title: Text(title),
-            actions: [for (final one in [who, action].nonNulls) Padding(padding: const EdgeInsets.only(right: 12), child: one)],
+            actions: [if (onLeave != null) IconButton(tooltip: tr('Leave'), onPressed: onLeave, icon: const Icon(Icons.logout)), for (final one in [who, action].nonNulls) Padding(padding: const EdgeInsets.only(right: 12), child: one)],
           ),
           body: SafeArea(child: child),
         ),

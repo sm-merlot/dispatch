@@ -230,7 +230,7 @@ func addMap(mux, inside *http.ServeMux, log *slog.Logger) (*play.Server, error) 
 	}
 	mux.Handle("GET /v1/tiles/{z}/{x}/{y}", m)
 	inside.HandleFunc("GET /v1/tiles/password", m.Password)
-	games := &play.Server{Allowed: m.Allowed, Away: 15 * time.Second}
+	games := &play.Server{Allowed: m.Allowed, Away: 15 * time.Second, Silent: 10 * time.Second}
 	mux.Handle("GET /v1/play/{room}", games)
 	return games, nil
 }
