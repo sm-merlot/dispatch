@@ -2180,4 +2180,8 @@ const _french = {
   'None, only for me': 'Aucun, seulement pour moi',
   'It gets the text and sets to work.': 'Il reçoit le texte et se met au travail.',
   'With a message in its chat.': 'Par un message dans son chat.',
+  'Play a game': 'Jouer à un jeu',
+  'Play {0}?': 'Jouer à {0} ?',
+  'Not now': 'Pas maintenant',
+  'Back to the game': 'Retour au jeu',
 };

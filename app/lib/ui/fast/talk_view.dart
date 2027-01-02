@@ -44,14 +44,23 @@ class TalkCard extends ConsumerWidget {
   }
 }
 
-/// During the game: the microphone, and who can be heard right now.
-class TalkCorner extends StatelessWidget {
+/// During the game: the microphone, also that of a call, and who can be heard right now.
+class TalkCorner extends ConsumerWidget {
   const TalkCorner(this.scope, {super.key});
   final TalkScope scope;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final calls = ref.watch(callsProvider);
+    return ListenableBuilder(listenable: Listenable.merge([calls]), builder: (_, _) => _corner(calls != null && calls.busy ? calls : null));
+  }
+
+  Widget _corner(Calls? calls) {
     final talk = scope.notifier!;
+    if (calls != null) {
+      final muted = calls.call!.muted;
+      return IconButton(tooltip: muted ? tr('Unmute') : tr('Mute'), color: Colors.white, icon: Icon(muted ? Icons.mic_off : Icons.mic), onPressed: calls.toggleMute);
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
       IconButton(
         tooltip: !talk.on ? tr('Voice chat') : talk.muted ? tr('Unmute') : tr('Mute'),

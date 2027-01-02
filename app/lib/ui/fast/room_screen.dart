@@ -148,6 +148,9 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     nicknames.addListener(_renamed);
     _life;
     _calls = ref.read(callsProvider)?..addListener(_called);
+    // Not while this is being built: the call is drawn around it.
+    final calls = _calls, room = widget.invite.room;
+    scheduleMicrotask(() => calls?.plays(room, true));
     if (widget.opens && _asks) return;
     scheduleMicrotask(_open);
   }
@@ -160,6 +163,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   /// One microphone, one conversation.
   void _called() {
     if (_calls!.busy) _talk?.turnOff();
+    if (mounted) setState(() {});
   }
 
   void _renamed() => _room?.tell(_about);
@@ -180,6 +184,9 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
       if (widget.invite.key case final key?) _talk = Talk(room, key, widget.client.account, media: ref.read(talkMediaProvider), relays: widget.client.relays);
     });
   }
+
+  /// They hear each other already.
+  bool get _inCall => (_calls?.busy ?? false) && _calls!.call!.chat == widget.chat;
 
   /// The server may not know yet how to pass on what that needs.
   Talk? get _talks => _room?.passes ?? false ? _talk : null;
@@ -346,7 +353,8 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
     _rest();
     nicknames.removeListener(_renamed);
     _life.dispose();
-    _calls?.removeListener(_called);
+    final calls = _calls?..removeListener(_called), at = widget.invite.room;
+    scheduleMicrotask(() => calls?.plays(at, false));
     final room = _room, talk = _talk;
     if (talk == null || talk.state == Talking.off) {
       talk?.dispose();
@@ -487,7 +495,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
                     style: theme.textTheme.bodyMedium,
                   ),
                   if (guests.length < 2 && first) Text(tr('Just you? Play alone in your own chat, or under Your games'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-                  if (_talks case final talk?) TalkCard(talk),
+                  if (_talks case final talk? when !_inCall) TalkCard(talk),
                   if (first) ?_rules(context),
                   ?_meeting.options(context, _mine, _choose),
                 ]),

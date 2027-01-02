@@ -25,6 +25,7 @@ import 'ui/app_lock.dart';
 import 'ui/call_view.dart';
 import 'ui/editing_shortcuts.dart';
 import 'ui/fast/nicknames.dart';
+import 'ui/games/call_games.dart' show appNavigator;
 import 'ui/home_screen.dart';
 import 'ui/looks.dart';
 import 'ui/sign_up_screen.dart';
@@ -87,6 +88,7 @@ class ClientApp extends ConsumerWidget {
     return InLanguage(
       child: MaterialApp(
         title: appName,
+        navigatorKey: appNavigator,
         locale: switch (ref.watch(languageProvider)) { null => null, final l => Locale(l.system) },
         supportedLocales: [for (final l in {for (final l in Language.values) l.system}) Locale(l)],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
