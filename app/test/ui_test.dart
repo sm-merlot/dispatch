@@ -3905,6 +3905,10 @@ void main() {
       expect(find.text('Ana, bo, you'), findsOneWidget);
       expect(find.text('Ana'), findsNWidgets(2)); // her two messages have one name; and a quote
       expect(find.text('bo'), findsOneWidget);
+      // Each has their own colour, also where they are quoted.
+      Color? of(Finder f) => t.widget<Text>(f).style?.color;
+      expect(of(find.text('Ana').first), isNot(of(find.text('bo'))));
+      expect({of(find.text('Ana').first), of(find.text('Ana').last), of(find.text('bo'))}, isNot(contains(null)));
       expect(find.widgetWithText(TextField, 'Message'), findsOneWidget);
       await shoot?.call('chat');
       // The lock tells who can read it.
