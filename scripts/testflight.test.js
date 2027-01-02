@@ -29,6 +29,14 @@ test('says what is new, but not of other systems', () => {
   assert.ok(whatToTest(`## 1.0.0\n${'- A long line of words.\n'.repeat(500)}`, '1.0.0').length <= 4000);
 });
 
+test('says also what was new in versions they never got', () => {
+  const log = `${['0.10.0', '0.9.1', '0.9.0', '0.8.0'].map((v) => `## ${v}\n\n- 6f770b4: Made in ${v}.\n`).join('\n')}`;
+  const of = (...a) => [...whatToTest(log, ...a).matchAll(/Made in (\S+)\./g)].map((m) => m[1]);
+  assert.deepEqual(of('0.10.0', '0.8.0'), ['0.10.0', '0.9.1', '0.9.0']);
+  assert.deepEqual(of('0.9.1', '0.9.0'), ['0.9.1']);
+  assert.deepEqual(of('0.9.1'), ['0.9.1']);
+});
+
 test('the token is signed as Apple wants it', () => {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const [head, body, signature] = token({ APPLE_API_KEY_ID: 'K', APPLE_API_ISSUER_ID: 'I', APPLE_API_KEY_P8: privateKey.export({ type: 'pkcs8', format: 'pem' }) }).split('.');

@@ -1,0 +1,72 @@
+name: Send to everyone
+
+# The second stage of a release. The first (release.yml) is only for our own
+# devices: TestFlight's internal testers, Firebase's group "internal", and a
+# pre-release on GitHub. This gives the same build to everybody else:
+#   iPhone, iPad, Mac: the testers outside on TestFlight, after Apple's review
+#   Android: the download that invitations link to
+#   Windows: the app updates itself to the newest release that is no pre-release
+# Nothing is built again. Started by hand, as often as there is a version worth it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: App version, e.g. 0.142.0 (empty for the newest)
+        type: string
+        default: ''
+
+concurrency: ${{ github.workflow }}
+
+permissions:
+  contents: read
+
+jobs:
+  pick:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+      since: ${{ steps.pick.outputs.since }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.version }}
+        run: |
+          all=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --exclude-drafts --json tagName,isPrerelease)
+          version=${ASKED:-$(jq -r '.[].tagName | select(startswith("app-v")) | ltrimstr("app-v")' <<<"$all" | sort -V | tail -1)}
+          # What everybody has now, also when this is done again for the same version.
+          since=$(jq -r '.[] | select(.isPrerelease | not) | .tagName | select(startswith("app-v")) | ltrimstr("app-v")' <<<"$all" | grep -vxF "$version" | sort -V | tail -1)
+          if [ -n "$since" ] && [ "$(printf '%s\n' "$since" "$version" | sort -V | tail -1)" != "$version" ]; then
+            echo "::error::Everybody has $since already, which is newer than $version."
+            exit 1
+          fi
+          files=$(gh release view "app-v$version" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for f in Dispatch.apk Dispatch-Setup.exe; do
+            grep -qxF "$f" <<<"$files" || { echo "::error::$f is missing from app-v$version: is the release done?"; exit 1; }
+          done
+          echo "Version $version, they have ${since:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "version=$version"; echo "since=$since"; } >> "$GITHUB_OUTPUT"
+
+  testflight:
+    needs: pick
+    uses: ./.github/workflows/testflight.yml
+    with:
+      version: ${{ needs.pick.outputs.version }}
+      since: ${{ needs.pick.outputs.since }}
+    secrets: inherit
+
+  # After that one: when it fails, all can be done again with the same notes.
+  files:
+    needs: [pick, testflight]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.pick.outputs.version }}
+        run: |
+          gh release download "app-v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern Dispatch.apk
+          gh release upload android Dispatch.apk --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "app-v$VERSION" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
