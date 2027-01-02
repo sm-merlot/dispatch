@@ -2227,4 +2227,5 @@ const _french = {
   'A point for everyone you beat': 'Un point pour chaque personne que tu bats',
   '{0} points for you!': '{0} points pour toi !',
   'No points for you': 'Aucun point pour toi',
+  'Play it yourself': 'Jouer aussi',
 };

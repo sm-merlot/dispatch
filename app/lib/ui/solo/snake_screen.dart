@@ -122,7 +122,7 @@ class _SnakeScreenState extends State<SnakeScreen> with WidgetsBindingObserver {
                   SoloEnd(
                     tr('Game over'),
                     more: _record ? tr('Your best yet!') : '',
-                    onShare: () => shareResult(context, widget.client, '🐍 ${tr('Snake')}: ${game.eaten} 🍎', ResultPicture.snake(game)),
+                    onShare: () => shareResult(context, widget.client, SoloKind.snake, '🐍 ${tr('Snake')}: ${game.eaten} 🍎', ResultPicture.snake(game)),
                     onAgain: _again,
                   )
                 else if (!_runs)

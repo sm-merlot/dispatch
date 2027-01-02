@@ -113,7 +113,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
                             child: SoloEnd(
                               tr('All cards are up!'),
                               more: tr('Games won: {0}', [_won]),
-                              onShare: () => shareResult(context, widget.client, '🃏 ${tr('Solitaire')}: ${tr('All cards are up!')}', ResultPicture.solitaire()),
+                              onShare: () => shareResult(context, widget.client, SoloKind.solitaire, '🃏 ${tr('Solitaire')}: ${tr('All cards are up!')}', ResultPicture.solitaire()),
                               onAgain: () => _deal(game.draws),
                             ),
                           )

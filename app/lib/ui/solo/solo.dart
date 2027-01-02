@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../games/game.dart' show Level;
+import '../../games/solo_result.dart';
 import '../../chat/client.dart';
 import '../../games/merge.dart' show Way;
 import '../../words/tr.dart';
@@ -41,13 +43,14 @@ enum SoloKind {
 
   String get sign => switch (this) { daily => '📅', mines => '💣', merge => '🔢', snake => '🐍', solitaire => '🃏', sudoku => '🧩' };
 
-  Widget screen(ChatClient client) => switch (this) {
+  /// At [level], for those that have some.
+  Widget screen(ChatClient client, {Level? level}) => switch (this) {
         daily => DailyScreen(client: client),
-        mines => MinesScreen(client: client),
+        mines => MinesScreen(client: client, level: level),
         merge => MergeScreen(client: client),
         snake => SnakeScreen(client: client),
         solitaire => SolitaireScreen(client: client),
-        sudoku => SudokuScreen(client: client),
+        sudoku => SudokuScreen(client: client, level: level),
       };
 }
 
@@ -65,15 +68,38 @@ abstract final class SoloStore {
 
 /// Sends [text] and [picture] to somebody the user chooses. [instead]: what the
 /// text also says when the picture can't be sent.
-Future<void> shareResult(BuildContext context, ChatClient client, String text, ResultPicture picture, {String instead = ''}) async {
+Future<void> shareResult(BuildContext context, ChatClient client, SoloKind kind, String text, ResultPicture picture, {Level? level, String instead = ''}) async {
   final messenger = ScaffoldMessenger.of(context), font = Theme.of(context).textTheme.bodyMedium?.fontFamily;
   final to = await choosePerson(context, client, tr('Send to'));
   if (to == null) return;
   messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(tr('Sending…'))));
-  await client.sendResult(to.address, text, await picture.png(font), instead: instead);
+  await client.sendResult(to.address, text, await picture.png(font), play: SoloResult.lineOf(kind.name, level), instead: instead);
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(tr('Sent to {0}', [to.title]))));
+}
+
+/// A shared result in a chat, and the same game for who reads it.
+class SoloCard extends StatelessWidget {
+  const SoloCard(this.result, {super.key, required this.client, required this.color});
+  final SoloResult result;
+  final ChatClient client;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(result.text, style: TextStyle(color: color, fontSize: 15, height: 1.35)),
+          if (SoloKind.values.asNameMap()[result.game] case final kind?)
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: color, padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => kind.screen(client, level: result.level))),
+              child: Text(tr('Play it yourself'), style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+        ],
+      );
 }
 
 /// The end of a game: what came of it, and what is next.

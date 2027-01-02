@@ -20,6 +20,7 @@ import '../games/game.dart' show GameMessage;
 import '../games/invite.dart' show Invite;
 import '../games/result.dart' show Result;
 import '../games/score.dart' show Score;
+import '../games/solo_result.dart';
 import '../omemo/files.dart';
 import '../omemo/omemo.dart';
 import '../voice/voice.dart' show isPicture, isSound, isVideo, recordingName, soundName, stickerEnd;
@@ -1819,8 +1820,8 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// Sends how a game went: [text], and then [picture]. Without a connection the
-  /// text goes alone, with [instead].
-  Future<void> sendResult(String chat, String text, Uint8List picture, {String instead = ''}) async {
+  /// text goes alone, with [instead]. Last is the line [play]: which game it was.
+  Future<void> sendResult(String chat, String text, Uint8List picture, {required String play, String instead = ''}) async {
     final file = Attachment(name: 'result.png', bytes: picture, mime: 'image/png');
     String? url;
     var sealing = true;
@@ -1834,13 +1835,13 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
     if (_closed) return;
     if (url == null) {
-      sendAside(chat, '$text$instead');
+      sendAside(chat, '$text$instead\n$play');
     } else if (sealing) {
       // Other apps show an encrypted file only when it is all of a message.
-      sendAside(chat, text);
+      sendAside(chat, '$text\n$play');
       store.addWaiting(chat, _newId(), url, _after(chat), urls: [url], encrypted: true);
     } else {
-      store.addWaiting(chat, _newId(), '$text\n$url', _after(chat), urls: [url]);
+      store.addWaiting(chat, _newId(), '$text\n$play\n$url', _after(chat), urls: [url]);
     }
     _changed();
     _flush();
@@ -2256,6 +2257,7 @@ String quotable(ChatMessage m) {
   if (SharedTheme.parse(text) case final theme?) return theme.line;
   if (Invite.parse(text) case final invite?) return invite.said;
   if (GameMessage.parse(text) != null || GameMessage.ofUnknown(text) != null || Score.parse(text) != null) return text.split('\n').first;
+  if (SoloResult.parse(text) case final solo?) return solo.text;
   if (Gif.parse(m.body) != null) return 'GIF';
   if (text.isEmpty && m.urls.length == 1 && isSound(m.urls.single)) {
     final name = soundName(m.urls.single);

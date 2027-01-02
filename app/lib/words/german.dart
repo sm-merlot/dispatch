@@ -2220,4 +2220,5 @@ const inGerman = {
   'A point for everyone you beat': 'Ein Punkt für jeden, den du schlägst',
   '{0} points for you!': '{0} Punkte für dich!',
   'No points for you': 'Keine Punkte für dich',
+  'Play it yourself': 'Selbst spielen',
 };

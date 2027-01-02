@@ -14,10 +14,12 @@ import 'package:client/games/mines.dart';
 import 'package:client/games/secret.dart';
 import 'package:client/games/snake.dart';
 import 'package:client/games/solitaire.dart';
+import 'package:client/games/solo_result.dart';
 import 'package:client/games/sudoku.dart';
 import 'package:client/games/word_by_word.dart';
 import 'package:client/games/word_duel.dart';
 import 'package:client/ui/looks.dart';
+import 'package:client/ui/solo/mines_screen.dart';
 import 'package:client/ui/solo/result_picture.dart';
 import 'package:client/ui/solo/solo.dart';
 import 'package:client/ui/solo/sudoku_screen.dart';
@@ -97,7 +99,7 @@ void main() {
     });
     await t.pumpAndSettle();
     final [picture, said] = client.store.messages(client.account);
-    expect((said.body, fileName(picture.body)), ('Daily word ${now.day}: 2/6', 'result.png'));
+    expect((said.body, fileName(picture.body)), ('Daily word ${now.day}: 2/6\nsolo: daily', 'result.png'));
     // The other language has a word of its own.
     await t.tap(find.text('French'));
     await t.pumpAndSettle();
@@ -323,5 +325,31 @@ void main() {
       await ui.look(t, 'solo-small-${kind.name}');
       await t.pumpWidget(const SizedBox());
     }
+  });
+
+  test('a shared result says which game it was', () {
+    SoloResult? of(String body) => SoloResult.parse(body);
+    final mines = of('💣 Minesweeper, Hard: 1:20\nsolo: mines, level: hard')!;
+    expect((mines.text, mines.game, mines.level), ('💣 Minesweeper, Hard: 1:20', 'mines', Level.hard));
+    final daily = of('Daily word 8: 3/6\n🟩🟨\n🟩🟩\nsolo: daily')!;
+    expect((daily.text, daily.game, daily.level), ('Daily word 8: 3/6\n🟩🟨\n🟩🟩', 'daily', null));
+    for (final no in ['solo: mines', 'We go solo: mines', 'x\nsolo: mines\nmore', 'x\nsolo: two words']) {
+      expect(of(no), isNull, reason: no);
+    }
+    expect(SoloResult.lineOf('sudoku', Level.easy), 'solo: sudoku, level: easy');
+  });
+
+  testWidgets('from a shared result to the same game', (t) async {
+    await show(t, SoloKind.snake);
+    for (final (body, level) in [('💣 Minesweeper, Hard: 1:20\nsolo: mines, level: hard', Level.hard), ('💣 Minesweeper, Easy: 💥\nsolo: mines, level: easy', Level.easy)]) {
+      await t.pumpWidget(MaterialApp(key: UniqueKey(), theme: appTheme(const Style(), Brightness.light), home: Scaffold(body: SoloCard(SoloResult.parse(body)!, client: client, color: Colors.black))));
+      await t.tap(find.text('Play it yourself'));
+      await t.pumpAndSettle();
+      expect(t.widget<MinesScreen>(find.byType(MinesScreen)).level, level);
+      expect(find.textContaining('/${Mines(level).count}'), findsOneWidget);
+    }
+    // One that this app doesn't know yet.
+    await t.pumpWidget(MaterialApp(key: UniqueKey(), home: Scaffold(body: SoloCard(SoloResult.parse('Chess puzzle: done\nsolo: puzzle')!, client: client, color: Colors.black))));
+    expect((find.text('Chess puzzle: done').evaluate().length, find.byType(TextButton).evaluate().length), (1, 0));
   });
 }

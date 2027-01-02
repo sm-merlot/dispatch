@@ -33,6 +33,7 @@ import '../emoji/emoji.dart';
 import '../games/game.dart' show GameMessage;
 import '../games/invite.dart' show Invite;
 import '../games/score.dart' show Score;
+import '../games/solo_result.dart';
 import '../gifs/gifs.dart';
 import '../omemo/files.dart';
 import '../files/kept.dart';
@@ -88,6 +89,7 @@ import 'project_screen.dart';
 import 'request_card.dart';
 import 'sealed_file.dart';
 import 'session_icon.dart';
+import 'solo/solo.dart' show SoloCard;
 import 'stickers.dart';
 import 'steps_view.dart';
 import 'found.dart';
@@ -649,7 +651,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                     final score? => (ink) => ScoreCard(score, client: client, chat: chat, color: ink),
                                     null => switch (GameMessage.ofUnknown(m.body)) {
                                       final line? => (ink) => Text(line, style: TextStyle(color: ink, fontSize: 15, height: 1.35)),
-                                      null => null,
+                                      null => switch (SoloResult.parse(textWithoutFiles(m))) { final solo? => (ink) => SoloCard(solo, client: client, color: ink), null => null },
                                     },
                                   },
                                   preview: client.previewOf(chat, m),
@@ -731,7 +733,7 @@ String _textOf(ChatMessage m, bool asks) => (asks ? promptText(m.body) : null) ?
 /// How often [words] are in what a message shows.
 int _placesIn(ChatMessage m, String words, {required bool agent, required bool asks, Mentions? names}) {
   final text = _textOf(m, asks && !m.mine);
-  if (Place.parse(text) != null || SharedTheme.parse(text) != null || GameMessage.parse(text) != null || GameMessage.ofUnknown(text) != null || Score.parse(text) != null || Invite.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
+  if (Place.parse(text) != null || SharedTheme.parse(text) != null || GameMessage.parse(text) != null || GameMessage.ofUnknown(text) != null || Score.parse(text) != null || SoloResult.parse(text) != null || Invite.parse(text) != null || !agent && (Poll.parse(text) != null || Gif.parse(m.body) != null)) return 0;
   return [for (final p in pieces(text)) placesOf(words, p.isCode ? p.text : shownText(p.text, agent: agent, names: names)).length].fold(0, (a, b) => a + b);
 }
 
