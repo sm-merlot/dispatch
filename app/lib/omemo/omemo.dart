@@ -195,6 +195,9 @@ class Omemo {
     return [for (final d in keys.devices(address)) if (d.listed) d.id];
   }
 
+  /// The account's own, with this one. Throws [LinkError].
+  Future<List<int>> ownDevices() => _ids(account);
+
   /// What a server answers for someone who has no keys.
   static const _none = {
     'item-not-found', 'service-unavailable', 'feature-not-implemented', 'forbidden', 'not-authorized', 'not-allowed', //
@@ -373,9 +376,7 @@ class Omemo {
     final all = [...theirs, for (final id in mine) (account, id)];
     await _bundlesFor(all);
     return inTurn(() async {
-      final key = await _gcm.newSecretKey();
-      final box = await _gcm.encrypt(utf8.encode(text), secretKey: key, nonce: _gcm.newNonce());
-      final secret = Uint8List.fromList([...await key.extractBytes(), ...box.mac.bytes]);
+      final (:secret, :box) = await _locked(text);
       final sealed = <XMLNode>[];
       var reached = 0, untrusted = 0;
       for (final (address, id) in all) {
@@ -393,6 +394,27 @@ class Omemo {
       keys.commit();
       return _encrypted(sealed, box.nonce, box.cipherText);
     });
+  }
+
+  /// Encrypts [text] for one of the account's own devices alone. Throws
+  /// [SealError], and [LinkError] without a connection.
+  Future<XMLNode> sealFor(int device, String text) async {
+    await _haveKeys();
+    await _ids(account);
+    await _bundlesFor([(account, device)]);
+    return inTurn(() async {
+      final (:secret, :box) = await _locked(text);
+      final node = await _sealKey(account, device, secret);
+      if (node == null) throw SealError(tr('Couldn\'t get their encryption keys'));
+      keys.commit();
+      return _encrypted([node], box.nonce, box.cipherText);
+    });
+  }
+
+  Future<({Uint8List secret, SecretBox box})> _locked(String text) async {
+    final key = await _gcm.newSecretKey();
+    final box = await _gcm.encrypt(utf8.encode(text), secretKey: key, nonce: _gcm.newNonce());
+    return (secret: Uint8List.fromList([...await key.extractBytes(), ...box.mac.bytes]), box: box);
   }
 
   Future<void> _bundlesFor(List<(String, int)> devices) async {

@@ -110,6 +110,60 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     });
   }
 
+  /// What the account's devices give each other.
+  Widget _others(BuildContext context) {
+    final client = widget.client, history = client.history;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(tr('A new device gets your messages from your other devices. Sign in there, then open Dispatch here.')),
+        const SizedBox(height: 16),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: InfoTitle(tr('Send my messages to new devices'), tr('This setting is only for this device. With "Automatically", anyone who signs in with your password also gets your older messages.')),
+          subtitle: Text(client.store.givesHistory ? tr('Automatically') : tr('Ask me first')),
+          onTap: () => _choose(client),
+        ),
+        const SizedBox(height: 8),
+        if (history.giving || history.taking || history.waits)
+          Semantics(
+            liveRegion: true,
+            child: Row(spacing: 12, children: [
+              const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+              Expanded(child: Text(history.giving
+                  ? tr('Sending your messages to your other device…')
+                  : history.taking
+                      ? tr('Getting your messages from your other device…')
+                      : tr('Open Dispatch on another device and allow it there.'))),
+            ]),
+          )
+        else
+          OutlinedButton(onPressed: history.ask, child: Text(tr('Get messages from my other devices'))),
+      ],
+    );
+  }
+
+  Future<void> _choose(ChatClient client) async {
+    final chosen = await showDialog<bool>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(tr('Send my messages to new devices')),
+        children: [
+          for (final on in const [false, true])
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              title: Text(on ? tr('Automatically') : tr('Ask me first')),
+              trailing: on == client.store.givesHistory ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.of(context).pop(on),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null || client.closed || !mounted) return;
+    setState(() => client.store.givesHistory = chosen);
+    unawaited(client.history.check());
+  }
+
   @override
   Widget build(BuildContext context) {
     final busy = _busy != null;
@@ -122,10 +176,12 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
+                ListenableBuilder(listenable: widget.client, builder: (context, _) => _others(context)),
+                const Divider(height: 48),
                 Row(
                   children: [
-                    Expanded(child: Text(tr('A new phone can\'t read your old encrypted messages. Make a backup here, then restore it on the new phone after signing in.'))),
-                    InfoButton(tr('Backup'), tr('Keep the file and its password somewhere safe. To bring messages to a device you already use, you can also send the file to yourself.')),
+                    Expanded(child: Text(tr('A backup is a file with your messages, for when you lose all your devices.'))),
+                    InfoButton(tr('Backup'), tr('Keep the file and its password somewhere safe.')),
                   ],
                 ),
                 const SizedBox(height: 24),

@@ -114,8 +114,11 @@ List<int> _bytes(String hex) => [for (var i = 0; i < hex.length; i += 2) int.par
 String _hex(List<int> bytes) => [for (final b in bytes) b.toRadixString(16).padLeft(2, '0')].join();
 
 class SealedFileError implements Exception {
-  const SealedFileError(this.message);
+  const SealedFileError(this.message, {this.gone = false});
   final String message;
+
+  /// The server has deleted it.
+  final bool gone;
 }
 
 /// Throws [SealedFileError].
@@ -162,12 +165,12 @@ Future<Uint8List?> keptFrame(String url) async {
 }
 
 /// Decrypts the file at an `aesgcm://` address. It is fetched only once, and
-/// then [kept]. Throws [SealedFileError].
-Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}) async {
+/// then [kept], unless it is not to be: [keep]. Throws [SealedFileError].
+Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept, bool keep = true}) async {
   final uri = Uri.tryParse(url);
   if (uri == null || uri.scheme != sealedScheme) throw SealedFileError(tr('This isn\'t a file.'));
   final files = kept ?? keptFiles;
-  if (await files.read(url) case final sealed?) {
+  if (keep ? await files.read(url) : null case final sealed?) {
     try {
       return await unsealFile(sealed, uri.fragment);
     } on SealedFileError {
@@ -180,7 +183,7 @@ Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}
         .send(http.Request('GET', uri.replace(scheme: 'https').removeFragment()))
         .timeout(const Duration(seconds: 30));
     if (reply.statusCode != 200) {
-      throw SealedFileError(reply.statusCode == 404 ? tr('The server no longer has this file.') : tr('Couldn\'t download the file ({0}).', [reply.statusCode]));
+      throw SealedFileError(reply.statusCode == 404 ? tr('The server no longer has this file.') : tr('Couldn\'t download the file ({0}).', [reply.statusCode]), gone: reply.statusCode == 404);
     }
     final bytes = BytesBuilder(copy: false);
     await for (final part in reply.stream.timeout(const Duration(seconds: 60))) {
@@ -189,7 +192,7 @@ Future<Uint8List> fetchSealed(String url, {http.Client? client, KeptFiles? kept}
     }
     final sealed = bytes.takeBytes();
     final clear = await unsealFile(sealed, uri.fragment);
-    await files.keep(url, sealed);
+    if (keep) await files.keep(url, sealed);
     return clear;
   } on SealedFileError {
     rethrow;

@@ -113,6 +113,8 @@ class FakeSystem implements CallSystem {
   bool watching = false;
   @override
   Future<void> watches(bool on) async => watching = on;
+  @override
+  Future<bool> costs() async => metered.value;
   bool floatsNow = false;
   @override
   Future<void> floats(bool on) async => floatsNow = on;

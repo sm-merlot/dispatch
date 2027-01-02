@@ -40,7 +40,23 @@ class CallSystem {
   /// Data costs on the network in use, as far as the system knows. Kept up to
   /// date while the app [watches].
   final metered = ValueNotifier(false);
-  Future<void> watches(bool on) => _tell('watches', on);
+  Future<void> watches(bool on) {
+    _inCall = on;
+    return _tell('watches', on);
+  }
+
+  bool _inCall = false;
+
+  /// Whether data costs right now, also without a call.
+  Future<bool> costs() async {
+    if (_inCall) return metered.value;
+    await _tell<void>('watches', true);
+    // The system says it a moment later.
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final costs = metered.value;
+    if (!_inCall) await _tell<void>('watches', false);
+    return costs;
+  }
 
   /// Said in that window, or on the system's screen.
   void Function()? onHangUp;

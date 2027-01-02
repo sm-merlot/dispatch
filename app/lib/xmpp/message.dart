@@ -44,6 +44,9 @@ const devicesNode = '$omemoNs.devicelist';
 /// Where an account keeps its themes, for its own devices.
 const themesNode = 'urn:dispatch:themes:0';
 
+/// Where a new device of an account gets its older messages: HistorySync.
+const historyNode = 'urn:dispatch:history:0';
+
 /// How private a message was on its way.
 enum Secrecy {
   plain,

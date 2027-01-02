@@ -33,6 +33,7 @@ import 'groups.dart';
 import 'shared_note.dart';
 import 'shared_theme.dart';
 import '../device_model.dart';
+import 'history_sync.dart';
 import 'own_devices.dart';
 import 'picture_job.dart';
 import 'picture_menu.dart';
@@ -84,6 +85,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   final Future<String> Function() _model;
   late final devices = OwnDevices(link: _link, id: () => _closed ? null : store.keys.id, model: _model);
   late final omemo = Omemo(account: account, keys: store.keys, link: _link, changed: _changed);
+  late final history = HistorySync(account: account, store: store, link: _link, omemo: omemo, model: _model, changed: _changed);
   final ChatLink _link;
   late final groups = Groups(account: account, store: store, link: _link, read: _readGroup, changed: _changed,
       pictured: (room, hash) => unawaited(_groupPictured(room, hash)));
@@ -165,6 +167,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   Future<void> _close() async {
     _closed = true;
     omemo.close();
+    history.close();
     groups.close();
     await _link.stop();
     for (final t in _typing.values.followedBy(_telling.values)) {
@@ -217,7 +220,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
       _here.clear();
       _underway.clear();
       _stream++;
-      unawaited(omemo.online().then((_) => _used()));
+      unawaited(omemo.online().then((_) {
+        _used();
+        // A new device has its keys only now.
+        if (!_closed) unawaited(history.check());
+      }));
       // Who still asks was said again, before this or after it.
       _asking.removeAll(_askedBefore);
       unawaited(_fetchContacts(run));
@@ -240,7 +247,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
           final newest = await _link.archive(max: 1);
           if (!current()) return;
           // An empty archive: the first live message starts it.
-          if (newest.messages.isNotEmpty) store.startFrom(newest.messages.last.id, _began);
+          if (newest.messages.isNotEmpty) store.startFrom(newest.messages.last.id, _began, asks: true);
         } else {
           for (var complete = false; !complete;) {
             final page = await _link.archive(after: after, max: 100);
@@ -260,6 +267,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
         _changed();
         unawaited(groups.online());
         unawaited(omemo.settle(_answers));
+        unawaited(history.check());
         _flush();
         unawaited(_fetchPictures());
         unawaited(_fetchNames());
@@ -625,7 +633,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (_closed) return;
     _heardPicture(message);
     _heardName(message);
-    if (groups.heard(message) || themes.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
+    if (groups.heard(message) || themes.heard(message) || history.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
     if ((m.sealed == null || hides(m.chat)) && _opening == 0) return _take(m, caughtUp: _caughtUp);
