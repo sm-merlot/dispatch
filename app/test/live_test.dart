@@ -197,7 +197,7 @@ void main() {
     addTearDown(t.view.reset);
     lastSeat.value = null;
     final client = _Client('me@example.org'), asked = <String>[];
-    Peek? now = (people: 2, playing: false);
+    Peek? now = (people: 2, playing: false, watch: false);
     final invite = Invite(FastKind.kitchen, 'e' * 32);
     void says(String id, bool mine, String body) => client.store.addAll([Incoming(chat: 'ana@example.net', mine: mine, at: DateTime.now().toUtc(), body: body, id: id)]);
     says('i1', false, invite.text());
@@ -231,17 +231,17 @@ void main() {
     expect((there(['2 people in the room', 'Open']).join(' '), find.text('Join').evaluate().length), ('true false', 1));
     await ui.picture(t, 'invite-join');
     // It began without this one.
-    now = (people: 3, playing: true);
+    now = (people: 3, playing: true, watch: false);
     await settle(5);
     expect(there(['3 people in the room · playing now', 'Join']), [true, false]);
-    now = (people: 0, playing: false);
+    now = (people: 0, playing: false, watch: false);
     await settle(5);
     expect(there(['in the room', 'Join']), [false, true]);
 
     final live = ProviderScope.containerOf(t.element(find.byType(GameTile))).read(liveGameProvider);
     live.open(LiveGame(client, 'ana@example.net', invite, make: (about) => Room(const MapServer('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic x'), invite.room, about, connect: (_, _) async => FakeSocket())));
     live.goAway();
-    now = (people: 1, playing: false);
+    now = (people: 1, playing: false, watch: false);
     await settle(5);
     expect(there(['You\'re in the room', '1 person in the room', 'Open', 'Join']), [true, false, true, false]);
     await ui.picture(t, 'invite-in');

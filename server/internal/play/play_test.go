@@ -405,19 +405,19 @@ func TestHowManyAreThere(t *testing.T) {
 		}
 		return p
 	}
-	if p := ask(); p != (peek{}) || len(s.rooms) != 0 {
+	if p := ask(); p != (peek{Watch: true}) || len(s.rooms) != 0 {
 		t.Error("asking made a room", p)
 	}
 	ana := join(t, url+name, "ana", 0)
 	ana.hear("ana")
 	join(t, url+name, "ben", 0)
 	ana.hear("ben")
-	if p := ask(); p != (peek{People: 2}) {
+	if p := ask(); p != (peek{People: 2, Watch: true}) {
 		t.Error(p)
 	}
 	ana.say(map[string]any{"start": "go"})
 	ana.hear("seed")
-	if p := ask(); p != (peek{People: 2, Playing: true}) {
+	if p := ask(); p != (peek{People: 2, Playing: true, Watch: true}) {
 		t.Error(p)
 	}
 }
@@ -434,5 +434,60 @@ func TestNothingHappensForTooLong(t *testing.T) {
 			}
 			break
 		}
+	}
+}
+
+func TestWhoComesLateWatches(t *testing.T) {
+	s, url := serve(t)
+	ana := join(t, url+name, "ana", 0)
+	ana.hear("ana")
+	ana.say(map[string]any{"start": "go"})
+	ana.hear("seed")
+	ana.press(0, 5)
+	ana.until(func(last []uint16) bool { return last[0] == 5 })
+	// An older app can't show it.
+	if _, _, err := join(t, url+name, "old", 0).read(); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+		t.Error(err)
+	}
+	ben := &app{t: t}
+	ben.ws, _, _ = websocket.Dial(t.Context(), url+name, nil)
+	defer ben.ws.CloseNow()
+	ben.say(map[string]any{"key": "secret-of-the-app-ben", "about": "ben", "watch": true})
+	if m := ben.hear("players"); m["you"] != 1.0 || len(m["players"].([]any)) != 2 {
+		t.Error(m)
+	}
+	if m := ben.hear("seed"); m["seats"] != 1.0 {
+		t.Error(m)
+	}
+	if m := ana.hear("watchers"); len(m["watchers"].([]any)) != 1 {
+		t.Error(m)
+	}
+	// All of it, from the beginning. What Ben does changes nothing.
+	ben.press(0, 9)
+	ben.say(map[string]any{"stop": true})
+	ben.until(func(last []uint16) bool { return last[0] == 5 && len(ben.ticks) > 20 })
+	if slices.ContainsFunc(ben.ticks, func(now []uint16) bool { return len(now) != 1 || now[0] == 9 }) {
+		t.Error("Ben plays")
+	}
+	ben.say(map[string]any{"about": "ben as Brick"})
+	ana.hear("Brick")
+	ben.ws.CloseNow()
+	if m := ana.hear(`"watchers":[]`); m == nil {
+		t.Error("Ben is still there")
+	}
+	// Back again, and in the next game with the others.
+	ben = &app{t: t}
+	ben.ws, _, _ = websocket.Dial(t.Context(), url+name, nil)
+	defer ben.ws.CloseNow()
+	ben.say(map[string]any{"key": "secret-of-the-app-ben", "about": "ben", "watch": true})
+	ben.hear("seed")
+	ana.say(map[string]any{"stop": true})
+	ana.hear("players")
+	ana.say(map[string]any{"start": "again"})
+	if m := ben.hear("again"); m["seats"] != 2.0 {
+		t.Error(m)
+	}
+	if rooms, players := s.count(); rooms != 1 || players != 2 {
+		t.Error(rooms, players)
 	}
 }

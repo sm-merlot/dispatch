@@ -63,12 +63,14 @@ class Arena<G extends Fast> extends StatefulWidget {
     this.after,
     required this.onEnd,
   })  : play = null,
+        names = const [],
         room = null;
 
   const Arena.together({
     super.key,
     required Netplay<G> this.play,
     required Room this.room,
+    required this.names,
     required this.painter,
     required this.follow,
     required this.hud,
@@ -91,6 +93,9 @@ class Arena<G extends Fast> extends StatefulWidget {
   final List<int> Function(G game, int mine)? presses;
   final Netplay<G>? play;
   final Room? room;
+
+  /// Of those who play, by seat.
+  final List<String> names;
 
   final CustomPainter Function(G game, Listenable frame) painter;
 
@@ -146,7 +151,8 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
 
   Netplay<G>? get _play => widget.play;
   G get _game => _over && _play != null ? _play!.ended : _play?.shown ?? widget.game!;
-  int get _me => _play?.me ?? 0;
+  int get _me => _play?.eye ?? 0;
+  bool get _watches => _play?.watches ?? false;
 
   @override
   void initState() {
@@ -216,14 +222,14 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
 
   void _end() {
     setState(() => _over = true);
-    if (!_away) sounds.play(switch (_ear?.won(_game, _me)) { true => Sfx.win, false => Sfx.lose, null => Sfx.over });
-    widget.room?.stop();
+    if (!_away) sounds.play(switch (_watches ? null : _ear?.won(_game, _me)) { true => Sfx.win, false => Sfx.lose, null => Sfx.over });
+    if (!_watches) widget.room?.stop();
     widget.onOver?.call(_game);
   }
 
   int _take() {
     final all = _pressed.take();
-    if (_away) return 0;
+    if (_away || _watches) return 0;
     final press = widget.fine ? all | _pressed.angle * 1024 : all & 255;
     return widget.steer?.call(_game, press) ?? press;
   }
@@ -249,7 +255,8 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
         bangs = [...play.bangs];
         play.bangs.clear();
         _count = max(0, play.ready - play.frame);
-        if (_count == 0) _since++;
+        // Who comes late is not in time for the start.
+        _since = max(0, play.frame - play.ready);
       } else if (_count > 0) {
         _count--;
       } else {
@@ -258,7 +265,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
         bangs = widget.game!.bangs;
       }
       for (final b in bangs) {
-        if (b.seat == _me && !_away) b.out ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
+        if (b.seat == _me && !_away && !_watches) b.out ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
       }
       if (_count < count && !_away) {
         if (_count == 0) {
@@ -273,6 +280,30 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
     }
     _frame.value++;
   }
+
+  /// Whom one follows, and a tap for the next one.
+  Widget _watching() {
+    final play = _play!, name = widget.names.elementAtOrNull(play.eye) ?? '';
+    return FilledButton.icon(
+      style: FilledButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+      onPressed: () => setState(() => play.eye = (play.eye + 1) % play.seats),
+      icon: const Icon(Icons.visibility_outlined, size: 18),
+      label: Text(tr('Watching {0}', [name])),
+    );
+  }
+
+  /// For who plays: who looks on.
+  Widget _lookers(Room room) => room.watchers.isEmpty || _watches
+      ? const SizedBox()
+      : Semantics(
+          container: true,
+          label: tr('Watching: {0}', [room.watchers.length]),
+          excludeSemantics: true,
+          child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+            const Icon(Icons.visibility_outlined, size: 18, color: Colors.white, shadows: _outline),
+            Text('${room.watchers.length}', style: arenaStyle.copyWith(fontSize: 16)),
+          ]),
+        );
 
   /// Gone while a controller is in use, but a touch brings it back.
   Widget _glass(Widget child) => ValueListenableBuilder(valueListenable: _pressed.padded, builder: (_, padded, child) => Opacity(opacity: padded ? 0 : 1, child: child), child: child);
@@ -303,8 +334,13 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
               children: [
                 // Which game is on the screen changes when it was guessed wrong.
                 Positioned.fill(child: ValueListenableBuilder(valueListenable: _frame, builder: (_, _, _) => CustomPaint(painter: widget.painter(_game, _frame)))),
+                if (_watches)
+                  Positioned(right: 14 + MediaQuery.paddingOf(context).right, bottom: 14, child: _watching())
+                else ...[
                 Positioned.fill(right: box.maxWidth * 0.52, child: _glass(Stick(_pressed))),
                 Positioned(right: 14 + MediaQuery.paddingOf(context).right, bottom: 14, child: _glass(ValueListenableBuilder(valueListenable: _frame, builder: (_, _, _) => Buttons(_pressed, widget.buttons(_game))))),
+                ],
+                if (widget.room case final room?) Positioned(right: 14 + MediaQuery.paddingOf(context).right, top: 48, child: IgnorePointer(child: ListenableBuilder(listenable: room, builder: (_, _) => _lookers(room)))),
                 Positioned(
                   left: talk == null ? 60 : 104,
                   right: talk == null ? 60 : 104,
@@ -368,7 +404,7 @@ class _ArenaState<G extends Fast> extends State<Arena<G>> with SingleTickerProvi
                       ),
                     ))),
                   ),
-                if (!_over)
+                if (!_over && !_watches)
                   Positioned(
                     left: 16,
                     right: 16,

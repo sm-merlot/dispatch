@@ -143,10 +143,11 @@ class KitchenMeeting extends Meeting {
     return Arena.together(
       play: play,
       room: room,
-      painter: (g, frame) => KitchenPainter(g, sparks, names: names, me: play.me, repaint: frame),
+      names: names,
+      painter: (g, frame) => KitchenPainter(g, sparks, names: names, me: play.eye, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: _hud,
-      buttons: (g) => _buttons(g, play.me),
+      buttons: (g) => _buttons(g, play.eye),
       go: tr('Cook!'),
       ending: _ending,
       onOver: (g) => onOver((won: const [], points: [g.points, g.level, g.stars])),

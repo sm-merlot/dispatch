@@ -202,8 +202,8 @@ class LiveDock extends ConsumerWidget {
       builder: (context, _) {
         if (now == null || now.people == 0 || live.isIn(room)) return const SizedBox();
         final scheme = Theme.of(context).colorScheme;
-        // Only who has a seat can come into the middle of a game.
-        final can = !live.active && (!now.playing || lastSeat.keyFor(room) != null);
+        // Into the middle of a game comes back who has a seat. Others look on.
+        final join = !now.playing || lastSeat.keyFor(room) != null, can = !live.active && (join || now.watch);
         return Semantics(
           liveRegion: true,
           child: Card(
@@ -229,7 +229,7 @@ class LiveDock extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  if (can) FilledButton(onPressed: () => live.open(LiveGame(client, chat, last.invite)), child: Text(tr('Join'))),
+                  if (can) FilledButton(onPressed: () => live.open(LiveGame(client, chat, last.invite)), child: Text(join ? tr('Join') : tr('Watch'))),
                 ],
               ),
             ),

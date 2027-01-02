@@ -12,6 +12,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -95,7 +96,9 @@ type room struct {
 	mu      sync.Mutex
 	players []*player
 	// While a game is on: what was pressed in each tick, by all.
-	on     bool
+	on bool
+	// So many of the players are in the game. Who came later looks on.
+	seats  int
 	start  []byte
 	ticks  [][]uint16
 	end    chan struct{}
@@ -110,8 +113,10 @@ type room struct {
 // A Ping comes back as it is, to see how long the way is.
 // What one of them Tells, the others hear.
 type said struct {
-	Key   string          `json:"key"`
-	From  int             `json:"from"`
+	Key  string `json:"key"`
+	From int    `json:"from"`
+	// Watch is from an app that can show a game in which it has no seat.
+	Watch bool            `json:"watch"`
 	About json.RawMessage `json:"about"`
 	Start json.RawMessage `json:"start"`
 	Stop  bool            `json:"stop"`
@@ -131,6 +136,12 @@ type lobbySays struct {
 	Tells bool `json:"tells"`
 	// Alone: somebody can begin without any others, against bots of the app.
 	Alone bool `json:"alone"`
+}
+
+// watchersSays is for all, during a game: who looks on. They sit behind those who
+// play, and play along in the next one.
+type watchersSays struct {
+	Watchers []json.RawMessage `json:"watchers"`
 }
 
 type startSays struct {
@@ -190,9 +201,12 @@ func (s *Server) lobby() time.Duration {
 type peek struct {
 	People  int  `json:"people"`
 	Playing bool `json:"playing"`
+	// Watch: who comes during a game can look on.
+	Watch bool `json:"watch"`
 }
 
 func (s *Server) peek(name string) (p peek) {
+	p.Watch = true
 	s.mu.Lock()
 	r := s.rooms[name]
 	s.mu.Unlock()
@@ -289,7 +303,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		case what.Ping > 0:
 			r.pong(c, what.Ping)
 		case what.Stop:
-			r.stop()
+			r.stop(p)
 		case what.Close:
 			r.close()
 		case what.Leave:
@@ -331,15 +345,22 @@ func (r *room) join(hello said, c *conn) (*player, string) {
 		}
 		return p, ""
 	}
-	if r.on {
+	if r.on && !hello.Watch {
 		return nil, "started"
 	}
 	if len(r.players) >= mostSeats {
 		return nil, "full"
 	}
-	c.from = len(r.ticks)
 	p := &player{key: hello.Key, about: hello.About, conn: c}
 	r.players = append(r.players, p)
+	if r.on {
+		// From the beginning: the app has to work out how it stands.
+		r.introduce(p)
+		c.say(r.start)
+		r.watchers()
+		return p, ""
+	}
+	c.from = len(r.ticks)
 	r.lobby()
 	return p, ""
 }
@@ -354,6 +375,9 @@ func (r *room) lost(p *player, c *conn) {
 	p.conn, p.press, p.next, p.since = nil, 0, nil, time.Now()
 	if !r.on {
 		r.tidy()
+	} else if r.watches(p) {
+		r.players = slices.DeleteFunc(r.players, func(o *player) bool { return o == p })
+		r.watchers()
 	}
 }
 
@@ -362,7 +386,7 @@ func (r *room) lost(p *player, c *conn) {
 func (r *room) pressed(p *player, tick int, press uint16) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.on && press != Gone && tick <= len(r.ticks)+ahead && len(p.next) < ahead {
+	if r.on && !r.watches(p) && press != Gone && tick <= len(r.ticks)+ahead && len(p.next) < ahead {
 		p.next = append(p.next, meant{tick, press})
 	}
 }
@@ -399,6 +423,9 @@ func (r *room) change(p *player, about json.RawMessage) {
 	if !r.on {
 		p.about = about
 		r.lobby()
+	} else if r.watches(p) {
+		p.about = about
+		r.watchers()
 	}
 }
 
@@ -419,6 +446,24 @@ func (r *room) lobby() {
 	for _, p := range r.players {
 		if p.conn != nil {
 			r.introduce(p)
+		}
+	}
+}
+
+// watches tells whether one of them has no seat in the game that goes on.
+func (r *room) watches(p *player) bool {
+	return r.on && slices.Index(r.players, p) >= r.seats
+}
+
+func (r *room) watchers() {
+	says := watchersSays{Watchers: []json.RawMessage{}}
+	for _, p := range r.players[r.seats:] {
+		says.Watchers = append(says.Watchers, p.about)
+	}
+	raw, _ := json.Marshal(says)
+	for _, p := range r.players {
+		if p.conn != nil {
+			p.conn.say(raw)
 		}
 	}
 }
@@ -451,7 +496,7 @@ func (r *room) begin(by *player, how json.RawMessage) {
 	if r.on || r.closed || len(r.players) == 0 || r.players[0] != by {
 		return
 	}
-	r.on, r.ticks = true, nil
+	r.on, r.ticks, r.seats = true, nil, len(r.players)
 	r.start, _ = json.Marshal(startSays{Start: how, Seed: 1 + rand.IntN(0x7ffffffd), Seats: len(r.players)})
 	for _, p := range r.players {
 		p.press, p.next, p.gone = 0, nil, false
@@ -483,10 +528,12 @@ func (r *room) shut() {
 	}
 }
 
-func (r *room) stop() {
+func (r *room) stop(by *player) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.over()
+	if !r.watches(by) {
+		r.over()
+	}
 }
 
 func (r *room) over() {
@@ -522,7 +569,7 @@ func (r *room) note(end chan struct{}, due int) bool {
 		return false
 	}
 	here := 0
-	for _, p := range r.players {
+	for _, p := range r.players[:r.seats] {
 		if p.conn == nil && time.Since(p.since) > r.s.Away {
 			p.gone = true
 		}
@@ -535,8 +582,8 @@ func (r *room) note(end chan struct{}, due int) bool {
 		return false
 	}
 	for len(r.ticks) < due {
-		now := make([]uint16, len(r.players))
-		for i, p := range r.players {
+		now := make([]uint16, r.seats)
+		for i, p := range r.players[:r.seats] {
 			// One in a tick: a quick tap must not be lost when both are late.
 			if len(p.next) > 0 && p.next[0].tick <= len(r.ticks) {
 				p.press, p.next = p.next[0].press, p.next[1:]
@@ -589,7 +636,7 @@ func (r *room) tell(ctx context.Context, ws *websocket.Conn, c *conn) {
 			c.says = nil
 			var raw []byte
 			if n := min(len(r.ticks)-c.from, catchUp); n > 0 {
-				raw = make([]byte, 4, 4+n*len(r.players)*2)
+				raw = make([]byte, 4, 4+n*r.seats*2)
 				binary.BigEndian.PutUint32(raw, uint32(c.from))
 				for _, t := range r.ticks[c.from : c.from+n] {
 					for _, p := range t {

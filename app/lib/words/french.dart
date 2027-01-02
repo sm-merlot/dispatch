@@ -2228,4 +2228,8 @@ const _french = {
   '{0} points for you!': '{0} points pour toi !',
   'No points for you': 'Aucun point pour toi',
   'Play it yourself': 'Jouer aussi',
+  'Watch': 'Regarder',
+  'Watching {0}': 'Tu regardes {0}',
+  'Watching: {0}': 'Regardent : {0}',
+  'You\'re watching': 'Tu regardes',
 };
