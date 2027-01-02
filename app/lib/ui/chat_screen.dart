@@ -63,6 +63,7 @@ import 'form_card.dart';
 import 'forward_screen.dart';
 import 'games/game_panel.dart';
 import 'games/new_game.dart';
+import 'group_call_view.dart';
 import 'group_screen.dart';
 import 'host_window.dart';
 import 'location_view.dart';
@@ -512,6 +513,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
             child: Column(
               children: [
                 LinkNotice(client),
+                GoingCall(client: client, chat: chat),
                 if (!client.takesOptions(chat))
                   GameDock(
                     client: client,
@@ -562,7 +564,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                     note,
                                     key: goal ? _target : null,
                                     mine: m.mine,
-                                    toSelf: chat == client.account,
+                                    toSelf: chat == client.account || client.groups.has(chat) && note.outcome == CallOutcome.talked,
                                     at: m.at,
                                     onTap: client.canCall(chat) && client.state == LinkState.online
                                         ? () => unawaited(ref.read(callsProvider)?.start(chat))

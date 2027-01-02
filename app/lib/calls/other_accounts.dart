@@ -59,7 +59,8 @@ class OtherCalls extends Notifier<void> {
   }
 
   Future<void> _heard(ChatClient client, String chat, bool mine, Map<String, Object?> said) async {
-    if (mine || said['what'] != 'call' || Calls.isLate(said)) return;
+    final group = client.groups.has(chat);
+    if (mine || (group ? said['what'] != 'here' || said['rings'] != 'true' : said['what'] != 'call') || Calls.isLate(said)) return;
     final id = said['id'];
     if (id is! String || _past.contains(id)) return;
     // From the one in front to this one: the user's other devices ring.
@@ -69,6 +70,7 @@ class OtherCalls extends Notifier<void> {
     }
     if (_calls?.busy ?? false) {
       _past.add(id);
+      if (group) return;
       await client.sendCall(chat, {'id': id, 'what': 'end', 'by': 'busy', 'at': DateTime.now().toUtc().toIso8601String(), 'why': 'busy'});
       return;
     }

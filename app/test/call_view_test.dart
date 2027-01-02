@@ -365,7 +365,7 @@ void main() {
     // The screen in place of the camera: also with another app in front.
     await t.tap(find.byIcon(Icons.screen_share));
     await t.pump();
-    expect((sound.shows, sound.shown, sent.last['on'], sent.last['screen'], system.did.contains('shows true')), (true, null, 'true', 'true', true));
+    expect((sound.shows, sound.screen, sent.last['on'], sent.last['screen'], system.did.contains('shows true')), (true, null, 'true', 'true', true));
     expect((seen('my picture'), seen('You\'re sharing your screen')), (0, 1));
     await t.pump(const Duration(milliseconds: 400));
     await picture('screen-shows');
@@ -405,7 +405,7 @@ void main() {
     expect(find.text('Windows'), findsOneWidget);
     await t.tap(find.text('Holiday plans'));
     await t.pump();
-    expect((sound.shown?.id, seen('Windows')), ('2', 0));
+    expect((sound.screen?.id, seen('Windows')), ('2', 0));
     await t.tap(find.byIcon(Icons.videocam));
     await t.pump();
     expect((sound.shows, sound.films), (false, true));
@@ -788,7 +788,7 @@ class _Client extends ChatClient {
   }
 
   @override
-  Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false}) async {
+  Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false, bool over = false}) async {
     _sent.add(what);
     return true;
   }

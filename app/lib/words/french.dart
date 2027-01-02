@@ -2200,4 +2200,10 @@ const _french = {
   'Not now': 'Pas maintenant',
   'Back to the game': 'Retour au jeu',
   'Once a day, your approved devices send each other what one of them is missing.': 'Une fois par jour, tes appareils autorisés s’envoient ce qui manque à l’un d’eux.',
+  'The call is full: {0} people at most': 'L’appel est complet : {0} personnes au maximum',
+  'Call in progress': 'Appel en cours',
+  'Full': 'Complet',
+  'Show everyone the same size': 'Afficher tout le monde à la même taille',
+  'Show who speaks large': 'Afficher en grand qui parle',
+  'muted': 'micro coupé',
 };
