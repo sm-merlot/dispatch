@@ -98,13 +98,13 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat, {V
     return null;
   }
   if (alone) {
-    final chosen = await showDialog<ChosenRules>(context: navigator.context, builder: (_) => RulesDialog(kind as GameKind, group: false, alone: true));
+    final chosen = await showDialog<ChosenRules>(context: navigator.context, builder: (_) => RulesDialog(kind as GameKind, people: 2, alone: true));
     if (chosen == null) return null;
     final word = (kind as GameKind).atTable ? chosen.setup.text : kind == GameKind.battleships ? Fleet.any().text : null;
     return client.startGame(chat, kind, word: word, match: chosen.match, level: chosen.level);
   }
   if (kind == GameKind.know) return newKnow(navigator.context, client, chat);
-  final chosen = await showDialog<ChosenRules>(context: navigator.context, builder: (_) => RulesDialog(kind as GameKind, group: client.groups.has(chat)));
+  final chosen = await showDialog<ChosenRules>(context: navigator.context, builder: (_) => RulesDialog(kind as GameKind, people: client.groups[chat]?.members.length ?? 2));
   if (chosen == null || !navigator.mounted) return null;
   final match = chosen.match;
   switch (kind as GameKind) {

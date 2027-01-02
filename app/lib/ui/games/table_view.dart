@@ -85,6 +85,7 @@ class TableView extends StatelessWidget {
         ],
       );
     }
+    final free = table.setup.seats - table.seated.length;
     return Column(
       mainAxisSize: MainAxisSize.min,
       spacing: 12,
@@ -95,7 +96,10 @@ class TableView extends StatelessWidget {
           runSpacing: 8,
           children: [
             for (final who in table.seated) Chip(avatar: const Icon(Icons.person, size: 18), label: Text(name(who))),
-            for (var i = table.seated.length; i < table.setup.seats; i++) Chip(avatar: const Icon(Icons.person_add_alt, size: 18), label: Text(tr('Free'))),
+            if (free > 3)
+              Chip(avatar: const Icon(Icons.person_add_alt, size: 18), label: Text('${tr('Free')} × $free'))
+            else
+              for (var i = 0; i < free; i++) Chip(avatar: const Icon(Icons.person_add_alt, size: 18), label: Text(tr('Free'))),
           ],
         ),
         Text(rulesOf(game.kind, table.setup).join('\n'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),

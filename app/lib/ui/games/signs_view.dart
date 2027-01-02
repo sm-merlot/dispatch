@@ -28,6 +28,7 @@ class SignsView extends StatelessWidget {
         else
           Text(tr('Everyone throws at once'), style: theme.textTheme.bodySmall),
         if (round.end == null) ...[
+          if (round.scores.length > 2) Text(tr('First to {0} points wins', [round.goal]), style: theme.textTheme.bodySmall),
           if (play != null) Semantics(liveRegion: true, child: Text(tr('Round {0}: choose', [round.count]))),
           if (seat != null && !round.out.contains(seat))
             Wrap(
@@ -78,7 +79,7 @@ class SignsView extends StatelessWidget {
 /// The fists shake three times, and then it shows.
 class _Reveal extends StatelessWidget {
   const _Reveal(this.last, {super.key, required this.names, required this.seat});
-  final ({List<Sign?> signs, Set<int> won}) last;
+  final ({List<Sign?> signs, List<int> points}) last;
   final List<String> names;
   final int? seat;
 
@@ -87,10 +88,14 @@ class _Reveal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final said = switch (last.won.length) {
-      0 => tr('Nobody gets a point'),
-      _ when last.won.contains(seat) => tr('A point for you!'),
-      _ => tr('A point for {0}', [last.won.map((i) => names[i]).join(', ')]),
+    final got = [for (final (i, p) in last.points.indexed) if (p > 0) i], many = last.points.length > 2;
+    final said = switch (seat == null ? 0 : last.points[seat!]) {
+      _ when got.isEmpty => tr('Nobody gets a point'),
+      1 => tr('A point for you!'),
+      > 1 && final n => tr('{0} points for you!', [n]),
+      _ when !many || got.length == 1 && last.points[got.single] == 1 => tr('A point for {0}', [names[got.single]]),
+      _ when seat != null => tr('No points for you'),
+      _ => '',
     };
     return TweenAnimationBuilder(
       tween: Tween(begin: MediaQuery.disableAnimationsOf(context) ? 1.0 : 0.0, end: 1.0),
@@ -111,7 +116,7 @@ class _Reveal extends StatelessWidget {
                 for (final (i, sign) in last.signs.indexed)
                   if (sign != null)
                     Semantics(
-                      label: '${names[i]}: ${tr(sign.english)}',
+                      label: '${names[i]}: ${tr(sign.english)}${many ? ', +${last.points[i]}' : ''}',
                       excludeSemantics: true,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -119,14 +124,14 @@ class _Reveal extends StatelessWidget {
                           Transform.translate(
                             offset: Offset(0, up),
                             child: Transform.scale(
-                              scale: last.won.contains(i) ? grown : 1,
+                              scale: got.contains(i) ? grown : 1,
                               child: Opacity(
-                                opacity: !shown || last.won.isEmpty || last.won.contains(i) ? 1 : 0.45,
-                                child: Text((shown ? sign : Sign.rock).emoji, style: const TextStyle(fontSize: 54, height: 1.2)),
+                                opacity: !shown || got.isEmpty || got.contains(i) ? 1 : 0.45,
+                                child: Text((shown ? sign : Sign.rock).emoji, style: TextStyle(fontSize: last.signs.length > 6 ? 38 : 54, height: 1.2)),
                               ),
                             ),
                           ),
-                          Text(names[i], style: theme.textTheme.bodySmall?.copyWith(fontWeight: shown && last.won.contains(i) ? FontWeight.w700 : null)),
+                          Text(many && shown && got.contains(i) ? '${names[i]} +${last.points[i]}' : names[i], style: theme.textTheme.bodySmall?.copyWith(fontWeight: shown && got.contains(i) ? FontWeight.w700 : null)),
                         ],
                       ),
                     ),

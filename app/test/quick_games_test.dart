@@ -91,7 +91,7 @@ void main() {
       expect(g.play(0, g.throws(Sign.paper)), null, reason: 'changes their mind');
       expect((g.play(1, g.throws(Sign.lizard)), g.play(1, 'rock'), g.play(1, hideWord('2-rock'))), (null, null, null));
       g = g.play(1, g.throws(Sign.rock))!;
-      expect([g.scores, g.last!.won, g.count], [[0, 0], <int>{}, 2]);
+      expect([g.scores, g.last!.points, g.count], [[0, 0], [0, 0], 2]);
       for (var i = 0; i < 3; i++) {
         expect(g.end, null);
         g = all(g, [Sign.paper, Sign.rock]);
@@ -101,14 +101,22 @@ void main() {
 
     test('for more, with five signs, and somebody leaving', () {
       var g = all(deal(4, {'five': 1, 'target': 1}), [Sign.rock, Sign.rock, Sign.scissors, Sign.lizard]);
-      // Two at the top: it goes on until it is one.
-      expect([g.scores, g.end], [[1, 1, 0, 0], null]);
+      // Each rock beats two, and the scissors the lizard.
+      expect([g.scores, g.goal, g.end], [[2, 2, 1, 0], 3, null]);
       g = all(g, [Sign.rock, Sign.paper, Sign.scissors, null]);
       g = g.leave(3);
-      // Each is beaten by another.
-      expect([g.last!.won, g.count], [<int>{}, 3]);
+      // Each beats another. Two at the top: it goes on until it is one.
+      expect([g.last!.points, g.scores, g.count, g.end], [[1, 1, 1, 0], [3, 3, 2, 0], 3, null]);
       g = all(g, [Sign.alien, Sign.rock, Sign.rock]);
-      expect(g.end?.winner, 0);
+      expect([g.end?.winner, g.scores], [0, [5, 3, 2, 0]]);
+    });
+
+    test('a whole group of twelve', () {
+      var g = deal(12);
+      expect((g.goal, deal(2).goal), (33, 3));
+      g = all(g, [Sign.paper, for (var i = 0; i < 11; i++) Sign.rock]);
+      expect([g.scores.first, g.scores.last, g.last!.points.first], [11, 0, 11]);
+      expect(Setup.read(const Setup(seats: 12, seed: 3).text)?.seats, 12);
     });
   });
 
@@ -179,7 +187,7 @@ void main() {
       (GameKind.duel, hideWord('1-CRANE'), hideWord('1-STONE')),
     ]) {
       Game play(List<(String, int, String)> said) => Game.all([
-            (who: 'ana', at: DateTime(2026), body: GameMessage(kind: kind, id: 'x', word: hideWord('seats=2;seed=5')).text()),
+            (who: 'ana', at: DateTime(2026), body: GameMessage(kind: kind, id: 'x', rules: kind.rules, word: hideWord('seats=2;seed=5')).text()),
             for (final (who, move, play) in said) (who: who, at: DateTime(2026), body: GameMessage(kind: kind, id: 'x', move: move, play: play).text()),
           ], other: (_) => 'bob').values.single;
       final one = play([('ana', 1, a)]);

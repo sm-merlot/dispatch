@@ -24,7 +24,7 @@ typedef Option = (String move, String about);
     final Signs r => (
         now: [
           scores,
-          if (r.last case (:final signs, won: _)?) 'Before that you threw ${signs[seat]!.english}, and I threw ${signs[1 - seat]!.english}.',
+          if (r.last case (:final signs, points: _)?) 'Before that you threw ${signs[seat]!.english}, and I threw ${signs[1 - seat]!.english}.',
           if (r.thrown[1 - seat] != null) 'I have thrown already, hidden in the line above. Do not read it: that would be cheating.',
         ],
         options: [for (final s in r.signs) ('${r.count}-${s.name}', 'beats ${[for (final o in r.signs) if (s.beats(o)) o.english].join(' and ')}')],

@@ -31,7 +31,7 @@ void main() {
     const text = 'seats=3;seed=99;words=1;check=0';
     final setup = Setup.read(text)!;
     expect((setup.text, setup.seats, WordByWord.lettersOf(setup), setup.on('check', or: true), setup.on('bonus', or: true)), (text, 3, Letters.french, false, true));
-    for (final bad in ['', 'seats=1;seed=9', 'seats=7;seed=9', 'seats=2', 'seats=2;seed=0', 'seats=2;seed=x', 'seats=2;seed=9;A b=1', 'seats=2;seed=99999999999']) {
+    for (final bad in ['', 'seats=1;seed=9', 'seats=51;seed=9', 'seats=2', 'seats=2;seed=0', 'seats=2;seed=x', 'seats=2;seed=9;A b=1', 'seats=2;seed=99999999999']) {
       expect(Setup.read(bad), null, reason: bad);
     }
   });

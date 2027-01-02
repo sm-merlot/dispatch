@@ -20,17 +20,20 @@ enum Sign {
       };
 }
 
-/// Rock, paper, scissors: all throw at the same time. A point is for who beats
-/// somebody and is beaten by nobody, so it works for more than two as well.
+/// Rock, paper, scissors: all throw at the same time. Each gets a point for
+/// everyone they beat, so it works for however many there are.
 class Signs extends Round {
   Signs._(this.setup, this.count, this.thrown, this.scores, this.out, this.last, this.end);
   factory Signs.deal(Setup setup, int players) => Signs._(setup, 1, List.filled(players, null), List.filled(players, 0), const {}, null, null);
 
-  /// The choices: the points to win, and whether there are five signs.
+  /// The choices: the points to win, for two, and whether there are five signs.
   static const target = 'target', five = 'five';
 
   final Setup setup;
   List<Sign> get signs => setup.on(five) ? Sign.values : const [Sign.rock, Sign.paper, Sign.scissors];
+
+  /// The points that win: with more to beat, they come faster.
+  int get goal => (setup.choices[target] ?? 3) * (scores.length - 1);
 
   /// The number of this throw, and what each has thrown so far.
   final int count;
@@ -40,8 +43,8 @@ class Signs extends Round {
   @override
   final Set<int> out;
 
-  /// The throw before.
-  final ({List<Sign?> signs, Set<int> won})? last;
+  /// The throw before, and the points that each got for it.
+  final ({List<Sign?> signs, List<int> points})? last;
   @override
   final ({int? winner})? end;
 
@@ -70,13 +73,10 @@ class Signs extends Round {
   Signs _shown(List<Sign?> thrown, Set<int> out) {
     final all = [for (var i = 0; i < thrown.length; i++) if (!out.contains(i)) i];
     if (all.any((i) => thrown[i] == null)) return Signs._(setup, count, thrown, scores, out, last, null);
-    final won = {
-      for (final i in all)
-        if (all.any((o) => thrown[i]!.beats(thrown[o]!)) && !all.any((o) => thrown[o]!.beats(thrown[i]!))) i,
-    };
-    final sums = [for (final (i, s) in scores.indexed) won.contains(i) ? s + 1 : s];
+    final points = [for (var i = 0; i < thrown.length; i++) all.contains(i) ? all.where((o) => thrown[i]!.beats(thrown[o]!)).length : 0];
+    final sums = [for (final (i, s) in scores.indexed) s + points[i]];
     // With two in front at the same time it goes on.
     final first = leader(sums, out);
-    return Signs._(setup, count + 1, List.filled(thrown.length, null), sums, out, (signs: thrown, won: won), first != null && sums[first] >= (setup.choices[target] ?? 3) ? (winner: first) : null);
+    return Signs._(setup, count + 1, List.filled(thrown.length, null), sums, out, (signs: thrown, points: points), first != null && sums[first] >= goal ? (winner: first) : null);
   }
 }

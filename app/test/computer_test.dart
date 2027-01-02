@@ -30,7 +30,7 @@ int? onBoard(Position p, List<Level> levels, Random chance, {int? most}) {
 
 int? atTable(GameKind kind, int seed, List<Level> levels, Random chance, {Map<String, int> choices = const {}}) {
   final setup = Setup(seats: 2, seed: seed, choices: choices);
-  final body = GameMessage(kind: kind, id: 'g', word: hideWord(setup.text), level: Level.easy).text();
+  final body = GameMessage(kind: kind, id: 'g', rules: kind.rules, word: hideWord(setup.text), level: Level.easy).text();
   Round round = Game.all([(who: me, at: DateTime(2026), body: body)])['g']!.table!.round!;
   for (var n = 0; round.end == null; n++) {
     expect(n, lessThan(3000));
@@ -102,7 +102,7 @@ void main() {
     final think = ProviderContainer().read(thinkProvider);
     for (final kind in GameKind.values.where((k) => k.forBots)) {
       final word = kind.atTable ? const Setup(seats: 2, seed: 7).text : kind == GameKind.battleships ? Fleet.any().text : null;
-      final body = GameMessage(kind: kind, id: 'g', word: word == null ? null : hideWord(word), level: Level.medium, computerBegins: !kind.atTable).text();
+      final body = GameMessage(kind: kind, id: 'g', rules: kind.rules, word: word == null ? null : hideWord(word), level: Level.medium, computerBegins: !kind.atTable).text();
       final game = Game.all([(who: me, at: DateTime(2026), body: body)])['g']!, round = game.table?.round;
       final seat = round == null ? 0 : round.canAct(0) ? 0 : 1;
       final move = await think((position: game.position, round: round, seat: seat, level: Level.medium, words: kind == GameKind.words ? WordList.known[Letters.english] : null));
@@ -129,7 +129,7 @@ void main() {
 
     test('it can begin, and has a seat at a table', () {
       expect(computerIsOn(all([const GameMessage(kind: GameKind.chess, id: 'g', level: Level.easy, computerBegins: true)])['g']!), isTrue);
-      final table = all([GameMessage(kind: GameKind.signs, id: 'g', level: Level.easy, word: hideWord(const Setup(seats: 2, seed: 5).text))])['g']!;
+      final table = all([GameMessage(kind: GameKind.signs, id: 'g', rules: GameKind.signs.rules, level: Level.easy, word: hideWord(const Setup(seats: 2, seed: 5).text))])['g']!;
       expect((table.table!.round != null, table.sideOf(me), table.sideOf(Game.computer)), (true, 1, 0));
     });
   });

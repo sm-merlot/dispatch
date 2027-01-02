@@ -35,7 +35,7 @@ enum GameKind {
   /// Another number whenever the same moves lead to something else, or there are
   /// new ones: only apps with the same can play together. Goes along with who
   /// asks for a game, unless it is 1.
-  int get rules => this == drawing ? 2 : 1;
+  int get rules => this == drawing || this == signs ? 2 : 1;
 
   /// After its name, which can be a question.
   String get colon => english.endsWith('?') ? ' ' : ': ';
@@ -57,7 +57,7 @@ enum GameKind {
 
   /// For two or more, with rules that are chosen at the start.
   bool get atTable => mostSeats > 0;
-  int get mostSeats => switch (this) { words || dots => 4, duel || signs || drawing => 6, _ => 0 };
+  int get mostSeats => switch (this) { words || dots => 4, duel || drawing => 6, signs => Setup.most, _ => 0 };
 
   /// Short enough for a match of several. The others have rounds of their own,
   /// or take long.
