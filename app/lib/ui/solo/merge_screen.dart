@@ -11,7 +11,24 @@ import '../../games/secret.dart';
 import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import '../games/cabinet_screen.dart';
+import 'result_picture.dart';
 import 'solo.dart';
+
+Color mergeColour(int value) => switch (value) {
+      2 => const Color(0xffe9dfd0),
+      4 => const Color(0xffe6d2ae),
+      8 => const Color(0xffeba868),
+      16 => const Color(0xffe58a4b),
+      32 => const Color(0xffde6a45),
+      64 => const Color(0xffd0452f),
+      128 => const Color(0xff2f9c8c),
+      256 => const Color(0xff1f8377),
+      512 => const Color(0xff2f6fc0),
+      1024 => const Color(0xff5a4fc4),
+      _ => const Color(0xff7a35b8),
+    };
+
+Color mergeInk(int value) => value < 8 ? const Color(0xff5b4a35) : Colors.white;
 
 /// 2048. It goes on where one left it.
 class MergeScreen extends StatefulWidget {
@@ -76,20 +93,6 @@ class _MergeScreenState extends State<MergeScreen> {
     _set(next, before: game);
   }
 
-  static Color _colour(int value) => switch (value) {
-        2 => const Color(0xffe9dfd0),
-        4 => const Color(0xffe6d2ae),
-        8 => const Color(0xffeba868),
-        16 => const Color(0xffe58a4b),
-        32 => const Color(0xffde6a45),
-        64 => const Color(0xffd0452f),
-        128 => const Color(0xff2f9c8c),
-        256 => const Color(0xff1f8377),
-        512 => const Color(0xff2f6fc0),
-        1024 => const Color(0xff5a4fc4),
-        _ => const Color(0xff7a35b8),
-      };
-
   @override
   Widget build(BuildContext context) {
     final game = _game, scheme = Theme.of(context).colorScheme;
@@ -146,11 +149,11 @@ class _MergeScreenState extends State<MergeScreen> {
                                               child: Padding(
                                                 padding: EdgeInsets.all(size * 0.08),
                                                 child: FittedBox(
-                                                  child: Text('${t.value}', style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: t.value < 8 ? const Color(0xff5b4a35) : Colors.white)),
+                                                  child: Text('${t.value}', style: TextStyle(fontSize: size * 0.38, fontWeight: FontWeight.w800, color: mergeInk(t.value))),
                                                 ),
                                               ),
                                             ),
-                                            _colour(t.value),
+                                            mergeColour(t.value),
                                           ),
                                         ),
                                       ),
@@ -165,7 +168,7 @@ class _MergeScreenState extends State<MergeScreen> {
                         SoloEnd(
                           tr('No more moves'),
                           more: game.score == _best ? tr('Your best yet!') : '',
-                          onShare: () => shareResult(context, widget.client, '🔢 2048: ${tr('Points: {0}', [game.score])}'),
+                          onShare: () => shareResult(context, widget.client, '🔢 2048: ${tr('Points: {0}', [game.score])}', ResultPicture.merge(game)),
                           onAgain: () => _set(Merge.start()),
                         )
                       else

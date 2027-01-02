@@ -8,6 +8,7 @@ import '../../games/merge.dart' show Way;
 import '../../games/snake.dart';
 import '../../sound/sounds.dart';
 import '../../words/tr.dart';
+import 'result_picture.dart';
 import 'solo.dart';
 
 class SnakeScreen extends StatefulWidget {
@@ -111,7 +112,7 @@ class _SnakeScreenState extends State<SnakeScreen> with WidgetsBindingObserver {
                       aspectRatio: Snake.width / Snake.height,
                       child: RepaintBoundary(
                         child: CustomPaint(
-                          painter: _SnakePainter(game, _steps, field: scheme.surfaceContainerHighest, line: scheme.surfaceContainerLow, body: game.over ? scheme.outline : const Color(0xff2e8b57)),
+                          painter: SnakePainter(game, _steps, field: scheme.surfaceContainerHighest, line: scheme.surfaceContainerLow, body: game.over ? scheme.outline : const Color(0xff2e8b57)),
                         ),
                       ),
                     ),
@@ -121,7 +122,7 @@ class _SnakeScreenState extends State<SnakeScreen> with WidgetsBindingObserver {
                   SoloEnd(
                     tr('Game over'),
                     more: _record ? tr('Your best yet!') : '',
-                    onShare: () => shareResult(context, widget.client, '🐍 ${tr('Snake')}: ${game.eaten} 🍎'),
+                    onShare: () => shareResult(context, widget.client, '🐍 ${tr('Snake')}: ${game.eaten} 🍎', ResultPicture.snake(game)),
                     onAgain: _again,
                   )
                 else if (!_runs)
@@ -135,8 +136,8 @@ class _SnakeScreenState extends State<SnakeScreen> with WidgetsBindingObserver {
   }
 }
 
-class _SnakePainter extends CustomPainter {
-  _SnakePainter(this.game, this.steps, {required this.field, required this.line, required this.body});
+class SnakePainter extends CustomPainter {
+  SnakePainter(this.game, this.steps, {required this.field, required this.line, required this.body});
   final Snake game;
   final int steps;
   final Color field, line, body;
@@ -189,5 +190,5 @@ class _SnakePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SnakePainter old) => old.steps != steps || old.game != game || old.body != body || old.field != field;
+  bool shouldRepaint(SnakePainter old) => old.steps != steps || old.game != game || old.body != body || old.field != field;
 }

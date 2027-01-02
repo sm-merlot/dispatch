@@ -10,6 +10,7 @@ import '../../games/game.dart' show Level;
 import '../../games/sudoku.dart';
 import '../../sound/sounds.dart';
 import '../../words/tr.dart';
+import 'result_picture.dart';
 import 'solo.dart';
 
 String _make(({Level level, int? day}) wish) => Sudoku.fresh(wish.level, day: wish.day).text;
@@ -261,7 +262,7 @@ class _SudokuScreenState extends State<SudokuScreen> with WidgetsBindingObserver
                     SoloEnd(
                       tr('Solved in {0}', [_time(game.seconds)]),
                       more: _record ? tr('Your best yet!') : '',
-                      onShare: () => shareResult(context, widget.client, '🧩 ${tr('Sudoku')} ${game.day ?? game.level.title}: ${_time(game.seconds)}'),
+                      onShare: () => shareResult(context, widget.client, '🧩 ${tr('Sudoku')} ${game.day ?? game.level.title}: ${_time(game.seconds)}', ResultPicture.sudoku(game)),
                       onAgain: _level == null ? null : () => _load(fresh: true),
                     )
                   else

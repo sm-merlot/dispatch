@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:ui' show instantiateImageCodec;
+
 import 'package:client/chat/client.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/games/daily.dart';
@@ -6,14 +10,19 @@ import 'package:client/games/duel_words.dart';
 import 'package:client/games/game.dart' show Level;
 import 'package:client/games/invite.dart';
 import 'package:client/games/merge.dart';
+import 'package:client/games/mines.dart';
 import 'package:client/games/secret.dart';
+import 'package:client/games/snake.dart';
 import 'package:client/games/solitaire.dart';
 import 'package:client/games/sudoku.dart';
 import 'package:client/games/word_by_word.dart';
+import 'package:client/games/word_duel.dart';
 import 'package:client/ui/looks.dart';
+import 'package:client/ui/solo/result_picture.dart';
 import 'package:client/ui/solo/solo.dart';
 import 'package:client/ui/solo/sudoku_screen.dart';
 import 'package:client/ui/theme.dart';
+import 'package:client/omemo/files.dart' show fileName;
 import 'package:client/words/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -78,11 +87,17 @@ void main() {
     await ui.look(t, 'solo-daily-done');
     await t.tap(find.text('Share'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Me (You)'));
+    // The picture is drawn for real.
+    await t.runAsync(() async {
+      await t.tap(find.text('Me (You)'));
+      for (var i = 0; i < 100 && client.store.messages(client.account).length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    });
     await t.pumpAndSettle();
-    final said = client.store.messages(client.account).first.body;
-    expect(said, startsWith('Daily word ${now.day}: 2/6\n'));
-    expect((said.endsWith('\n🟩🟩🟩🟩🟩'), said.toUpperCase().contains(word)), (true, false));
+    final [picture, said] = client.store.messages(client.account);
+    expect((said.body, fileName(picture.body)), ('Daily word ${now.day}: 2/6', 'result.png'));
     // The other language has a word of its own.
     await t.tap(find.text('French'));
     await t.pumpAndSettle();
@@ -263,6 +278,39 @@ void main() {
     expect(find.textContaining('Solved in'), findsOneWidget);
     await ui.look(t, 'solo-sudoku-done');
     await t.pumpAndSettle();
+  });
+
+  testWidgets('pictures of the results', (t) async {
+    final daily = Daily.read(Letters.english, null, DateTime.utc(2027, 1, 2)), words = duelWords(Letters.english);
+    final mixed = words.where((w) => w != daily.word && WordDuel.marks(daily.word, w).toSet().length == 3).take(3);
+    final lost = Mines(Level.medium, random: Random(3))..tap(0);
+    lost
+      ..flag(lost.mines.first)
+      ..tap(lost.mines.last);
+    final snake = Snake(random: Random(1));
+    for (var i = 0; i < 4; i++) {
+      snake.step();
+    }
+    final sudoku = Sudoku.fresh(Level.easy, day: 7);
+    for (var c = 0; c < 81; c++) {
+      if (sudoku.given[c] == 0) sudoku.put(c, sudoku.solution[c]);
+    }
+    if (ui.shots != null) await ui.fonts(t);
+    await t.runAsync(() async {
+      for (final (name, picture) in [
+        ('daily', ResultPicture.daily(Daily(Letters.english, daily.day, guesses: [...mixed, daily.word]))),
+        ('2048', ResultPicture.merge(Merge.read('{"cells": [2,2,4,8,16,32,64,128,256,512,1024,2048,0,4096,2,0], "score": 9000}')!)),
+        ('snake', ResultPicture.snake(snake)),
+        ('mines', ResultPicture.mines(lost)),
+        ('sudoku', ResultPicture.sudoku(sudoku)),
+        ('solitaire', ResultPicture.solitaire()),
+      ]) {
+        final png = await picture.png('Roboto');
+        final image = (await (await instantiateImageCodec(png)).getNextFrame()).image;
+        expect((name, image.width > 400, image.height > 300, png.length < 300000), (name, true, true, true));
+        if (ui.shots case final to?) await File('$to/result-$name.png').writeAsBytes(png);
+      }
+    });
   });
 
   testWidgets('all fit a small phone with large words, in German and dark', (t) async {
