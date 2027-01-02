@@ -2188,4 +2188,8 @@ const inGerman = {
   'Ask me first': 'Erst fragen',
   'Open Dispatch on another device and allow it there.': 'Öffne Dispatch auf einem anderen Gerät und erlaube es dort.',
   'Get messages from my other devices': 'Nachrichten von meinen anderen Geräten holen',
+  'Play a game': 'Etwas spielen',
+  'Play {0}?': '{0} spielen?',
+  'Not now': 'Jetzt nicht',
+  'Back to the game': 'Zurück zum Spiel',
 };

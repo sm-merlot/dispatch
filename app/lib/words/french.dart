@@ -2195,4 +2195,8 @@ const _french = {
   'Ask me first': 'Me demander d’abord',
   'Open Dispatch on another device and allow it there.': 'Ouvre Dispatch sur un autre appareil et autorise l’envoi.',
   'Get messages from my other devices': 'Récupérer les messages de mes autres appareils',
+  'Play a game': 'Jouer à un jeu',
+  'Play {0}?': 'Jouer à {0} ?',
+  'Not now': 'Pas maintenant',
+  'Back to the game': 'Retour au jeu',
 };
