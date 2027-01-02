@@ -395,7 +395,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
     final complete = client.store.olderFrom(chat).complete;
     final since = agent ? null : client.store.keys.since;
     final rows = groupMessages(messages, since: since, games: !client.takesOptions(chat));
-    final names = client.mentions(chat);
+    final names = client.mentions(chat), colours = personColours(client.groups[chat]?.members.keys ?? const []);
     // Those share one row, so there may be nothing to scroll for older ones.
     if (messages.any((m) => isFromBefore(m, since))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -613,6 +613,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
                                   marked: (m) => client.pictureToChange(chat, m),
                                   menu: client.pictureMenu(chat),
                                   nameOf: (address) => nameOf(client, address),
+                                  colours: colours,
                                   names: names,
                                   onQuote: _goTo,
                                   onPlace: (place) => openPlace(context, client, chat, m, place),
@@ -1122,11 +1123,15 @@ class _Bubble extends ConsumerStatefulWidget {
     this.options = false,
     this.menu,
     required this.nameOf,
+    this.colours = const {},
     this.names,
   });
 
   /// What to call who wrote something in a group.
   final String Function(String address) nameOf;
+
+  /// See [personColours]. Who left the group has none any more.
+  final Map<String, int> colours;
 
   /// The people in a group, for the @.
   final Mentions? names;
@@ -1318,7 +1323,8 @@ class _BubbleState extends ConsumerState<_Bubble> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final m = message;
-    final look = ChatLook.of(context);
+    final plain = ChatLook.of(context), colour = m.mine ? null : widget.colours[m.sender];
+    final look = colour == null ? plain : plain.byPerson(colour);
     final big = m.retracted || m.urls.isNotEmpty || m.quote != null || m.secrecy == Secrecy.unreadable || widget.find != null
         ? null
         : BigEmoji.parse(m.body);
@@ -1427,7 +1433,8 @@ class _BubbleState extends ConsumerState<_Bubble> {
                       padding: const EdgeInsets.only(bottom: 6),
                       child: InkWell(
                         onTap: () => widget.onQuote(quote),
-                        child: _QuoteView(quote, session: quote.sender == null ? widget.session : widget.nameOf(quote.sender!), color: ink, agent: widget.agent, names: widget.names),
+                        child: _QuoteView(quote, session: quote.sender == null ? widget.session : widget.nameOf(quote.sender!), color: ink,
+                            who: switch (widget.colours[quote.sender]) { final c? when !quote.mine => personInk(c, m.mine ? look.mine.first : look.theirs), _ => null }, agent: widget.agent, names: widget.names),
                       ),
                     ),
                   if (m.retracted)
@@ -1674,7 +1681,10 @@ class _MoreButton extends StatelessWidget {
 
 /// A few lines of the message that is answered.
 class _QuoteView extends StatelessWidget {
-  const _QuoteView(this.quote, {required this.session, required this.color, required this.agent, this.names});
+  const _QuoteView(this.quote, {required this.session, required this.color, required this.agent, this.who, this.names});
+
+  /// The colour of the person quoted.
+  final Color? who;
   final Mentions? names;
   final bool agent;
   final Quote quote;
@@ -1684,12 +1694,12 @@ class _QuoteView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(8, 1, 0, 1),
-        decoration: BoxDecoration(border: Border(left: BorderSide(color: color.withValues(alpha: 0.5), width: 3))),
+        decoration: BoxDecoration(border: Border(left: BorderSide(color: who ?? color.withValues(alpha: 0.5), width: 3))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(quote.mine ? tr('You') : session,
-                style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                style: TextStyle(color: who ?? color, fontSize: 12.5, fontWeight: FontWeight.w600)),
             Text(
               quote.text.isEmpty ? tr('An earlier message') : shownText(shownQuote(quote.text), agent: agent, names: names).replaceAll(RegExp(r'\s+'), ' '),
               maxLines: 2,

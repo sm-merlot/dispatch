@@ -40,6 +40,15 @@ void main() {
           legible('$of theirs', chat.onTheirs, chat.theirs);
           legible('$of time, theirs', Color.alphaBlend(chat.onTheirs.withValues(alpha: 0.75), chat.theirs), chat.theirs, 3);
           legible('$of who, in a group', chat.accent, chat.theirs);
+          final each = [for (var i = 0; i < 10; i++) chat.byPerson(i)];
+          for (final (i, one) in each.indexed) {
+            legible('$of text of person $i', one.onTheirs, one.theirs);
+            legible('$of name of person $i', one.accent, one.theirs);
+            for (final c in all) {
+              legible('$of person $i quoted in mine', personInk(i, all.first), c, 3);
+            }
+          }
+          expect({for (final one in each) one.accent}, hasLength(10), reason: of);
         }
 
         bubbles('own', chat);
@@ -62,6 +71,15 @@ void main() {
       });
     }
   }
+
+  test('each in a group has their own colour', () {
+    final ten = [for (var i = 0; i < 10; i++) 'p$i@example.net'];
+    final all = personColours(ten);
+    expect(all.values.toSet(), hasLength(10));
+    expect(personColours(ten.reversed), all);
+    expect(personColours([...ten, 'x@example.net', 'y@example.net']), hasLength(12));
+    expect(personColours(const []), isEmpty);
+  });
 
   test('bubbles stand out from every background', () {
     for (final b in Brightness.values) {

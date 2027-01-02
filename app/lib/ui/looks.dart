@@ -269,6 +269,34 @@ double contrast(Color a, Color b) {
   return x > y ? x / y : y / x;
 }
 
+/// Their own colour for each in a group: a place among [_hues]. All devices of
+/// all in it come to the same. No two share one while there are enough.
+Map<String, int> personColours(Iterable<String> members) {
+  final places = <String, int>{}, taken = <int>{};
+  for (final who in members.toList()..sort()) {
+    // Not hashCode: that is another one on the web.
+    var place = who.codeUnits.fold(7, (sum, c) => (sum * 31 + c) % 1000003) % _hues.length;
+    if (taken.length == _hues.length) taken.clear();
+    while (!taken.add(place)) {
+      place = (place + 1) % _hues.length;
+    }
+    places[who] = place;
+  }
+  return places;
+}
+
+const _hues = <double>[0, 26, 50, 90, 140, 176, 204, 232, 272, 322];
+
+/// The colour at [place], as far from [on] as it takes to read a name in it.
+Color personInk(int place, Color on) {
+  final dark = on.computeLuminance() < 0.18;
+  for (var light = dark ? 0.62 : 0.44; light > 0 && light < 1; light += dark ? 0.03 : -0.03) {
+    final ink = HSLColor.fromAHSL(1, _hues[place], 0.75, light).toColor();
+    if (contrast(ink, on) >= 4.5) return ink;
+  }
+  return dark ? Colors.white : Colors.black;
+}
+
 /// How chats look: what a colour scheme has no words for.
 @immutable
 class ChatLook extends ThemeExtension<ChatLook> {
@@ -331,6 +359,33 @@ class ChatLook extends ThemeExtension<ChatLook> {
         pattern: motif ?? pattern,
         lettering: lettering ?? this.lettering,
       );
+  }
+
+  /// What somebody in a group writes: names and bubbles in the colour at [place].
+  ChatLook byPerson(int place) {
+    final strong = HSLColor.fromAHSL(1, _hues[place], 0.75, theirs.computeLuminance() < 0.18 ? 0.55 : 0.5).toColor();
+    var tinted = theirs;
+    for (var much = 0.18; much > 0.01; much -= 0.02) {
+      final c = Color.lerp(theirs, strong, much)!;
+      if (contrast(onTheirs, c) < 4.5) continue;
+      tinted = c;
+      break;
+    }
+    final ink = personInk(place, tinted);
+    return ChatLook(
+      mine: mine,
+      onMine: onMine,
+      theirs: tinted,
+      onTheirs: onTheirs,
+      accent: ink,
+      mineEdge: mineEdge,
+      theirsEdge: ink.withValues(alpha: 0.35),
+      radius: radius,
+      tail: tail,
+      background: background,
+      pattern: pattern,
+      lettering: lettering,
+    );
   }
 
   static ChatLook of(BuildContext context) => Theme.of(context).extension<ChatLook>()!;
