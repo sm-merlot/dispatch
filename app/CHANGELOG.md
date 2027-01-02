@@ -1,5 +1,18 @@
 # dispatch-app
 
+## 0.140.0
+
+### Minor Changes
+
+- ecf2116: Your devices keep each other complete: once a device has got your messages from another, the two compare once a day and send each other what is missing, also old photos and videos when you're on Wi-Fi. What you deleted on one device stays deleted there. And when a new device asks for your messages, your other devices get a notification.
+- 6bf22fa: A new phone or computer gets your older messages from your other devices. Sign in there, open Dispatch on a device you already use, and tap Send. Old photos and videos follow when you're on Wi-Fi. In Settings > Backup and storage you can choose to send them automatically, or get messages for a device that misses some.
+- f91ad56: Play a game during a call: tap "Play a game" in the call and choose one. The other person is asked right there, and joins with one tap. The call goes on above the game, on the speaker, and in a video call you still see them in a small picture that you can move.
+- f88f363: Sharing the result of a game for one sends a picture with it: the board of 2048, Snake and Minesweeper, the colours of your guesses for the daily word, and a Sudoku with only the numbers it began with. Nothing in them gives away what others still want to solve.
+
+### Patch Changes
+
+- d5f73ff: A new group is at the top of the chats right away, also before anyone has written in it.
+
 ## 0.139.0
 
 ### Minor Changes
