@@ -9,6 +9,7 @@ import '../../games/solitaire.dart';
 import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import '../games/playing_card.dart';
+import 'result_picture.dart';
 import 'solo.dart';
 
 /// Klondike: a tap sends a card where it fits, or it is dragged.
@@ -112,7 +113,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
                             child: SoloEnd(
                               tr('All cards are up!'),
                               more: tr('Games won: {0}', [_won]),
-                              onShare: () => shareResult(context, widget.client, '🃏 ${tr('Solitaire')}: ${tr('All cards are up!')}'),
+                              onShare: () => shareResult(context, widget.client, '🃏 ${tr('Solitaire')}: ${tr('All cards are up!')}', ResultPicture.solitaire()),
                               onAgain: () => _deal(game.draws),
                             ),
                           )

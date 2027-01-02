@@ -1808,6 +1808,34 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     }
   }
 
+  /// Sends how a game went: [text], and then [picture]. Without a connection the
+  /// text goes alone, with [instead].
+  Future<void> sendResult(String chat, String text, Uint8List picture, {String instead = ''}) async {
+    final file = Attachment(name: 'result.png', bytes: picture, mime: 'image/png');
+    String? url;
+    var sealing = true;
+    try {
+      if (!groups.has(chat)) await omemo.look(chat);
+      if (_closed) return;
+      sealing = encryptsTo(chat);
+      url = await (sealing ? _uploadSealed(file) : _link.upload(file.name, file.bytes, file.mime));
+    } on LinkError {
+      // The text says it too.
+    }
+    if (_closed) return;
+    if (url == null) {
+      sendAside(chat, '$text$instead');
+    } else if (sealing) {
+      // Other apps show an encrypted file only when it is all of a message.
+      sendAside(chat, text);
+      store.addWaiting(chat, _newId(), url, _after(chat), urls: [url], encrypted: true);
+    } else {
+      store.addWaiting(chat, _newId(), '$text\n$url', _after(chat), urls: [url]);
+    }
+    _changed();
+    _flush();
+  }
+
   /// Sends a sticker by itself. Throws [LinkError].
   Future<void> sendSticker(String chat, Uint8List bytes) async {
     used(Feature.sticker);

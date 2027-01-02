@@ -8,6 +8,7 @@ import '../../games/word_by_word.dart';
 import '../../sound/sounds.dart';
 import '../../words/tr.dart';
 import '../games/duel_view.dart';
+import 'result_picture.dart';
 import 'solo.dart';
 
 /// The word of the day, in the same words as a word duel.
@@ -91,7 +92,7 @@ class _DailyScreenState extends State<DailyScreen> with WidgetsBindingObserver {
                       SoloEnd(
                         now.won ? tr('You got it') : tr('It was {0}', [now.word]),
                         more: [if (now.streak > 1) tr('{0} days in a row', [now.streak]), tr('Next word tomorrow')].join('\n'),
-                        onShare: () => shareResult(context, widget.client, '${tr('Daily word')} ${now.day}: ${now.tries}\n${now.squares}'),
+                        onShare: () => shareResult(context, widget.client, '${tr('Daily word')} ${now.day}: ${now.tries}', ResultPicture.daily(now), instead: '\n${now.squares}'),
                       ),
                     ] else
                       DuelView(round, key: ValueKey((now.letters, now.day)), seat: 0, names: [tr('You')], onPlay: _guess),

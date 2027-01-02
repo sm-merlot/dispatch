@@ -8,7 +8,11 @@ import '../../games/game.dart' show Level;
 import '../../games/mines.dart';
 import '../../sound/sounds.dart';
 import '../../words/tr.dart';
+import 'result_picture.dart';
 import 'solo.dart';
+
+/// By number. The first is for a flag or a mine: an emoji takes the opacity of it.
+const minesColours = [Color(0xff000000), Color(0xff2f6fde), Color(0xff2e8b57), Color(0xffd9482b), Color(0xff7446c4), Color(0xffa0522d), Color(0xff0c8577), Color(0xff777777), Color(0xff777777)];
 
 /// Minesweeper: a tap opens, a long press sets a flag, or the other way round.
 class MinesScreen extends StatefulWidget {
@@ -84,9 +88,6 @@ class _MinesScreenState extends State<MinesScreen> {
 
   static String _time(int seconds) => '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')}';
 
-  /// By number. The first is for a flag or a mine: an emoji takes the opacity of it.
-  static const _colours = [Color(0xff000000), Color(0xff2f6fde), Color(0xff2e8b57), Color(0xffd9482b), Color(0xff7446c4), Color(0xffa0522d), Color(0xff0c8577), Color(0xff777777), Color(0xff777777)];
-
   Widget _cell(int c, double size) {
     final scheme = Theme.of(context).colorScheme, game = _game;
     final open = game.open.contains(c), near = open ? game.near(c) : 0;
@@ -111,7 +112,7 @@ class _MinesScreenState extends State<MinesScreen> {
               color: c == game.hit ? scheme.errorContainer : open ? scheme.surfaceContainerLow : scheme.primaryContainer,
               borderRadius: BorderRadius.circular(size * 0.16),
             ),
-            child: Center(child: Text(what, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size * 0.52, height: 1, fontWeight: FontWeight.w800, color: _colours[near]))),
+            child: Center(child: Text(what, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size * 0.52, height: 1, fontWeight: FontWeight.w800, color: minesColours[near]))),
           ),
         ),
       ),
@@ -153,7 +154,7 @@ class _MinesScreenState extends State<MinesScreen> {
                 SoloEnd(
                   game.won ? tr('Cleared in {0}', [_time(time)]) : tr('You hit a mine'),
                   more: _record ? tr('Your best yet!') : '',
-                  onShare: () => shareResult(context, widget.client, '💣 ${tr('Minesweeper')}, ${game.level.title}: ${game.won ? _time(time) : '💥'}'),
+                  onShare: () => shareResult(context, widget.client, '💣 ${tr('Minesweeper')}, ${game.level.title}: ${game.won ? _time(time) : '💥'}', ResultPicture.mines(game)),
                   onAgain: () => _start(game.level),
                 )
               else

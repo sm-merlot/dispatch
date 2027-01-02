@@ -11,6 +11,7 @@ import '../forward_screen.dart';
 import 'daily_screen.dart';
 import 'merge_screen.dart';
 import 'mines_screen.dart';
+import 'result_picture.dart';
 import 'snake_screen.dart';
 import 'solitaire_screen.dart';
 import 'sudoku_screen.dart';
@@ -62,13 +63,17 @@ abstract final class SoloStore {
   static Future<void> keepBest(String key, int value) async => (await SharedPreferences.getInstance()).setInt('solo best $key', value);
 }
 
-/// Sends [text] to somebody the user chooses.
-Future<void> shareResult(BuildContext context, ChatClient client, String text) async {
-  final messenger = ScaffoldMessenger.of(context);
+/// Sends [text] and [picture] to somebody the user chooses. [instead]: what the
+/// text also says when the picture can't be sent.
+Future<void> shareResult(BuildContext context, ChatClient client, String text, ResultPicture picture, {String instead = ''}) async {
+  final messenger = ScaffoldMessenger.of(context), font = Theme.of(context).textTheme.bodyMedium?.fontFamily;
   final to = await choosePerson(context, client, tr('Send to'));
   if (to == null) return;
-  client.send(to.address, text);
-  messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(tr('Sent to {0}', [to.title]))));
+  messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(tr('Sending…'))));
+  await client.sendResult(to.address, text, await picture.png(font), instead: instead);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(tr('Sent to {0}', [to.title]))));
 }
 
 /// The end of a game: what came of it, and what is next.

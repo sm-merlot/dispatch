@@ -24,15 +24,15 @@ class PlayingCard extends StatelessWidget {
       child: AspectRatio(
         aspectRatio: ratio,
         child: CustomPaint(
-          painter: _CardPainter(card, colors.mine.first, Theme.of(context).textTheme.bodyMedium?.fontFamily),
+          painter: CardPainter(card, colors.mine.first, Theme.of(context).textTheme.bodyMedium?.fontFamily),
         ),
       ),
     );
   }
 }
 
-class _CardPainter extends CustomPainter {
-  _CardPainter(this.card, this.back, this.font);
+class CardPainter extends CustomPainter {
+  CardPainter(this.card, this.back, this.font);
   final int? card;
   final Color back;
   final String? font;
@@ -110,5 +110,5 @@ class _CardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CardPainter old) => (old.card, old.back, old.font) != (card, back, font);
+  bool shouldRepaint(CardPainter old) => (old.card, old.back, old.font) != (card, back, font);
 }

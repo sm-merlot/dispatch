@@ -190,8 +190,10 @@ class HubLink implements ChatLink {
   @override
   Future<int?> maxFileSize() async => null;
   final files = <String, List<int>>{};
+  bool refusesFiles = false;
   @override
   Future<String> upload(String name, List<int> bytes, String mime) async {
+    if (refusesFiles) throw const LinkError('The server refused the file.');
     files[name] = bytes;
     hub.files['https://files.example.org/$name'] = bytes;
     return 'https://files.example.org/$name';
@@ -1077,6 +1079,18 @@ void main() {
     expect(listed(hub, alice, a), isFalse);
     await a.client.close();
     await a.client.close(); // by the background reader, and whoever made it
+  });
+
+  test('the result of a game goes with a picture, or alone when that fails', () async {
+    final a = await user(alice), b = await user(bob);
+    await a.client.sendResult(bob, 'Daily word 7: 2/6', Uint8List.fromList([1, 2, 3]), instead: '\n🟩');
+    await until(() => b.said(alice).length == 2, 'both');
+    expect(b.said(alice).first.body, 'Daily word 7: 2/6');
+    expect((isSealedFile(b.said(alice).last.urls.single), fileName(b.said(alice).last.body)), (true, 'result.png'));
+    a.link.refusesFiles = true;
+    await a.client.sendResult(bob, 'Daily word 8: 3/6', Uint8List.fromList([1, 2, 3]), instead: '\n🟩');
+    await until(() => b.said(alice).length == 3, 'the text');
+    expect(b.said(alice).last.body, 'Daily word 8: 3/6\n🟩');
   });
 
   test('files go up encrypted, each in its own message', () async {
