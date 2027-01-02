@@ -5,7 +5,8 @@ name: Release
 #   draft so it can't be merged without a full test run;
 # - that PR just merged: tag each package whose version moved (only after a
 #   passing full run, see scripts/create-tags.js), then, for a new app-v<version>
-#   tag, build the app and ship it to testers (app-build.yml).
+#   tag, build the app and ship it to our own devices (app-build.yml). Everybody
+#   else gets it with everyone.yml, by hand.
 # The server image builds on every push to main that touches server/
 # (server-image.yml), and from here when its version moved: the merge of the
 # version PR starts no push workflows. The same goes for the agent server
@@ -95,6 +96,20 @@ jobs:
             if (server) require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `server-version=${server.version}\n`);
             console.log(shipped);
           '
+
+  # For our own devices first: everyone.yml makes it a release for all. The
+  # Windows app doesn't update to a pre-release.
+  only-us:
+    needs: release
+    if: needs.release.outputs.app-version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release edit "app-v$VERSION" --prerelease --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.app-version }}
 
   app-build:
     needs: release

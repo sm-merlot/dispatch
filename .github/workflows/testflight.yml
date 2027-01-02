@@ -1,7 +1,7 @@
 name: TestFlight
 
-# Gives a build to the testers outside (scripts/testflight.js), after
-# app-build.yml has uploaded it. By hand for a version that is there already.
+# Gives a build to the testers outside (scripts/testflight.js), which app-build.yml
+# has uploaded. Part of everyone.yml. By hand to look, or when that step failed.
 
 on:
   workflow_call:
@@ -9,15 +9,20 @@ on:
       version:
         type: string
         required: true
-      build:
+      since:
+        description: The version they have
         type: string
-        required: true
+        default: ''
   workflow_dispatch:
     inputs:
       version:
         description: Version on TestFlight, e.g. 0.133.0
         type: string
         required: true
+      since:
+        description: The version they have, to say all that is new since then
+        type: string
+        default: ''
       dry:
         description: Only look
         type: boolean
@@ -33,12 +38,10 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.build && format('app-v{0}', inputs.version) || '' }}
       - run: node scripts/testflight.js
         env:
           VERSION: ${{ inputs.version }}
-          BUILD: ${{ inputs.build }}
+          SINCE: ${{ inputs.since }}
           DRY_RUN: ${{ inputs.dry && '1' || '' }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}

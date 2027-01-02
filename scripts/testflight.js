@@ -3,7 +3,7 @@
 // has processed it, says what is new, adds it to every external group and hands
 // it in for Apple's review. Again is fine: it only does what is missing.
 //
-//   VERSION=0.133.0 [BUILD=523456] [DRY_RUN=1] node scripts/testflight.js
+//   VERSION=0.133.0 [SINCE=0.130.0] [DRY_RUN=1] node scripts/testflight.js
 //
 // Env: APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID.
 const crypto = require('crypto');
@@ -15,11 +15,21 @@ const API = 'https://api.appstoreconnect.apple.com/v1';
 const ALWAYS = "Please try chats, groups, calls and notifications. If something goes wrong, settings > About > Report a problem makes a file you can send us.";
 const MOST = 4000;
 
+/// -1, 0 or 1: 0.9.0 is before 0.10.0.
+function compare(a, b) {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  return Math.sign(x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
+}
+
 /// What is new in a version, for Apple's testers: without what is about
-/// other systems, which Apple doesn't want to read there.
-function whatToTest(changelog, version) {
-  const part = changelog.split(/^## /m).find((p) => p.split('\n')[0].trim() === version) ?? '';
-  const lines = [...part.matchAll(/^- (?:[0-9a-f]{7,}: )?(.+)$/gm)]
+/// other systems, which Apple doesn't want to read there. They last had [since],
+/// and didn't see those in between.
+function whatToTest(changelog, version, since) {
+  const parts = changelog.split(/^## /m).filter((p) => {
+    const of = p.split('\n')[0].trim();
+    return of === version || since && /^\d+\.\d+\.\d+$/.test(of) && compare(of, since) > 0 && compare(of, version) < 0;
+  }).join('');
+  const lines = [...parts.matchAll(/^- (?:[0-9a-f]{7,}: )?(.+)$/gm)]
     .map((m) => {
       const said = m[1].split(/(?<=[.!?])\s+/);
       // What follows could be about that system, too.
@@ -57,14 +67,14 @@ function client(env, fetched = fetch) {
   };
 }
 
-async function release({ ask, version, build, words, dry = false, wait = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, tries = 90 }) {
+async function release({ ask, version, words, dry = false, wait = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log, tries = 90 }) {
   const app = (await ask('GET', `/apps?filter[bundleId]=${BUNDLE}`)).data[0];
   const groups = (await ask('GET', `/betaGroups?filter[app]=${app.id}&filter[isInternalGroup]=false`)).data;
   if (!groups.length) return log('No external group.');
   let failed = false;
   for (const platform of ['IOS', 'MAC_OS']) {
     const query = `/builds?filter[app]=${app.id}&filter[preReleaseVersion.version]=${version}&filter[preReleaseVersion.platform]=${platform}`
-      + `${build ? `&filter[version]=${build}` : ''}&sort=-uploadedDate&limit=1&include=buildBetaDetail`;
+      + `&sort=-uploadedDate&limit=1&include=buildBetaDetail`;
     let found, state, outside;
     for (let i = 0; ; i++) {
       found = await ask('GET', query);
@@ -104,10 +114,10 @@ async function release({ ask, version, build, words, dry = false, wait = (ms) =>
 module.exports = { whatToTest, token, client, release };
 
 if (require.main === module) {
-  const { VERSION, BUILD, DRY_RUN } = process.env;
-  const words = whatToTest(fs.readFileSync(path.join(__dirname, '../app/CHANGELOG.md'), 'utf8'), VERSION);
+  const { VERSION, SINCE, DRY_RUN } = process.env;
+  const words = whatToTest(fs.readFileSync(path.join(__dirname, '../app/CHANGELOG.md'), 'utf8'), VERSION, SINCE);
   console.log(`What to test:\n${words}\n`);
-  release({ ask: client(process.env), version: VERSION, build: BUILD, words, dry: DRY_RUN === '1' }).catch((e) => {
+  release({ ask: client(process.env), version: VERSION, words, dry: DRY_RUN === '1' }).catch((e) => {
     console.error(`::error::${e.message}`);
     process.exit(1);
   });

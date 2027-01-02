@@ -1,9 +1,9 @@
 name: App build
 
-# Builds a released app version (tag app-v<version>) and ships it to testers.
+# Builds a released app version (tag app-v<version>) and ships it to our own
+# devices. Everybody else gets the same build with everyone.yml.
 # release.yml calls this for each new version; run it by hand to rebuild one:
-#   iOS + iPadOS + macOS → TestFlight (one App Store Connect app, com.scme0.dispatch),
-#     then to the testers outside (testflight.yml)
+#   iOS + iPadOS + macOS → TestFlight (one App Store Connect app, com.scme0.dispatch)
 #   Android → Firebase App Distribution, "internal" group, and the release page
 # With publish off it only checks that the builds sign, of any branch. Ported from Get Chops' app-build.yml.
 #
@@ -265,15 +265,6 @@ jobs:
             "$HOME/Library/MobileDevice/Provisioning Profiles/dispatch-share-macos.provisionprofile"
 
   # Not a part of the build: what waits for that doesn't wait for Apple.
-  testflight:
-    needs: [number, apple]
-    if: ${{ inputs.publish }}
-    uses: ./.github/workflows/testflight.yml
-    with:
-      version: ${{ inputs.version }}
-      build: ${{ needs.number.outputs.build }}
-    secrets: inherit
-
   android:
     needs: number
     if: ${{ inputs.platform != 'apple' }}
@@ -406,8 +397,8 @@ jobs:
         run: rm -f android/key.properties "$RUNNER_TEMP/release.jks"
 
   # For whoever has no access to Firebase: the signed app on the release page,
-  # under the same name for each version. The release "android" always has the
-  # newest: the invite page links there, as the latest release may be a server's.
+  # under the same name for each version. everyone.yml puts it on the release
+  # "android" too, where the invite page links.
   android-release:
     needs: android
     if: inputs.publish
@@ -421,11 +412,6 @@ jobs:
       - run: |
           mv "dispatch-$VERSION-android.apk" Dispatch.apk
           gh release upload "app-v$VERSION" Dispatch.apk --clobber --repo "$GITHUB_REPOSITORY"
-          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName | select(startswith("app-v"))' | sort -V | tail -1)
-          # Not when an older one is built again.
-          if [ "$newest" = "app-v$VERSION" ]; then
-            gh release upload android Dispatch.apk --clobber --repo "$GITHUB_REPOSITORY"
-          fi
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
