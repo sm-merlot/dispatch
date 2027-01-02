@@ -17,7 +17,10 @@ String _make(({Level level, int? day}) wish) => Sudoku.fresh(wish.level, day: wi
 
 /// Sudoku: the one of the day, which is the same for everybody, or any.
 class SudokuScreen extends StatefulWidget {
-  const SudokuScreen({super.key, required this.client, this.make});
+  const SudokuScreen({super.key, required this.client, this.level, this.make});
+
+  /// To begin with. Null: the one of the day.
+  final Level? level;
   final ChatClient client;
 
   /// Making one takes a moment, so it is done elsewhere.
@@ -29,7 +32,7 @@ class SudokuScreen extends StatefulWidget {
 
 class _SudokuScreenState extends State<SudokuScreen> with WidgetsBindingObserver {
   /// Null for the one of the day.
-  Level? _level;
+  late Level? _level = widget.level;
   Sudoku? _game;
   int? _at, _best;
   bool _notes = false, _record = false;
@@ -262,7 +265,7 @@ class _SudokuScreenState extends State<SudokuScreen> with WidgetsBindingObserver
                     SoloEnd(
                       tr('Solved in {0}', [_time(game.seconds)]),
                       more: _record ? tr('Your best yet!') : '',
-                      onShare: () => shareResult(context, widget.client, '🧩 ${tr('Sudoku')} ${game.day ?? game.level.title}: ${_time(game.seconds)}', ResultPicture.sudoku(game)),
+                      onShare: () => shareResult(context, widget.client, SoloKind.sudoku, '🧩 ${tr('Sudoku')} ${game.day ?? game.level.title}: ${_time(game.seconds)}', ResultPicture.sudoku(game), level: _level),
                       onAgain: _level == null ? null : () => _load(fresh: true),
                     )
                   else

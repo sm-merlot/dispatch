@@ -16,7 +16,8 @@ const minesColours = [Color(0xff000000), Color(0xff2f6fde), Color(0xff2e8b57), C
 
 /// Minesweeper: a tap opens, a long press sets a flag, or the other way round.
 class MinesScreen extends StatefulWidget {
-  const MinesScreen({super.key, required this.client});
+  const MinesScreen({super.key, required this.client, this.level});
+  final Level? level;
   final ChatClient client;
 
   @override
@@ -24,7 +25,7 @@ class MinesScreen extends StatefulWidget {
 }
 
 class _MinesScreenState extends State<MinesScreen> {
-  var _game = Mines(Level.easy);
+  late var _game = Mines(widget.level ?? Level.easy);
   final _watch = Stopwatch();
   Timer? _tick;
   int? _best;
@@ -154,7 +155,7 @@ class _MinesScreenState extends State<MinesScreen> {
                 SoloEnd(
                   game.won ? tr('Cleared in {0}', [_time(time)]) : tr('You hit a mine'),
                   more: _record ? tr('Your best yet!') : '',
-                  onShare: () => shareResult(context, widget.client, '💣 ${tr('Minesweeper')}, ${game.level.title}: ${game.won ? _time(time) : '💥'}', ResultPicture.mines(game)),
+                  onShare: () => shareResult(context, widget.client, SoloKind.mines, '💣 ${tr('Minesweeper')}, ${game.level.title}: ${game.won ? _time(time) : '💥'}', ResultPicture.mines(game), level: game.level),
                   onAgain: () => _start(game.level),
                 )
               else

@@ -1083,14 +1083,14 @@ void main() {
 
   test('the result of a game goes with a picture, or alone when that fails', () async {
     final a = await user(alice), b = await user(bob);
-    await a.client.sendResult(bob, 'Daily word 7: 2/6', Uint8List.fromList([1, 2, 3]), instead: '\n🟩');
+    await a.client.sendResult(bob, 'Daily word 7: 2/6', Uint8List.fromList([1, 2, 3]), play: 'solo: daily', instead: '\n🟩');
     await until(() => b.said(alice).length == 2, 'both');
-    expect(b.said(alice).first.body, 'Daily word 7: 2/6');
+    expect(b.said(alice).first.body, 'Daily word 7: 2/6\nsolo: daily');
     expect((isSealedFile(b.said(alice).last.urls.single), fileName(b.said(alice).last.body)), (true, 'result.png'));
     a.link.refusesFiles = true;
-    await a.client.sendResult(bob, 'Daily word 8: 3/6', Uint8List.fromList([1, 2, 3]), instead: '\n🟩');
+    await a.client.sendResult(bob, 'Daily word 8: 3/6', Uint8List.fromList([1, 2, 3]), play: 'solo: daily', instead: '\n🟩');
     await until(() => b.said(alice).length == 3, 'the text');
-    expect(b.said(alice).last.body, 'Daily word 8: 3/6\n🟩');
+    expect(b.said(alice).last.body, 'Daily word 8: 3/6\n🟩\nsolo: daily');
   });
 
   test('files go up encrypted, each in its own message', () async {

@@ -168,7 +168,7 @@ class _MergeScreenState extends State<MergeScreen> {
                         SoloEnd(
                           tr('No more moves'),
                           more: game.score == _best ? tr('Your best yet!') : '',
-                          onShare: () => shareResult(context, widget.client, '🔢 2048: ${tr('Points: {0}', [game.score])}', ResultPicture.merge(game)),
+                          onShare: () => shareResult(context, widget.client, SoloKind.merge, '🔢 2048: ${tr('Points: {0}', [game.score])}', ResultPicture.merge(game)),
                           onAgain: () => _set(Merge.start()),
                         )
                       else
