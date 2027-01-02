@@ -371,10 +371,11 @@ jobs:
             --groups internal
           echo "### Android: v$VERSION ($BUILD_NUMBER) → Firebase App Distribution" >> "$GITHUB_STEP_SUMMARY"
       # Where the app looks for its own updates (Update.kt): a public registry,
-      # as an artifact with the APK as its only file.
+      # as an artifact with the APK as its only file. They take the one tagged
+      # "latest", which everyone.yml moves: this is for our own devices yet.
       # Versions before 0.68.0 look on Docker Hub (scottyjoe9/dispatch-app), where
       # 0.68.0 stays the newest: it looks here.
-      - name: Offer it to the apps that update themselves
+      - name: Put it where the app gets its updates
         if: inputs.publish
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -387,7 +388,7 @@ jobs:
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
           echo "$GITHUB_TOKEN" | "$RUNNER_TEMP/oras" login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           cd build/app/outputs/flutter-apk
-          "$RUNNER_TEMP/oras" push "ghcr.io/sm-merlot/dispatch-app:$VERSION,latest" \
+          "$RUNNER_TEMP/oras" push "ghcr.io/sm-merlot/dispatch-app:$VERSION,internal" \
             --artifact-type application/vnd.dispatch.app \
             --annotation "dispatch.version=$VERSION" --annotation "dispatch.code=$BUILD_NUMBER" \
             "dispatch-$VERSION-android.apk:application/vnd.android.package-archive"
