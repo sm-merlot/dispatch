@@ -8,9 +8,11 @@ import 'package:uuid/uuid.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
 import '../computer.dart';
+import 'group.dart';
 import 'less_data.dart';
 import 'media.dart';
 import 'note.dart';
+import 'webrtc.dart' show GroupOnWebRtc;
 import 'system.dart';
 import '../usage/usage.dart';
 import '../words/tr.dart';
@@ -75,10 +77,21 @@ class Call {
   bool _less = false, _theirLess = false;
 
   /// Our camera is on, and theirs.
-  bool camera = false, theirCamera = false;
+  bool camera = false, _theirCamera = false;
+  bool get theirCamera => group?.front?.camera ?? _theirCamera;
 
   /// Our screen is shown in place of the camera, and what they show is theirs.
-  bool shows = false, theirScreen = false;
+  bool shows = false, _theirScreen = false;
+  bool get theirScreen => group?.front?.screen ?? _theirScreen;
+
+  /// With a group: who is in it.
+  GroupCall? group;
+
+  /// Our microphone is open, and the group knows that we are in it.
+  bool _joined = false;
+
+  /// We began it, and the others' devices still ring.
+  bool _rings = false;
 
   /// False once it is known that their app shows no pictures.
   bool canVideo = true;
@@ -86,7 +99,7 @@ class Call {
   /// What went wrong without ending the call.
   String? problem;
 
-  bool get _pictures => camera || theirCamera || shows;
+  bool get _pictures => camera || shows || _theirCamera || (group?.people.values.any((f) => f.camera) ?? false);
 
   /// Nobody picked up: a message can be left instead.
   bool canLeave = false;
@@ -120,8 +133,17 @@ typedef CallAccounts = ({
 ///
 /// `by` is the device that writes. `sees` in a call or answer: it can show
 /// pictures. `video` in a call: the camera is on.
+///
+/// A group has calls too, where each is connected with each other one. All goes
+/// to the whole group, as its members need not know each other:
+/// - `here`: this device is in the call, and how it is: said again when that
+///   changes, and every [beat]. `with` are those it is connected with. With `rings` by who began it, for a minute.
+/// - `offer` and `answer`, `to` one device. Of two, the one whose name is less
+///   makes the offer.
+/// - `bye`
+/// - `no`: declined, for the account's other devices.
 class Calls extends ChangeNotifier {
-  Calls({required this._client, required this._media, required this._ringer, required this._system, this._accounts}) {
+  Calls({required this._client, required this._media, this._groupMedia = GroupOnWebRtc.new, required this._ringer, required this._system, this._accounts}) {
     _client.onCall = _heard;
     _system
       ..onOpened = _onOpened
@@ -135,7 +157,8 @@ class Calls extends ChangeNotifier {
   }
 
   final ChatClient _client;
-  final CallMedia Function() _media;
+  final PairMedia Function() _media;
+  final GroupMedia Function() _groupMedia;
   final Ringer _ringer;
   final CallSystem _system;
 
@@ -149,6 +172,8 @@ class Calls extends ChangeNotifier {
   Call? get call => _call;
 
   CallMedia? _sound;
+  PairMedia? get _pair => switch (_sound) { final PairMedia it => it, _ => null };
+  GroupMedia? get _several => switch (_sound) { final GroupMedia it => it, _ => null };
   String? _offer;
 
   /// The device at the other end, once known.
@@ -196,16 +221,16 @@ class Calls extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> _tell(Call call, String what, [Map<String, String> more = const {}, bool rings = false]) => _say(call.chat, call.id, what, more, rings);
+  Future<bool> _tell(Call call, String what, [Map<String, Object> more = const {}, bool rings = false]) => _say(call.chat, call.id, what, more, rings);
 
-  Future<bool> _say(String chat, String id, String what, [Map<String, String> more = const {}, bool rings = false]) {
+  Future<bool> _say(String chat, String id, String what, [Map<String, Object> more = const {}, bool rings = false, bool over = false]) {
     final sent = _sending.then((_) => _client.sendCall(chat, {
           'id': id,
           'what': what,
           'by': _me,
           'at': DateTime.now().toUtc().toIso8601String(),
           ...more,
-        }, rings: rings));
+        }, rings: rings, over: over));
     _sending = sent;
     return sent;
   }
@@ -218,27 +243,37 @@ class Calls extends ChangeNotifier {
     return _call = Call._(id, chat, phase);
   }
 
-  CallMedia _openSound(Call call) {
-    final sound = _sound = _media()..relays = _client.relays();
+  T _open<T extends CallMedia>(Call call, T sound) {
+    _sound = sound..relays = _client.relays();
     unawaited(_system.watches(true));
-    sound.onDevices = () => unawaited(_look(call));
-    sound.onShown = stopShowing;
+    return sound
+      ..onDevices = (() => unawaited(_look(call)))
+      ..onShown = stopShowing;
+  }
+
+  /// The first time that somebody can be heard.
+  void _begun(Call call) {
+    _patience?.cancel();
+    if (call.since == null) {
+      _limit = Timer(longest, () => _finish(call, tr('Calls end after {0} hours', [longest.inHours]), tell: 'over'));
+      unawaited(_system.talking(_client.person(call.chat)?.title ?? call.chat));
+    }
+    call
+      ..phase = CallPhase.talking
+      ..interrupted = false
+      ..since ??= DateTime.now();
+    _adapt(call);
+    _weigh();
+    unawaited(_look(call));
+  }
+
+  PairMedia _openSound(Call call) {
+    final sound = _open(call, _media());
     sound.onState = (state) {
       if (!_is(call)) return;
       switch (state) {
         case MediaState.connected:
-          _patience?.cancel();
-          if (call.since == null) {
-            _limit = Timer(longest, () => _finish(call, tr('Calls end after {0} hours', [longest.inHours]), tell: 'over'));
-            unawaited(_system.talking(_client.person(call.chat)?.title ?? call.chat));
-          }
-          call
-            ..phase = CallPhase.talking
-            ..interrupted = false
-            ..since ??= DateTime.now();
-          _adapt(call);
-          _weigh();
-          unawaited(_look(call));
+          _begun(call);
         case MediaState.interrupted:
           call.interrupted = true;
         case MediaState.failed:
@@ -280,7 +315,7 @@ class Calls extends ChangeNotifier {
     };
     if (less != call._less) {
       call._less = less;
-      unawaited(_tell(call, 'data', {'less': '$less', 'for': ?_peer}));
+      call.group != null ? _here(call) : unawaited(_tell(call, 'data', {'less': '$less', 'for': ?_peer}));
     }
     unawaited(_sound?.save(less || call._theirLess));
   }
@@ -337,7 +372,9 @@ class Calls extends ChangeNotifier {
     if (_hidden == on) return;
     _hidden = on;
     final call = _call;
-    if (call != null && call.camera && _is(call)) unawaited(_film(call));
+    if (call == null || !_is(call)) return;
+    if (call.camera) unawaited(_film(call));
+    if (call.group != null) _hereSoon(call);
   }
 
   void toggleCamera() {
@@ -399,7 +436,8 @@ class Calls extends ChangeNotifier {
     unawaited(_film(call));
   }
 
-  Widget picture({required bool mine, bool whole = false}) => _sound?.picture(mine: mine, whole: whole) ?? const SizedBox();
+  Widget picture({required bool mine, bool whole = false}) => (mine ? _sound?.ownPicture() : _pair?.theirPicture(whole: whole) ?? switch (_call?.group?.front) { null => null, final f => pictureOf(f, whole: whole) }) ?? const SizedBox();
+  Widget pictureOf(Fellow f, {bool whole = false}) => _several?.pictureOf(f.by, whole: whole) ?? const SizedBox();
 
   void flip() => unawaited(_sound?.flip());
 
@@ -430,6 +468,7 @@ class Calls extends ChangeNotifier {
   }
 
   void _tellCamera(Call call) {
+    if (call.group != null) return _here(call);
     if (call.phase != CallPhase.connecting && call.phase != CallPhase.talking || !call.canVideo) return;
     unawaited(_tell(call, 'camera', {'on': '${call.shows || call.camera && !_hidden}', if (call.shows) 'screen': 'true', 'for': ?_peer}));
   }
@@ -438,6 +477,7 @@ class Calls extends ChangeNotifier {
   Future<void> start(String chat, {bool video = false}) async {
     used(video ? Feature.videoCall : Feature.call);
     if (_disposed || busy) return;
+    if (_client.groups.has(chat)) return _join(chat, video: video);
     final call = _begin(const Uuid().v4(), chat, CallPhase.calling)
       ..video = video
       ..camera = video;
@@ -532,6 +572,11 @@ class Calls extends ChangeNotifier {
   /// With [video] our camera goes on too.
   Future<void> pickUp({bool video = false}) async {
     final call = _call;
+    if (call != null && call.group != null && call.phase == CallPhase.ringing) {
+      unawaited(_system.answering(call.id));
+      await _ringer.stop();
+      return _is(call) ? _join(call.chat, video: video, picked: call) : null;
+    }
     final offer = _offer;
     if (call == null || call.phase != CallPhase.ringing || offer == null) return;
     call.phase = CallPhase.connecting;
@@ -585,6 +630,7 @@ class Calls extends ChangeNotifier {
     if (call == null || call.isOver) return;
     call.muted = !call.muted;
     _sound?.mute(call.muted);
+    _here(call);
     unawaited(_system.muted(call.muted));
     notifyListeners();
   }
@@ -603,8 +649,12 @@ class Calls extends ChangeNotifier {
   /// Without [why] there is nothing to explain, and it is gone at once.
   void _finish(Call call, String? why, {String? tell}) {
     if (!_is(call)) return;
-    // The account's other devices stop ringing too when it is declined.
-    if (tell != null) unawaited(_tell(call, 'end', {'why': tell, if (tell != 'declined') 'for': ?_peer}));
+    if (call.group case final group?) {
+      _leave(call, group, tell: tell);
+    } else if (tell != null) {
+      // The account's other devices stop ringing too when it is declined.
+      unawaited(_tell(call, 'end', {'why': tell, if (tell != 'declined') 'for': ?_peer}));
+    }
     if (call._went) {
       final since = call.since;
       _client.sendAside(
@@ -627,7 +677,7 @@ class Calls extends ChangeNotifier {
     _past.add(call.id);
     unawaited(_system.ended(call.id));
     call
-      ..canLeave = call._went && call.since == null && call.phase == CallPhase.calling && why != null && call.chat != _client.account
+      ..canLeave = call._went && call.since == null && call.phase == CallPhase.calling && why != null && call.chat != _client.account && call.group == null
       ..phase = CallPhase.over
       ..why = why;
     _release();
@@ -639,6 +689,9 @@ class Calls extends ChangeNotifier {
 
   void _release() {
     _limit?.cancel();
+    _beat?.cancel();
+    _listening?.cancel();
+    _soon?.cancel();
     unawaited(_ringer.stop());
     unawaited(_sound?.close());
     _sound = null;
@@ -671,6 +724,7 @@ class Calls extends ChangeNotifier {
 
   void _heard(String chat, bool mine, Map<String, Object?> said) {
     if (_disposed) return;
+    if (_client.groups.has(chat)) return _heardGroup(chat, mine, said);
     if (said case {'id': final String id, 'what': final String what, 'by': final String by}) {
       if (by == _me) return;
       final toSelf = chat == _client.account;
@@ -705,8 +759,8 @@ class Calls extends ChangeNotifier {
           unawaited(_tell(call, 'end', {'why': 'elsewhere', 'for': by}));
         case ('camera', CallPhase.connecting || CallPhase.talking) when by == _peer && (said['for'] ?? _me) == _me:
           call
-            ..theirCamera = said['on'] == 'true'
-            ..theirScreen = said['screen'] == 'true';
+            .._theirCamera = said['on'] == 'true'
+            .._theirScreen = said['screen'] == 'true';
           _adapt(call);
           notifyListeners();
         case ('data', CallPhase.connecting || CallPhase.talking) when by == _peer && (said['for'] ?? _me) == _me:
@@ -746,7 +800,7 @@ class Calls extends ChangeNotifier {
       ..locked = expected?.locked ?? false
       ..canVideo = sees
       ..video = video
-      ..theirCamera = video;
+      .._theirCamera = video;
     _peer = by;
     _offer = offer;
     // In case the end of it never comes.
@@ -767,9 +821,386 @@ class Calls extends ChangeNotifier {
     if (!rings && _is(call) && call.phase == CallPhase.ringing) await _ringer.start();
   }
 
+  // ------------------------------------------------------------- with a group
+
+  /// The calls that go on in groups, by their chat. This device need not be in them.
+  final _going = <String, GroupCall>{};
+
+  /// What goes on in [chat], for who isn't in it.
+  GroupCall? going(String chat) => switch (_going[chat]) {
+        final it? when it.people.isNotEmpty && !(busy && _call!.group == it) => it,
+        _ => null,
+      };
+
+  /// Said again this often, and taken to have left after so long in silence:
+  /// in looks, as the clock also goes on while a phone sleeps.
+  static const beat = Duration(seconds: 15), _sweeps = Duration(seconds: 5), _silence = 8;
+
+  /// How long two may need to reach each other.
+  static const reach = Duration(seconds: 20);
+  Timer? _beat, _listening, _soon, _sweep;
+
+  /// How large the screen shows each of them.
+  Map<String, Shown> _sees = const {};
+
+  /// What the screen shows now of the others' pictures.
+  void sees(Map<String, Shown> now) {
+    final call = _call;
+    if (call?.group == null || mapEquals(now, _sees)) return;
+    _sees = now;
+    _hereSoon(call!);
+  }
+
+  /// Shows one of them large, or with null whoever speaks.
+  void pin(String? by) {
+    _call?.group?.pinned = by;
+    notifyListeners();
+  }
+
+  Future<void> _join(String chat, {required bool video, Call? picked}) async {
+    final there = _going[chat], goes = there != null && there.people.isNotEmpty;
+    final group = goes ? there : GroupCall(const Uuid().v4(), chat, DateTime.now().toUtc());
+    _going[chat] = group;
+    final call = picked ?? _begin(group.id, chat, CallPhase.calling);
+    call
+      ..group = group
+      ..phase = goes ? CallPhase.connecting : CallPhase.calling
+      ..camera = video
+      .._rings = !goes;
+    if (picked == null) unawaited(_system.ended(group.id));
+    _patience?.cancel();
+    notifyListeners();
+    if (group.full) return _finish(call, tr('The call is full: {0} people at most', [GroupCall.most]));
+    final media = _open(call, _groupMedia())..onState = (who, state) => _reached(call, who, state);
+    try {
+      await media.open();
+    } on NoMicrophone {
+      return _finish(call, _noMicrophone);
+    } catch (_) {
+      return _finish(call, tr('This device can\'t make the call'));
+    }
+    if (!_is(call)) return;
+    media.mute(call.muted);
+    call._joined = true;
+    _sees = const {};
+    if (!await _sayHere(call, first: true)) return _is(call) ? _finish(call, tr('The call didn\'t get through')) : null;
+    if (!_is(call)) return;
+    _patience = goes
+        ? Timer(reach + const Duration(seconds: 10), () => _finish(call, _noWay, tell: 'lost'))
+        : Timer(patience, () => call.since == null ? _finish(call, tr('No answer'), tell: 'missed') : null);
+    // They ring for a minute, whoever is in it by then.
+    if (!goes) {
+      _again = Timer.periodic(again, (timer) {
+        if (!_is(call) || timer.tick * again.inSeconds >= patience.inSeconds) {
+          call._rings = false;
+          timer.cancel();
+          // Whoever came is gone again.
+          if (_is(call) && call.since != null && group.people.isEmpty) _finish(call, tr('Call ended'), tell: 'over');
+          return;
+        }
+        _here(call);
+      });
+    }
+    _beat = Timer.periodic(beat, (_) => _here(call));
+    _listening = Timer.periodic(const Duration(milliseconds: 400), (_) => unawaited(_listen(call, media)));
+    for (final f in [...group.people.values]) {
+      _meet(call, f);
+    }
+    if (call.camera) unawaited(_film(call));
+  }
+
+  /// Says that this device is in the call, and how it is.
+  void _here(Call call) {
+    if (_is(call) && call._joined) unawaited(_sayHere(call));
+  }
+
+  /// The same once for several changes at a time.
+  void _hereSoon(Call call) {
+    _soon?.cancel();
+    _soon = Timer(const Duration(milliseconds: 300), () => _here(call));
+  }
+
+  Future<bool> _sayHere(Call call, {bool first = false}) => _say(call.chat, call.id, 'here', {
+        'since': call.group!.since.toIso8601String(),
+        if (call._rings) 'rings': 'true',
+        if (call._rings && call.camera) 'video': 'true',
+        'muted': '${call.muted}',
+        'camera': '${call.shows || call.camera && !_hidden}',
+        'screen': '${call.shows}',
+        'less': '${call._less}',
+        'with': [for (final f in call.group!.people.values) if (f.connected) f.by],
+        'sees': {for (final MapEntry(:key, :value) in _sees.entries) key: (_hidden ? Shown.hidden : value).name},
+      }, first && call._rings, first && !call._rings);
+
+  /// Of two, one makes the offer. The other one has to hear of this one first.
+  void _meet(Call call, Fellow f) {
+    if (!call._joined || f.tried || call.group!.people.length >= GroupCall.most) return;
+    if (_me.compareTo(f.by) < 0) {
+      unawaited(_offerTo(call, f));
+    } else {
+      _hereSoon(call);
+    }
+  }
+
+  void _wait(Call call, Fellow f) {
+    f.tried = true;
+    f.patience?.cancel();
+    f.patience = Timer(reach, () => _failed(call, f));
+  }
+
+  Future<void> _offerTo(Call call, Fellow f) async {
+    _wait(call, f);
+    try {
+      final offer = await _several?.offer(f.by);
+      if (offer != null && _is(call)) await _say(call.chat, call.id, 'offer', {'sdp': offer, 'to': f.by});
+    } catch (_) {
+      // Tried again when nothing comes of it.
+    }
+  }
+
+  Future<void> _answerTo(Call call, Fellow f, String offer) async {
+    f.connected = false;
+    _wait(call, f);
+    try {
+      final answer = await _several?.answer(f.by, offer);
+      if (answer != null && _is(call)) await _say(call.chat, call.id, 'answer', {'sdp': answer, 'to': f.by});
+    } catch (_) {
+      // They will offer again.
+    }
+  }
+
+  void _reached(Call call, String by, MediaState state) {
+    final f = call.group?.people[by];
+    if (f == null || !_is(call)) return;
+    switch (state) {
+      case MediaState.connected:
+        f.patience?.cancel();
+        f
+          ..connected = true
+          ..again = 0;
+        _begun(call);
+        _share(call);
+      case MediaState.interrupted:
+        f.connected = false;
+      case MediaState.failed:
+        return _failed(call, f);
+    }
+    notifyListeners();
+  }
+
+  /// Twice more. Who still says to be there is tried again at their next word.
+  void _failed(Call call, Fellow f) {
+    if (!_is(call) || call.group!.people[f.by] != f) return;
+    f.connected = false;
+    if (++f.again > 2) {
+      f
+        ..again = 0
+        ..tried = false;
+      unawaited(_several?.drop(f.by));
+    } else if (_me.compareTo(f.by) < 0) {
+      unawaited(_offerTo(call, f));
+    } else {
+      _wait(call, f);
+    }
+    notifyListeners();
+  }
+
+  /// Tells the picture's sender how large each of them shows it.
+  void _share(Call call) => unawaited(_several?.shown({
+        for (final f in call.group!.people.values) f.by: (size: f.sees[_me] ?? Shown.grid, less: f.less),
+      }));
+
+  Future<void> _listen(Call call, GroupMedia media) async {
+    final Map<String, double> levels;
+    try {
+      levels = await media.levels();
+    } catch (_) {
+      return;
+    }
+    final group = call.group;
+    if (!_is(call) || group == null) return;
+    var changed = false;
+    Fellow? loudest;
+    for (final f in group.people.values) {
+      double of(Fellow f) => f.muted || !f.connected ? 0 : levels[f.by] ?? 0;
+      changed |= f.loud != (f.loud = of(f) > 0.03);
+      if (f.loud && (loudest == null || of(f) > of(loudest))) loudest = f;
+    }
+    // Who spoke last stays in front while they are heard.
+    if (loudest != null && !(group.people[group.spoke]?.loud ?? false)) {
+      group.spoke = loudest.by;
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
+  void _heardGroup(String chat, bool mine, Map<String, Object?> said) {
+    if (said case {'id': final String id, 'what': final String what, 'by': final String by, 'who': final String who}) {
+      if (by == _me) return;
+      switch (what) {
+        case 'here' when !isLate(said):
+          _heardHere(chat, mine, id, by, who, said);
+        case 'no' when mine:
+          _past.add(id);
+          final call = _call;
+          if (call != null && call.id == id && (call.phase == CallPhase.ringing || call.phase == CallPhase.arriving)) _finish(call, null);
+        case 'bye':
+          final group = _going[chat];
+          if (group != null && group.id == id) _gone(group, by);
+        case 'offer' || 'answer' when said['to'] == _me:
+          final call = _call, f = call?.group?.people[by];
+          final sdp = said['sdp'];
+          if (call == null || f == null || f.who != who || !_is(call) || !call._joined || call.id != id || sdp is! String) return;
+          if (what == 'offer' && by.compareTo(_me) < 0) unawaited(_answerTo(call, f, sdp));
+          if (what == 'answer' && _me.compareTo(by) < 0) unawaited(_several?.accept(by, sdp).catchError((_) => _failed(call, f)));
+      }
+    }
+  }
+
+  void _heardHere(String chat, bool mine, String id, String by, String who, Map<String, Object?> said) {
+    final now = _call;
+    var group = _going[chat];
+    final inIt = now != null && !now.isOver && now.chat == chat ? now : null;
+    if (group != null && group.id != id && (group.people.isNotEmpty || (inIt?._joined ?? false) || inIt?.phase == CallPhase.calling)) {
+      // Two began one at the same moment: all go to the one whose id is less.
+      if (group.id.compareTo(id) < 0 || inIt?.since != null) return;
+      final joined = inIt != null && inIt.phase != CallPhase.ringing && inIt.phase != CallPhase.arriving, video = inIt?.camera ?? false;
+      if (inIt != null) {
+        inIt._went = false;
+        _finish(inIt, null, tell: 'moved');
+        _call = null;
+      }
+      _going.remove(chat);
+      _heardHere(chat, mine, id, by, who, {...said, if (joined) 'rings': 'false'});
+      if (joined) unawaited(_join(chat, video: video));
+      return;
+    }
+    if (group == null || group.id != id) group = _going[chat] = GroupCall(id, chat, DateTime.now().toUtc());
+    if (DateTime.tryParse('${said['since']}') case final since? when since.isBefore(group.since)) group.since = since;
+    final f = group.people.putIfAbsent(by, () => Fellow(by, who));
+    if (f.who != who) return;
+    f
+      ..quiet = 0
+      ..apart = switch (said['with']) { final List<Object?> all => !all.contains(_me), _ => false }
+      ..muted = said['muted'] == 'true'
+      ..camera = said['camera'] == 'true'
+      ..screen = said['screen'] == 'true'
+      ..less = said['less'] == 'true'
+      ..sees = switch (said['sees']) {
+        final Map<String, Object?> all => {for (final MapEntry(:key, :value) in all.entries) key: ?Shown.values.asNameMap()[value]},
+        _ => const {},
+      };
+    _sweep ??= Timer.periodic(_sweeps, (_) => _sweepUp());
+    final call = _call;
+    if (call != null && !call.isOver && call.chat == chat) {
+      if (call.phase == CallPhase.ringing && mine) {
+        _finish(call, tr('Answered on another device'));
+      } else if (call.phase == CallPhase.arriving) {
+        _ringGroup(group, call, video: said['video'] == 'true');
+      } else if (call._joined && call.id == id) {
+        _meet(call, f);
+        _adapt(call);
+        _share(call);
+      }
+    } else if (said['rings'] == 'true' && !mine && !_past.contains(id)) {
+      if (busy || _quiet(chat)) {
+        _past.add(id);
+        unawaited(_system.ended(id));
+      } else {
+        _ringGroup(group, null, video: said['video'] == 'true');
+      }
+    }
+    notifyListeners();
+  }
+
+  bool _quiet(String chat) => _client.store.settings()[chat]?.mutedUntil?.isAfter(DateTime.now()) ?? false;
+
+  /// [expected]: the app was opened for it.
+  void _ringGroup(GroupCall group, Call? expected, {required bool video}) {
+    _patience?.cancel();
+    final call = _begin(group.id, group.chat, CallPhase.ringing)
+      ..group = group
+      ..locked = expected?.locked ?? false
+      ..video = video;
+    _patience = Timer(patience + const Duration(seconds: 10), () => _finish(call, null));
+    notifyListeners();
+    if (expected?._answer ?? false) {
+      unawaited(pickUp());
+    } else {
+      unawaited(_ringFor(call));
+    }
+  }
+
+  /// Those who were cut off don't say that they leave.
+  void _sweepUp() {
+    for (final group in [..._going.values]) {
+      for (final f in [...group.people.values]) {
+        if (++f.quiet > _silence && !f.connected) {
+          _gone(group, f.by);
+          continue;
+        }
+        // Only one of the two noticed that they lost each other.
+        f.unlike = f.connected && f.apart ? f.unlike + 1 : 0;
+        final call = _call;
+        if (f.unlike > 2 && call != null && _is(call) && call.group == group && _me.compareTo(f.by) < 0) {
+          f
+            ..unlike = 0
+            ..connected = false;
+          unawaited(_offerTo(call, f));
+        }
+      }
+    }
+    if (_going.values.every((g) => g.people.isEmpty)) {
+      _sweep?.cancel();
+      _sweep = null;
+    }
+  }
+
+  void _gone(GroupCall group, String by) {
+    final f = group.people.remove(by);
+    if (f == null) return;
+    f.patience?.cancel();
+    final call = _call;
+    final here = call != null && _is(call) && call.group == group;
+    if (here && call._joined) unawaited(_several?.drop(by));
+    if (group.people.isEmpty) {
+      if (!here || !call._joined) _going.remove(group.chat);
+      // Alone, one waits for nobody. While it still rings somebody may come.
+      if (here && (!call._joined || !call._rings)) return _finish(call, call._joined ? tr('Call ended') : null, tell: call._joined ? 'over' : null);
+    }
+    if (here) _adapt(call);
+    notifyListeners();
+  }
+
+  /// Tells the group, and who is the last one writes the line in the chat.
+  void _leave(Call call, GroupCall group, {String? tell}) {
+    for (final f in group.people.values) {
+      f.patience?.cancel();
+      f
+        ..connected = f.loud = f.tried = false
+        ..again = 0;
+    }
+    if (!call._joined) {
+      if (tell == 'declined') unawaited(_say(call.chat, call.id, 'no', const {}, false, true));
+      return;
+    }
+    final last = group.people.isEmpty;
+    unawaited(_say(call.chat, call.id, 'bye', {if (last) 'last': 'true'}, false, last));
+    call._joined = false;
+    if (last) _going.remove(call.chat);
+    if (!last || tell == 'moved') return;
+    final talked = call.since != null;
+    // Who was alone with a call that had gone on without them says nothing.
+    if (!talked && call.phase != CallPhase.calling) return;
+    _client.sendAside(
+        call.chat,
+        CallNote(talked ? CallOutcome.talked : CallOutcome.missed, talked ? DateTime.now().toUtc().difference(group.since) : Duration.zero).message,
+        id: 'callend-${talked ? '' : 'missed-'}${call.id}');
+  }
+
   Future<void> _accept(Call call, String answer) async {
     try {
-      await _sound?.accept(answer);
+      await _pair?.accept(answer);
     } catch (_) {
       _finish(call, tr('Connection failed'), tell: 'lost');
     }
@@ -778,13 +1209,15 @@ class Calls extends ChangeNotifier {
   @override
   void dispose() {
     if (busy) {
-      unawaited(_tell(_call!, 'end', {'why': 'over', 'for': ?_peer}));
-      unawaited(_system.ended(_call!.id));
+      final call = _call!;
+      call.group != null ? _leave(call, call.group!, tell: 'over') : unawaited(_tell(call, 'end', {'why': 'over', 'for': ?_peer}));
+      unawaited(_system.ended(call.id));
       _release();
     }
     _patience?.cancel();
     _again?.cancel();
     _goodbye?.cancel();
+    _sweep?.cancel();
     lessData.removeListener(_weigh);
     _system.metered.removeListener(_weigh);
     // Unless somebody else listens there by now: other_accounts.dart.
@@ -807,6 +1240,7 @@ final callsProvider = Provider<Calls?>((ref) {
   final calls = Calls(
     client: client,
     media: ref.watch(callMediaProvider),
+    groupMedia: ref.watch(groupMediaProvider),
     ringer: ref.watch(ringerProvider),
     system: ref.watch(callSystemProvider),
     accounts: (

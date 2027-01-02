@@ -16,6 +16,7 @@ import '../voice/voice.dart' show clock;
 import 'voice_view.dart' show RecordingBar;
 import 'games/call_games.dart';
 import 'games/game_panel.dart' show openGameProvider;
+import 'group_call_view.dart';
 import 'session_icon.dart';
 import '../words/tr.dart';
 
@@ -93,6 +94,11 @@ class _CallCoverState extends ConsumerState<CallCover> {
           setState(() => _small = call.id);
           joinAsked(ref, calls, client, call, asked);
         }, onNo: () => calls.notNow(asked.id));
+        if (small && call.group != null) {
+          // Only who is in the corner of a game can be seen.
+          final front = calls.inGame && call.theirCamera ? call.group!.front?.by : null;
+          scheduleMicrotask(() => calls.sees({for (final by in call.group!.people.keys) by: by == front ? Shown.corner : Shown.hidden}));
+        }
         return _around(
           small ? _CallBar(call, name: _nameOf(client, call), onOpen: () => setState(() => _small = null), below: ask) : null,
           small ? null : _CallScreen(call, calls: calls, client: client, several: several, onSmaller: () => setState(() => _small = call.id), onPlay: () => _play(calls, client, call), ask: ask),
@@ -334,6 +340,7 @@ class _CallScreenState extends State<_CallScreen> {
 
   Widget _call(BuildContext context) {
     final call = widget.call, calls = widget.calls;
+    if (call.group != null && (call.phase == CallPhase.talking || call.phase == CallPhase.connecting)) return _group(context);
     final theirs = call.phase == CallPhase.talking && call.theirCamera;
     // To check how one looks before they pick up.
     final own = call.camera && (call.phase == CallPhase.calling || call.phase == CallPhase.connecting);
@@ -472,9 +479,18 @@ class _CallScreenState extends State<_CallScreen> {
               ...who,
               const Spacer(flex: 2),
             ],
+            ..._foot(call, calls, short: short),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A game to play, and the buttons.
+  List<Widget> _foot(Call call, Calls calls, {required bool short}) => [
             if (widget.ask case final ask?)
               ask
-            else if (call.phase == CallPhase.talking && !toSelf && !call.locked)
+            else if (call.phase == CallPhase.talking && call.chat != widget.client.account && !call.locked)
               Padding(
                 padding: EdgeInsets.only(bottom: short ? 8 : 16),
                 child: FilledButton.tonalIcon(onPressed: widget.onPlay, icon: const Icon(Icons.sports_esports_outlined), label: Text(calls.inGame ? tr('Back to the game') : tr('Play a game'))),
@@ -482,7 +498,7 @@ class _CallScreenState extends State<_CallScreen> {
             Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, short ? 12 : 40),
               child: call.leaving
-                  ? _Leave(call.chat, client: client, onDone: calls.end)
+                  ? _Leave(call.chat, client: widget.client, onDone: calls.end)
                   // Large text has to fit too.
                   : FittedBox(
                       fit: BoxFit.scaleDown,
@@ -518,7 +534,56 @@ class _CallScreenState extends State<_CallScreen> {
                       ),
                     ),
             ),
-          ],
+      ];
+
+  /// One large in a group, with the others small, or all alike. Null: as it
+  /// fits what there is to see.
+  bool? _large;
+
+  Widget _group(BuildContext context) {
+    final call = widget.call, calls = widget.calls, group = call.group!;
+    final large = group.people.isNotEmpty && (_large ?? group.people.values.any((f) => f.screen));
+    final short = MediaQuery.sizeOf(context).height < 480;
+    return Theme(
+      data: ThemeData(brightness: Brightness.dark, fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily),
+      child: Builder(
+        builder: (context) => Material(
+          color: Colors.black,
+          child: SafeArea(
+            child: Column(
+              children: [
+                SizedBox(
+                  height: short ? 44 : 56,
+                  child: Row(
+                    children: [
+                      IconButton(onPressed: widget.onSmaller, icon: Icon(Icons.keyboard_arrow_down, size: 32, semanticLabel: tr('Back to chats'))),
+                      Expanded(
+                        child: _Ticking((_) => Text('${_nameOf(widget.client, call)} · ${_words(call, false)}', textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
+                      ),
+                      if (call.camera && !call.shows && _phone) IconButton(onPressed: calls.flip, icon: Icon(Icons.cameraswitch, semanticLabel: tr('Other camera'))),
+                      IconButton(
+                        onPressed: group.people.isEmpty ? null : () => setState(() => _large = !large),
+                        icon: Icon(large ? Icons.grid_view : Icons.picture_in_picture_alt, semanticLabel: large ? tr('Show everyone the same size') : tr('Show who speaks large')),
+                      ),
+                    ],
+                  ),
+                ),
+                if (call.problem ?? (call.shows ? tr('You\'re sharing your screen') : null) case final words?)
+                  Padding(padding: const EdgeInsets.fromLTRB(24, 0, 24, 8), child: Text(words, textAlign: TextAlign.center)),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: GroupFaces(call, calls: calls, client: widget.client, speaker: large, onLarge: (by) {
+                      setState(() => _large = by != null);
+                      calls.pin(by);
+                    }),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ..._foot(call, calls, short: short),
+              ],
+            ),
+          ),
         ),
       ),
     );

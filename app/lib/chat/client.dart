@@ -635,7 +635,7 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     if (_closed) return;
     _heardPicture(message);
     _heardName(message);
-    if (groups.heard(message) || themes.heard(message) || history.heard(message) || omemo.heard(message) || _heardMenu(message) || _heardCall(message)) return;
+    if (_heardCall(message) || groups.heard(message) || themes.heard(message) || history.heard(message) || omemo.heard(message) || _heardMenu(message)) return;
     final m = Incoming.parse(message, account: account);
     if (m == null) return;
     if ((m.sealed == null || hides(m.chat)) && _opening == 0) return _take(m, caughtUp: _caughtUp);
@@ -919,8 +919,11 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   /// this account.
   void Function(String chat, bool mine, Map<String, Object?> said)? onCall;
 
-  /// Calls go to people, and between the account's own devices.
-  bool canCall(String chat) => !isAgent(chat) && !isBot(chat) && !groups.has(chat) && encryptsTo(chat);
+  /// Calls go to people and groups, and between the account's own devices.
+  bool canCall(String chat) => switch (groups[chat]) {
+        final group? => group.accepted && group.members.length > 1,
+        _ => !isAgent(chat) && !isBot(chat) && encryptsTo(chat),
+      };
 
   List<Relay> _relays = const [];
   DateTime? _relaysUntil;
@@ -997,14 +1000,18 @@ class ChatClient extends ChangeNotifier implements LinkListener {
   }
 
   /// False when it didn't get out.
-  Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false}) async {
+  /// [rings] and [over] are for the server, which reads nothing else of it:
+  /// notifications come and go by them.
+  Future<bool> sendCall(String chat, Map<String, Object?> what, {bool rings = false, bool over = false}) async {
     if (_closed || _state != LinkState.online) return false;
     // Android's side goes by these: Ring.kt.
-    final over = what['what'] == 'answer' || what['what'] == 'end';
+    final group = groups[chat];
+    if (group == null) over = what['what'] == 'answer' || what['what'] == 'end';
     final id = rings ? 'call-${what['id']}' : over ? 'callend-${what['id']}-${_newId()}' : _newId();
     try {
-      final sealed = await omemo.seal(chat, jsonEncode(what));
-      return !_closed && sealed != null && await _link.send(callMessage(chat, id, sealed, rings: rings, over: over));
+      final others = group == null ? null : [for (final m in group.members.keys) if (m != account) m];
+      final sealed = await omemo.seal(chat, jsonEncode(what), members: others);
+      return !_closed && sealed != null && await _post(callMessage(chat, id, sealed, rings: rings, over: over, last: what['last'] == 'true'));
     } on SealError {
       return false;
     } on LinkError {
@@ -1014,9 +1021,9 @@ class ChatClient extends ChangeNotifier implements LinkListener {
 
   /// Declines a call from its notification, for all devices of this account.
   Future<bool> declineCall(String chat, String id) {
-    final said = {'id': id, 'what': 'end', 'by': 'notification', 'at': DateTime.now().toUtc().toIso8601String(), 'why': 'declined'};
+    final said = {'id': id, 'what': groups.has(chat) ? 'no' : 'end', 'by': 'notification', 'who': account, 'at': DateTime.now().toUtc().toIso8601String(), 'why': 'declined'};
     onCall?.call(chat, true, said);
-    return sendCall(chat, said);
+    return sendCall(chat, said, over: true);
   }
 
   /// True when [message] is about a call.
@@ -1024,18 +1031,21 @@ class ChatClient extends ChangeNotifier implements LinkListener {
     final m = uncopied(message, account);
     final call = m?.firstTag('call', xmlns: callNs);
     if (m == null || call == null) return false;
-    final from = bare('${m.attributes['from'] ?? account}').toLowerCase();
+    final room = m.attributes['type'] == 'groupchat' ? bare('${m.attributes['from']}').toLowerCase() : null;
+    if (room != null && !groups.has(room)) return true;
+    // In a group each goes by their address. That it is theirs, the keys tell.
+    final from = (room == null ? bare('${m.attributes['from'] ?? account}') : '${m.attributes['from']}'.split('/').skip(1).join('/')).toLowerCase();
     final mine = from == account;
-    final chat = mine ? bare('${m.attributes['to'] ?? account}').toLowerCase() : from;
+    final chat = room ?? (mine ? bare('${m.attributes['to'] ?? account}').toLowerCase() : from);
     final sealed = call.firstTag('encrypted', xmlns: omemoNs);
-    if (sealed == null || m.attributes['type'] == 'error' || !mine && !_contacts.containsKey(from)) return true;
+    if (sealed == null || m.attributes['type'] == 'error' || room == null && !mine && !_contacts.containsKey(from)) return true;
     unawaited(omemo.inTurn(() async {
       final opened = await omemo.open(sealed, from);
       if (_closed) return;
       store.keys.commit();
       // Not from a device that was switched off.
       if (opened == null || opened.secrecy != Secrecy.encrypted) return;
-      if (jsonDecode(opened.text) case final Map<String, Object?> said) onCall?.call(chat, mine, said);
+      if (jsonDecode(opened.text) case final Map<String, Object?> said) onCall?.call(chat, mine, {...said, 'who': from});
     }).whenComplete(() => omemo.settle(_answers)).catchError((Object _) {}));
     return true;
   }

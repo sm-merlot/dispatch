@@ -2193,4 +2193,10 @@ const inGerman = {
   'Not now': 'Jetzt nicht',
   'Back to the game': 'Zurück zum Spiel',
   'Once a day, your approved devices send each other what one of them is missing.': 'Einmal am Tag schicken sich deine freigegebenen Geräte, was einem davon fehlt.',
+  'The call is full: {0} people at most': 'Der Anruf ist voll: höchstens {0} Personen',
+  'Call in progress': 'Laufender Anruf',
+  'Full': 'Voll',
+  'Show everyone the same size': 'Alle gleich groß zeigen',
+  'Show who speaks large': 'Wer spricht groß zeigen',
+  'muted': 'stumm',
 };

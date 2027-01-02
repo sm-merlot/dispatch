@@ -342,7 +342,8 @@ String personWords(Contact person) => switch (person) {
 
 /// One line of a message, with the names that this device has for people.
 String previewIn(ChatClient client, String chat, ChatMessage m) {
-  final line = preview(m);
+  // In a group nobody in particular was called.
+  final line = CallNote.parse(m.body)?.outcome == CallOutcome.talked && client.groups.has(chat) ? '📞 ${CallNote.parse(m.body)!.words(mine: m.mine, toSelf: true)}' : preview(m);
   return client.mentions(chat)?.shown(line) ?? line;
 }
 

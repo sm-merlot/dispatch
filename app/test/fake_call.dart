@@ -2,25 +2,12 @@ import 'package:client/calls/media.dart';
 import 'package:client/calls/system.dart';
 import 'package:flutter/widgets.dart';
 
-class FakeSound extends CallMedia {
-  /// What the other side said.
-  String? heard;
+mixin _FakeMedia on CallMedia {
   bool muted = false, loud = false, closed = false;
 
   /// The microphone may not be used.
   bool refused = false;
 
-  @override
-  Future<String> offer() async => refused ? throw NoMicrophone() : 'offer';
-  @override
-  Future<String> answer(String offer) async {
-    if (refused) throw NoMicrophone();
-    heard = offer;
-    return 'answer';
-  }
-
-  @override
-  Future<void> accept(String answer) async => heard = answer;
   @override
   void mute(bool on) => muted = on;
   @override
@@ -53,7 +40,7 @@ class FakeSound extends CallMedia {
   /// The user lets it show the screen.
   bool allows = true;
   bool shows = false;
-  Screen? shown;
+  Screen? screen;
   @override
   Future<bool> askForScreen() async => allows;
   @override
@@ -62,15 +49,77 @@ class FakeSound extends CallMedia {
   Future<void> show(Screen? what) async {
     films = false;
     shows = true;
-    shown = what;
+    screen = what;
   }
 
   @override
   Future<void> flip() async => flips++;
   @override
-  Widget picture({required bool mine, bool whole = false}) => ColoredBox(color: mine ? const Color(0xFF557799) : const Color(0xFF997755), child: Center(child: Text(mine ? 'my picture' : 'their picture')));
+  Widget ownPicture() => fakePicture(mine: true);
+  Widget fakePicture({required bool mine}) => ColoredBox(color: mine ? const Color(0xFF557799) : const Color(0xFF997755), child: Center(child: Text(mine ? 'my picture' : 'their picture')));
   @override
   Future<void> close() async => closed = true;
+}
+
+class FakeSound extends PairMedia with _FakeMedia {
+  /// What the other side said.
+  String? heard;
+  @override
+  Future<String> offer() async => refused ? throw NoMicrophone() : 'offer';
+  @override
+  Future<String> answer(String offer) async {
+    if (refused) throw NoMicrophone();
+    heard = offer;
+    return 'answer';
+  }
+
+  @override
+  Future<void> accept(String answer) async => heard = answer;
+  @override
+  Widget theirPicture({bool whole = false}) => fakePicture(mine: false);
+}
+
+/// With each of a group: connected once both sides were told.
+class FakeGroup extends GroupMedia with _FakeMedia {
+  final did = <String>[];
+  final peers = <String>{};
+  Map<String, double> levelsNow = const {};
+  Map<String, ({Shown size, bool less})> by = const {};
+
+  /// No connection comes about.
+  bool stuck = false;
+
+  @override
+  Future<void> open() async => refused ? throw NoMicrophone() : null;
+  @override
+  Future<String> offer(String who) async {
+    did.add('offer');
+    peers.add(who);
+    return 'offer';
+  }
+
+  @override
+  Future<String> answer(String who, String offer) async {
+    did.add('answer');
+    peers.add(who);
+    if (!stuck) Future.delayed(const Duration(milliseconds: 5), () => closed ? null : onState(who, MediaState.connected));
+    return 'answer';
+  }
+
+  @override
+  Future<void> accept(String who, String answer) async {
+    did.add('accept');
+    if (!stuck) onState(who, MediaState.connected);
+  }
+
+  @override
+  Future<void> drop(String who) async => peers.remove(who);
+  @override
+  Future<void> shown(Map<String, ({Shown size, bool less})> by) async => this.by = by;
+  @override
+  Future<Map<String, double>> levels() async => levelsNow;
+  @override
+  Widget pictureOf(String who, {bool whole = false}) => fakePicture(mine: false);
 }
 
 class FakeRinger implements Ringer {
