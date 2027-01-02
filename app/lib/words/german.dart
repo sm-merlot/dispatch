@@ -2213,4 +2213,11 @@ const inGerman = {
   'You\'re in the room': 'Du bist im Raum',
   'you\'re in another game': 'du bist in einem anderen Spiel',
   'One live game at a time: {0} is still open': 'Nur ein Live-Spiel auf einmal: {0} ist noch offen',
+  'Length': 'Länge',
+  'Normal': 'Normal',
+  'Short': 'Kurz',
+  'Long': 'Lang',
+  'A point for everyone you beat': 'Ein Punkt für jeden, den du schlägst',
+  '{0} points for you!': '{0} Punkte für dich!',
+  'No points for you': 'Keine Punkte für dich',
 };

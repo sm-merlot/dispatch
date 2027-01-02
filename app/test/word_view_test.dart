@@ -174,7 +174,7 @@ void main() {
         debugShowCheckedModeBanner: false,
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () async => chosen = (await showDialog<ChosenRules>(context: context, builder: (_) => const RulesDialog(GameKind.words, group: true)))?.setup,
+            onPressed: () async => chosen = (await showDialog<ChosenRules>(context: context, builder: (_) => const RulesDialog(GameKind.words, people: 9)))?.setup,
             child: const Text('open'),
           ),
         ),

@@ -34,7 +34,7 @@ void main() {
     addTearDown(t.view.reset);
     kind = what;
     me = 'ana';
-    said = [(who: 'ana', at: DateTime(2026), body: GameMessage(kind: kind, id: 'a1', word: hideWord(setup)).text())];
+    said = [(who: 'ana', at: DateTime(2026), body: GameMessage(kind: kind, id: 'a1', rules: kind.rules, word: hideWord(setup)).text())];
     for (final who in others) {
       say(who, 'join');
     }
@@ -92,6 +92,18 @@ void main() {
     await ui.look(t, 'dots-over');
   });
 
+  testWidgets('rock, paper, scissors for a whole group', (t) async {
+    await show(t, GameKind.signs, 'seats=9;seed=4', others: ['Bob', 'Cat', 'Dora', 'Emil', 'Fay', 'Gus', 'Hugo with a long name', 'Ida']);
+    expect(find.text('First to 24 points wins'), findsOneWidget);
+    for (final (i, who) in ['ana', 'Bob', 'Cat', 'Dora', 'Emil', 'Fay', 'Gus', 'Hugo with a long name', 'Ida'].indexed) {
+      await as(t, who);
+      await tap(t, find.text(const ['rock', 'paper', 'scissors'][i % 3]));
+    }
+    await t.pumpAndSettle();
+    expect((find.text('3 points for you!').evaluate().length, find.text('Bob +3').evaluate().length), (1, 1));
+    await ui.look(t, 'signs-many');
+  });
+
   testWidgets('rock, paper, scissors: nothing shows before all have thrown', (t) async {
     await show(t, GameKind.signs, 'seats=3;seed=4;five=1;target=1');
     await tap(t, find.text('rock'));
@@ -104,9 +116,9 @@ void main() {
     await t.tap(find.text('alien'));
     await t.pump(const Duration(milliseconds: 100));
     // Still shaking.
-    expect(t.widget<Opacity>(find.ancestor(of: find.text('A point for you!'), matching: find.byType(Opacity)).first).opacity, 0);
+    expect(t.widget<Opacity>(find.ancestor(of: find.text('2 points for you!'), matching: find.byType(Opacity)).first).opacity, 0);
     await t.pumpAndSettle();
-    expect(((now().table!.round! as Signs).end?.winner, find.text('A point for you!').evaluate().length), (2, 1));
+    expect(((now().table!.round! as Signs).end?.winner, find.text('2 points for you!').evaluate().length), (2, 1));
     await ui.look(t, 'signs-over');
   });
 

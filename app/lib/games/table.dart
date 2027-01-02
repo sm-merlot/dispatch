@@ -15,7 +15,7 @@ class Setup {
   /// the game.
   final Map<String, int> choices;
 
-  static const fewest = 2, most = 6;
+  static const fewest = 2, most = 50;
   static int newSeed() => Random.secure().nextInt(0x7ffffffe) + 1;
 
   bool on(String choice, {bool or = false}) => switch (choices[choice]) { null => or, final n => n != 0 };

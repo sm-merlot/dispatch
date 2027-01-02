@@ -2220,4 +2220,11 @@ const _french = {
   'You\'re in the room': 'Tu es dans la salle',
   'you\'re in another game': 'tu es dans une autre partie',
   'One live game at a time: {0} is still open': 'Une seule partie en direct à la fois : {0} est encore ouverte',
+  'Length': 'Durée',
+  'Normal': 'Normale',
+  'Short': 'Courte',
+  'Long': 'Longue',
+  'A point for everyone you beat': 'Un point pour chaque personne que tu bats',
+  '{0} points for you!': '{0} points pour toi !',
+  'No points for you': 'Aucun point pour toi',
 };

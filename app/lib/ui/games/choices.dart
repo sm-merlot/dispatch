@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../games/dots.dart';
@@ -13,7 +15,7 @@ import '../../words/tr.dart';
 /// the usual one. [rule] says it to who plays.
 typedef Choice = ({String key, String ask, List<({int value, String label, String rule})> options});
 
-List<Choice> _choicesOf(GameKind kind) {
+List<Choice> _choicesOf(GameKind kind, int seats) {
   ({int value, String label, String rule}) option(int value, String label, String rule) => (value: value, label: label, rule: rule);
   Choice checked(String key) => (key: key, ask: tr('Allowed words'), options: [
         option(1, tr('Word list only'), tr('Only words in the word list')),
@@ -48,11 +50,17 @@ List<Choice> _choicesOf(GameKind kind) {
         ]),
       ],
     GameKind.signs => [
-        (key: Signs.target, ask: tr('Play to'), options: [
-          option(3, '3', tr('First to {0} points wins', [3])),
-          option(1, '1', tr('First point wins')),
-          option(5, '5', tr('First to {0} points wins', [5])),
-        ]),
+        if (seats == 2)
+          (key: Signs.target, ask: tr('Play to'), options: [
+            option(3, '3', tr('First to {0} points wins', [3])),
+            option(1, '1', tr('First point wins')),
+            option(5, '5', tr('First to {0} points wins', [5])),
+          ])
+        else
+          // How many points it takes depends on how many join.
+          (key: Signs.target, ask: tr('Length'), options: [
+            for (final (value, label) in [(3, tr('Normal')), (1, tr('Short')), (5, tr('Long'))]) option(value, label, tr('A point for everyone you beat')),
+          ]),
         (key: Signs.five, ask: tr('Moves'), options: [
           option(0, '✊ ✋ ✌️', tr('Rock beats scissors, scissors beat paper, paper beats rock')),
           option(1, '✊ ✋ ✌️ 🦎 👽', tr('Rock beats scissors and lizard, paper beats rock and alien, scissors beat paper and lizard, the lizard beats paper and alien, the alien beats rock and scissors')),
@@ -68,17 +76,19 @@ List<Choice> _choicesOf(GameKind kind) {
 
 /// The rules of a game that were chosen at its start, a line each.
 List<String> rulesOf(GameKind kind, Setup setup) => [
-      for (final c in _choicesOf(kind)) (c.options.where((o) => o.value == setup.choices[c.key]).firstOrNull ?? c.options.first).rule,
+      for (final c in _choicesOf(kind, setup.seats)) (c.options.where((o) => o.value == setup.choices[c.key]).firstOrNull ?? c.options.first).rule,
     ];
 
 /// What was chosen for a new game. [level]: against the computer.
 typedef ChosenRules = ({Setup setup, int match, Level? level});
 
-/// Asks for the rules of a new game. [alone]: and against whom.
+/// Asks for the rules of a new game, in a chat of so many [people]. [alone]: and
+/// against whom.
 class RulesDialog extends StatefulWidget {
-  const RulesDialog(this.kind, {super.key, required this.group, this.alone = false});
+  const RulesDialog(this.kind, {super.key, required this.people, this.alone = false});
   final GameKind kind;
-  final bool group, alone;
+  final int people;
+  final bool alone;
 
   @override
   State<RulesDialog> createState() => _RulesDialogState();
@@ -88,9 +98,10 @@ class _RulesDialogState extends State<RulesDialog> {
   /// The one from before.
   static Level _last = Level.medium;
   late Level? _level = widget.alone ? _last : null;
-  late int _seats = widget.group ? widget.kind.mostSeats : 2;
+  late final _most = max(2, min(widget.people, widget.kind.mostSeats));
+  late int _seats = _most;
   int _match = 1;
-  late final _all = _choicesOf(widget.kind);
+  late final _all = _choicesOf(widget.kind, _most);
   late final _chosen = {for (final c in _all) c.key: c.options.first.value};
 
   /// Numbers go up, whichever is the usual one.
@@ -129,8 +140,9 @@ class _RulesDialogState extends State<RulesDialog> {
                 _level?.index ?? -1,
                 (n) => _level = n < 0 ? null : Level.values[n],
               ),
-            if (widget.group && widget.kind.mostSeats > 2)
-              choose(tr('Players'), [for (var n = 2; n <= widget.kind.mostSeats; n++) (n, '$n')], _seats, (n) => _seats = n),
+            // All throw at once, so nobody has to wait for many.
+            if (_most > 2 && widget.kind != GameKind.signs)
+              choose(tr('Players'), [for (var n = 2; n <= _most; n++) (n, '$n')], _seats, (n) => _seats = n),
             if (widget.kind.inMatches) choose(tr('Rounds'), [for (final n in Match.choices) (n, '$n')], _match, (n) => _match = n),
             for (final c in _all) choose(c.ask, _inOrder(c), _chosen[c.key]!, (v) => _chosen[c.key] = v),
           ],

@@ -38,7 +38,7 @@ void main() {
       for (var seed = 1; seed <= 3; seed++) {
         final chance = Random(seed * 100 + i);
         final setup = Setup(seats: 2, seed: seed * 7919, choices: choices);
-        var round = Game.all([(who: me, at: DateTime(2026), body: GameMessage(kind: kind, id: 'g', word: hideWord(setup.text)).text())], other: (_) => bot)['g']!.table!.round!;
+        var round = Game.all([(who: me, at: DateTime(2026), body: GameMessage(kind: kind, id: 'g', rules: kind.rules, word: hideWord(setup.text)).text())], other: (_) => bot)['g']!.table!.round!;
         var moves = 0;
         while (round.end == null) {
           expect(moves++, lessThan(3000));
@@ -60,7 +60,7 @@ void main() {
 
   test('what it reads: its own cards only, and how to answer', () {
     Game after(GameKind kind, List<(String, String)> said) => Game.all([
-          (who: me, at: DateTime(2026), body: GameMessage(kind: kind, id: 'g', word: hideWord(const Setup(seats: 2, seed: 5).text)).text()),
+          (who: me, at: DateTime(2026), body: GameMessage(kind: kind, id: 'g', rules: kind.rules, word: hideWord(const Setup(seats: 2, seed: 5).text)).text()),
           for (final (i, (who, play)) in said.indexed) (who: who, at: DateTime(2026), body: GameMessage(kind: kind, id: 'g', move: i + 1, play: play).text()),
         ], other: (_) => bot)['g']!;
 
