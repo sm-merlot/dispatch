@@ -1,5 +1,15 @@
 # dispatch-app
 
+## 0.142.0
+
+### Minor Changes
+
+- 09e22ba: Everyone in a group chat has their own colour: their name, and a tint of their bubbles.
+- e619b47: Results of single player games have a button to play the same game yourself.
+- 12bd4dc: Rock, paper, scissors has room for everyone in a group. You get a point for everyone you beat.
+- 3834895: Live games: go back to your chats and stay in the game and its voice chat. A bar at the top leads back. A live game stays at the top of its chat, with who is in the room, and there is one at a time. Whoever sent the invitation can close the room for everyone, and you can't end up in a room twice any more. During a game you see who is in the voice chat, who is muted and who is speaking.
+- bd876fd: Missed the start of a live game? Watch it, join the voice chat, and play along in the next round.
+
 ## 0.141.0
 
 ### Minor Changes
