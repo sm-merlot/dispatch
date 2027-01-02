@@ -25,6 +25,7 @@ import 'ui/app_lock.dart';
 import 'ui/call_view.dart';
 import 'ui/editing_shortcuts.dart';
 import 'ui/fast/nicknames.dart';
+import 'ui/fast/live.dart';
 import 'ui/games/call_games.dart' show appNavigator;
 import 'ui/home_screen.dart';
 import 'ui/looks.dart';
@@ -96,7 +97,7 @@ class ClientApp extends ConsumerWidget {
         theme: appTheme(style, Brightness.light),
         darkTheme: appTheme(style, Brightness.dark),
         themeMode: mode,
-        builder: (_, child) => EditingShortcuts(child: CallCover(child: LockGate(child: child!))),
+        builder: (_, child) => EditingShortcuts(child: CallCover(child: LockGate(child: LiveCover(child: child!)))),
         home: InvitationGate(child: switch (ref.watch(configProvider)) {
           // Either will do: a board server, or an account to chat with.
           AsyncData(value: null) || AsyncError() => switch (ref.watch(accountProvider)) {

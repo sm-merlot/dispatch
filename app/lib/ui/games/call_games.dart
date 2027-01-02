@@ -8,8 +8,9 @@ import '../../chat/state.dart';
 import '../../games/game.dart';
 import '../../games/invite.dart';
 import '../../games/play.dart';
+import '../../games/result.dart';
 import '../../words/tr.dart';
-import '../fast/room_screen.dart';
+import '../fast/live.dart';
 import 'game_panel.dart';
 import 'new_game.dart';
 
@@ -34,6 +35,7 @@ AskedGame? askedIn(Calls calls, ChatClient client, Call call) {
     if (m.retracted) continue;
     final AskedGame asked;
     if (Invite.parse(m.body) case final invite?) {
+      if (client.hasClosed(call.chat, invite, m)) continue;
       asked = AskedGame(invite.room, invite.kind.title, invite: invite);
     } else if (GameMessage.parse(m.body) case final game? when game.move == null && !game.over) {
       final now = client.games(call.chat)[game.id];
@@ -62,7 +64,7 @@ void joinAsked(WidgetRef ref, Calls calls, ChatClient client, Call call, AskedGa
   final invite = asked.invite;
   if (invite == null) return _openTurns(ref, calls, client, call.chat, asked.id);
   calls.answered.add(asked.id);
-  appNavigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => RoomScreen(client, call.chat, invite)));
+  ref.read(liveGameProvider).open(LiveGame(client, call.chat, invite));
 }
 
 /// Asks which game to play with the other one. False when it is none after all.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/client.dart';
+import '../../games/result.dart';
 import '../../games/battleships.dart';
 import '../../games/brawl.dart';
 import '../../games/chess.dart';
@@ -23,7 +24,7 @@ import 'choices.dart';
 import 'word_view.dart';
 import 'game_sign.dart';
 import '../../words/tr.dart';
-import '../fast/room_screen.dart';
+import '../fast/live.dart';
 
 /// Asks which game, and for what it needs. Returns the id of the game that was
 /// begun in [chat], or null. [onChosen]: one was chosen, which may have a screen
@@ -36,6 +37,15 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat, {V
   // Those need eyes and thumbs.
   final live = !client.isModel(chat) && await client.hasLiveGames();
   if (!context.mounted) return null;
+  // One live game at a time: in this chat, and for this user.
+  final container = ProviderScope.containerOf(context), now = container.read(liveGameProvider), last = alone ? null : client.lastInvite(chat);
+  var busy = !alone && now.active ? now.game!.invite.kind : null;
+  if (busy == null && last != null && mayBeOn(last.at)) {
+    final there = await peekInto(container.read(peekProvider), client, last.invite.room).timeout(const Duration(seconds: 2), onTimeout: () => null);
+    if ((there?.people ?? 0) > 0) busy = last.invite.kind;
+  }
+  if (!context.mounted) return null;
+  final taken = busy == null ? null : tr('One live game at a time: {0} is still open', [busy.title]);
   final kind = await showModalBottomSheet<Object>(
     context: context,
     showDragHandle: true,
@@ -57,13 +67,14 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat, {V
                 padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
                 child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
               ),
+              if (games.first is FastKind && taken != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: Text(taken)),
               GridView.extent(
                 maxCrossAxisExtent: 124,
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                children: [for (final g in games) _GameTile(g, off: g is GameKind && !fits(g))],
+                children: [for (final g in games) _GameTile(g, off: g is GameKind && !fits(g) ? tr('Needs other players') : g is FastKind ? taken : null)],
               ),
             ],
         ],
@@ -77,9 +88,11 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat, {V
     return null;
   }
   if (kind is FastKind) {
-    await navigator.push(MaterialPageRoute<void>(builder: (_) => !alone && !client.takesOptions(chat)
-            ? RoomScreen.invites(client, chat, kind)
-            : kind == FastKind.dustUp
+    if (!alone && !client.takesOptions(chat)) {
+      ProviderScope.containerOf(navigator.context).read(liveGameProvider).open(LiveGame.invites(client, chat, kind));
+      return null;
+    }
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => kind == FastKind.dustUp
                 ? BrawlScreen(client: client, chat: chat)
                 : StartScreen(kind)));
     return null;
@@ -112,10 +125,11 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat, {V
 
 /// A game to choose, as a square. What it is like shows on a long press.
 class _GameTile extends StatelessWidget {
-  const _GameTile(this.game, {this.off = false});
+  const _GameTile(this.game, {this.off});
 
-  /// To see, but not to choose, so that it doesn't seem to be gone.
-  final bool off;
+  /// Why it is there to see, but not to choose, so that it doesn't seem to be
+  /// gone.
+  final String? off;
 
   /// A [GameKind], a [FastKind] or a [SoloKind].
   final Object game;
@@ -156,23 +170,23 @@ class _GameTile extends StatelessWidget {
       final SoloKind kind => (kind.title, kind.about, FittedBox(child: Text(kind.sign))),
       _ => throw ArgumentError(game),
     };
-    final hint = off ? tr('Needs other players') : about;
+    final hint = off ?? about;
     return Tooltip(
       message: hint,
-      triggerMode: off ? TooltipTriggerMode.tap : null,
+      triggerMode: off != null ? TooltipTriggerMode.tap : null,
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
-        enabled: !off,
+        enabled: off == null,
         hint: hint,
         child: Opacity(
-          opacity: off ? 0.4 : 1,
+          opacity: off != null ? 0.4 : 1,
           child: Material(
             color: theme.colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(16),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: off ? null : () => Navigator.of(context).pop(game),
+              onTap: off != null ? null : () => Navigator.of(context).pop(game),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
                 child: Column(

@@ -378,6 +378,18 @@ void main() {
     await frames(t, 110);
     expect(find.text('Ana'), findsWidgets);
     await ui.picture(t, 'talk');
+    // Also who says nothing is in the list, and who is muted.
+    Color? name() => t.widgetList<Text>(find.text('Ana')).map((w) => w.style?.color).where((c) => c == const Color(0xff7dffa0)).firstOrNull;
+    expect((name() != null, find.byIcon(Icons.mic).evaluate().length), (true, 2));
+    media.levelsNow = {};
+    ana.mute(true);
+    await pass();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pump();
+    expect((name() != null, find.byIcon(Icons.mic).evaluate().length, find.byIcon(Icons.mic_off).evaluate().length), (false, 1, 1));
+    expect(find.text('Ana'), findsWidgets);
+    await ui.picture(t, 'talk-muted');
+    ana.mute(false);
     await t.tap(find.byTooltip('Mute'));
     await pass();
     expect(media.muted, true);

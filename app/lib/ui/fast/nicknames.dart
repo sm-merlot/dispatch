@@ -110,7 +110,7 @@ class _NamingState extends State<_Naming> {
       );
 }
 
-/// The seat in the last game with others: with its key one can go back to it,
+/// The seat in the last room with others: with its key one can go back to it,
 /// also when the app was closed in the meantime.
 class LastSeat extends ValueNotifier<({String room, String key})?> {
   LastSeat() : super(null);

@@ -63,6 +63,7 @@ import 'form_card.dart';
 import 'forward_screen.dart';
 import 'games/game_panel.dart';
 import 'games/new_game.dart';
+import 'fast/live.dart';
 import 'group_call_view.dart';
 import 'group_screen.dart';
 import 'host_window.dart';
@@ -514,6 +515,7 @@ class _ChatState extends ConsumerState<_Chat> with WidgetsBindingObserver {
               children: [
                 LinkNotice(client),
                 GoingCall(client: client, chat: chat),
+                LiveDock(client, chat),
                 if (!client.takesOptions(chat))
                   GameDock(
                     client: client,

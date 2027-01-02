@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -25,7 +26,7 @@ type app struct {
 }
 
 func serve(t *testing.T) (*Server, string) {
-	s := &Server{Allowed: func(r *http.Request) bool { return r.Header.Get("No") == "" }, Away: 300 * time.Millisecond}
+	s := &Server{Allowed: func(r *http.Request) bool { return r.Header.Get("No") == "" }, Away: 300 * time.Millisecond, Silent: 2 * time.Second}
 	mux := http.NewServeMux()
 	mux.Handle("GET /v1/play/{room}", s)
 	h := httptest.NewServer(mux)
@@ -342,5 +343,96 @@ func TestTell(t *testing.T) {
 	}
 	if n > mostTells {
 		t.Fatalf("%d came through", n)
+	}
+}
+
+func TestWhoIsSilentIsGone(t *testing.T) {
+	s, url := serve(t)
+	s.Silent = 300 * time.Millisecond
+	ana := join(t, url+name, "ana", 0)
+	ben := join(t, url+name, "ben", 0)
+	if m := ben.hear("ben"); len(m["players"].([]any)) != 2 {
+		t.Fatal(m)
+	}
+	// Ana's computer sleeps. Ben's goes on.
+	_ = ana
+	for range 6 {
+		time.Sleep(100 * time.Millisecond)
+		ben.say(map[string]any{"ping": 1})
+	}
+	for {
+		if m := ben.hear("players"); len(m["players"].([]any)) == 1 && m["you"] == 0.0 {
+			break
+		}
+	}
+}
+
+func TestClosedForAll(t *testing.T) {
+	_, url := serve(t)
+	ana, ben := join(t, url+name, "ana", 0), join(t, url+name, "ben", 0)
+	ana.hear("ben")
+	// Not in the middle of a game.
+	ana.say(map[string]any{"start": "go"})
+	ben.hear("seed")
+	ana.say(map[string]any{"close": true})
+	ben.until(func([]uint16) bool { return len(ben.ticks) >= 10 })
+	ana.say(map[string]any{"stop": true})
+	ben.hear("players")
+	ana.say(map[string]any{"close": true})
+	for _, a := range []*app{ana, ben} {
+		for {
+			if _, _, err := a.read(); err != nil {
+				if c := (websocket.CloseError{}); !errors.As(err, &c) || c.Code != websocket.StatusPolicyViolation || c.Reason != "closed" {
+					t.Error(err)
+				}
+				break
+			}
+		}
+	}
+}
+
+func TestHowManyAreThere(t *testing.T) {
+	s, url := serve(t)
+	ask := func() (p peek) {
+		t.Helper()
+		got, err := http.Get("http" + strings.TrimPrefix(url, "ws") + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer got.Body.Close()
+		if err := json.NewDecoder(got.Body).Decode(&p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := ask(); p != (peek{}) || len(s.rooms) != 0 {
+		t.Error("asking made a room", p)
+	}
+	ana := join(t, url+name, "ana", 0)
+	ana.hear("ana")
+	join(t, url+name, "ben", 0)
+	ana.hear("ben")
+	if p := ask(); p != (peek{People: 2}) {
+		t.Error(p)
+	}
+	ana.say(map[string]any{"start": "go"})
+	ana.hear("seed")
+	if p := ask(); p != (peek{People: 2, Playing: true}) {
+		t.Error(p)
+	}
+}
+
+func TestNothingHappensForTooLong(t *testing.T) {
+	s, url := serve(t)
+	s.Lobby = 500 * time.Millisecond
+	ana := join(t, url+name, "ana", 0)
+	ana.hear("ana")
+	for {
+		if _, _, err := ana.read(); err != nil {
+			if c := (websocket.CloseError{}); !errors.As(err, &c) || c.Reason != "closed" {
+				t.Error(err)
+			}
+			break
+		}
 	}
 }

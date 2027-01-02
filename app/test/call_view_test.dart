@@ -13,6 +13,7 @@ import 'package:client/ui/call_devices_screen.dart';
 import 'package:client/ui/call_view.dart';
 import 'package:client/games/game.dart';
 import 'package:client/games/invite.dart';
+import 'package:client/ui/fast/live.dart';
 import 'package:client/ui/fast/room_screen.dart';
 import 'package:client/ui/games/call_games.dart';
 import 'package:client/ui/games/game_panel.dart' show openGameProvider;
@@ -599,7 +600,7 @@ void main() {
           navigatorKey: appNavigator,
           debugShowCheckedModeBanner: false,
           theme: appTheme(const Style(), Brightness.light),
-          builder: (_, child) => CallCover(child: child!),
+          builder: (_, child) => CallCover(child: LiveCover(child: child!)),
           home: _Home(() {}),
         ),
       ),
@@ -659,6 +660,7 @@ void main() {
     await t.tap(find.byIcon(Icons.keyboard_arrow_down));
     asks('m2', Invite(FastKind.kitchen, 'c' * 32).text());
     await t.pump();
+    expect(find.bySemanticsLabel(RegExp('^Ana')), findsOneWidget);
     await picture('call-asked-small');
     t.view.physicalSize = const Size(844, 390);
     await t.tap(find.text('Join'));
@@ -684,7 +686,7 @@ void main() {
     await t.tap(find.text('Back to the game'));
     await t.pump();
     expect((find.text('Hang up').evaluate().length, find.byType(RoomScreen).evaluate().length), (0, 1));
-    appNavigator.currentState!.pop();
+    container.read(liveGameProvider).leave();
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     expect((calls.inGame, sound.loud, system.did.last), (false, false, 'near true'));

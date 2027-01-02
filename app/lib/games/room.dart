@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../xmpp/map_server.dart';
 import 'netplay.dart';
@@ -11,8 +12,10 @@ import 'netplay.dart';
 /// Who is in a room, as each says of themselves.
 typedef Guest = Map<String, Object?>;
 
+typedef Peek = ({int people, bool playing});
+
 /// Why one is not in the room (any more).
-enum Out { full, started, gone, unreachable }
+enum Out { full, started, gone, closed, unreachable }
 
 /// A room on the play server, where people meet for a fast game. Who knows its
 /// name is invited.
@@ -68,16 +71,28 @@ class Room extends ChangeNotifier {
   /// From now on [play] is told what all press. For [onStart].
   void join(Netplay play) => _play = play;
 
-  Uri get _at {
-    final tiles = Uri.parse(server.tiles.split('{').first);
-    return Uri(scheme: tiles.scheme == 'http' ? 'ws' : 'wss', host: tiles.host, port: tiles.hasPort ? tiles.port : null, path: '/v1/play/$name');
+  static Uri _at(MapServer server, String name, {required bool stay}) {
+    final tiles = Uri.parse(server.tiles.split('{').first), plain = tiles.scheme == 'http';
+    return Uri(scheme: stay ? (plain ? 'ws' : 'wss') : tiles.scheme, host: tiles.host, port: tiles.hasPort ? tiles.port : null, path: '/v1/play/$name');
+  }
+
+  /// How many are in the room [name], for who is invited. Null: a server from
+  /// before 0.39 doesn't say.
+  static Future<Peek?> peek(MapServer server, String name, http.Client by) async {
+    try {
+      final got = await by.get(_at(server, name, stay: false), headers: {'Authorization': server.authorization}).timeout(const Duration(seconds: 8));
+      if (got.statusCode != 200) return null;
+      return switch (jsonDecode(got.body)) { {'people': final int people, 'playing': final bool playing} => (people: people, playing: playing), _ => null };
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _stay() async {
     final lost = Stopwatch()..start();
     while (!_left && out == null) {
       try {
-        final socket = await _connect(_at, server.authorization);
+        final socket = await _connect(_at(server, name, stay: true), server.authorization);
         if (_left) return unawaited(socket.close());
         _socket = socket;
         _say({'key': key, 'about': _about, 'from': _play?.known ?? 0});
@@ -96,7 +111,7 @@ class Room extends ChangeNotifier {
           if (heard) lost.reset();
         }
         if (socket.closeCode == WebSocketStatus.policyViolation) {
-          out = switch (socket.closeReason) { 'full' => Out.full, 'started' => Out.started, _ => Out.gone };
+          out = switch (socket.closeReason) { 'full' => Out.full, 'started' => Out.started, 'closed' => Out.closed, _ => Out.gone };
         }
       } catch (_) {
         // Tried again below.
@@ -158,6 +173,9 @@ class Room extends ChangeNotifier {
 
   void begin(Object how) => _say({'start': how});
   void stop() => _say({'stop': true});
+
+  /// For all. Not while they play.
+  void close() => _say({'close': true});
   void press(int frame, int press) => _socket?.add((ByteData(6)..setUint32(0, frame)..setUint16(4, press)).buffer.asUint8List());
 
   @override

@@ -4,6 +4,7 @@ import 'dart:math' show min;
 import 'package:cryptography/dart.dart' show DartSha256;
 import 'package:sqlite3/sqlite3.dart';
 
+import '../games/invite.dart';
 import '../games/game.dart' show GameMessage;
 import '../games/score.dart' show Score;
 import '../omemo/keys.dart';
@@ -961,8 +962,8 @@ class ChatStore {
   /// All about games in a chat, oldest first.
   List<ChatMessage> aboutGames(String chat) => [
         for (final r in _db.select('SELECT m.*, NULL AS theirs, NULL AS ours, NULL AS changing FROM messages m '
-            'WHERE chat = ? AND substr(body, 1, 2) IN (?, ?) AND retracted = 0 ORDER BY at, seq',
-            [chat, GameMessage.shown, GameMessage.hidden]))
+            'WHERE chat = ? AND substr(body, 1, 2) IN (?, ?, ?) AND retracted = 0 ORDER BY at, seq',
+            [chat, GameMessage.shown, GameMessage.hidden, Invite.sign]))
           _read(r, 0),
       ];
 
