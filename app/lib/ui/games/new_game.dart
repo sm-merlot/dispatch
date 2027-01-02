@@ -26,8 +26,9 @@ import '../../words/tr.dart';
 import '../fast/room_screen.dart';
 
 /// Asks which game, and for what it needs. Returns the id of the game that was
-/// begun in [chat], or null.
-Future<String?> newGame(BuildContext context, ChatClient client, String chat) async {
+/// begun in [chat], or null. [onChosen]: one was chosen, which may have a screen
+/// of its own.
+Future<String?> newGame(BuildContext context, ChatClient client, String chat, {VoidCallback? onChosen}) async {
   final navigator = Navigator.of(context);
   // The computer plays what agents play.
   final alone = chat == client.account;
@@ -70,6 +71,7 @@ Future<String?> newGame(BuildContext context, ChatClient client, String chat) as
     ),
   );
   if (kind == null || !navigator.mounted) return null;
+  onChosen?.call();
   if (kind is SoloKind) {
     await navigator.push(MaterialPageRoute<void>(builder: (_) => kind.screen(client)));
     return null;

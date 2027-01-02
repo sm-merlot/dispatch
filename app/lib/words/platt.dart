@@ -2159,4 +2159,8 @@ const inPlatt = {
   'That time is over.': 'Die Zitt ìsch schùnn erùm.',
   'How often?': 'Wie òft?',
   'None, only for me': 'Kèner, nùmme fer mìsch',
+  'Play a game': 'Ebbs schbiele',
+  'Play {0}?': '{0} schbiele?',
+  'Not now': 'Jetz nìtt',
+  'Back to the game': 'Zerìck zùm Schbiel',
 };

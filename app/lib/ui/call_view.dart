@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -10,8 +11,11 @@ import '../calls/system.dart';
 import '../chat/client.dart';
 import '../chat/state.dart';
 import '../chat/store.dart';
+import '../sound/sounds.dart';
 import '../voice/voice.dart' show clock;
 import 'voice_view.dart' show RecordingBar;
+import 'games/call_games.dart';
+import 'games/game_panel.dart' show openGameProvider;
 import 'session_icon.dart';
 import '../words/tr.dart';
 
@@ -45,6 +49,13 @@ class _CallCoverState extends ConsumerState<CallCover> {
       if (_phone) ref.read(callsProvider)?.hidden(on);
     }
 
+    // A game with turns is over for the call once it is closed. A rematch goes on.
+    ref.listenManual(openGameProvider, (before, now) {
+      final calls = ref.read(callsProvider);
+      if (calls == null || before == null || before.id == now?.id || !calls.playsNow(before.id)) return;
+      if (now != null && now.chat == before.chat) calls.plays(now.id, true);
+      calls.plays(before.id, false);
+    });
     _life = AppLifecycleListener(onHide: () => hidden(true), onShow: () => hidden(false));
   }
 
@@ -65,6 +76,7 @@ class _CallCoverState extends ConsumerState<CallCover> {
       listenable: Listenable.merge([calls, client, floating]),
       builder: (context, _) {
         final call = calls.call;
+        sounds.calling = calls.busy;
         // Not the chats, while the small window goes.
         if (floating.value) return _around(null, call == null ? const ColoredBox(color: Colors.black) : _Floating(call, calls: calls, client: client));
         if (call == null) return _around(null, null);
@@ -76,16 +88,29 @@ class _CallCoverState extends ConsumerState<CallCover> {
           WidgetsBinding.instance.addPostFrameCallback((_) => WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(system.covered())));
           WidgetsBinding.instance.scheduleFrame();
         }
+        final asked = askedIn(calls, client, call);
+        final ask = asked == null ? null : AskedCard(asked, onPlay: () {
+          setState(() => _small = call.id);
+          joinAsked(ref, calls, client, call, asked);
+        }, onNo: () => calls.notNow(asked.id));
         return _around(
-          small ? _CallBar(call, name: _nameOf(client, call), onOpen: () => setState(() => _small = null)) : null,
-          small ? null : _CallScreen(call, calls: calls, client: client, several: several, onSmaller: () => setState(() => _small = call.id)),
+          small ? _CallBar(call, name: _nameOf(client, call), onOpen: () => setState(() => _small = null), below: ask) : null,
+          small ? null : _CallScreen(call, calls: calls, client: client, several: several, onSmaller: () => setState(() => _small = call.id), onPlay: () => _play(calls, client, call), ask: ask),
+          over: small && calls.inGame && call.theirCamera ? _Corner(onOpen: () => setState(() => _small = null), child: calls.picture(mine: false, whole: call.theirScreen)) : null,
         );
       },
     );
   }
 
+  /// The call goes on in small, and comes back when no game was chosen.
+  Future<void> _play(Calls calls, ChatClient client, Call call) async {
+    setState(() => _small = call.id);
+    if (calls.inGame) return;
+    if (!await playInCall(ref, calls, client, call) && mounted && _small == call.id) setState(() => _small = null);
+  }
+
   /// The app keeps its place in the tree, or it would start anew.
-  Widget _around(Widget? bar, Widget? cover) => Stack(
+  Widget _around(Widget? bar, Widget? cover, {Widget? over}) => Stack(
         children: [
           Column(
             children: [
@@ -104,8 +129,47 @@ class _CallCoverState extends ConsumerState<CallCover> {
               ),
             ],
           ),
+          if (over != null) Positioned.fill(child: over),
           if (cover != null) Positioned.fill(child: cover),
         ],
+      );
+}
+
+/// Their picture over a game: to be moved where it isn't in the way.
+class _Corner extends StatefulWidget {
+  const _Corner({required this.onOpen, required this.child});
+  final VoidCallback onOpen;
+  final Widget child;
+
+  @override
+  State<_Corner> createState() => _CornerState();
+}
+
+class _CornerState extends State<_Corner> {
+  /// From one edge to the other, so that it stays inside when the phone turns.
+  Alignment _at = const Alignment(-1, -0.6);
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final width = math.min(box.biggest.shortestSide * 0.24, 150.0), size = Size(width, width * 4 / 3);
+            return Align(
+              alignment: _at,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: GestureDetector(
+                  onTap: widget.onOpen,
+                  onPanUpdate: (d) => setState(() => _at = Alignment(
+                        (_at.x + d.delta.dx * 2 / (box.maxWidth - size.width - 16)).clamp(-1.0, 1.0),
+                        (_at.y + d.delta.dy * 2 / (box.maxHeight - size.height - 16)).clamp(-1.0, 1.0),
+                      )),
+                  child: ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox.fromSize(size: size, child: ColoredBox(color: Colors.black, child: widget.child))),
+                ),
+              ),
+            );
+          },
+        ),
       );
 }
 
@@ -152,32 +216,39 @@ class _TickingState extends State<_Ticking> {
 }
 
 class _CallBar extends StatelessWidget {
-  const _CallBar(this.call, {required this.name, required this.onOpen});
+  const _CallBar(this.call, {required this.name, required this.onOpen, this.below});
   final Call call;
   final String name;
   final VoidCallback onOpen;
+  final Widget? below;
 
   @override
   Widget build(BuildContext context) => Material(
         color: _green,
-        child: InkWell(
-          onTap: onOpen,
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                spacing: 8,
-                children: [
-                  Icon(call.muted ? Icons.mic_off : call.camera || call.theirCamera ? Icons.videocam : Icons.call, size: 18, color: Colors.white),
-                  Expanded(
-                    child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              onTap: onOpen,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Icon(call.muted ? Icons.mic_off : call.camera || call.theirCamera ? Icons.videocam : Icons.call, size: 18, color: Colors.white),
+                      Expanded(
+                        child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                      ),
+                      _Ticking((_) => Text(_words(call, false), style: const TextStyle(color: Colors.white))),
+                    ],
                   ),
-                  _Ticking((_) => Text(_words(call, false), style: const TextStyle(color: Colors.white))),
-                ],
+                ),
               ),
             ),
-          ),
+            ?below,
+          ],
         ),
       );
 }
@@ -217,7 +288,11 @@ class _Floating extends StatelessWidget {
 }
 
 class _CallScreen extends StatefulWidget {
-  const _CallScreen(this.call, {required this.calls, required this.client, required this.several, required this.onSmaller});
+  const _CallScreen(this.call, {required this.calls, required this.client, required this.several, required this.onSmaller, required this.onPlay, this.ask});
+  final VoidCallback onPlay;
+
+  /// A game that they ask for.
+  final Widget? ask;
 
   /// There are several accounts: it says which one is called.
   final bool several;
@@ -341,6 +416,38 @@ class _CallScreenState extends State<_CallScreen> {
     final toSelf = call.chat == client.account;
     // To be read on any picture.
     final shadows = picture ? const [Shadow(blurRadius: 8)] : null;
+    final short = !picture && MediaQuery.sizeOf(context).height < 480;
+    final who = [
+      if (!picture) _Rings(
+        on: call.phase == CallPhase.ringing || call.phase == CallPhase.calling,
+        child: PersonIcon(client.person(call.chat) ?? Contact(address: call.chat), client: client, size: short ? 72 : 128),
+      ),
+      if (!picture) SizedBox(height: short ? 8 : 28),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Text(_nameOf(client, call), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: (picture ? theme.textTheme.titleLarge : theme.textTheme.headlineMedium)?.copyWith(shadows: shadows)),
+      ),
+      const SizedBox(height: 8),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: _Ticking((_) => Text(_words(call, toSelf), textAlign: TextAlign.center, style: theme.textTheme.titleMedium?.copyWith(color: picture ? null : theme.colorScheme.onSurfaceVariant, shadows: shadows))),
+      ),
+      if (widget.several && (call.phase == CallPhase.ringing || call.phase == CallPhase.arriving))
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 4, 32, 0),
+          child: Text(client.account, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
+        ),
+      if (call.shows && !call.isOver)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(tr('You\'re sharing your screen'), style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
+        ),
+      if (call.problem case final problem? when !call.isOver)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
+          child: Text(problem, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
+        ),
+    ];
     return Material(
       type: picture ? MaterialType.transparency : MaterialType.canvas,
       color: picture ? null : theme.colorScheme.surface,
@@ -359,39 +466,21 @@ class _CallScreenState extends State<_CallScreen> {
                       ),
                     ),
             ),
-            if (!picture) const Spacer(),
-            if (!picture) _Rings(
-              on: call.phase == CallPhase.ringing || call.phase == CallPhase.calling,
-              child: PersonIcon(client.person(call.chat) ?? Contact(address: call.chat), client: client, size: 128),
-            ),
-            if (!picture) const SizedBox(height: 28),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(_nameOf(client, call), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: (picture ? theme.textTheme.titleLarge : theme.textTheme.headlineMedium)?.copyWith(shadows: shadows)),
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: _Ticking((_) => Text(_words(call, toSelf), textAlign: TextAlign.center, style: theme.textTheme.titleMedium?.copyWith(color: picture ? null : theme.colorScheme.onSurfaceVariant, shadows: shadows))),
-            ),
-            if (widget.several && (call.phase == CallPhase.ringing || call.phase == CallPhase.arriving))
+            // On its side, as in a game, a phone has little room.
+            if (short) Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: Column(children: who))) else ...[
+              if (!picture) const Spacer(),
+              ...who,
+              const Spacer(flex: 2),
+            ],
+            if (widget.ask case final ask?)
+              ask
+            else if (call.phase == CallPhase.talking && !toSelf && !call.locked)
               Padding(
-                padding: const EdgeInsets.fromLTRB(32, 4, 32, 0),
-                child: Text(client.account, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
+                padding: EdgeInsets.only(bottom: short ? 8 : 16),
+                child: FilledButton.tonalIcon(onPressed: widget.onPlay, icon: const Icon(Icons.sports_esports_outlined), label: Text(calls.inGame ? tr('Back to the game') : tr('Play a game'))),
               ),
-            if (call.shows && !call.isOver)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(tr('You\'re sharing your screen'), style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
-              ),
-            if (call.problem case final problem? when !call.isOver)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
-                child: Text(problem, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium?.copyWith(shadows: shadows)),
-              ),
-            const Spacer(flex: 2),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+              padding: EdgeInsets.fromLTRB(16, 0, 16, short ? 12 : 40),
               child: call.leaving
                   ? _Leave(call.chat, client: client, onDone: calls.end)
                   // Large text has to fit too.

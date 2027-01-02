@@ -11,10 +11,16 @@ import 'package:client/chat/state.dart';
 import 'package:client/chat/store.dart';
 import 'package:client/ui/call_devices_screen.dart';
 import 'package:client/ui/call_view.dart';
+import 'package:client/games/game.dart';
+import 'package:client/games/invite.dart';
+import 'package:client/ui/fast/room_screen.dart';
+import 'package:client/ui/games/call_games.dart';
+import 'package:client/ui/games/game_panel.dart' show openGameProvider;
 import 'package:client/ui/looks.dart';
 import 'package:client/ui/theme.dart';
 import 'package:client/ui/voice_view.dart';
 import 'package:client/voice/voice.dart';
+import 'package:client/xmpp/message.dart' show Incoming;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -25,6 +31,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'fake_call.dart';
 import 'fake_link.dart';
+import 'ui_test.dart' as ui_test;
 
 const _ana = 'ana@example.org';
 
@@ -567,6 +574,137 @@ void main() {
     expect(find.textContaining('to use the microphone'), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
     expect(starts, 1, reason: 'the app under it keeps its state');
+    await t.pumpWidget(const SizedBox());
+    await client.close();
+  });
+
+  testWidgets('a game in a call: asked there, joined with one tap, and the call goes on', (t) async {
+    t.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final store = ChatStore(sqlite3.openInMemory())..setContact(const Contact(address: _ana, name: 'Ana', accepted: true));
+    final sent = <Map<String, Object?>>[];
+    final client = _Client(sent, store), sound = FakeSound(), system = FakeSystem(), all = GlobalKey();
+    await t.pumpWidget(RepaintBoundary(
+      key: all,
+      child: ProviderScope(
+        overrides: [
+          chatProvider.overrideWithValue(client),
+          callMediaProvider.overrideWithValue(() => sound),
+          ringerProvider.overrideWithValue(FakeRinger((_) {})),
+          callSystemProvider.overrideWithValue(system),
+        ],
+        child: MaterialApp(
+          navigatorKey: appNavigator,
+          debugShowCheckedModeBanner: false,
+          theme: appTheme(const Style(), Brightness.light),
+          builder: (_, child) => CallCover(child: child!),
+          home: _Home(() {}),
+        ),
+      ),
+    ));
+    Future<void> picture(String name) async {
+      final folder = Platform.environment['SHOTS'];
+      if (folder == null) return;
+      await ui_test.fonts(t);
+      await t.pump();
+      await t.runAsync(() async {
+        final image = await (all.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();
+        final png = await image.toByteData(format: ui.ImageByteFormat.png);
+        File('$folder/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+    }
+
+    // Asked before the call: not its business.
+    void asks(String id, String body) {
+      store.addAll([Incoming(chat: _ana, mine: false, at: DateTime.now().toUtc(), body: body, id: id)]);
+      client.notifyListeners();
+    }
+
+    asks('m0', Invite(FastKind.party, 'a' * 32).text());
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    final container = ProviderScope.containerOf(t.element(find.text('the app'))), calls = container.read(callsProvider)!;
+    await calls.start(_ana);
+    client.onCall!(_ana, false, {'id': '${sent.first['id']}', 'what': 'answer', 'by': 'phone', 'at': DateTime.now().toUtc().toIso8601String(), 'sdp': 'x', 'sees': 'true'});
+    await t.pump();
+    expect(find.text('Play a game'), findsNothing);
+    sound.onState(MediaState.connected);
+    await t.pump();
+    expect((find.text('Play a game').evaluate().length, sound.loud, system.did.last), (1, false, 'near true'));
+    await picture('call-play');
+
+    // Nothing chosen: back in the call.
+    await t.tap(find.text('Play a game'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 4));
+    await t.pump(const Duration(seconds: 1));
+    expect((find.text('Hang up').evaluate().length, find.text('Turn based').evaluate().length), (0, 1));
+    await picture('call-choose-game');
+    appNavigator.currentState!.pop();
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Hang up'), findsOneWidget);
+
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    asks('m1', Invite(FastKind.party, 'b' * 32).text());
+    await t.pump();
+    expect((find.text('Play Party games?').evaluate().length, find.text('Play a game').evaluate().length), (1, 0));
+    await picture('call-asked');
+    await t.tap(find.text('Not now'));
+    await t.pump();
+    expect(find.text('Play Party games?'), findsNothing);
+
+    // Also where the call is small.
+    await t.tap(find.byIcon(Icons.keyboard_arrow_down));
+    asks('m2', Invite(FastKind.kitchen, 'c' * 32).text());
+    await t.pump();
+    await picture('call-asked-small');
+    t.view.physicalSize = const Size(844, 390);
+    await t.tap(find.text('Join'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect((find.byType(RoomScreen).evaluate().length, calls.inGame, sound.loud, system.did.last), (1, true, true, 'near false'));
+    expect(find.text('Play Too many cooks?'), findsNothing);
+    client.onCall!(_ana, false, {'id': '${sent.first['id']}', 'what': 'camera', 'by': 'phone', 'at': DateTime.now().toUtc().toIso8601String(), 'on': 'true'});
+    await t.pump();
+    expect(find.text('their picture'), findsOneWidget);
+    final before = t.getCenter(find.text('their picture'));
+    await t.drag(find.text('their picture'), const Offset(300, 80));
+    await t.pump();
+    expect(t.getCenter(find.text('their picture')).dx, greaterThan(before.dx + 200));
+    await picture('call-game');
+    // On its side all of the call fits too.
+    await t.tap(find.text('their picture'));
+    await t.pump();
+    expect(find.text('Hang up'), findsOneWidget);
+    client.onCall!(_ana, false, {'id': '${sent.first['id']}', 'what': 'camera', 'by': 'phone', 'at': DateTime.now().toUtc().toIso8601String(), 'on': 'false'});
+    await t.pump();
+    await picture('call-sideways');
+    await t.tap(find.text('Back to the game'));
+    await t.pump();
+    expect((find.text('Hang up').evaluate().length, find.byType(RoomScreen).evaluate().length), (0, 1));
+    appNavigator.currentState!.pop();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect((calls.inGame, sound.loud, system.did.last), (false, false, 'near true'));
+    t.view.physicalSize = const Size(390, 844);
+
+    // One with turns opens beside the chat, until it is closed.
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    asks('m3', const GameMessage(kind: GameKind.ticTacToe, id: 'ttt').text());
+    await t.pump();
+    await t.tap(find.text('Join'));
+    await t.pump();
+    expect((container.read(openGameProvider)?.id, container.read(openChatProvider)?.key, calls.inGame, sound.loud), ('ttt', _ana, true, true));
+    container.read(openGameProvider.notifier).open(_ana, 'again');
+    await t.pump();
+    expect(calls.inGame, true);
+    container.read(openGameProvider.notifier).close();
+    await t.pump();
+    expect((calls.inGame, sound.loud, find.text('Join').evaluate().length), (false, false, 0));
+    calls.end();
+    await t.pump();
     await t.pumpWidget(const SizedBox());
     await client.close();
   });

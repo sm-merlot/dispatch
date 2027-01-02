@@ -173,6 +173,29 @@ class Calls extends ChangeNotifier {
 
   bool get busy => _call != null && !_call!.isOver;
 
+  /// The games that are open here, by their id or room: with one the phone is
+  /// held in both hands, not at the ear.
+  final _games = <String>{};
+  bool get inGame => _games.isNotEmpty;
+
+  /// Those that need not be asked about any more.
+  final answered = <String>{};
+
+  bool playsNow(String game) => _games.contains(game);
+
+  void plays(String game, bool on) {
+    if (_disposed || !(on ? _games.add(game) : _games.remove(game))) return;
+    answered.add(game);
+    final call = _call;
+    if (call != null && !call.isOver) _adapt(call);
+    notifyListeners();
+  }
+
+  void notNow(String game) {
+    answered.add(game);
+    notifyListeners();
+  }
+
   Future<bool> _tell(Call call, String what, [Map<String, String> more = const {}, bool rings = false]) => _say(call.chat, call.id, what, more, rings);
 
   Future<bool> _say(String chat, String id, String what, [Map<String, String> more = const {}, bool rings = false]) {
@@ -230,16 +253,17 @@ class Calls extends ChangeNotifier {
 
   bool _is(Call call) => !_disposed && identical(_call, call) && !call.isOver;
 
-  /// With pictures the phone is not at the ear: the speaker, and the screen
-  /// stays on.
+  /// With pictures or a game the phone is not at the ear: the speaker, and the
+  /// screen stays on.
   void _adapt(Call call) {
     if (call.since == null) return;
-    if (!call._chose && call.speaker != call._pictures) {
-      call.speaker = call._pictures;
+    final seen = call._pictures || inGame;
+    if (!call._chose && call.speaker != seen) {
+      call.speaker = seen;
       unawaited(_sound?.speaker(call.speaker, unlessHeadset: true));
     }
-    unawaited(_system.awake(call._pictures));
-    unawaited(_system.near(!call.speaker && !call._pictures));
+    unawaited(_system.awake(seen));
+    unawaited(_system.near(!call.speaker && !seen));
     // Not from the lock screen.
     unawaited(_system.floats((call.theirCamera || call.camera && !call.shows) && !call.locked));
   }

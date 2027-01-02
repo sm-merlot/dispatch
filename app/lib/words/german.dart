@@ -2173,4 +2173,8 @@ const inGerman = {
   'None, only for me': 'Keiner, nur für mich',
   'It gets the text and sets to work.': 'Er bekommt den Text und legt los.',
   'With a message in its chat.': 'Mit einer Nachricht in seinem Chat.',
+  'Play a game': 'Etwas spielen',
+  'Play {0}?': '{0} spielen?',
+  'Not now': 'Jetzt nicht',
+  'Back to the game': 'Zurück zum Spiel',
 };

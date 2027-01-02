@@ -65,6 +65,9 @@ class Sounds extends ValueNotifier<bool> {
   /// Softer, while people talk.
   bool quiet = false;
 
+  /// The same, for as long as a call lasts.
+  bool calling = false;
+
   Future<void> load() async => value = (await SharedPreferences.getInstance()).getBool(_key) ?? true;
 
   Future<void> turn(bool on) async {
@@ -104,7 +107,7 @@ class Sounds extends ValueNotifier<bool> {
   }
 
   void _say(Sfx what, double loud, double side) =>
-      unawaited(channel.invokeMethod<void>('play', [what.files[_chance.nextInt(what.kinds)], (loud * (quiet ? 0.35 : 1)).clamp(0.0, 1.0), side.clamp(-1.0, 1.0)]).catchError((_) {}));
+      unawaited(channel.invokeMethod<void>('play', [what.files[_chance.nextInt(what.kinds)], (loud * (quiet || calling ? 0.35 : 1)).clamp(0.0, 1.0), side.clamp(-1.0, 1.0)]).catchError((_) {}));
 }
 
 final sounds = Sounds();
