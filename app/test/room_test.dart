@@ -1,6 +1,7 @@
 import 'package:client/ui/games/game_panel.dart' show GameTile;
 import 'package:client/games/game.dart';
-import 'package:client/chat/client.dart' show quotable;
+import 'package:client/chat/client.dart' show ChatClient, quotable;
+import 'package:client/chat/store.dart' show ChatStore, Group;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -26,8 +27,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moxxmpp/moxxmpp.dart' hide Result;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 import 'package:client/ui/fast/nicknames.dart';
+import 'fake_call.dart';
 import 'fake_link.dart';
 import 'ui_test.dart' as ui;
 
@@ -93,6 +96,25 @@ class _Wire extends ChangeNotifier implements Room {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+/// Notes what is asked of it, and whether the voice chat had let go by then.
+class _Calls extends Calls {
+  _Calls(ChatClient client, this._talk) : super(client: client, media: FakeSound.new, ringer: FakeRinger((_) {}), system: FakeSystem());
+  final FakeTalk _talk;
+  final did = <String>[];
+  bool free = false;
+  @override
+  Future<void> start(String chat, {bool video = false, String? id}) async {
+    did.add('start $id');
+    free = _talk.closed;
+  }
+
+  @override
+  void follow(String chat, String id) {
+    did.add('follow $id');
+    free = _talk.closed;
+  }
+}
+
 class FakeTalk extends TalkMedia {
   final did = <String>[], peers = <String>{};
   bool muted = false, closed = false, refused = false;
@@ -126,7 +148,7 @@ class FakeTalk extends TalkMedia {
 }
 
 /// Opens a room for [kind] with Ana in it too, who sits second.
-Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? talk, Map<String, Object?> ana = const {}, int others = 1, Object rules = 1, void Function(Result)? onResult, bool again = false}) async {
+Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? talk, Map<String, Object?> ana = const {}, int others = 1, Object rules = 1, void Function(Result)? onResult, bool again = false, String chat = 'ana@example.net', Calls Function(ChatClient client)? calls}) async {
   if (!again) lastSeat.value = null;
   final link = FakeLink();
   await ui.open(t, store: ui.MemoryStore(), account: ui.MemoryAccount(ui.signedIn), link: link, size: const Size(844, 390));
@@ -134,15 +156,18 @@ Future<FakeSocket> meet(WidgetTester t, FastKind kind, {String? who, TalkMedia? 
   await t.pumpAndSettle();
   link.listener.onContact(XMLNode(tag: 'item', attributes: {'jid': 'ana@example.net', 'name': 'Ana', 'subscription': 'both'}));
   await t.pumpAndSettle();
-  final client = ui.clientOf(t), socket = FakeSocket();
+  final socket = FakeSocket();
+  final client = chat == 'ana@example.net'
+      ? ui.clientOf(t)
+      : ChatClient(account: 'me@example.org', domain: '', link: FakeLink(), store: ChatStore(sqlite3.openInMemory())..setGroup(Group(address: chat, name: 'Family', accepted: true, members: const {'me@example.org': 'owner', 'ana@example.net': 'member'})));
   await t.pumpWidget(ProviderScope(
     key: UniqueKey(),
-    overrides: [callsProvider.overrideWithValue(null), if (talk != null) talkMediaProvider.overrideWithValue(() => talk)],
+    overrides: [callsProvider.overrideWithValue(calls?.call(client)), if (talk != null) talkMediaProvider.overrideWithValue(() => talk)],
     child: RepaintBoundary(
     child: MaterialApp(
       theme: appTheme(const Style(), Brightness.light),
       debugShowCheckedModeBanner: false,
-      home: RoomScreen(client, 'ana@example.net', Invite(kind, 'a' * 32, key: talk == null ? null : 'c' * 32), onResult: onResult,
+      home: RoomScreen(client, chat, Invite(kind, 'a' * 32, key: talk == null ? null : 'c' * 32), onResult: onResult,
           make: (about) => Room(const MapServer('https://map.example.org/v1/tiles/{z}/{x}/{y}', 'Basic x'), 'a' * 32, about, key: lastSeat.keyFor('a' * 32), connect: (at, _) async {
                 expect('$at', 'wss://map.example.org/v1/play/${'a' * 32}');
                 return socket;
@@ -364,6 +389,44 @@ void main() {
     ana.dispose();
     await t.pump(const Duration(seconds: 1));
   });
+
+  for (final mine in [true, false]) {
+    testWidgets('talking goes on in a call, as ${mine ? 'I' : 'somebody else'} would like', (t) async {
+      final media = FakeTalk();
+      late _Calls calls;
+      final s = await meet(t, FastKind.dustUp, talk: media, ana: {'as': 'whirl'}, chat: 'family@groups.example.org', calls: (client) => calls = _Calls(client, media));
+      await t.tap(find.text('Voice chat'));
+      await t.pumpAndSettle();
+      expect(find.text('Turn into a call'), findsNothing);
+      final room = _Wire(), heard = <String>[];
+      final ana = Talk(room, 'c' * 32, 'ana@example.net', media: FakeTalk.new, relays: () async => const [])..onCall = heard.add;
+      room.to = (what) => s.says({'told': what});
+      var passed = 0;
+      Future<void> pass() async {
+        for (var i = 0; i < 12; i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+          final all = s.said.where((w) => w['tell'] != null).toList();
+          for (final w in all.skip(passed)) {
+            room.onTold!(w['tell']! as String);
+          }
+          passed = all.length;
+          await t.pump();
+        }
+      }
+
+      await t.runAsync(ana.turnOn);
+      await pass();
+      expect(find.text('Turn into a call'), findsOneWidget);
+      if (mine) await ui.look(t, 'talk-to-call');
+      mine ? await t.tap(find.text('Turn into a call')) : ana.becomes('7');
+      await pass();
+      // The microphone was free by then.
+      expect((media.closed, calls.did.single, calls.free), (true, mine ? 'start ${heard.single}' : 'follow 7', true));
+      ana.dispose();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+    });
+  }
 
   testWidgets('the lobby: bots, who is ready, and nobody has to wait for ever', (t) async {
     final s = await meet(t, FastKind.football, ana: {'as': 'brick', 'team': 1, 'ready': false});

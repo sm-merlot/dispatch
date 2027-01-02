@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../calls/calls.dart';
 import '../../calls/talk_media.dart';
@@ -181,8 +182,25 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
       ..addListener(_changed);
     setState(() {
       _room = room;
-      if (widget.invite.key case final key?) _talk = Talk(room, key, widget.client.account, media: ref.read(talkMediaProvider), relays: widget.client.relays);
+      if (widget.invite.key case final key?) _talk = Talk(room, key, widget.client.account, media: ref.read(talkMediaProvider), relays: widget.client.relays)..onCall = _follow;
     });
+  }
+
+  bool get _callable => _calls != null && !_calls!.busy && widget.client.canCall(widget.chat);
+
+  /// What is said goes on in a call, also when the game is left. One microphone
+  /// closes before the other one opens.
+  Future<void> _toCall(Talk talk) async {
+    final calls = _calls!, id = calls.going(widget.chat)?.id ?? const Uuid().v4();
+    talk.becomes(id);
+    await talk.closed;
+    await calls.start(widget.chat, id: id);
+  }
+
+  void _follow(String id) {
+    if (!_callable) return;
+    final calls = _calls!, talk = _talk!..turnOff();
+    unawaited(talk.closed.then((_) => calls.follow(widget.chat, id)));
   }
 
   /// They hear each other already.
@@ -495,7 +513,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
                     style: theme.textTheme.bodyMedium,
                   ),
                   if (guests.length < 2 && first) Text(tr('Just you? Play alone in your own chat, or under Your games'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-                  if (_talks case final talk? when !_inCall) TalkCard(talk),
+                  if (_talks case final talk? when !_inCall) TalkCard(talk, onCall: _callable ? () => unawaited(_toCall(talk)) : null),
                   if (first) ?_rules(context),
                   ?_meeting.options(context, _mine, _choose),
                 ]),

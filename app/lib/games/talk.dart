@@ -30,6 +30,7 @@ enum Talking { off, opening, on }
 /// - `hi`: this one talks, to all or as an answer. Of two, the one whose name is
 ///   less makes the `offer`, and the other one the `answer`.
 /// - `bye`
+/// - `call`: this one goes on in the call with this id, and the others follow.
 ///
 /// The name is another one each time it is turned on.
 class Talk extends ChangeNotifier {
@@ -62,6 +63,12 @@ class Talk extends ChangeNotifier {
 
   String _me = '';
   TalkMedia? _media;
+
+  /// Once the microphone is free again.
+  Future<void> closed = Future.value();
+
+  /// Somebody who talks here wants to go on in this call.
+  void Function(String id)? onCall;
   Timer? _listening;
   int _guests = 0;
   bool _gone = false, _hidden = false;
@@ -108,9 +115,16 @@ class Talk extends ChangeNotifier {
         ..connected = t.loud = t._tried = false
         .._again = 0;
     }
-    unawaited(_media?.close());
+    if (_media case final media?) closed = media.close().catchError((_) {});
     _media = null;
     if (!_gone) notifyListeners();
+  }
+
+  /// Goes on in a call, and tells the others.
+  void becomes(String call) {
+    if (!on) return;
+    _say({'call': call});
+    turnOff();
   }
 
   void mute(bool now) {
@@ -150,6 +164,7 @@ class Talk extends ChangeNotifier {
     final by = said['by'], to = said['to'];
     if (by is! String || by == _me || to != null && (!on || to != _me)) return;
     if (said['bye'] == true) return _forget(by);
+    if (said['call'] case final String call) return on ? onCall?.call(call) : null;
     if (said['hi'] == true) {
       final t = talkers.putIfAbsent(by, () => Talker('${said['who']}'))..muted = said['muted'] == true;
       if (on && !t._tried) {

@@ -2206,4 +2206,5 @@ const _french = {
   'Show everyone the same size': 'Afficher tout le monde à la même taille',
   'Show who speaks large': 'Afficher en grand qui parle',
   'muted': 'micro coupé',
+  'Turn into a call': 'Passer en appel',
 };
