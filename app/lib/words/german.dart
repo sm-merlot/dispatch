@@ -2221,4 +2221,8 @@ const inGerman = {
   '{0} points for you!': '{0} Punkte für dich!',
   'No points for you': 'Keine Punkte für dich',
   'Play it yourself': 'Selbst spielen',
+  'Watch': 'Zuschauen',
+  'Watching {0}': 'Du siehst {0} zu',
+  'Watching: {0}': 'Schauen zu: {0}',
+  'You\'re watching': 'Du schaust zu',
 };

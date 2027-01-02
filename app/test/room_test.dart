@@ -18,6 +18,7 @@ import 'package:client/games/invite.dart';
 import 'package:client/games/result.dart';
 import 'package:client/games/room.dart';
 import 'package:client/ui/brawl/painter.dart' show BrawlPainter;
+import 'package:client/ui/fast/controls.dart';
 import 'package:client/ui/fast/room_screen.dart';
 import 'package:client/ui/football/painter.dart' show PitchPainter;
 import 'package:client/ui/looks.dart';
@@ -341,6 +342,45 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
+  for (final kind in FastKind.values) {
+    testWidgets('${kind.id}: who comes late watches, and plays along in the next one', (t) async {
+      final s = await meet(t, kind, others: 2, ana: const {'as': 'whirl'});
+      final me = s.said.lastWhere((w) => w['about'] != null)['about']! as Map<String, Object?>;
+      expect(s.said.first['watch'], true);
+      Map<String, Object?> who(String name) => {...me, 'who': '$name@example.net', 'as': 'whirl', 'ready': true};
+      s.says({'you': 2, 'players': [who('ana'), who('bo'), me]});
+      s.says({'start': Meeting.of(kind).rules, 'seed': 5, 'seats': 2});
+      s.says({'watchers': [me]});
+      // All that was pressed until now, at once.
+      s.ticks(0, List.filled(400, [0, 0]));
+      await t.pump();
+      await t.pump();
+      for (var at = 400; at < 440; at += 2) {
+        s.ticks(at, List.filled(2, [0, 0]));
+        await t.pump(const Duration(milliseconds: 33));
+      }
+      expect(t.takeException(), isNull);
+      expect((find.byType(Stick).evaluate().length, find.byType(Buttons).evaluate().length), (0, 0));
+      expect(find.text('Watching Ana'), findsOneWidget);
+      for (final go in ['Fight!', 'Cook!', 'Kick-off!', 'Let\'s party!']) {
+        expect(find.text(go), findsNothing);
+      }
+      await ui.picture(t, 'watch-${kind.id}');
+      await t.tap(find.text('Watching Ana'));
+      await t.pump();
+      expect(find.textContaining('Watching bo'), findsOneWidget);
+      // Nothing of it goes to the server.
+      expect((s.pressed.length, s.said.where((w) => w['stop'] == true).length), (0, 0));
+      // The others are done: with them in the room.
+      s.says({'you': 1, 'players': [who('ana'), me]});
+      await t.pump();
+      await t.pump();
+      expect((find.textContaining('Watching').evaluate().length, find.text('Ana').evaluate().isNotEmpty), (0, true));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+    });
+  }
+
   testWidgets('talking: turned on in the room, heard in the game, and muted there', (t) async {
     final media = FakeTalk(), s = await meet(t, FastKind.dustUp, talk: media, ana: {'as': 'whirl'});
     await t.tap(find.text('Voice chat'));
@@ -388,6 +428,10 @@ void main() {
     await t.pump();
     expect((name() != null, find.byIcon(Icons.mic).evaluate().length, find.byIcon(Icons.mic_off).evaluate().length), (false, 1, 1));
     expect(find.text('Ana'), findsWidgets);
+    // Somebody came too late, and looks on.
+    s.says({'watchers': [{'who': 'bo@example.net'}]});
+    await pass();
+    expect((find.byIcon(Icons.visibility_outlined).evaluate().length, find.bySemanticsLabel('Watching: 1').evaluate().length), (1, 1));
     await ui.picture(t, 'talk-muted');
     ana.mute(false);
     await t.tap(find.byTooltip('Mute'));

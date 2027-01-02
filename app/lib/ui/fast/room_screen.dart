@@ -140,6 +140,9 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   Timer? _saying;
   Widget? _game;
 
+  /// That one is played by others.
+  bool _watches = false;
+
   /// Null in a test, where there is nowhere else to be.
   Live? _live;
   bool _away = false;
@@ -326,17 +329,19 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   static String _botName(Guest b) => switch (Nicknames.tidied(b['nick'])) { '' => _fighterOf(b).title, final nick => nick };
 
   void _begin(Object? how, int seed, int seats) {
-    final room = _room!, guests = room.guests;
-    if (!mounted || how is! Map<String, Object?> || guests.length != seats) return;
+    final room = _room!, watches = room.me >= seats;
+    if (!mounted || how is! Map<String, Object?> || room.guests.length < seats) return;
+    final guests = room.guests.sublist(0, seats);
     final bots = _botsIn(how['bots']);
     if (guests.length + bots.length > _meeting.most) return;
     _rest();
     _ready = false;
     _bot = null;
+    _watches = watches;
     // As it is in the room, also for who comes back.
     _bots = bots;
-    _mine = {..._mine, for (final MapEntry(:key, :value) in guests[room.me].entries) if (_mine.containsKey(key)) key: value};
-    final game = _meeting.game(room, guests, bots, [for (final g in guests) _calledIn(g), for (final b in bots) '$botSign${_botName(b)}'], how, seed, onOver: (o) => _played(room.me, guests, seed, o), onEnd: () {
+    if (!watches) _mine = {..._mine, for (final MapEntry(:key, :value) in guests[room.me].entries) if (_mine.containsKey(key)) key: value};
+    final game = _meeting.game(room, guests, bots, [for (final g in guests) _calledIn(g), for (final b in bots) '$botSign${_botName(b)}'], how, seed, onOver: (o) => watches ? null : _played(room.me, guests, seed, o), onEnd: () {
       if (!mounted) return;
       // In the middle of it: out of the room too.
       if (room.playing) return _live?.leave();
@@ -493,7 +498,7 @@ class _RoomScreenState extends ConsumerState<RoomScreen> with Sideways {
   String get _how {
     final room = _room, guests = room?.guests ?? const <Guest>[], old = _old(guests);
     if (room == null || !room.here) return tr('Connecting…');
-    if (_game != null) return room.playing ? tr('The game is on') : tr('The game is over');
+    if (_game != null) return room.playing ? _watches ? tr('You\'re watching') : tr('The game is on') : tr('The game is over');
     if (old.isNotEmpty) return tr('These players need to update the app: {0}', [old.map(_nameOf).join(', ')]);
     if (guests.length > _meeting.most) return tr('Up to {0} can play', [_meeting.most]);
     if (guests.length < 2) return tr('Waiting for the others…');

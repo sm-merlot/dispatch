@@ -124,7 +124,8 @@ class PartyMeeting extends Meeting {
     return Arena.together(
       play: play,
       room: room,
-      painter: (g, frame) => PartyPainter(g, sparks, names: names, me: play.me, repaint: frame),
+      names: names,
+      painter: (g, frame) => PartyPainter(g, sparks, names: names, me: play.eye, repaint: frame),
       follow: (_, bangs, _) => sparks.follow(bangs),
       hud: (g) => _hud(g, names),
       buttons: (_) => _buttons,

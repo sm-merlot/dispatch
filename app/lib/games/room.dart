@@ -12,7 +12,8 @@ import 'netplay.dart';
 /// Who is in a room, as each says of themselves.
 typedef Guest = Map<String, Object?>;
 
-typedef Peek = ({int people, bool playing});
+/// [watch]: who comes during a game can look on.
+typedef Peek = ({int people, bool playing, bool watch});
 
 /// Why one is not in the room (any more).
 enum Out { full, started, gone, closed, unreachable }
@@ -44,8 +45,13 @@ class Room extends ChangeNotifier {
   WebSocket? _socket;
   bool _left = false, _been = false;
 
+  /// During a game first those who play, then who looks on.
   List<Guest> guests = const [];
   int me = 0;
+
+  /// Who looks on.
+  List<Guest> watchers = const [];
+  bool get watches => playing && me >= _seats;
   Out? out;
 
   /// Whether the server passes on what one [tells] the others.
@@ -82,7 +88,7 @@ class Room extends ChangeNotifier {
     try {
       final got = await by.get(_at(server, name, stay: false), headers: {'Authorization': server.authorization}).timeout(const Duration(seconds: 8));
       if (got.statusCode != 200) return null;
-      return switch (jsonDecode(got.body)) { {'people': final int people, 'playing': final bool playing} => (people: people, playing: playing), _ => null };
+      return switch (jsonDecode(got.body)) { {'people': final int people, 'playing': final bool playing, 'watch': final watch} => (people: people, playing: playing, watch: watch == true), _ => null };
     } catch (_) {
       return null;
     }
@@ -95,7 +101,7 @@ class Room extends ChangeNotifier {
         final socket = await _connect(_at(server, name, stay: true), server.authorization);
         if (_left) return unawaited(socket.close());
         _socket = socket;
-        _say({'key': key, 'about': _about, 'from': _play?.known ?? 0});
+        _say({'key': key, 'about': _about, 'from': _play?.known ?? 0, 'watch': true});
         final ping = Timer.periodic(const Duration(seconds: 1), (_) => _say({'ping': 1 + _clock.elapsedMicroseconds}));
         _say({'ping': 1 + _clock.elapsedMicroseconds});
         var heard = false;
@@ -143,9 +149,13 @@ class Room extends ChangeNotifier {
         alone = said['alone'] == true;
         guests = [for (final g in all) g is Guest ? g : const {}];
         me = you;
+        watchers = const [];
         // Over for the others, but not seen here: it was away for too long.
         cut = !(_play?.over ?? true);
         _play = null;
+        notifyListeners();
+      case {'watchers': final List<Object?> all}:
+        watchers = [for (final g in all) g is Guest ? g : const {}];
         notifyListeners();
       case {'start': final how, 'seed': final int seed, 'seats': final int seats}:
         _seats = seats;

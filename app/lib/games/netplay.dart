@@ -14,6 +14,10 @@ class Netplay<G extends Fast> {
   final G _known;
   final int me, seats;
 
+  /// Who has no seat looks on, through the eyes of one of the others.
+  bool get watches => me >= seats;
+  late int eye = watches ? 0 : me;
+
   /// Frames until it begins, for all to get ready.
   final int ready;
 
@@ -52,6 +56,7 @@ class Netplay<G extends Fast> {
   /// The server says what was pressed in frames from [from] on.
   void told(int from, List<List<int>> presses) {
     var wrong = false;
+    final end = from + presses.length;
     for (final (i, now) in presses.indexed) {
       final at = from + i;
       if (at != known) continue;
@@ -62,7 +67,8 @@ class Netplay<G extends Fast> {
       }
       if (at >= ready) {
         _known.step(now);
-        _listen(_known, at);
+        // Who comes late doesn't hear all of it at once.
+        if (at > end - 30) _listen(_known, at);
       }
       known++;
       _mine.remove(at);
