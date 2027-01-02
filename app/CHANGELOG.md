@@ -1,5 +1,12 @@
 # dispatch-app
 
+## 0.141.0
+
+### Minor Changes
+
+- 0c3d00f: Turn a game's voice chat into a call with one tap: everyone who is talking comes along, and you can leave the game and keep talking.
+- 046730c: Call a whole group, with sound or video, for up to five people at once. Everybody's device rings, and who missed it can join later from the chat. See everyone side by side, or tap somebody to have them large; otherwise whoever speaks comes to the front. Everyone in the group needs this version.
+
 ## 0.140.0
 
 ### Minor Changes
